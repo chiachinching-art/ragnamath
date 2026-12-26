@@ -10,7 +10,7 @@ window.StarlightUI = (function () {
   const Assets = window.StarlightAssets;
   const World = window.StarlightWorld;
 
-  const SPEED_CRIT_SECONDS = 9.5;
+  const SPEED_CRIT_SECONDS = 30; // calm counting time for young kids
 
   let els = {};
   let activeMath = null;
