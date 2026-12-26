@@ -27,8 +27,8 @@ Gate: child chooses a reward goal and returns next day.
 Gate: new map added mostly by data, not engine rewrite.
 
 ## Phase 4 — Adaptive learning and parent report
-- [ ] Spaced repetition queue for missed facts
-- [ ] Visual array hint, strategy hints, near-miss distractors
+- [x] Spaced repetition queue for missed facts
+- [x] Visual array hint, strategy hints, near-miss distractors
 - [ ] Parent PIN report: weak facts, stars per table, accuracy, time
 - [ ] Voice read-aloud EN, then BM/Chinese if needed
 

@@ -146,6 +146,9 @@ window.StarlightUI = (function () {
       closeSpellbookBtn: document.getElementById('closeSpellbookBtn'),
       spellbookGrid: document.getElementById('spellbookGrid'),
       spellbookPracticeAllBtn: document.getElementById('spellbookPracticeAllBtn'),
+      weakFactsBanner: document.getElementById('weakFactsBanner'),
+      weakFactsChips: document.getElementById('weakFactsChips'),
+      practiceWeakBtn: document.getElementById('practiceWeakBtn'),
 
       practicePanel: document.getElementById('practicePanel'),
       practiceBackBtn: document.getElementById('practiceBackBtn'),
@@ -185,7 +188,31 @@ window.StarlightUI = (function () {
     };
   }
 
-  /* ---------- Visual Hint Diagram Renderer ---------- */
+  /* ---------- Visual Hint Diagram Renderer (Strategy + Visual Array + Flip Trick) ---------- */
+  function appendArrayAndCommutative(container, hint) {
+    if (!hint) return;
+    if (hint.array && hint.array.rows >= 2 && hint.array.rows <= 6 && hint.array.cols >= 2 && hint.array.cols <= 9) {
+      const wrap = document.createElement('div');
+      wrap.className = 'hv-array-wrap';
+      let rowsHtml = '';
+      for (let r = 0; r < hint.array.rows; r++) {
+        let dots = '';
+        for (let c = 0; c < hint.array.cols; c++) {
+          dots += '<span class="hv-array-dot"></span>';
+        }
+        rowsHtml += `<div class="hv-array-row">${dots}<span class="hv-array-cum">${(r + 1) * hint.array.cols}</span></div>`;
+      }
+      wrap.innerHTML = `<div class="hv-array-label">${hint.array.rows} rows × ${hint.array.cols}:</div><div class="hv-array-grid">${rowsHtml}</div>`;
+      container.appendChild(wrap);
+    }
+    if (hint.commutativeNote) {
+      const note = document.createElement('div');
+      note.className = 'hv-commutative-pill';
+      note.textContent = hint.commutativeNote;
+      container.appendChild(note);
+    }
+  }
+
   function renderHintVisual(container, hint) {
     container.innerHTML = '';
     if (!hint) return;
@@ -207,6 +234,7 @@ window.StarlightUI = (function () {
           <span class="hv-tile" style="background:#fff6be">${hint.n}</span>
         </div>
       `;
+      appendArrayAndCommutative(container, hint);
       return;
     }
 
@@ -219,6 +247,7 @@ window.StarlightUI = (function () {
         <strong style="font-size:20px">=</strong>
         <div class="hv-tile" style="background:#ffe787">${hint.answer}</div>
       `;
+      appendArrayAndCommutative(container, hint);
       return;
     }
 
@@ -233,6 +262,7 @@ window.StarlightUI = (function () {
         <strong>=</strong>
         <div class="hv-tile" style="background:#ffe787">${hint.answer}</div>
       `;
+      appendArrayAndCommutative(container, hint);
       return;
     }
 
@@ -242,6 +272,7 @@ window.StarlightUI = (function () {
         html += `<div class="hv-hand"><span class="hv-hand-emoji">🖐️</span><span class="hv-hand-count">${val}</span></div>`;
       });
       container.innerHTML = html || '<div class="hv-tile">0</div>';
+      appendArrayAndCommutative(container, hint);
       return;
     }
 
@@ -253,6 +284,7 @@ window.StarlightUI = (function () {
         <strong style="font-size:18px">→</strong>
         <div class="hv-tile" style="background:#d9f7cb">${hint.answer}</div>
       `;
+      appendArrayAndCommutative(container, hint);
       return;
     }
 
@@ -264,6 +296,7 @@ window.StarlightUI = (function () {
         <span class="hv-jump-pill">×2 again!</span>
         <div class="hv-tile" style="background:#ffe787">${hint.answer}</div>
       `;
+      appendArrayAndCommutative(container, hint);
       return;
     }
 
@@ -277,6 +310,7 @@ window.StarlightUI = (function () {
           <div class="hv-tile" style="background:#ffe787">${hint.answer}</div>
         </div>
       `;
+      appendArrayAndCommutative(container, hint);
       return;
     }
 
@@ -376,7 +410,12 @@ window.StarlightUI = (function () {
     els.mathSkillBadge.className = `math-skill-badge ${b.cls}`;
     els.mathPromptText.textContent = problem.prompt;
     if (opts.subHintText) {
-      els.mathSubHintLine.textContent = opts.subHintText;
+      els.mathSubHintLine.textContent = problem.isWeakReview
+        ? `🌟 Practice Boost! ${opts.subHintText}`
+        : opts.subHintText;
+      els.mathSubHintLine.classList.remove('hidden');
+    } else if (problem.isWeakReview) {
+      els.mathSubHintLine.textContent = '🌟 Practice Boost! You saw this fact earlier — you’ve got this!';
       els.mathSubHintLine.classList.remove('hidden');
     } else {
       els.mathSubHintLine.classList.add('hidden');
@@ -482,7 +521,7 @@ window.StarlightUI = (function () {
 
     if (picked === problem.answer) {
       const speedCrit = !activeMath.usedHint && activeMath.critTimer > 0;
-      MathEngine.recordResult(problem.ruleId, true, activeMath.usedHint);
+      MathEngine.recordResult(problem.ruleId, true, activeMath.usedHint, problem);
       if (window.StarlightDaily) {
         const dRes = window.StarlightDaily.recordMathSolve(1);
         if (dRes.justCompleted) {
@@ -500,7 +539,7 @@ window.StarlightUI = (function () {
       els.mathOverlayStack.classList.add('hidden');
       if (cb) cb({ speedCrit, skillType, problem });
     } else {
-      MathEngine.recordResult(problem.ruleId, false, activeMath.usedHint);
+      MathEngine.recordResult(problem.ruleId, false, activeMath.usedHint, problem);
       if (activeMath.onWrong) activeMath.onWrong();
       Audio.wrongBonk();
       if (buttons[idx]) {
@@ -685,6 +724,19 @@ window.StarlightUI = (function () {
     const rules = MathEngine.SPELL_RULES.filter((r) => r.tab === activeSpellTab);
     els.spellbookGrid.innerHTML = '';
 
+    if (els.weakFactsBanner && els.weakFactsChips && MathEngine.getWeakFacts) {
+      const weakList = MathEngine.getWeakFacts();
+      if (weakList.length > 0) {
+        els.weakFactsChips.innerHTML = weakList
+          .slice(0, 6)
+          .map((f) => `<span class="wf-chip">${f.a} × ${f.b}</span>`)
+          .join('');
+        els.weakFactsBanner.classList.remove('hidden');
+      } else {
+        els.weakFactsBanner.classList.add('hidden');
+      }
+    }
+
     rules.forEach((rule) => {
       const m = mastery[rule.id] || { stars: 0 };
       let starsHtml = '';
@@ -707,11 +759,17 @@ window.StarlightUI = (function () {
     });
   }
 
-  function startPractice(ruleId, gameState) {
-    const rule = ruleId ? MathEngine.getRule(ruleId) : null;
+  function startPractice(ruleId, gameState, mode) {
+    const isWeakMode = mode === 'weak';
+    const rule = !isWeakMode && ruleId ? MathEngine.getRule(ruleId) : null;
     practiceState = {
-      ruleId: ruleId || null,
-      label: rule ? rule.title : `Session ×${MathEngine.getActiveSession()} Mix`,
+      ruleId: isWeakMode ? null : ruleId || null,
+      mode: isWeakMode ? 'weak' : 'rule',
+      label: isWeakMode
+        ? '🌟 Tricky Facts Boost'
+        : rule
+        ? rule.title
+        : `Session ×${MathEngine.getActiveSession()} Mix`,
       step: 0,
       total: 5,
       score: 0,
@@ -735,9 +793,12 @@ window.StarlightUI = (function () {
       finishPractice();
       return;
     }
-    const prob = practiceState.ruleId
-      ? MathEngine.generateForRule(practiceState.ruleId)
-      : MathEngine.generateSessionProblem(MathEngine.getActiveSession());
+    const prob =
+      practiceState.mode === 'weak' && MathEngine.generateWeakFactProblem
+        ? MathEngine.generateWeakFactProblem()
+        : practiceState.ruleId
+        ? MathEngine.generateForRule(practiceState.ruleId)
+        : MathEngine.generateSessionProblem(MathEngine.getActiveSession());
     practiceState.currentProblem = prob;
     practiceState.usedHint = false;
 
@@ -780,7 +841,7 @@ window.StarlightUI = (function () {
           window.StarlightEntities.syncHeroToStorage(practiceState.gameState);
         }
       }
-      MathEngine.recordResult(prob.ruleId, true, practiceState.usedHint);
+      MathEngine.recordResult(prob.ruleId, true, practiceState.usedHint, prob);
       if (window.StarlightDaily) {
         window.StarlightDaily.recordMathSolve(1);
       }
@@ -792,6 +853,7 @@ window.StarlightUI = (function () {
       practiceState.step += 1;
       setTimeout(() => nextPracticeQuestion(), 620);
     } else {
+      MathEngine.recordResult(prob.ruleId, false, practiceState.usedHint, prob);
       Audio.wrongBonk();
       if (btns[idx]) {
         btns[idx].classList.add('wrong-picked');
@@ -1465,6 +1527,9 @@ window.StarlightUI = (function () {
     // Spellbook Modal
     els.closeSpellbookBtn.addEventListener('click', closeSpellbook);
     els.spellbookPracticeAllBtn.addEventListener('click', () => startPractice(null, callbacks.getGameState()));
+    if (els.practiceWeakBtn) {
+      els.practiceWeakBtn.addEventListener('click', () => startPractice(null, callbacks.getGameState(), 'weak'));
+    }
     document.querySelectorAll('.book-tab').forEach((tab) => {
       tab.addEventListener('click', () => {
         activeSpellTab = tab.dataset.tab;
@@ -1484,7 +1549,7 @@ window.StarlightUI = (function () {
       btn.addEventListener('click', () => handlePracticeAnswer(Number(btn.dataset.pidx)));
     });
     els.practiceAgainBtn.addEventListener('click', () => {
-      if (practiceState) startPractice(practiceState.ruleId, callbacks.getGameState());
+      if (practiceState) startPractice(practiceState.ruleId, callbacks.getGameState(), practiceState.mode);
     });
     els.practiceDoneBtn.addEventListener('click', closeSpellbook);
 

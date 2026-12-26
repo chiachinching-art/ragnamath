@@ -924,5 +924,46 @@ test('Daily Quest: 6-spell goal, child reward choice, consecutive streak, 1-day 
   assert.strictEqual(d8Solve.streak, 1, 'After 2+ missed days, starts gently fresh at 1');
 });
 
+// ---------------- Core Feature 4: Smarter Learning for Weak Facts ----------------
+test('Smarter Learning: Commutative fact tracking, Leitner spaced repetition queue, visual arrays, graduation & persistence', () => {
+  const sb = createSandbox();
+  loadScript(sb, 'js/storage.js');
+  loadScript(sb, 'js/mathEngine.js');
+
+  const Store = sb.StarlightStorage;
+  const M = sb.StarlightMath;
+
+  assert.strictEqual(M.canonicalFactKey(3, 7), '3x7');
+  assert.strictEqual(M.canonicalFactKey(7, 3), '3x7', 'Commutative pairs must share canonical key');
+
+  // Miss 3 x 7 -> enters weak facts queue at box 0
+  const p37 = M.generateSessionProblem(3, 7);
+  assert.strictEqual(p37.hint.array.rows, 3);
+  assert.strictEqual(p37.hint.array.cols, 7);
+  assert.ok(p37.hint.commutativeNote.includes('7 × 3'), 'Must include commutative flip-trick note');
+  M.recordResult('x3', false, false, p37);
+
+  const weakNow = M.getWeakFacts(3);
+  assert.strictEqual(weakNow.length, 1);
+  assert.strictEqual(weakNow[0].key, '3x7');
+  assert.strictEqual(weakNow[0].box, 0);
+  assert.ok(Store.getSave().math.factStats['3x7'], 'factStats must persist in StarlightStorage');
+
+  // Answer 1 other question so totalAnswered reaches dueAfter -> generateSessionProblem(3) resurfaces 3x7!
+  const otherProb = M.generateSessionProblem(3, 2);
+  M.recordResult('x3', true, false, otherProb);
+
+  const reviewProb = M.generateSessionProblem(3);
+  assert.strictEqual(reviewProb.factKey, '3x7', 'Spaced repetition must resurface due weak fact 3x7');
+  assert.strictEqual(reviewProb.isWeakReview, true);
+
+  // Answering 3x7 correctly 3 times without hints graduates it from weak queue!
+  const p73 = { ruleId: 'x3', a: 7, b: 3, op: '×', answer: 21 };
+  M.recordResult('x3', true, false, p73);
+  M.recordResult('x3', true, false, p37);
+  M.recordResult('x3', true, false, p73);
+  assert.strictEqual(M.getWeakFacts(3).length, 0, 'Repeated unassisted mastery must graduate weak fact');
+});
+
 console.log(`SUMMARY: ${passed} passed, ${failed} failed`);
 if (failed > 0) process.exit(1);

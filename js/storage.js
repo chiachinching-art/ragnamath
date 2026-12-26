@@ -40,6 +40,8 @@ window.StarlightStorage = (function () {
       },
       math: {
         mastery: {},
+        factStats: {},
+        totalAnswered: 0,
         sessions: {
           activeSession: 1,
           activeBiome: 'windmill_meadow',
@@ -90,6 +92,27 @@ window.StarlightStorage = (function () {
     return out;
   }
 
+  function sanitizeFactStats(raw) {
+    const out = {};
+    if (!isPlainObject(raw)) return out;
+    Object.keys(raw).forEach((key) => {
+      if (!/^(?:[1-9]|10)x(?:[1-9]|10)$/.test(key)) return;
+      const entry = raw[key];
+      if (!isPlainObject(entry)) return;
+      const parts = key.split('x').map(Number);
+      out[key] = {
+        a: Math.min(parts[0], parts[1]),
+        b: Math.max(parts[0], parts[1]),
+        correct: clampInt(entry.correct, 0, null, 0),
+        misses: clampInt(entry.misses, 0, null, 0),
+        streak: clampInt(entry.streak, 0, null, 0),
+        box: clampInt(entry.box, 0, 4, 0),
+        dueAfter: clampInt(entry.dueAfter, 0, null, 0),
+      };
+    });
+    return out;
+  }
+
   function sanitizeStarsBySession(raw) {
     const out = {};
     if (!isPlainObject(raw)) return out;
@@ -121,6 +144,8 @@ window.StarlightStorage = (function () {
 
     if (isPlainObject(raw.math)) {
       base.math.mastery = sanitizeMastery(raw.math.mastery);
+      base.math.factStats = sanitizeFactStats(raw.math.factStats);
+      base.math.totalAnswered = clampInt(raw.math.totalAnswered, 0, null, 0);
       if (isPlainObject(raw.math.sessions)) {
         base.math.sessions.activeSession = clampInt(raw.math.sessions.activeSession, 1, 10, 1);
         base.math.sessions.activeBiome =
@@ -342,6 +367,9 @@ window.StarlightStorage = (function () {
     if (isPlainObject(patch)) {
       const nextMath = {
         mastery: isPlainObject(patch.mastery) ? patch.mastery : save.math.mastery,
+        factStats: isPlainObject(patch.factStats) ? patch.factStats : save.math.factStats,
+        totalAnswered:
+          patch.totalAnswered != null ? patch.totalAnswered : save.math.totalAnswered || 0,
         sessions: isPlainObject(patch.sessions)
           ? Object.assign({}, save.math.sessions, patch.sessions)
           : save.math.sessions,

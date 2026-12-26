@@ -36,6 +36,11 @@
 - **UI & Persistence:** Top-left `🎯 0/6` / `CLAIM!` pill (and hotkey `Q`), Daily Quest modal with progress bar & reward selector, persisted in `StarlightStorage` (`daily`).
 - **Verification:** `17 passed, 0 failed` (`node tests/verify_v2_logic.js`), syntax clean, browser smoke check passed (`0` console errors, `0` failed requests, verified reward selection + progress `0/6 → 1/6` + `🔥 1-Day Streak` on desktop & mobile `844×390`).
 
+### Package 5: Smarter Learning for Weak Facts (`js/mathEngine.js`, `js/storage.js`, `js/ui.js`)
+- **Features:** Canonical commutative fact tracking (`3 × 7` & `7 × 3` share `'3x7'`), Leitner spaced-repetition queue (`box 0..4`, resurfacing due missed facts in flipped order with positive `🌟 Practice Boost!` banner), upgraded pedagogical near-miss distractors, visual array grids + `🔄 Flip trick` badges in hint cards, and a `Tricky Facts Boost` practice mode in Owl Sage's Spellbook.
+- **Layout Polish:** Fixed desktop `.hud-top-center` width (`43.8px` clear gap from `#sessionsBtn`) and mobile landscape `#hintCard` scrolling/spacing.
+- **Verification:** `18 passed, 0 failed` (`node tests/verify_v2_logic.js`), syntax clean, browser smoke check & layout re-verification passed (`0` console errors, `0` failed requests on desktop `1280×720` & mobile `844×390`).
+
 ## Needed Art (To Generate Next)
 *(Will be populated as new placeholder biomes/content are added below.)*
 
