@@ -59,6 +59,8 @@ window.StarlightUI = (function () {
       bossHpText: document.getElementById('bossHpText'),
 
       minimapCanvas: document.getElementById('minimapCanvas'),
+      minimapLabel: document.getElementById('minimapLabel'),
+      biomeSelectorRow: document.getElementById('biomeSelectorRow'),
       sessionsBtn: document.getElementById('sessionsBtn'),
       bookBtn: document.getElementById('bookBtn'),
       settingsBtn: document.getElementById('settingsBtn'),
@@ -485,6 +487,34 @@ window.StarlightUI = (function () {
     const prog = MathEngine.getSessionProgress();
     els.unlockAllToggle.checked = !!prog.unlockAll;
     els.settingsUnlockAllToggle.checked = !!prog.unlockAll;
+
+    // Render World Biomes selector bar
+    if (els.biomeSelectorRow && window.StarlightBiomes) {
+      const activeBiomeId = prog.activeBiome || 'windmill_meadow';
+      els.biomeSelectorRow.innerHTML = '';
+      window.StarlightBiomes.getBiomeList().forEach((b) => {
+        const isCurrent = b.id === activeBiomeId;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `biome-pill-btn${isCurrent ? ' active' : ''}`;
+        btn.dataset.biomeId = b.id;
+        btn.innerHTML = `
+          <span class="biome-pill-icon">${b.icon}</span>
+          <span class="biome-pill-info">
+            <span class="biome-pill-name">${b.name}</span>
+            <span class="biome-pill-sub">Map ${b.order} · ×${b.recommendedMultiplier} Focus</span>
+          </span>
+          <span class="biome-pill-tag">${isCurrent ? 'HERE' : 'GO ▶'}</span>
+        `;
+        btn.addEventListener('click', () => {
+          closeSessionsModal();
+          const targetMult = b.id === 'arctic_pairs' ? 2 : MathEngine.isSessionUnlocked(b.recommendedMultiplier) ? b.recommendedMultiplier : prog.activeSession;
+          if (onSwitchSessionCb) onSwitchSessionCb(targetMult, b.id);
+        });
+        els.biomeSelectorRow.appendChild(btn);
+      });
+    }
+
     els.sessionsGrid.innerHTML = '';
 
     MathEngine.SESSIONS.forEach((sess) => {
@@ -777,7 +807,12 @@ window.StarlightUI = (function () {
     els.hudStars.textContent = String(h.starCards);
 
     // Top-Center Mission Plaque
-    els.missionSessionTitle.textContent = `${mission.sessionInfo.icon} ${mission.sessionInfo.title}`;
+    const activeBiome = state.biome || (World.getBiome ? World.getBiome() : null);
+    if (activeBiome && activeBiome.id !== 'windmill_meadow') {
+      els.missionSessionTitle.textContent = `${activeBiome.icon} ${activeBiome.name} · ×${mission.multiplier}`;
+    } else {
+      els.missionSessionTitle.textContent = `${mission.sessionInfo.icon} ${mission.sessionInfo.title}`;
+    }
     const pips = els.missionStagePips.querySelectorAll('.stage-pip');
     pips.forEach((pip, idx) => {
       pip.classList.toggle('done', idx < mission.stageIndex || mission.phase === 'victory');
@@ -818,8 +853,8 @@ window.StarlightUI = (function () {
     if (state.boss && state.boss.alive) {
       els.bossHud.classList.remove('hidden');
       const phase = state.boss.bossPhase || 1;
-      els.bossName.textContent =
-        phase === 2 ? 'Elder Pebble-Shell · Phase 2/2' : 'Elder Pebble-Shell · Phase 1/2';
+      const bName = state.boss.name || 'Elder Pebble-Shell';
+      els.bossName.textContent = `${bName} · Phase ${phase}/2`;
       els.bossHpFill.style.width = `${(state.boss.hp / state.boss.maxHp) * 100}%`;
       els.bossHpText.textContent = `${Math.round(state.boss.hp)} / ${state.boss.maxHp}`;
       els.bossShieldTag.classList.remove('hidden');
@@ -893,11 +928,16 @@ window.StarlightUI = (function () {
     const h = c.height;
     ctx.clearRect(0, 0, w, h);
 
-    const mapImg = Assets.get('map_windmill_meadow');
+    const activeBiome = state.biome || (World.getBiome ? World.getBiome() : null);
+    const mapKey = (activeBiome && activeBiome.assets && activeBiome.assets.mapKey) || 'map_windmill_meadow';
+    const mapImg = Assets.get(mapKey);
     if (mapImg) ctx.drawImage(mapImg, 0, 0, w, h);
     else {
-      ctx.fillStyle = '#538c45';
+      ctx.fillStyle = (activeBiome && activeBiome.palette && activeBiome.palette.minimapBg) || '#538c45';
       ctx.fillRect(0, 0, w, h);
+    }
+    if (els.minimapLabel && activeBiome) {
+      els.minimapLabel.textContent = activeBiome.shortLabel || 'Meadow';
     }
 
     ctx.fillStyle = 'rgba(18, 30, 14, 0.16)';

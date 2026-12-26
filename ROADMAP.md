@@ -19,10 +19,10 @@ Gate: Eeson completes Session 1 in 8-12 min, no adult help after first run.
 Gate: child chooses a reward goal and returns next day.
 
 ## Phase 3 — Map 2: Arctic Pairs
-- [ ] Data-driven map/monster definitions refactor
-- [ ] Arctic background WebP, penguin/seal/fox monsters, boss
-- [ ] Ice slide mini-game, x2 doubles focus, NPC dialogue
-- [ ] Lazy-load map assets
+- [x] Data-driven map/monster definitions refactor
+- [x] Arctic background WebP, penguin/seal/fox monsters, boss
+- [x] Ice slide mini-game, x2 doubles focus, NPC dialogue
+- [x] Lazy-load map assets
 
 Gate: new map added mostly by data, not engine rewrite.
 

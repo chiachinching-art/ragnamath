@@ -5,6 +5,7 @@
 (function () {
   'use strict';
 
+  const Biomes = window.StarlightBiomes;
   const Assets = window.StarlightAssets;
   const Audio = window.StarlightAudio;
   const Storage = window.StarlightStorage;
@@ -49,20 +50,34 @@
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   }
 
-  function startSession(multiplier, opts) {
+  async function startSession(multiplier, opts) {
     const options = opts || {};
     UI.closeAllOverlays();
     if (gameState && !options.skipHeroSync && Entities.syncHeroToStorage) {
       Entities.syncHeroToStorage(gameState);
     }
-    MathEngine.setActiveSession(multiplier);
 
-    gameState = Entities.createGameState(multiplier);
+    const targetBiomeId =
+      options.biomeId ||
+      (MathEngine.getActiveBiome ? MathEngine.getActiveBiome() : 'windmill_meadow');
+    const biome = Biomes ? Biomes.getBiome(targetBiomeId) : null;
+
+    MathEngine.setActiveSession(multiplier);
+    if (MathEngine.setActiveBiome && biome) {
+      MathEngine.setActiveBiome(biome.id);
+    }
+
+    if (biome && Assets.ensureBiomeLoaded) {
+      await Assets.ensureBiomeLoaded(biome);
+    }
+
+    gameState = Entities.createGameState(multiplier, biome ? biome.id : targetBiomeId);
 
     const info = MathEngine.getSessionInfo(multiplier);
     const firstZone = Missions.getActiveZone(gameState.mission);
+    const biomeLabel = biome ? `${biome.icon} ${biome.name}` : info.title;
     if (!options.silentToast) {
-      UI.showToast(`${info.icon} ${info.title} — Clear Zone #${firstZone.number} to unlock the first clue!`);
+      UI.showToast(`${biomeLabel} (×${multiplier}) — Clear Zone #${firstZone.number} to unlock the first clue!`);
     }
   }
 
@@ -217,13 +232,15 @@
       const wpt = World.screenToWorld(e.clientX - rect.left, e.clientY - rect.top);
       cursorWorld = wpt;
 
-      // 1. Tap Owl Sage when nearby -> Open Spellbook
+      // 1. Tap Biome NPC when nearby -> Open Spellbook
       const owl = World.LANDMARKS.owlSage;
       if (Math.hypot(wpt.x - owl.x, wpt.y - owl.y) < 0.055) {
         if (Math.hypot(gameState.hero.x - owl.x, gameState.hero.y - owl.y) < 0.16) {
           UI.openSpellbook(gameState);
         } else {
-          UI.showToast('🦉 Walk closer to Owl Sage with the joystick to open the Spellbook!');
+          const hint = (gameState.biome && gameState.biome.assets && gameState.biome.assets.npcHint) ||
+            '🦉 Walk closer to Owl Sage with the joystick to open the Spellbook!';
+          UI.showToast(hint);
         }
         return;
       }
@@ -235,7 +252,10 @@
           if (Math.hypot(gameState.hero.x - ch.x, gameState.hero.y - ch.y) < 0.11) {
             triggerChestLock();
           } else {
-            UI.showToast('🍄 Use the Giant Bounce Mushroom on the left to reach the Island Chest!');
+            const padHint =
+              (World.LANDMARKS.bounceMushroom && World.LANDMARKS.bounceMushroom.hintToast) ||
+              '🍄 Use the Giant Bounce Mushroom on the left to reach the Island Chest!';
+            UI.showToast(padHint);
           }
         }
       }
@@ -431,7 +451,7 @@
       onHealTap: triggerHeal,
       onOpenSpellbook: () => UI.openSpellbook(gameState),
       onOpenSettings: () => UI.openSettings(debugMode),
-      onSwitchSession: (m) => startSession(m),
+      onSwitchSession: (m, biomeId) => startSession(m, biomeId ? { biomeId } : undefined),
       onDebugToggled: (val) => {
         debugMode = !!val;
       },
@@ -449,12 +469,16 @@
       UI.setLoadingProgress(1, 1, 'ready');
     }
 
-    startSession(MathEngine.getActiveSession());
+    await startSession(MathEngine.getActiveSession(), { biomeId: MathEngine.getActiveBiome ? MathEngine.getActiveBiome() : 'windmill_meadow' });
 
     if (Storage && Storage.subscribe) {
       Storage.subscribe((save, reason) => {
         if (reason === 'import' || reason === 'reset') {
-          startSession(MathEngine.getActiveSession(), { skipHeroSync: true, silentToast: true });
+          startSession(MathEngine.getActiveSession(), {
+            biomeId: MathEngine.getActiveBiome ? MathEngine.getActiveBiome() : 'windmill_meadow',
+            skipHeroSync: true,
+            silentToast: true,
+          });
         }
       });
     }
@@ -470,6 +494,7 @@
         debugMode = !!v;
       },
       startSession,
+      biomes: Biomes,
       storage: Storage,
       world: World,
       missions: Missions,

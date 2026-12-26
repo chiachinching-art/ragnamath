@@ -134,9 +134,9 @@
           <button id="muteBtn" class="wood-icon-btn" type="button" title="Toggle Sound">🔊</button>
           <button id="fullscreenBtn" class="wood-icon-btn" type="button" title="Toggle Fullscreen">⛶</button>
         </div>
-        <div class="minimap-frame" title="Numbered Meadow Map">
+        <div class="minimap-frame" title="Numbered World Map">
           <canvas id="minimapCanvas" width="136" height="136"></canvas>
-          <span class="minimap-label">Meadow</span>
+          <span id="minimapLabel" class="minimap-label">Meadow</span>
         </div>
       </div>
 
@@ -245,6 +245,7 @@
             <span>🔓 Unlock All</span>
           </label>
         </div>
+        <div id="biomeSelectorRow" class="biome-selector-row" aria-label="Choose World Biome"></div>
         <div id="sessionsGrid" class="sessions-grid"></div>
       </div>
     </div>
@@ -384,6 +385,7 @@
   </div>
 
   <!-- Modular Game Scripts (no build step required) -->
+  <script src="js/biomes.js"></script>
   <script src="js/assets.js"></script>
   <script src="js/audio.js"></script>
   <script src="js/storage.js"></script>

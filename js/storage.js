@@ -42,6 +42,7 @@ window.StarlightStorage = (function () {
         mastery: {},
         sessions: {
           activeSession: 1,
+          activeBiome: 'windmill_meadow',
           unlockedMax: 1,
           unlockAll: false,
           starsBySession: {},
@@ -118,6 +119,10 @@ window.StarlightStorage = (function () {
       base.math.mastery = sanitizeMastery(raw.math.mastery);
       if (isPlainObject(raw.math.sessions)) {
         base.math.sessions.activeSession = clampInt(raw.math.sessions.activeSession, 1, 10, 1);
+        base.math.sessions.activeBiome =
+          typeof raw.math.sessions.activeBiome === 'string' && raw.math.sessions.activeBiome.trim()
+            ? raw.math.sessions.activeBiome.trim()
+            : 'windmill_meadow';
         base.math.sessions.unlockedMax = clampInt(raw.math.sessions.unlockedMax, 1, 10, 1);
         base.math.sessions.unlockAll = !!raw.math.sessions.unlockAll;
         base.math.sessions.starsBySession = sanitizeStarsBySession(raw.math.sessions.starsBySession);

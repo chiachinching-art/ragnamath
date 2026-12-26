@@ -45,6 +45,7 @@ window.StarlightMath = (function () {
   let mastery = {};
   let sessionProgress = {
     activeSession: 1,
+    activeBiome: 'windmill_meadow',
     unlockedMax: 1,
     unlockAll: false,
     starsBySession: {},
@@ -64,6 +65,7 @@ window.StarlightMath = (function () {
       const s = savedMath.sessions || {};
       sessionProgress = {
         activeSession: clampSession(s.activeSession || 1),
+        activeBiome: typeof s.activeBiome === 'string' && s.activeBiome ? s.activeBiome : 'windmill_meadow',
         unlockedMax: clampSession(s.unlockedMax || 1),
         unlockAll: !!s.unlockAll,
         starsBySession: Object.assign({}, s.starsBySession || {}),
@@ -77,6 +79,7 @@ window.StarlightMath = (function () {
       }
       sessionProgress = {
         activeSession: 1,
+        activeBiome: 'windmill_meadow',
         unlockedMax: 1,
         unlockAll: false,
         starsBySession: {},
@@ -230,6 +233,7 @@ window.StarlightMath = (function () {
     });
     sessionProgress = {
       activeSession: 1,
+      activeBiome: 'windmill_meadow',
       unlockedMax: 1,
       unlockAll: false,
       starsBySession: {},
@@ -541,6 +545,15 @@ window.StarlightMath = (function () {
     getActiveSession() {
       return sessionProgress.activeSession;
     },
+    getActiveBiome() {
+      return sessionProgress.activeBiome || 'windmill_meadow';
+    },
+    setActiveBiome(biomeId) {
+      const next = typeof biomeId === 'string' && biomeId ? biomeId : 'windmill_meadow';
+      sessionProgress.activeBiome = next;
+      saveState();
+      return sessionProgress.activeBiome;
+    },
     getSessionInfo,
     setActiveSession(m) {
       sessionProgress.activeSession = clampSession(m);
@@ -551,6 +564,7 @@ window.StarlightMath = (function () {
     getSessionProgress() {
       return {
         activeSession: sessionProgress.activeSession,
+        activeBiome: sessionProgress.activeBiome || 'windmill_meadow',
         unlockedMax: sessionProgress.unlockedMax,
         unlockAll: sessionProgress.unlockAll,
         starsBySession: Object.assign({}, sessionProgress.starsBySession),

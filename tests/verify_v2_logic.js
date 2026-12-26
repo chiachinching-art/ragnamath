@@ -690,5 +690,89 @@ test('Storage Hardening: strict session keys, updateSection draft mutation, futu
   );
 });
 
+// ---------------- Phase 3: Data-Driven Biomes & Arctic Pairs (Map 2) ----------------
+test('Arctic Pairs (Map 2): Data-driven biome walkability, rope bridge, penguins/seals/foxes, King Glacius boss & WebP assets', () => {
+  const sb = createSandbox();
+  sb.StarlightAssets = { get: () => null, getAnchor: () => ({ cx: 0.5, footY: 0.9 }), getWhiteFlash: () => null };
+  sb.StarlightAudio = {
+    swordSwing() {}, hitPop() {}, boing() {}, bounceLaunch() {}, coin() {}, apple() {},
+    starCard() {}, skillOpen() {}, skillBlast() {}, critFanfare() {}, wrongBonk() {},
+    hintChime() {}, chestOpen() {}, bossWarning() {}, levelUp() {},
+  };
+  loadScript(sb, 'js/biomes.js');
+  loadScript(sb, 'js/storage.js');
+  loadScript(sb, 'js/mathEngine.js');
+  loadScript(sb, 'js/world.js');
+  loadScript(sb, 'js/missions.js');
+  loadScript(sb, 'js/entities.js');
+
+  const B = sb.StarlightBiomes;
+  const W = sb.StarlightWorld;
+  const M = sb.StarlightMath;
+  const MS = sb.StarlightMissions;
+  const E = sb.StarlightEntities;
+
+  const arctic = B.getBiome('arctic_pairs');
+  assert.strictEqual(arctic.id, 'arctic_pairs');
+  assert.strictEqual(arctic.recommendedMultiplier, 2);
+
+  // Switch World to Arctic Pairs and verify all landmarks, zones, crates, and bridge!
+  W.setBiome('arctic_pairs');
+  assert.strictEqual(W.isWalkable(arctic.landmarks.heroSpawn.x, arctic.landmarks.heroSpawn.y), true, 'Arctic heroSpawn must be walkable');
+  assert.strictEqual(W.isWalkable(arctic.landmarks.owlSage.x, arctic.landmarks.owlSage.y), true, 'Arctic Snowy Owl spot must be walkable');
+  assert.strictEqual(W.isWalkable(arctic.landmarks.bounceMushroom.x, arctic.landmarks.bounceMushroom.y), true, 'Arctic Ice Slide pad must be walkable');
+  assert.strictEqual(W.isWalkable(arctic.landmarks.riverIsland.cx, arctic.landmarks.riverIsland.cy), true, 'Arctic snow island must be walkable');
+  assert.strictEqual(W.isWalkable(arctic.landmarks.islandReturnPad.target.x, arctic.landmarks.islandReturnPad.target.y), true, 'Arctic return pad landing must be walkable');
+  arctic.missionZones.forEach((z) => {
+    assert.strictEqual(W.isWalkable(z.x, z.y), true, `Arctic Zone ${z.id} (${z.x},${z.y}) must be walkable`);
+    assert.strictEqual(W.pointInIsland(z.x, z.y), false, `Arctic Zone ${z.id} must not be on snow island`);
+  });
+  arctic.crateSpots.forEach((c, idx) => {
+    assert.strictEqual(W.isWalkable(c.x, c.y), true, `Arctic crate ${idx} must be walkable`);
+  });
+
+  // Unbroken walkable path across Arctic Rope Bridge West (0.55, 0.51) -> East Zone F (0.82, 0.54)
+  for (let i = 0; i <= 30; i++) {
+    const t = i / 30;
+    const x = 0.55 + (0.82 - 0.55) * t;
+    const y = 0.51 + (0.54 - 0.51) * t;
+    assert.strictEqual(W.isWalkable(x, y), true, `Arctic rope bridge must be walkable at (${x.toFixed(3)}, ${y.toFixed(3)})`);
+  }
+  assert.strictEqual(W.isWalkable(0.65, 0.20), false, 'Open Aurora Pond water must stay blocked');
+
+  // Create Arctic Pairs game state -> Stage 1 spawns Waddle Penguins, Stage 5 spawns King Glacius boss
+  const st = E.createGameState(2, 'arctic_pairs');
+  assert.strictEqual(st.biomeId, 'arctic_pairs');
+  assert.strictEqual(st.monsters.length, 2);
+  assert.strictEqual(st.monsters[0].sprite, 'monster_penguin');
+
+  const bossZone = st.mission.zones[0];
+  E.spawnStageSquad(st, bossZone, MS.getWaveTemplate(4, 'arctic_pairs'));
+  assert.ok(st.boss && st.boss.isBoss, 'Arctic Stage 5 must spawn boss');
+  assert.strictEqual(st.boss.name, 'King Glacius');
+  assert.strictEqual(st.boss.sprite, 'boss_polar_bear');
+  assert.ok(st.boss.taunt.text.includes('Ice Shield'), 'King Glacius must use Arctic taunt');
+
+  // Active biome persistence in StarlightStorage
+  M.setActiveBiome('arctic_pairs');
+  assert.strictEqual(sb.StarlightStorage.getSave().math.sessions.activeBiome, 'arctic_pairs');
+
+  // Verify compressed Arctic WebP files exist with clean web budgets
+  const expectedWebps = [
+    { file: 'map_arctic_pairs.webp', maxBytes: 750 * 1024 },
+    { file: 'monster_penguin.webp', maxBytes: 90 * 1024 },
+    { file: 'monster_seal.webp', maxBytes: 90 * 1024 },
+    { file: 'monster_fox.webp', maxBytes: 90 * 1024 },
+    { file: 'boss_polar_bear.webp', maxBytes: 90 * 1024 },
+    { file: 'npc_snowy_owl.webp', maxBytes: 90 * 1024 },
+  ];
+  expectedWebps.forEach(({ file, maxBytes }) => {
+    const p = path.join(root, 'assets', file);
+    assert.ok(fs.existsSync(p), `Missing converted asset: assets/${file}`);
+    const sz = fs.statSync(p).size;
+    assert.ok(sz > 1000 && sz <= maxBytes, `Asset ${file} size ${sz}B outside expected range`);
+  });
+});
+
 console.log(`SUMMARY: ${passed} passed, ${failed} failed`);
 if (failed > 0) process.exit(1);
