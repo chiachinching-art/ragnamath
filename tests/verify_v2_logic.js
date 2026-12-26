@@ -1062,5 +1062,56 @@ test('Mushroom Forest (Map 3): Walkable zones, log bridge crossing, Firefly/Frog
   assert.ok(Col.getSummary().total >= 12, 'Album must auto-include Mushroom Forest monsters');
 });
 
+// ---------------- Content Expansion 2: Crystal Cave (Map 4) ----------------
+test('Crystal Cave (Map 4): Walkable zones, crystal bridge, Bat/Mole/Golem/Emperor Prism-Golem & Album integration', () => {
+  const sb = createSandbox();
+  sb.StarlightAssets = { get: () => null, getAnchor: () => ({ cx: 0.5, footY: 0.9 }), getWhiteFlash: () => null };
+  sb.StarlightAudio = {
+    swordSwing() {}, hitPop() {}, boing() {}, bounceLaunch() {}, coin() {}, apple() {},
+    starCard() {}, skillOpen() {}, skillBlast() {}, critFanfare() {}, wrongBonk() {},
+    hintChime() {}, chestOpen() {}, bossWarning() {}, levelUp() {},
+  };
+  loadScript(sb, 'js/biomes.js');
+  loadScript(sb, 'js/storage.js');
+  loadScript(sb, 'js/collection.js');
+  loadScript(sb, 'js/mathEngine.js');
+  loadScript(sb, 'js/world.js');
+  loadScript(sb, 'js/missions.js');
+  loadScript(sb, 'js/entities.js');
+
+  const B = sb.StarlightBiomes;
+  const W = sb.StarlightWorld;
+  const MS = sb.StarlightMissions;
+  const E = sb.StarlightEntities;
+  const Col = sb.StarlightCollection;
+
+  const cave = B.getBiome('crystal_cave');
+  assert.strictEqual(cave.id, 'crystal_cave');
+  assert.strictEqual(cave.order, 4);
+  assert.strictEqual(cave.recommendedMultiplier, 4);
+
+  W.setBiome('crystal_cave');
+  cave.missionZones.forEach((z) => {
+    assert.strictEqual(W.isWalkable(z.x, z.y), true, `Cave Zone ${z.id} must be walkable`);
+    assert.strictEqual(W.pointInIsland(z.x, z.y), false);
+  });
+  for (let i = 0; i <= 25; i++) {
+    const t = i / 25;
+    const x = 0.55 + (0.83 - 0.55) * t;
+    const y = 0.51 + (0.52 - 0.51) * t;
+    assert.strictEqual(W.isWalkable(x, y), true, `Crystal bridge must be walkable at (${x.toFixed(3)}, ${y.toFixed(3)})`);
+  }
+  assert.strictEqual(W.isWalkable(0.65, 0.20), false, 'Geode Lake water must stay blocked');
+
+  const st = E.createGameState(4, 'crystal_cave');
+  assert.strictEqual(st.biomeId, 'crystal_cave');
+  assert.strictEqual(st.monsters[0].sprite, 'monster_bat');
+
+  E.spawnStageSquad(st, st.mission.zones[0], MS.getWaveTemplate(4, 'crystal_cave'));
+  assert.strictEqual(st.boss.name, 'Emperor Prism-Golem');
+  assert.strictEqual(st.boss.sprite, 'boss_crystal_wyrm');
+  assert.ok(Col.getSummary().total >= 16, 'Album must auto-include Crystal Cave monsters');
+});
+
 console.log(`SUMMARY: ${passed} passed, ${failed} failed`);
 if (failed > 0) process.exit(1);

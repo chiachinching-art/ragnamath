@@ -49,6 +49,10 @@
 - **Data-Driven Biome (`js/biomes.js`, `js/assets.js`):** Added `mushroom_forest` (×3 Triple-Star focus, Firefly Pond Island, Mega Bounce Cap trampoline, Log Bridge, glowing spore ambient weather, Puffcap Guide NPC, Lantern Firefly, Bouncy Bog-Frog, Swirl-Shell Snail, and **King Sporecap** 2-phase boss) using clean styled SVG placeholders.
 - **Verification:** `20 passed, 0 failed` (`node tests/verify_v2_logic.js`), syntax clean, browser smoke check passed (`0` console errors, `0` failed requests, `12/12` album images loaded, combat + discovery verified on desktop `1280×720` & mobile `844×390`).
 
+### Package 8: Content Expansion — Crystal Cave (Map 4)
+- **Data-Driven Biome (`js/biomes.js`, `js/assets.js`):** Added `crystal_cave` (×4 Double-Double focus, Geode Island, Crystal Warp pad, Crystal Bridge, crystal-glint ambient weather, Professor Geode NPC, Echo Star-Bat, Gem-Miner Mole, Prism Golem, and **Emperor Prism-Golem** 2-phase boss) using clean styled SVG placeholders.
+- **Verification:** `21 passed, 0 failed` (`node tests/verify_v2_logic.js`), syntax clean, browser smoke check passed (`0` console errors, `0` failed requests, `16/16` album images loaded, combat + discovery verified on desktop `1280×720` & mobile `844×390`).
+
 ## Needed Art (To Generate Next)
 All new biomes below are 100% playable right now using temporary SVG placeholders. Once generated, drop compressed `.webp` files into `assets/` and remove `placeholderOnly: true` in `js/assets.js`.
 
@@ -59,6 +63,14 @@ All new biomes below are 100% playable right now using temporary SVG placeholder
 - `assets/monster_snail.webp` — `512×512` RGBA transparent WebP (`<60KB`), cute smiling forest snail with a glowing purple spiral shell.
 - `assets/boss_mushroom_king.webp` — `512×512` RGBA transparent WebP (`<80KB`), cheerful giant spotted toadstool monarch wearing a golden crown.
 - `assets/npc_mushroom_sprite.webp` — `512×512` RGBA transparent WebP (`<60KB`), friendly Puffcap mushroom guide NPC holding a glowing lantern.
+
+### Biome 4 — Crystal Cave (storybook hand-painted RPG style)
+- `assets/map_crystal_cave.webp` — `2688×1512` (16:9, RGB, `<550KB`), top-down amethyst & sapphire crystal cavern with crystal spire cluster NW (`0.08–0.30, 0.05–0.24`), subterranean geode lake & island NE (`cx: 0.77, cy: 0.20`), glowing stream east, crystal bridge (`0.56–0.80, 0.45–0.58`), and open cavern clearings.
+- `assets/monster_bat.webp` — `512×512` RGBA transparent WebP (`<60KB`), cute friendly violet Echo Star-Bat with glowing ear tufts.
+- `assets/monster_mole.webp` — `512×512` RGBA transparent WebP (`<60KB`), cute Gem-Miner Mole wearing a golden lantern helmet holding a crystal.
+- `assets/monster_crystal_golem.webp` — `512×512` RGBA transparent WebP (`<60KB`), friendly chunky blue-violet Prism Golem with sparkling quartz shoulders.
+- `assets/boss_crystal_wyrm.webp` — `512×512` RGBA transparent WebP (`<80KB`), crowned giant Emperor Prism-Golem boss with amethyst & rainbow crystal aura.
+- `assets/npc_gem_gnome.webp` — `512×512` RGBA transparent WebP (`<60KB`), friendly Professor Geode wizard-gnome with crystal spectacles.
 
 ## Rules
 - Keep vanilla HTML/CSS/JS, no build step, WebP assets, initial load `<2MB`.

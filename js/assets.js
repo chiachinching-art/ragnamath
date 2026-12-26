@@ -128,6 +128,52 @@ window.StarlightAssets = (function () {
       anchor: { cx: 0.5, footY: 0.89 },
       svgSpec: { bodyColor: '#9b72f2', accentColor: '#ffe994', emoji: '🍄' },
     },
+    // ---- Biome 4: Crystal Cave (Temporary Styled SVG Placeholders) ----
+    map_crystal_cave: {
+      key: 'map_crystal_cave',
+      placeholderOnly: true,
+      isMap: true,
+      anchor: { cx: 0.5, footY: 0.5 },
+      svgSpec: {
+        isMap: true,
+        label: 'Crystal Cave (Map 4)',
+        bg1: '#4d448f',
+        bg2: '#231c4a',
+        pathColor: '#8d84c9',
+        waterColor: '#56c7ff',
+        accentColor: '#e2a8ff',
+      },
+    },
+    monster_bat: {
+      key: 'monster_bat',
+      placeholderOnly: true,
+      anchor: { cx: 0.5, footY: 0.88 },
+      svgSpec: { bodyColor: '#8a6bf2', accentColor: '#d9c2ff', emoji: '🦇' },
+    },
+    monster_mole: {
+      key: 'monster_mole',
+      placeholderOnly: true,
+      anchor: { cx: 0.5, footY: 0.88 },
+      svgSpec: { bodyColor: '#a67b5b', accentColor: '#ffe078', emoji: '⛏️' },
+    },
+    monster_crystal_golem: {
+      key: 'monster_crystal_golem',
+      placeholderOnly: true,
+      anchor: { cx: 0.5, footY: 0.89 },
+      svgSpec: { bodyColor: '#66d1ff', accentColor: '#e3b0ff', emoji: '💎' },
+    },
+    boss_crystal_wyrm: {
+      key: 'boss_crystal_wyrm',
+      placeholderOnly: true,
+      anchor: { cx: 0.5, footY: 0.90 },
+      svgSpec: { bodyColor: '#9b5ef5', accentColor: '#7be8ff', emoji: '💎', isBoss: true },
+    },
+    npc_gem_gnome: {
+      key: 'npc_gem_gnome',
+      placeholderOnly: true,
+      anchor: { cx: 0.5, footY: 0.89 },
+      svgSpec: { bodyColor: '#52b8f5', accentColor: '#fff099', emoji: '🧙' },
+    },
   };
 
   const ASSET_MANIFEST = CORE_MANIFEST;
