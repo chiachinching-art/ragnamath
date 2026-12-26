@@ -70,6 +70,7 @@ window.StarlightStorage = (function () {
         questDate: null,
         questProgress: 0,
         questClaimed: false,
+        rewardChoice: 'coins',
       },
     };
   }
@@ -187,6 +188,9 @@ window.StarlightStorage = (function () {
       base.daily.questDate = typeof raw.daily.questDate === 'string' ? raw.daily.questDate : null;
       base.daily.questProgress = clampInt(raw.daily.questProgress, 0, null, 0);
       base.daily.questClaimed = !!raw.daily.questClaimed;
+      base.daily.rewardChoice = ['coins', 'wands', 'stars'].includes(raw.daily.rewardChoice)
+        ? raw.daily.rewardChoice
+        : 'coins';
     }
 
     return base;

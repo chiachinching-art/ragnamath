@@ -59,6 +59,18 @@ window.StarlightUI = (function () {
       albumSummaryPill: document.getElementById('albumSummaryPill'),
       albumFilterTabs: document.getElementById('albumFilterTabs'),
       albumGrid: document.getElementById('albumGrid'),
+      dailyBtn: document.getElementById('dailyBtn'),
+      hudDailyCount: document.getElementById('hudDailyCount'),
+      dailyModal: document.getElementById('dailyModal'),
+      closeDailyBtn: document.getElementById('closeDailyBtn'),
+      dailyQuestTitle: document.getElementById('dailyQuestTitle'),
+      dailyQuestDesc: document.getElementById('dailyQuestDesc'),
+      dailyStreakPill: document.getElementById('dailyStreakPill'),
+      dailyProgressLabel: document.getElementById('dailyProgressLabel'),
+      dailyGraceHint: document.getElementById('dailyGraceHint'),
+      dailyBarFill: document.getElementById('dailyBarFill'),
+      dailyRewardsGrid: document.getElementById('dailyRewardsGrid'),
+      claimDailyBtn: document.getElementById('claimDailyBtn'),
 
       missionSessionTitle: document.getElementById('missionSessionTitle'),
       missionStagePips: document.getElementById('missionStagePips'),
@@ -471,6 +483,14 @@ window.StarlightUI = (function () {
     if (picked === problem.answer) {
       const speedCrit = !activeMath.usedHint && activeMath.critTimer > 0;
       MathEngine.recordResult(problem.ruleId, true, activeMath.usedHint);
+      if (window.StarlightDaily) {
+        const dRes = window.StarlightDaily.recordMathSolve(1);
+        if (dRes.justCompleted) {
+          showToast('🎁 Daily Quest Complete! Tap 🎯 to claim your chosen reward!');
+        } else if (dRes.graceUsed) {
+          showToast(`🛡️ Grace Day kept your ${dRes.streak}-day streak alive!`);
+        }
+      }
       const cb = activeMath.onSuccess;
       const skillType = activeMath.skillType;
       activeMath = null;
@@ -761,6 +781,9 @@ window.StarlightUI = (function () {
         }
       }
       MathEngine.recordResult(prob.ruleId, true, practiceState.usedHint);
+      if (window.StarlightDaily) {
+        window.StarlightDaily.recordMathSolve(1);
+      }
       els.practiceCoinsEarned.textContent = String(practiceState.coinsEarned);
       els.practiceFeedback.textContent = `✨ Awesome! ${prob.a} ${prob.op} ${prob.b} = ${prob.answer}! (+${reward} 🪙)`;
       els.practiceFeedback.style.color = '#1e8537';
@@ -1033,6 +1056,82 @@ window.StarlightUI = (function () {
     }
   }
 
+  /* ---------- Daily Quest & Gentle Streak Modal ---------- */
+  function openDailyModal() {
+    closeAllOverlays();
+    renderDailyModal();
+    if (els.dailyModal) els.dailyModal.classList.remove('hidden');
+    Audio.hintChime();
+  }
+
+  function closeDailyModal() {
+    if (els.dailyModal) els.dailyModal.classList.add('hidden');
+  }
+
+  function renderDailyModal() {
+    const Daily = window.StarlightDaily;
+    if (!Daily || !els.dailyRewardsGrid) return;
+    const st = Daily.syncForToday();
+
+    if (els.dailyQuestTitle) els.dailyQuestTitle.textContent = `${st.theme.icon} ${st.theme.title}`;
+    if (els.dailyQuestDesc) els.dailyQuestDesc.textContent = st.theme.desc;
+    if (els.dailyStreakPill) {
+      els.dailyStreakPill.textContent = `🔥 ${st.streak}-Day Streak · 🛡️ Grace Day`;
+    }
+    if (els.dailyProgressLabel) {
+      els.dailyProgressLabel.textContent = st.questClaimed
+        ? `🎉 All ${st.questTarget} / ${st.questTarget} spells complete — Reward Claimed!`
+        : `Today's Progress: ${st.questProgress} / ${st.questTarget} spells`;
+    }
+    if (els.dailyGraceHint) {
+      els.dailyGraceHint.textContent = st.graceActiveToday
+        ? '🛡️ Grace Day ready! Solve 1 spell today to keep your streak glowing!'
+        : '🛡️ Missing 1 day never breaks your streak!';
+    }
+    if (els.dailyBarFill) {
+      const pct = Math.min(100, Math.round((st.questProgress / Math.max(1, st.questTarget)) * 100));
+      els.dailyBarFill.style.width = `${pct}%`;
+    }
+
+    els.dailyRewardsGrid.innerHTML = '';
+    Daily.REWARD_OPTIONS.forEach((opt) => {
+      const selected = st.rewardChoice === opt.id;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `daily-reward-card${selected ? ' selected' : ''}`;
+      btn.dataset.rewardId = opt.id;
+      btn.disabled = st.questClaimed;
+      btn.innerHTML = `
+        <span class="dr-icon">${opt.icon}</span>
+        <span class="dr-title">${opt.title}</span>
+        <span class="dr-label">${opt.label}</span>
+        <span class="dr-desc">${opt.desc}</span>
+        <span class="dr-tag">${selected ? '✓ My Goal' : 'Choose'}</span>
+      `;
+      btn.addEventListener('click', () => {
+        Daily.setRewardChoice(opt.id);
+        Audio.hintChime();
+        renderDailyModal();
+      });
+      els.dailyRewardsGrid.appendChild(btn);
+    });
+
+    if (els.claimDailyBtn) {
+      if (st.questClaimed) {
+        els.claimDailyBtn.disabled = true;
+        els.claimDailyBtn.textContent = '✓ Reward Claimed — See You Tomorrow!';
+      } else if (st.canClaim) {
+        const chosen = Daily.REWARD_OPTIONS.find((o) => o.id === st.rewardChoice) || Daily.REWARD_OPTIONS[0];
+        els.claimDailyBtn.disabled = false;
+        els.claimDailyBtn.textContent = `🎁 Claim ${chosen.icon} ${chosen.label}!`;
+      } else {
+        const left = st.questTarget - st.questProgress;
+        els.claimDailyBtn.disabled = true;
+        els.claimDailyBtn.textContent = `Solve ${left} More Spell${left === 1 ? '' : 's'} to Claim!`;
+      }
+    }
+  }
+
   function closeAllOverlays() {
     closeMathChallenge(true);
     closeSessionsModal();
@@ -1040,6 +1139,7 @@ window.StarlightUI = (function () {
     closeSpellbook();
     closeAlbumModal();
     closeShopModal();
+    closeDailyModal();
     closeSettings();
   }
 
@@ -1060,6 +1160,15 @@ window.StarlightUI = (function () {
     if (els.hudAlbumCount && window.StarlightCollection) {
       const colSum = window.StarlightCollection.getSummary();
       els.hudAlbumCount.textContent = `${colSum.discovered}/${colSum.total}`;
+    }
+    if (els.hudDailyCount && els.dailyBtn && window.StarlightDaily) {
+      const dSt = window.StarlightDaily.syncForToday();
+      els.dailyBtn.classList.toggle('daily-ready', !!dSt.canClaim);
+      els.hudDailyCount.textContent = dSt.canClaim
+        ? 'CLAIM!'
+        : dSt.questClaimed
+        ? `✓ ${dSt.streak}🔥`
+        : `${dSt.questProgress}/${dSt.questTarget}`;
     }
 
     // Top-Center Mission Plaque
@@ -1393,6 +1502,22 @@ window.StarlightUI = (function () {
       });
     }
 
+    // Daily Quest Modal
+    if (els.dailyBtn) els.dailyBtn.addEventListener('click', openDailyModal);
+    if (els.closeDailyBtn) els.closeDailyBtn.addEventListener('click', closeDailyModal);
+    if (els.claimDailyBtn) {
+      els.claimDailyBtn.addEventListener('click', () => {
+        if (!window.StarlightDaily) return;
+        const gs = getGameStateCb ? getGameStateCb() : null;
+        const res = window.StarlightDaily.claimReward(gs);
+        if (res.ok) {
+          Audio.levelUp();
+          showToast(`🎉 Daily Quest Reward Claimed: ${res.reward.icon} ${res.reward.label}!`);
+          renderDailyModal();
+        }
+      });
+    }
+
     // Settings Modal
     els.closeSettingsBtn.addEventListener('click', closeSettings);
     els.closeSettingsDoneBtn.addEventListener('click', closeSettings);
@@ -1540,6 +1665,8 @@ window.StarlightUI = (function () {
     closeAlbumModal,
     openShopModal,
     closeShopModal,
+    openDailyModal,
+    closeDailyModal,
     openVictoryModal,
     closeVictoryModal,
     openSpellbook,
@@ -1557,7 +1684,8 @@ window.StarlightUI = (function () {
         !els.sessionsModal.classList.contains('hidden') ||
         !els.victoryModal.classList.contains('hidden') ||
         (els.albumModal && !els.albumModal.classList.contains('hidden')) ||
-        (els.shopModal && !els.shopModal.classList.contains('hidden'))
+        (els.shopModal && !els.shopModal.classList.contains('hidden')) ||
+        (els.dailyModal && !els.dailyModal.classList.contains('hidden'))
       );
     },
   };

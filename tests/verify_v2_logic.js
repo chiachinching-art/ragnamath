@@ -874,5 +874,55 @@ test('Coin Shop: Purchase/equip cosmetics, stickers, 50/50 wand consumption, coi
   assert.strictEqual(Shop.isEquipped('cape', 'default'), true);
 });
 
+// ---------------- Core Feature 3: Daily Quest & Gentle Streak with Grace Day ----------------
+test('Daily Quest: 6-spell goal, child reward choice, consecutive streak, 1-day Grace Day protection & fresh start', () => {
+  const sb = createSandbox();
+  loadScript(sb, 'js/storage.js');
+  loadScript(sb, 'js/shop.js');
+  loadScript(sb, 'js/daily.js');
+
+  const Store = sb.StarlightStorage;
+  const Shop = sb.StarlightShop;
+  const Daily = sb.StarlightDaily;
+  const fakeState = { hero: { coins: 10, starCards: 0 } };
+  Store.updateHero({ coins: 10, starCards: 0 });
+
+  // Day 1: Choose 'wands' reward goal and solve 6 spells
+  Daily.setRewardChoice('wands');
+  let lastRes = null;
+  for (let i = 0; i < 6; i++) {
+    lastRes = Daily.recordMathSolve(1, '2026-12-26');
+  }
+  assert.strictEqual(lastRes.progress, 6);
+  assert.strictEqual(lastRes.justCompleted, true);
+  assert.strictEqual(lastRes.streak, 1);
+
+  const claim1 = Daily.claimReward(fakeState, '2026-12-26');
+  assert.strictEqual(claim1.ok, true);
+  assert.strictEqual(claim1.reward.id, 'wands');
+  assert.strictEqual(fakeState.hero.coins, 25, '+15 coins from wands reward');
+  assert.strictEqual(Shop.getFiftyFiftyCount(), 2, '+2 Star Wands from wands reward');
+  assert.strictEqual(Daily.claimReward(fakeState, '2026-12-26').ok, false, 'Cannot double-claim same day');
+
+  // Day 2 (consecutive): quest resets to 0/6, solving 1 spell increments streak to 2
+  const d2Sync = Daily.syncForToday('2026-12-27');
+  assert.strictEqual(d2Sync.questProgress, 0);
+  assert.strictEqual(d2Sync.questClaimed, false);
+  const d2Solve = Daily.recordMathSolve(1, '2026-12-27');
+  assert.strictEqual(d2Solve.streak, 2);
+  assert.strictEqual(d2Solve.graceUsed, false);
+
+  // Day 4 (missed 1 full day: Dec 28 -> gap = 2): Grace Day protects & increments streak to 3!
+  const d4Sync = Daily.syncForToday('2026-12-29');
+  assert.strictEqual(d4Sync.graceActiveToday, true);
+  const d4Solve = Daily.recordMathSolve(1, '2026-12-29');
+  assert.strictEqual(d4Solve.graceUsed, true, 'Missing 1 day must trigger Grace Day protection');
+  assert.strictEqual(d4Solve.streak, 3, 'Grace Day must preserve and increment streak');
+
+  // Day 8 (missed 3 days -> gap = 4): gentle fresh start at streak 1
+  const d8Solve = Daily.recordMathSolve(1, '2027-01-02');
+  assert.strictEqual(d8Solve.streak, 1, 'After 2+ missed days, starts gently fresh at 1');
+});
+
 console.log(`SUMMARY: ${passed} passed, ${failed} failed`);
 if (failed > 0) process.exit(1);

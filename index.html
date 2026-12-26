@@ -81,6 +81,10 @@
             <span class="currency-icon">🃏</span>
             <span id="hudAlbumCount">0/8</span>
           </button>
+          <button id="dailyBtn" class="currency-pill wood-pill hud-pill-btn daily-pill-btn" type="button" title="Daily Quest &amp; Gentle Streak (Q)">
+            <span class="currency-icon">🎯</span>
+            <span id="hudDailyCount">0/6</span>
+          </button>
         </div>
       </div>
 
@@ -382,6 +386,36 @@
       </div>
     </div>
 
+    <!-- Daily Quest & Gentle Streak Modal -->
+    <div id="dailyModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Daily Quest">
+      <div class="wood-panel daily-shell">
+        <button id="closeDailyBtn" class="modal-close-btn" type="button" aria-label="Close Daily Quest">✕</button>
+        <div class="album-header">
+          <div>
+            <h2 id="dailyQuestTitle" class="sessions-title">🎯 Daily Quest</h2>
+            <p id="dailyQuestDesc" class="sessions-subtitle">Solve 6 math spells anywhere in the world!</p>
+          </div>
+          <div id="dailyStreakPill" class="album-summary-pill">🔥 0-Day Streak · 🛡️ Grace Day</div>
+        </div>
+        <div class="daily-progress-card">
+          <div class="daily-progress-top">
+            <span id="dailyProgressLabel" class="daily-progress-label">Today's Progress: 0 / 6 spells</span>
+            <span id="dailyGraceHint" class="daily-grace-hint">🛡️ Missing 1 day never breaks your streak!</span>
+          </div>
+          <div class="daily-bar-track">
+            <div id="dailyBarFill" class="daily-bar-fill" style="width: 0%"></div>
+          </div>
+        </div>
+        <div class="daily-reward-section">
+          <h3 class="settings-heading">🎁 Choose Your Reward Goal:</h3>
+          <div id="dailyRewardsGrid" class="daily-rewards-grid"></div>
+        </div>
+        <div class="daily-footer">
+          <button id="claimDailyBtn" class="glossy-btn btn-green" type="button" disabled>Solve 6 Spells to Claim!</button>
+        </div>
+      </div>
+    </div>
+
     <!-- Settings Modal -->
     <div id="settingsModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Adventure Settings">
       <div class="wood-panel settings-shell">
@@ -439,6 +473,7 @@
   <script src="js/storage.js"></script>
   <script src="js/collection.js"></script>
   <script src="js/shop.js"></script>
+  <script src="js/daily.js"></script>
   <script src="js/mathEngine.js"></script>
   <script src="js/world.js"></script>
   <script src="js/missions.js"></script>

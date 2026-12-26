@@ -322,6 +322,16 @@
         return;
       }
 
+      if (key === 'q') {
+        const dailyEl = document.getElementById('dailyModal');
+        if (dailyEl && dailyEl.classList.contains('hidden')) {
+          UI.openDailyModal();
+        } else {
+          UI.closeDailyModal();
+        }
+        return;
+      }
+
       if (key === 'h' && !UI.isModalOpen()) {
         UI.toggleMathHint();
         return;
@@ -517,6 +527,7 @@
       biomes: Biomes,
       collection: window.StarlightCollection,
       shop: window.StarlightShop,
+      daily: window.StarlightDaily,
       storage: Storage,
       world: World,
       missions: Missions,

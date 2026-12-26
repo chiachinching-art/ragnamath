@@ -31,6 +31,11 @@
 - **UI & Persistence:** Top-left clickable `🪙 0 🛍️` pill (and hotkey `P`), 5 category tabs, live coin balance & equip state persisted in `StarlightStorage` (`shop.owned`, `shop.equipped`, `shop.consumables.fiftyFifty`, `collection.stickers`).
 - **Verification:** `16 passed, 0 failed` (`node tests/verify_v2_logic.js`), syntax clean, browser smoke check passed (`0` console errors, `0` failed requests, verified cape purchase/equip + wand purchase on desktop & mobile `844×390`).
 
+### Package 4: Daily Quest & Gentle Streak (`js/daily.js`)
+- **Features:** 6-spell Daily Quest (`5–10 min`), child-chosen reward goal (`Treasure Pouch +50🪙`, `Helper Wands +2🪄/+15🪙`, or `Star Collector +3⭐/+25🪙`), and gentle daily streak with automatic 1-day Grace Day protection (never punishes missed days).
+- **UI & Persistence:** Top-left `🎯 0/6` / `CLAIM!` pill (and hotkey `Q`), Daily Quest modal with progress bar & reward selector, persisted in `StarlightStorage` (`daily`).
+- **Verification:** `17 passed, 0 failed` (`node tests/verify_v2_logic.js`), syntax clean, browser smoke check passed (`0` console errors, `0` failed requests, verified reward selection + progress `0/6 → 1/6` + `🔥 1-Day Streak` on desktop & mobile `844×390`).
+
 ## Needed Art (To Generate Next)
 *(Will be populated as new placeholder biomes/content are added below.)*
 
