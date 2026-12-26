@@ -332,6 +332,16 @@
         return;
       }
 
+      if (key === 'v' && !UI.isModalOpen()) {
+        if (window.StarlightVoice && window.StarlightVoice.isSupported()) {
+          const on = window.StarlightVoice.toggle();
+          UI.showToast(on ? '🗣️ Voice Read-Aloud ON' : '🗣️ Voice Read-Aloud OFF');
+        } else {
+          UI.showToast('🗣️ Voice Read-Aloud is unavailable in this browser.');
+        }
+        return;
+      }
+
       if (key === 'h' && !UI.isModalOpen()) {
         UI.toggleMathHint();
         return;
@@ -528,6 +538,7 @@
       collection: window.StarlightCollection,
       shop: window.StarlightShop,
       daily: window.StarlightDaily,
+      voice: window.StarlightVoice,
       storage: Storage,
       world: World,
       missions: Missions,

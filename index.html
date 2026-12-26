@@ -204,6 +204,9 @@
             <div id="mathSkillBadge" class="math-skill-badge badge-strike">✦ STAR STRIKE</div>
             <div class="math-prompt-wrap">
               <div id="mathPromptText" class="math-prompt-text">1 × 4 = ?</div>
+              <button id="voiceSpeakBtn" class="voice-speak-btn" type="button" title="Read question aloud (V)">
+                🗣️
+              </button>
               <button id="fiftyFiftyBtn" class="wand-5050-btn hidden" type="button" title="Use 50/50 Star Wand to hide 1 wrong choice">
                 <span>🪄</span>
                 <span id="fiftyFiftyCount">0</span>
@@ -327,6 +330,7 @@
           <div id="practiceQuestionCard" class="practice-question-card">
             <div class="practice-prompt-row">
               <span id="practicePromptText" class="practice-prompt-text">1 × 4 = ?</span>
+              <button id="practiceVoiceBtn" class="voice-speak-btn" type="button" title="Read question aloud">🗣️</button>
               <button id="practiceHintBtn" class="hint-bulb-btn" type="button">💡 HINT</button>
             </div>
             <div id="practiceHintBox" class="practice-hint-box hidden">
@@ -435,6 +439,10 @@
             <span>🔊 Sound Effects</span>
             <input type="checkbox" id="settingsSoundToggle" checked />
           </label>
+          <label class="toggle-row" id="settingsVoiceRow">
+            <span id="settingsVoiceLabel">🗣️ Voice Read-Aloud (EN)</span>
+            <input type="checkbox" id="settingsVoiceToggle" />
+          </label>
           <label class="toggle-row">
             <span>🗺️ Calibration Debug Overlay (Key: D)</span>
             <input type="checkbox" id="settingsDebugToggle" />
@@ -478,6 +486,7 @@
   <script src="js/biomes.js"></script>
   <script src="js/assets.js"></script>
   <script src="js/audio.js"></script>
+  <script src="js/voice.js"></script>
   <script src="js/storage.js"></script>
   <script src="js/collection.js"></script>
   <script src="js/shop.js"></script>

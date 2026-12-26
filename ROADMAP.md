@@ -30,7 +30,7 @@ Gate: new map added mostly by data, not engine rewrite.
 - [x] Spaced repetition queue for missed facts
 - [x] Visual array hint, strategy hints, near-miss distractors
 - [ ] Parent PIN report: weak facts, stars per table, accuracy, time
-- [ ] Voice read-aloud EN, then BM/Chinese if needed
+- [x] Voice read-aloud EN, then BM/Chinese if needed
 
 Gate: weak fact accuracy improves over 3 short sessions.
 

@@ -2698,6 +2698,32 @@ body {
   color: #4f2207;
 }
 
+/* ---------- Voice Read-Aloud Button ---------- */
+.voice-speak-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 30px;
+  border-radius: 999px;
+  border: 2.5px solid #1e5f8a;
+  background: linear-gradient(180deg, #dff6ff 0%, #9ad9ff 100%);
+  font-size: 15px;
+  cursor: pointer;
+  box-shadow: 0 2px 0 #154566;
+  flex-shrink: 0;
+}
+
+.voice-speak-btn.voice-on {
+  background: linear-gradient(180deg, #98f5a8 0%, #3ec25d 100%);
+  border-color: #196b2c;
+  box-shadow: 0 2px 0 #124d20;
+}
+
+.voice-speak-btn:active {
+  transform: translateY(1px);
+}
+
 /* ---------- Animations ---------- */
 @keyframes pulseFloat {
   0%, 100% { transform: translateY(0); }

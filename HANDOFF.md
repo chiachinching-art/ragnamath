@@ -41,6 +41,10 @@
 - **Layout Polish:** Fixed desktop `.hud-top-center` width (`43.8px` clear gap from `#sessionsBtn`) and mobile landscape `#hintCard` scrolling/spacing.
 - **Verification:** `18 passed, 0 failed` (`node tests/verify_v2_logic.js`), syntax clean, browser smoke check & layout re-verification passed (`0` console errors, `0` failed requests on desktop `1280×720` & mobile `844×390`).
 
+### Package 6: Voice Reading Toggle (`js/voice.js`)
+- **Features:** Kid-friendly English read-aloud (`What is 3 times 7?`) via Web Speech API (`SpeechSynthesis`), Settings toggle (`#settingsVoiceToggle`), hotkey `V`, repeat-aloud speaker buttons (`#voiceSpeakBtn`, `#practiceVoiceBtn`), and graceful no-throw fallback when `SpeechSynthesis` is unavailable.
+- **Verification:** `19 passed, 0 failed` (`node tests/verify_v2_logic.js`), syntax clean, browser smoke check passed (`0` console errors, `0` failed requests on desktop `1280×720` & mobile `844×390`).
+
 ## Needed Art (To Generate Next)
 *(Will be populated as new placeholder biomes/content are added below.)*
 

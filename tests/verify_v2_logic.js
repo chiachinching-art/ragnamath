@@ -965,5 +965,46 @@ test('Smarter Learning: Commutative fact tracking, Leitner spaced repetition que
   assert.strictEqual(M.getWeakFacts(3).length, 0, 'Repeated unassisted mastery must graduate weak fact');
 });
 
+// ---------------- Core Feature 5: Voice Reading Toggle (Graceful Fallback) ----------------
+test('Voice Reading Toggle: Fails gracefully without SpeechSynthesis and speaks natural math when supported', () => {
+  // 1. Environment WITHOUT SpeechSynthesis -> never throws, reports unsupported
+  const sbNoVoice = createSandbox();
+  loadScript(sbNoVoice, 'js/voice.js');
+  const V0 = sbNoVoice.StarlightVoice;
+  assert.strictEqual(V0.isSupported(), false);
+  assert.strictEqual(V0.isEnabled(), false);
+  assert.strictEqual(V0.speakProblem({ a: 3, b: 7, op: '×' }).reason, 'unsupported');
+  assert.strictEqual(V0.stop(), false);
+  assert.strictEqual(V0.formatProblemForSpeech({ a: 3, b: 7, op: '×' }), 'What is 3 times 7?');
+  assert.strictEqual(V0.formatProblemForSpeech({ a: 9, b: 4, op: '−' }), 'What is 9 minus 4?');
+
+  // 2. Environment WITH mock SpeechSynthesis -> toggle persists, cancels prior & speaks cleanly
+  const sbVoice = createSandbox();
+  const spokenLog = [];
+  let cancelCount = 0;
+  sbVoice.SpeechSynthesisUtterance = function MockUtt(text) {
+    this.text = text;
+  };
+  sbVoice.speechSynthesis = {
+    cancel() { cancelCount += 1; },
+    speak(u) { spokenLog.push(u); },
+  };
+  loadScript(sbVoice, 'js/voice.js');
+  const V1 = sbVoice.StarlightVoice;
+  assert.strictEqual(V1.isSupported(), true);
+  assert.strictEqual(V1.isEnabled(), false, 'Off by default');
+  assert.strictEqual(V1.speakProblem({ a: 2, b: 6, op: '×' }).reason, 'disabled');
+
+  assert.strictEqual(V1.setEnabled(true), true);
+  const res = V1.speakProblem({ a: 2, b: 6, op: '×' });
+  assert.strictEqual(res.spoken, true);
+  assert.strictEqual(spokenLog.length, 1);
+  assert.strictEqual(spokenLog[0].text, 'What is 2 times 6?');
+  assert.ok(cancelCount >= 1);
+
+  assert.strictEqual(V1.toggle(), false);
+  assert.strictEqual(V1.isEnabled(), false);
+});
+
 console.log(`SUMMARY: ${passed} passed, ${failed} failed`);
 if (failed > 0) process.exit(1);

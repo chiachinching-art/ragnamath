@@ -52,6 +52,10 @@ window.StarlightUI = (function () {
       shopStickersTray: document.getElementById('shopStickersTray'),
       fiftyFiftyBtn: document.getElementById('fiftyFiftyBtn'),
       fiftyFiftyCount: document.getElementById('fiftyFiftyCount'),
+      voiceSpeakBtn: document.getElementById('voiceSpeakBtn'),
+      practiceVoiceBtn: document.getElementById('practiceVoiceBtn'),
+      settingsVoiceToggle: document.getElementById('settingsVoiceToggle'),
+      settingsVoiceLabel: document.getElementById('settingsVoiceLabel'),
       albumBtn: document.getElementById('albumBtn'),
       hudAlbumCount: document.getElementById('hudAlbumCount'),
       albumModal: document.getElementById('albumModal'),
@@ -435,9 +439,16 @@ window.StarlightUI = (function () {
 
     updateSpeedCritBar();
     updateFiftyFiftyButton();
+    if (els.voiceSpeakBtn && window.StarlightVoice) {
+      els.voiceSpeakBtn.classList.toggle('hidden', !window.StarlightVoice.isSupported());
+      els.voiceSpeakBtn.classList.toggle('voice-on', window.StarlightVoice.isEnabled());
+    }
     els.hudLayer.classList.add('math-active');
     els.mathOverlayStack.classList.remove('hidden');
     Audio.skillOpen();
+    if (window.StarlightVoice && window.StarlightVoice.isEnabled()) {
+      window.StarlightVoice.speakProblem(problem);
+    }
   }
 
   function updateFiftyFiftyButton() {
@@ -479,6 +490,7 @@ window.StarlightUI = (function () {
     els.mathBar.classList.add('hidden');
     els.hintCard.classList.add('hidden');
     els.mathOverlayStack.classList.add('hidden');
+    if (window.StarlightVoice) window.StarlightVoice.stop();
     if (cancelled && cb) cb();
   }
 
@@ -812,6 +824,14 @@ window.StarlightUI = (function () {
       btn.classList.remove('wrong-picked');
       btn.querySelector('.ans-val').textContent = prob.choices[idx];
     });
+
+    if (els.practiceVoiceBtn && window.StarlightVoice) {
+      els.practiceVoiceBtn.classList.toggle('hidden', !window.StarlightVoice.isSupported());
+      els.practiceVoiceBtn.classList.toggle('voice-on', window.StarlightVoice.isEnabled());
+      if (window.StarlightVoice.isEnabled()) {
+        window.StarlightVoice.speakProblem(prob);
+      }
+    }
   }
 
   function showPracticeHint() {
@@ -903,6 +923,16 @@ window.StarlightUI = (function () {
     closeAllOverlays();
     els.settingsModal.classList.remove('hidden');
     els.settingsSoundToggle.checked = !Audio.isMuted();
+    if (els.settingsVoiceToggle && window.StarlightVoice) {
+      const supported = window.StarlightVoice.isSupported();
+      els.settingsVoiceToggle.disabled = !supported;
+      els.settingsVoiceToggle.checked = supported && window.StarlightVoice.isEnabled();
+      if (els.settingsVoiceLabel) {
+        els.settingsVoiceLabel.textContent = supported
+          ? '🗣️ Voice Read-Aloud (EN)'
+          : '🗣️ Voice Read-Aloud (Unavailable in this browser)';
+      }
+    }
     els.settingsDebugToggle.checked = !!isDebugOn;
     els.settingsUnlockAllToggle.checked = !!MathEngine.getSessionProgress().unlockAll;
     if (els.saveCodeInput) els.saveCodeInput.value = '';
@@ -1464,6 +1494,22 @@ window.StarlightUI = (function () {
     });
 
     // Math Bar & Hint Card controls
+    if (els.voiceSpeakBtn) {
+      els.voiceSpeakBtn.addEventListener('click', () => {
+        if (!window.StarlightVoice || !activeMath) return;
+        if (!window.StarlightVoice.isSupported()) {
+          showToast('🗣️ Voice read-aloud is not supported in this browser.');
+          return;
+        }
+        window.StarlightVoice.speakProblem(activeMath.problem, { force: true });
+      });
+    }
+    if (els.practiceVoiceBtn) {
+      els.practiceVoiceBtn.addEventListener('click', () => {
+        if (!window.StarlightVoice || !practiceState || !practiceState.currentProblem) return;
+        window.StarlightVoice.speakProblem(practiceState.currentProblem, { force: true });
+      });
+    }
     if (els.fiftyFiftyBtn) els.fiftyFiftyBtn.addEventListener('click', triggerFiftyFifty);
     els.hintToggleBtn.addEventListener('click', toggleMathHint);
     els.closeHintBtn.addEventListener('click', () => {
@@ -1591,6 +1637,18 @@ window.StarlightUI = (function () {
       Audio.setMuted(muted);
       els.muteBtn.textContent = muted ? '🔇' : '🔊';
     });
+    if (els.settingsVoiceToggle) {
+      els.settingsVoiceToggle.addEventListener('change', () => {
+        if (!window.StarlightVoice) return;
+        const on = window.StarlightVoice.setEnabled(els.settingsVoiceToggle.checked);
+        if (on) {
+          window.StarlightVoice.speak('Voice reading is on! Ready for math adventure!', { force: true });
+          showToast('🗣️ Voice Read-Aloud ON');
+        } else {
+          showToast('🗣️ Voice Read-Aloud OFF');
+        }
+      });
+    }
     els.settingsDebugToggle.addEventListener('change', () => {
       if (onDebugToggledCb) onDebugToggledCb(els.settingsDebugToggle.checked);
     });
