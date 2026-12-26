@@ -7,6 +7,7 @@
 
   const Assets = window.StarlightAssets;
   const Audio = window.StarlightAudio;
+  const Storage = window.StarlightStorage;
   const MathEngine = window.StarlightMath;
   const World = window.StarlightWorld;
   const Missions = window.StarlightMissions;
@@ -48,23 +49,21 @@
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   }
 
-  function startSession(multiplier) {
+  function startSession(multiplier, opts) {
+    const options = opts || {};
     UI.closeAllOverlays();
+    if (gameState && !options.skipHeroSync && Entities.syncHeroToStorage) {
+      Entities.syncHeroToStorage(gameState);
+    }
     MathEngine.setActiveSession(multiplier);
-    const prevCoins = gameState ? gameState.hero.coins : 0;
-    const prevStars = gameState ? gameState.hero.starCards : 0;
-    const prevLevel = gameState ? gameState.hero.level : 1;
 
     gameState = Entities.createGameState(multiplier);
-    gameState.hero.coins = prevCoins;
-    gameState.hero.starCards = prevStars;
-    gameState.hero.level = prevLevel;
-    gameState.hero.maxHp = 120 + (prevLevel - 1) * 20;
-    gameState.hero.hp = gameState.hero.maxHp;
 
     const info = MathEngine.getSessionInfo(multiplier);
     const firstZone = Missions.getActiveZone(gameState.mission);
-    UI.showToast(`${info.icon} ${info.title} — Clear Zone #${firstZone.number} to unlock the first clue!`);
+    if (!options.silentToast) {
+      UI.showToast(`${info.icon} ${info.title} — Clear Zone #${firstZone.number} to unlock the first clue!`);
+    }
   }
 
   function openMonsterEncounter(monster) {
@@ -243,9 +242,19 @@
     });
   }
 
+  function isTypingTarget(el) {
+    if (!el || !el.tagName) return false;
+    const tag = el.tagName.toUpperCase();
+    return tag === 'INPUT' || tag === 'TEXTAREA' || !!el.isContentEditable;
+  }
+
   function setupKeyboard() {
     window.addEventListener('keydown', (e) => {
       const key = e.key.toLowerCase();
+      if (isTypingTarget(e.target)) {
+        if (key === 'escape') UI.closeAllOverlays();
+        return;
+      }
       Audio.unlock();
 
       if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].includes(key)) {
@@ -299,6 +308,10 @@
     window.addEventListener('keyup', (e) => {
       const key = e.key.toLowerCase();
       keys[key] = false;
+      if (isTypingTarget(e.target)) {
+        if (key === 'd') dHoldMoving = false;
+        return;
+      }
       if (key === 'd') {
         const heldMs = performance.now() - dDownTime;
         dHoldMoving = false;
@@ -438,6 +451,14 @@
 
     startSession(MathEngine.getActiveSession());
 
+    if (Storage && Storage.subscribe) {
+      Storage.subscribe((save, reason) => {
+        if (reason === 'import' || reason === 'reset') {
+          startSession(MathEngine.getActiveSession(), { skipHeroSync: true, silentToast: true });
+        }
+      });
+    }
+
     window.__STARLIGHT__ = {
       get state() {
         return gameState;
@@ -449,6 +470,7 @@
         debugMode = !!v;
       },
       startSession,
+      storage: Storage,
       world: World,
       missions: Missions,
       assets: Assets,

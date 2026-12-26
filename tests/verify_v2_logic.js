@@ -442,5 +442,253 @@ test('Bridge Crossing: Unbroken walkable path SW <-> Zone F and smooth cardinal 
   assert.ok(lx <= 0.62, `Holding Left on bridge should glide back to SW side (x <= 0.62), stopped at (${lx.toFixed(3)}, ${ly.toFixed(3)})`);
 });
 
+// ---------------- Phase 2 Task 1: Versioned Save Storage Engine ----------------
+test('Storage Versioning: default v1 schema, legacy migration, export/import, sanitization, reset, and fallible localStorage', () => {
+  // 1. Fresh default v1 save
+  const sb1 = createSandbox();
+  loadScript(sb1, 'js/storage.js');
+  const S1 = sb1.StarlightStorage;
+  assert.strictEqual(S1.STORAGE_KEY, 'starlight_save_v1');
+  assert.strictEqual(S1.SCHEMA_VERSION, 1);
+
+  const def = S1.getSave();
+  assert.strictEqual(def.schemaVersion, 1);
+  assert.deepStrictEqual(
+    JSON.parse(JSON.stringify(def.hero)),
+    { level: 1, xp: 0, xpNext: 100, coins: 0, starCards: 0 }
+  );
+  assert.strictEqual(def.math.sessions.activeSession, 1);
+  assert.strictEqual(def.math.sessions.unlockedMax, 1);
+  assert.strictEqual(def.math.sessions.unlockAll, false);
+  assert.ok(def.collection && typeof def.collection === 'object');
+  assert.ok(def.shop && def.shop.equipped && def.shop.equipped.cape === 'default');
+  assert.ok(def.daily && def.daily.streak === 0);
+
+  // 2. Legacy 2-key migration on first load
+  const sb2 = createSandbox();
+  sb2.localStorage.setItem(
+    'starlight_math_mastery_v1',
+    JSON.stringify({ x2: { correct: 8, misses: 1, stars: 2 } })
+  );
+  sb2.localStorage.setItem(
+    'starlight_session_progress_v2',
+    JSON.stringify({ activeSession: 3, unlockedMax: 4, unlockAll: false, starsBySession: { 1: 3, 2: 2 } })
+  );
+  loadScript(sb2, 'js/storage.js');
+  const S2 = sb2.StarlightStorage;
+  const migrated = S2.getSave();
+  assert.strictEqual(migrated.schemaVersion, 1);
+  assert.strictEqual(migrated.math.mastery.x2.correct, 8);
+  assert.strictEqual(migrated.math.mastery.x2.stars, 2);
+  assert.strictEqual(migrated.math.sessions.activeSession, 3);
+  assert.strictEqual(migrated.math.sessions.unlockedMax, 4);
+  assert.strictEqual(migrated.math.sessions.starsBySession[1], 3);
+  assert.strictEqual(migrated.math.sessions.starsBySession[2], 2);
+  assert.ok(sb2.localStorage.getItem('starlight_save_v1'), 'Migrated save must be persisted under starlight_save_v1');
+
+  // 3. Export -> Reset -> Import round-trip + subscriber notification
+  const events = [];
+  S2.subscribe((save, reason) => events.push({ reason, coins: save.hero.coins, active: save.math.sessions.activeSession }));
+  S2.updateHero({ coins: 75, starCards: 4, level: 3, xp: 40, xpNext: 182 });
+  const exported = S2.exportSaveString();
+  S2.resetSave();
+  assert.strictEqual(S2.getSave().hero.coins, 0, 'resetSave must zero hero coins');
+  assert.strictEqual(sb2.localStorage.getItem('starlight_math_mastery_v1'), null, 'resetSave must clear legacy mastery key');
+  assert.strictEqual(sb2.localStorage.getItem('starlight_session_progress_v2'), null, 'resetSave must clear legacy session key');
+
+  // Reloading after resetSave must NOT resurrect legacy data
+  const reloadedAfterReset = S2.loadSave();
+  assert.strictEqual(reloadedAfterReset.math.sessions.unlockedMax, 1);
+  assert.strictEqual(reloadedAfterReset.hero.coins, 0);
+
+  const impOk = S2.importSaveString(exported);
+  assert.strictEqual(impOk.ok, true);
+  assert.strictEqual(S2.getSave().hero.coins, 75);
+  assert.strictEqual(S2.getSave().hero.level, 3);
+  assert.strictEqual(S2.getSave().hero.starCards, 4);
+  assert.ok(events.some((e) => e.reason === 'reset') && events.some((e) => e.reason === 'import' && e.coins === 75));
+
+  // 4. Reject malformed, unrecognized, and future schemaVersion imports without touching valid save
+  const bad1 = S2.importSaveString('{bad json');
+  assert.strictEqual(bad1.ok, false);
+  assert.ok(bad1.error && bad1.error.length > 0);
+  const bad2 = S2.importSaveString('{}');
+  assert.strictEqual(bad2.ok, false);
+  const bad3 = S2.importSaveString(JSON.stringify({ schemaVersion: 99, hero: { coins: 999 } }));
+  assert.strictEqual(bad3.ok, false);
+  assert.strictEqual(S2.getSave().hero.coins, 75, 'Failed imports must leave existing save untouched');
+
+  // 5. Sanitize out-of-range/negative values on import
+  const dirty = JSON.stringify({
+    schemaVersion: 1,
+    hero: { coins: -20, level: 0, xp: -5, xpNext: 10, starCards: -2 },
+    math: { sessions: { activeSession: 99, unlockedMax: -3, unlockAll: 1, starsBySession: { 1: 8, 2: -1 } } },
+  });
+  const impDirty = S2.importSaveString(dirty);
+  assert.strictEqual(impDirty.ok, true);
+  assert.strictEqual(S2.getSave().hero.coins, 0);
+  assert.strictEqual(S2.getSave().hero.level, 1);
+  assert.strictEqual(S2.getSave().hero.xp, 0);
+  assert.strictEqual(S2.getSave().hero.xpNext, 100);
+  assert.strictEqual(S2.getSave().hero.starCards, 0);
+  assert.strictEqual(S2.getSave().math.sessions.activeSession, 10);
+  assert.strictEqual(S2.getSave().math.sessions.unlockedMax, 1);
+  assert.strictEqual(S2.getSave().math.sessions.starsBySession[1], 3);
+  assert.strictEqual(S2.getSave().math.sessions.starsBySession[2], 0);
+
+  // 6. Throwing localStorage degrades gracefully in memory
+  const sb3 = createSandbox();
+  sb3.localStorage = {
+    getItem() { throw new Error('Storage disabled'); },
+    setItem() { throw new Error('QuotaExceededError'); },
+    removeItem() { throw new Error('Storage disabled'); },
+  };
+  loadScript(sb3, 'js/storage.js');
+  const S3 = sb3.StarlightStorage;
+  S3.updateHero({ coins: 10 });
+  assert.strictEqual(S3.saveNow(), false);
+  assert.strictEqual(S3.getSave().hero.coins, 10);
+});
+
+// ---------------- Phase 2 Task 2: Hero & Math Storage Integration ----------------
+test('Hero & Math Storage Integration: persists session stars, coins, starCards, level/xp, and syncs live on import', () => {
+  const sb = createSandbox();
+  sb.StarlightAssets = { get: () => null, getAnchor: () => ({ cx: 0.5, footY: 0.9 }), getWhiteFlash: () => null };
+  sb.StarlightAudio = {
+    swordSwing() {}, hitPop() {}, boing() {}, bounceLaunch() {}, coin() {}, apple() {},
+    starCard() {}, skillOpen() {}, skillBlast() {}, critFanfare() {}, wrongBonk() {},
+    hintChime() {}, chestOpen() {}, bossWarning() {}, levelUp() {},
+  };
+  loadScript(sb, 'js/storage.js');
+  loadScript(sb, 'js/mathEngine.js');
+  loadScript(sb, 'js/world.js');
+  loadScript(sb, 'js/missions.js');
+  loadScript(sb, 'js/entities.js');
+
+  const S = sb.StarlightStorage;
+  const M = sb.StarlightMath;
+  const E = sb.StarlightEntities;
+
+  // 1. Completing a session writes into StarlightStorage
+  M.completeSession(1, 0);
+  assert.strictEqual(S.getSave().math.sessions.starsBySession[1], 3);
+  assert.strictEqual(S.getSave().math.sessions.unlockedMax, 2);
+
+  // 2. Hero currency & XP sync to StarlightStorage and hydrate into a fresh createGameState
+  const st1 = E.createGameState(1);
+  st1.hero.coins += 42;
+  st1.hero.starCards += 3;
+  st1.hero.level = 2;
+  st1.hero.xp = 35;
+  st1.hero.xpNext = 135;
+  E.syncHeroToStorage(st1);
+
+  assert.strictEqual(S.getSave().hero.coins, 42);
+  assert.strictEqual(S.getSave().hero.starCards, 3);
+  assert.strictEqual(S.getSave().hero.level, 2);
+
+  const st2 = E.createGameState(2);
+  assert.strictEqual(st2.hero.coins, 42, 'Fresh game state must hydrate saved coins');
+  assert.strictEqual(st2.hero.starCards, 3, 'Fresh game state must hydrate saved starCards');
+  assert.strictEqual(st2.hero.level, 2, 'Fresh game state must hydrate saved level');
+  assert.strictEqual(st2.hero.xp, 35, 'Fresh game state must hydrate saved xp');
+  assert.strictEqual(st2.hero.maxHp, 140, 'Fresh game state must scale maxHp from hydrated level');
+
+  // 3. Importing a modified save immediately updates StarlightMath via subscription
+  const importedPayload = JSON.stringify({
+    schemaVersion: 1,
+    hero: { level: 4, xp: 20, xpNext: 246, coins: 123, starCards: 9 },
+    math: {
+      mastery: { x3: { correct: 14, misses: 0, stars: 3 } },
+      sessions: { activeSession: 3, unlockedMax: 5, unlockAll: true, starsBySession: { 1: 3, 2: 3, 3: 2 } },
+    },
+  });
+  const imp = S.importSaveString(importedPayload);
+  assert.strictEqual(imp.ok, true);
+  assert.strictEqual(M.getActiveSession(), 3);
+  assert.strictEqual(M.getSessionProgress().unlockedMax, 5);
+  assert.strictEqual(M.getSessionProgress().unlockAll, true);
+  assert.strictEqual(M.getMastery('x3').stars, 3);
+
+  const st3 = E.createGameState(M.getActiveSession());
+  assert.strictEqual(st3.hero.coins, 123);
+  assert.strictEqual(st3.hero.level, 4);
+  assert.strictEqual(st3.hero.maxHp, 180);
+
+  // 4. Live reset sync updates StarlightMath immediately
+  S.resetSave();
+  assert.strictEqual(M.getActiveSession(), 1, 'resetSave must reset activeSession in StarlightMath');
+  assert.strictEqual(M.getSessionProgress().unlockedMax, 1, 'resetSave must reset unlockedMax in StarlightMath');
+  assert.strictEqual(M.getSessionProgress().unlockAll, false, 'resetSave must reset unlockAll in StarlightMath');
+  assert.strictEqual(M.getMastery('x3').stars, 0, 'resetSave must clear mastery stars in StarlightMath');
+});
+
+// ---------------- Phase 2 Review Hardening: Storage Edge Cases ----------------
+test('Storage Hardening: strict session keys, updateSection draft mutation, future-version write lock, v0/bad-version import', () => {
+  const sb = createSandbox();
+  loadScript(sb, 'js/storage.js');
+  const S = sb.StarlightStorage;
+
+  // 1. Out-of-range / non-integer starsBySession keys must be ignored, not clamped onto Session 1 or 10
+  const trickyKeys = JSON.stringify({
+    schemaVersion: 1,
+    math: {
+      sessions: {
+        activeSession: 2,
+        unlockedMax: 3,
+        starsBySession: { '1': 3, '0': 0, '': 0, '99': 3, '1.6': 2, foo: 3 },
+      },
+    },
+  });
+  const imp1 = S.importSaveString(trickyKeys);
+  assert.strictEqual(imp1.ok, true);
+  const stars = S.getSave().math.sessions.starsBySession;
+  assert.strictEqual(stars[1], 3, 'Invalid keys "0"/"" must not overwrite Session 1 stars');
+  assert.strictEqual(stars[10], undefined, 'Out-of-range key "99" must not award Session 10 stars');
+  assert.strictEqual(stars[2], undefined, 'Non-integer key "1.6" must be ignored');
+
+  // 2. updateSection supports object patches, mutating callbacks (even without return), and rejects unknown sections
+  S.updateSection('shop', (draft) => {
+    draft.owned.push('cape_star');
+    draft.equipped.cape = 'cape_star';
+  });
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(S.getSave().shop.owned)), ['cape_star']);
+  assert.strictEqual(S.getSave().shop.equipped.cape, 'cape_star');
+  S.updateSection('daily', { streak: 3, lastPlayedDate: '2026-12-26' });
+  assert.strictEqual(S.getSave().daily.streak, 3);
+  assert.strictEqual(S.getSave().daily.lastPlayedDate, '2026-12-26');
+  assert.throws(() => S.updateSection('unknown', {}), /Unsupported save section/);
+
+  // 3. v0/legacy JSON import migrates cleanly; invalid schemaVersion (-1, 1.5, "1") is rejected
+  const v0Json = JSON.stringify({
+    mastery: { x5: { correct: 12, misses: 0, stars: 3 } },
+    sessions: { activeSession: 5, unlockedMax: 6, starsBySession: { '5': 3 } },
+  });
+  assert.strictEqual(S.importSaveString(v0Json).ok, true);
+  assert.strictEqual(S.getSave().math.sessions.activeSession, 5);
+  assert.strictEqual(S.getSave().math.mastery.x5.stars, 3);
+
+  assert.strictEqual(S.importSaveString(JSON.stringify({ schemaVersion: -1 })).ok, false);
+  assert.strictEqual(S.importSaveString(JSON.stringify({ schemaVersion: 1.5 })).ok, false);
+  assert.strictEqual(S.importSaveString(JSON.stringify({ schemaVersion: '1' })).ok, false);
+  assert.strictEqual(S.getSave().math.sessions.activeSession, 5, 'Rejected invalid versions must keep current save');
+
+  // 4. Future-version save in localStorage must never be overwritten by loadSave() or saveNow()
+  const sbFuture = createSandbox();
+  const futureRaw = JSON.stringify({ schemaVersion: 2, hero: { coins: 999 } });
+  sbFuture.localStorage.setItem('starlight_save_v1', futureRaw);
+  sbFuture.localStorage.setItem('starlight_session_progress_v2', JSON.stringify({ activeSession: 4 }));
+  loadScript(sbFuture, 'js/storage.js');
+  const SF = sbFuture.StarlightStorage;
+  assert.strictEqual(SF.getSave().schemaVersion, 1, 'In-memory fallback should be safe v1');
+  SF.updateHero({ coins: 5 });
+  assert.strictEqual(SF.saveNow(), false, 'Write lock must prevent overwriting newer schemaVersion in localStorage');
+  assert.strictEqual(
+    sbFuture.localStorage.getItem('starlight_save_v1'),
+    futureRaw,
+    'Future-version save in localStorage must remain untouched'
+  );
+});
+
 console.log(`SUMMARY: ${passed} passed, ${failed} failed`);
 if (failed > 0) process.exit(1);

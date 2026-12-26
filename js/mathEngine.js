@@ -8,6 +8,10 @@ window.StarlightMath = (function () {
   const MASTERY_STORAGE_KEY = 'starlight_math_mastery_v1';
   const SESSION_STORAGE_KEY = 'starlight_session_progress_v2';
 
+  function getStorage() {
+    return typeof window !== 'undefined' && window.StarlightStorage ? window.StarlightStorage : null;
+  }
+
   const SESSIONS = [
     { multiplier: 1, ruleId: 'x1', icon: '🪞', title: '×1 Mirror Meadow', subtitle: 'Master the ×1 Mirror trick!', tintColor: 'rgba(255, 250, 220, 0.04)' },
     { multiplier: 2, ruleId: 'x2', icon: '🍎', title: '×2 Twin Trail', subtitle: 'Double every number across the meadow!', tintColor: 'rgba(255, 214, 228, 0.07)' },
@@ -48,29 +52,63 @@ window.StarlightMath = (function () {
   let recentPromptKeys = [];
 
   function loadState() {
-    try {
-      const rawMastery = localStorage.getItem(MASTERY_STORAGE_KEY);
-      mastery = rawMastery ? JSON.parse(rawMastery) : {};
-    } catch (_) {
+    const store = getStorage();
+    if (store) {
+      const savedMath = store.getSave().math || {};
       mastery = {};
+      if (savedMath.mastery && typeof savedMath.mastery === 'object') {
+        Object.keys(savedMath.mastery).forEach((k) => {
+          mastery[k] = Object.assign({}, savedMath.mastery[k]);
+        });
+      }
+      const s = savedMath.sessions || {};
+      sessionProgress = {
+        activeSession: clampSession(s.activeSession || 1),
+        unlockedMax: clampSession(s.unlockedMax || 1),
+        unlockAll: !!s.unlockAll,
+        starsBySession: Object.assign({}, s.starsBySession || {}),
+      };
+    } else {
+      try {
+        const rawMastery = localStorage.getItem(MASTERY_STORAGE_KEY);
+        mastery = rawMastery ? JSON.parse(rawMastery) : {};
+      } catch (_) {
+        mastery = {};
+      }
+      sessionProgress = {
+        activeSession: 1,
+        unlockedMax: 1,
+        unlockAll: false,
+        starsBySession: {},
+      };
+      try {
+        const rawSess = localStorage.getItem(SESSION_STORAGE_KEY);
+        if (rawSess) {
+          const parsed = JSON.parse(rawSess);
+          sessionProgress.activeSession = clampSession(parsed.activeSession || 1);
+          sessionProgress.unlockedMax = clampSession(parsed.unlockedMax || 1);
+          sessionProgress.unlockAll = !!parsed.unlockAll;
+          sessionProgress.starsBySession = parsed.starsBySession || {};
+        }
+      } catch (_) {}
     }
+
     SPELL_RULES.forEach((r) => {
       if (!mastery[r.id]) mastery[r.id] = { correct: 0, misses: 0, stars: 0 };
     });
+  }
 
-    try {
-      const rawSess = localStorage.getItem(SESSION_STORAGE_KEY);
-      if (rawSess) {
-        const parsed = JSON.parse(rawSess);
-        sessionProgress.activeSession = clampSession(parsed.activeSession || 1);
-        sessionProgress.unlockedMax = clampSession(parsed.unlockedMax || 1);
-        sessionProgress.unlockAll = !!parsed.unlockAll;
-        sessionProgress.starsBySession = parsed.starsBySession || {};
-      }
-    } catch (_) {}
+  function reloadFromStorage() {
+    recentPromptKeys = [];
+    loadState();
   }
 
   function saveState() {
+    const store = getStorage();
+    if (store) {
+      store.updateMath({ mastery, sessions: sessionProgress });
+      return;
+    }
     try {
       localStorage.setItem(MASTERY_STORAGE_KEY, JSON.stringify(mastery));
       localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(sessionProgress));
@@ -84,6 +122,9 @@ window.StarlightMath = (function () {
   }
 
   loadState();
+  if (getStorage()) {
+    getStorage().subscribe(() => reloadFromStorage());
+  }
 
   function randInt(min, max) {
     return Math.floor(Math.random() * (max - min + 1)) + min;
@@ -536,6 +577,7 @@ window.StarlightMath = (function () {
     recordResult,
     boostPracticeMastery,
     resetMastery,
+    reloadFromStorage,
     generateSessionProblem,
     generateProblem,
     generateForRule,

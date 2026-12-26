@@ -1,25 +1,27 @@
 # Handoff — Antigravity to Muse
 
-Branch: `main` (stable v3 + bridge crossing fix)
-Base: `4afe70e` (stable v3 merge of `muse/asset-sparky-evolution` + `muse/strategy-roadmap`)
+Branch: `feat/phase2-save-versioning` (Phase 2 foundation — save versioning + export/import)
+Base: `a1b4fcd` (`main` stable v3 + bridge crossing fix)
 
-## Done in this commit (Bridge Crossing Fix)
-- **Fixed sealed bridge exit & riverbank alignment in `js/world.js`:**
-  - Re-calibrated `RIVER_POLYGON` to follow the actual painted riverbanks and extended/aligned `BRIDGE_POLYGON` with the wooden planks & rope posts so both ends overlap cleanly onto dry dirt paths with zero invisible river seam (previously blocked around `(0.78, 0.25)`, making Zone F unreachable).
-- **Added smooth diagonal wall-sliding in `resolveMovement` (`js/world.js`):**
-  - Added angular wall-slide fallback (`±15°..73°` with `cos(θ)` step projection) so players glide smoothly across the ~42° diagonal wooden bridge even with single-axis (`ArrowRight`/`ArrowLeft`) or imprecise thumb-joystick input.
-- **Added regression test in `tests/verify_v2_logic.js`:**
-  - Verifies continuous SW↔NE bridge walkability, open-water blocking, reaching Zone F, and single-axis `Right`/`Left` gliding across the bridge.
-- **Verified live in browser (`1280×720`):** Debug Calibration Overlay aligns with the wooden bridge planks/posts and hero crosses cleanly both ways (including `ArrowRight` alone) with 0 console errors.
-- **Files touched:** `js/world.js`, `tests/verify_v2_logic.js`, `HANDOFF.md`.
-- **Tests:** `10 passed, 0 failed` (`node tests/verify_v2_logic.js`) + all 8 `js/*.js` files pass `node --check`.
+## Done on this branch (Phase 2 — Save Versioning & Export/Import)
+- **Versioned Save Engine (`js/storage.js` — `window.StarlightStorage`):**
+  - Single schema-versioned `localStorage` key (`starlight_save_v1`, `schemaVersion: 1`) with forward migration pipeline (`MIGRATIONS`), strict clamping/sanitization, and initialized Phase 2 sections (`hero`, `math`, `collection`, `shop`, `daily`).
+  - Automatic one-time migration from legacy `starlight_math_mastery_v1` and `starlight_session_progress_v2` keys; `resetSave()` clears primary + legacy keys so reload never resurrects wiped data.
+  - Safe atomic `importSaveString()` rejecting malformed JSON, unrecognized payloads, and future `schemaVersion > 1` without touching active progress; graceful in-memory fallback if `localStorage` is disabled or throws.
+- **Hero & Math Persistence (`js/mathEngine.js`, `js/entities.js`, `js/ui.js`, `js/main.js`):**
+  - Coins, Star Cards, Hero Level, XP, and derived max HP now persist across page reloads and session switches via `StarlightStorage`.
+  - Live `subscribe()` sync updates `StarlightMath` and active `gameState` immediately on import or reset.
+- **Settings Backup/Transfer & Reset UX (`index.html`, `css/style.css`, `js/ui.js`, `js/main.js`):**
+  - Added **Save Backup & Transfer (v1)** inside Settings supporting both `.json` file download/upload and copy-paste save code transfer, plus typing-target hotkey guards.
+  - Added two-tap confirmation (4s timeout) on `Reset Progress & Stars`.
+- **Files touched:** `js/storage.js`, `js/mathEngine.js`, `js/entities.js`, `js/ui.js`, `js/main.js`, `index.html`, `css/style.css`, `tests/verify_v2_logic.js`, `docs/superpowers/specs/2026-12-26-phase2-save-versioning-design.md`, `docs/superpowers/plans/2026-12-26-phase2-save-versioning.md`, `HANDOFF.md`.
+- **Tests & Verification:** `13 passed, 0 failed` (`node tests/verify_v2_logic.js`), all 9 `js/*.js` files pass `node --check`, and live browser checks passed on desktop (`1280×720`) and phone landscape (`844×390`) with `0` console errors.
 
 ## Next task for Muse
-Pull latest `main` and create a fresh branch for **Roadmap Phase 2 — Collection and shop** (after/alongside the Phase 1 family playtest gate):
+Continue **Roadmap Phase 2 — Collection and shop** on top of `StarlightStorage.updateSection('collection' | 'shop' | 'daily', ...)` *(note: object patches shallow-merge top-level keys; use an updater callback `(draft) => { ... }` for nested fields like `shop.equipped` or `collection.monsters`)*:
 1. **Monster card album** (silhouette → coloured card after first defeat, showing mastered fact).
 2. **Coin shop cosmetics** (hero cape/sword skins, Sparky skins, stickers — cosmetics only).
 3. **Daily quest + gentle streak** with grace day.
-4. **Save versioning + export/import** in `localStorage`.
 
 When done, run `node tests/verify_v2_logic.js`, commit to your feature branch, push, and update this `HANDOFF.md`.
 
