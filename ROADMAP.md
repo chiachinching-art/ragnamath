@@ -1,0 +1,48 @@
+# Roadmap
+
+Read STRATEGY.md first. Work in order; do not skip to later maps before playtest gates.
+
+## Phase 1 — Polish and playtest (Antigravity current)
+- [ ] Checkout muse/asset-sparky-evolution, playtest Session 1 desktop + phone
+- [ ] Fix WebP/HUD/top-bar/Sparky label or aura regressions
+- [ ] Boss phases: taunt, skip-count shield break, phase change, kid-friendly
+- [ ] Tests pass, update HANDOFF.md, push
+
+Gate: Eeson completes Session 1 in 8-12 min, no adult help after first run.
+
+## Phase 2 — Collection and shop
+- [ ] Monster card album (silhouette -> card, mastered fact)
+- [ ] Coin shop cosmetics: cape, sword skin, Sparky skin, stickers
+- [ ] Daily quest + gentle streak with grace day
+- [ ] Save versioning + export/import
+
+Gate: child chooses a reward goal and returns next day.
+
+## Phase 3 — Map 2: Arctic Pairs
+- [ ] Data-driven map/monster definitions refactor
+- [ ] Arctic background WebP, penguin/seal/fox monsters, boss
+- [ ] Ice slide mini-game, x2 doubles focus, NPC dialogue
+- [ ] Lazy-load map assets
+
+Gate: new map added mostly by data, not engine rewrite.
+
+## Phase 4 — Adaptive learning and parent report
+- [ ] Spaced repetition queue for missed facts
+- [ ] Visual array hint, strategy hints, near-miss distractors
+- [ ] Parent PIN report: weak facts, stars per table, accuracy, time
+- [ ] Voice read-aloud EN, then BM/Chinese if needed
+
+Gate: weak fact accuracy improves over 3 short sessions.
+
+## Phase 5 — More world
+- [ ] Mushroom Forest, Crystal Cave, Dragon Castle
+- [ ] Division reverse quests
+- [ ] Printable certificate, sticker album complete set
+- [ ] PWA offline install prompt
+
+## Rules for Muse / Antigravity
+- Pull latest before editing; one agent edits a branch at a time
+- Update HANDOFF.md every handoff: done, tests, next task, files touched
+- Vanilla JS, no build step, WebP assets, initial load <2MB
+- Wrong answer never punishes, no timer pressure default, no ads/accounts/chat/IAP
+- Commit small, push branch, never force-push main
