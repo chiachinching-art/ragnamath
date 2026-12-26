@@ -825,5 +825,54 @@ test('Monster Collection: Silhouette -> discovered card with mastered facts, shi
   assert.strictEqual(sb.StarlightStorage.getSave().collection.monsters.penguin.shiny, true);
 });
 
+// ---------------- Core Feature 2: Coin Shop Cosmetics & 50/50 Star Wand ----------------
+test('Coin Shop: Purchase/equip cosmetics, stickers, 50/50 wand consumption, coin guards & persistence', () => {
+  const sb = createSandbox();
+  loadScript(sb, 'js/storage.js');
+  loadScript(sb, 'js/shop.js');
+
+  const Store = sb.StarlightStorage;
+  const Shop = sb.StarlightShop;
+  const fakeState = { hero: { coins: 120 } };
+  Store.updateHero({ coins: 120 });
+
+  // Buying a cape deducts coins, marks owned, and auto-equips it
+  const b1 = Shop.buyItem('cape_starlight', 'cape', fakeState);
+  assert.strictEqual(b1.ok, true);
+  assert.strictEqual(fakeState.hero.coins, 85);
+  assert.strictEqual(Store.getSave().hero.coins, 85);
+  assert.strictEqual(Shop.isOwned('cape_starlight', 'cape'), true);
+  assert.strictEqual(Shop.isEquipped('cape', 'cape_starlight'), true);
+  assert.strictEqual(Shop.getEquippedVisuals().cape.color, '#38b6ff');
+
+  // Re-buying already-owned cosmetic fails without deducting coins
+  const dup = Shop.buyItem('cape_starlight', 'cape', fakeState);
+  assert.strictEqual(dup.ok, false);
+  assert.strictEqual(fakeState.hero.coins, 85);
+
+  // Buying sticker stores in collection.stickers
+  const stRes = Shop.buyItem('sticker_penguin', 'sticker', fakeState);
+  assert.strictEqual(stRes.ok, true);
+  assert.strictEqual(fakeState.hero.coins, 60);
+  assert.ok(Store.getSave().collection.stickers.includes('sticker_penguin'));
+
+  // Buying and consuming 50/50 Star Wand
+  const wandRes = Shop.buyItem('consumable_5050', 'consumable', fakeState);
+  assert.strictEqual(wandRes.ok, true);
+  assert.strictEqual(Shop.getFiftyFiftyCount(), 1);
+  assert.strictEqual(Shop.useFiftyFifty(), true);
+  assert.strictEqual(Shop.getFiftyFiftyCount(), 0);
+  assert.strictEqual(Shop.useFiftyFifty(), false);
+
+  // Insufficient coins rejected cleanly without negative balance
+  const tooExpensive = Shop.buyItem('cape_rainbow', 'cape', fakeState);
+  assert.strictEqual(tooExpensive.ok, false);
+  assert.strictEqual(fakeState.hero.coins, 40);
+
+  // Equipping back to default works cleanly
+  assert.strictEqual(Shop.equipItem('cape', 'default').ok, true);
+  assert.strictEqual(Shop.isEquipped('cape', 'default'), true);
+});
+
 console.log(`SUMMARY: ${passed} passed, ${failed} failed`);
 if (failed > 0) process.exit(1);

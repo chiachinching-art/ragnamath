@@ -1133,12 +1133,17 @@ window.StarlightEntities = (function () {
     p.sparkleTimer -= simDt;
     if (p.sparkleTimer <= 0) {
       p.sparkleTimer = 0.18;
+      const shopVis =
+        typeof window !== 'undefined' && window.StarlightShop
+          ? window.StarlightShop.getEquippedVisuals()
+          : null;
+      const sparkCol = (shopVis && shopVis.sparky && shopVis.sparky.sparkleColor) || '#8cf2ff';
       state.particles.push({
         x: p.x - p.facing * 0.012,
         y: p.y - p.zHeight * 0.5,
         vx: (Math.random() - 0.5) * 0.01,
         vy: -0.011,
-        color: '#8cf2ff',
+        color: sparkCol,
         size: 2.8,
         life: 0.48,
         maxLife: 0.48,
@@ -1956,6 +1961,46 @@ window.StarlightEntities = (function () {
         }
 
         const lungeX = h.attackLunge > 0 ? h.facing * 0.013 * (h.attackLunge / 0.24) : 0;
+        const shopVis =
+          typeof window !== 'undefined' && window.StarlightShop
+            ? window.StarlightShop.getEquippedVisuals()
+            : null;
+
+        // Draw equipped fluttering Hero Cape behind sprite
+        if (shopVis && shopVis.cape && (shopVis.cape.color || shopVis.cape.rainbow)) {
+          const pos = World.worldToScreen(h.x + lungeX, h.y);
+          const zPx = (h.zHeight || 0) * World.camera.mapH;
+          const flutter = Math.sin(state.time * (moving ? 14 : 4.5)) * 7 * scale;
+          const capeFill = shopVis.cape.rainbow
+            ? `hsl(${Math.floor((state.time * 160) % 360)}, 92%, 62%)`
+            : shopVis.cape.color;
+          ctx.save();
+          ctx.translate(pos.x, pos.y - zPx);
+          ctx.fillStyle = capeFill;
+          ctx.strokeStyle = '#3f1e09';
+          ctx.lineWidth = 2.4 * scale;
+          ctx.beginPath();
+          ctx.moveTo(-h.facing * 6 * scale, -44 * scale);
+          ctx.quadraticCurveTo(
+            -h.facing * 26 * scale,
+            -26 * scale + flutter * 0.4,
+            -h.facing * 32 * scale,
+            -8 * scale + flutter
+          );
+          ctx.lineTo(-h.facing * 8 * scale, -12 * scale + flutter * 0.4);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+          if (shopVis.cape.trim) {
+            ctx.strokeStyle = shopVis.cape.trim;
+            ctx.lineWidth = 2 * scale;
+            ctx.beginPath();
+            ctx.moveTo(-h.facing * 30 * scale, -10 * scale + flutter);
+            ctx.lineTo(-h.facing * 10 * scale, -13 * scale + flutter * 0.4);
+            ctx.stroke();
+          }
+          ctx.restore();
+        }
 
         const info = drawAnimatedSprite(ctx, 'hero_swordsman', h.x + lungeX, h.y, 78, {
           facing: h.facing,
@@ -1994,6 +2039,30 @@ window.StarlightEntities = (function () {
           scaleY: 1 + p.turnSquish * 0.08,
           shadowWidth: 0.28,
         });
+        const shopVis =
+          typeof window !== 'undefined' && window.StarlightShop
+            ? window.StarlightShop.getEquippedVisuals()
+            : null;
+        const sparkySkin = shopVis && shopVis.sparky ? shopVis.sparky : null;
+
+        if (info && sparkySkin && sparkySkin.auraColor) {
+          const cx = info.pos.x;
+          const cy = info.pos.y - info.size * 0.42 - info.zPx;
+          const pulse = 1 + Math.sin(state.time * 5) * 0.06;
+          ctx.save();
+          ctx.strokeStyle = sparkySkin.auraColor;
+          ctx.lineWidth = 2.6 * scale;
+          ctx.beginPath();
+          ctx.arc(cx, cy, info.size * 0.46 * pulse, 0, Math.PI * 2);
+          ctx.stroke();
+          if (sparkySkin.badge) {
+            ctx.font = `${Math.max(10, Math.round(13 * scale))}px sans-serif`;
+            ctx.textAlign = 'center';
+            ctx.fillText(sparkySkin.badge, cx + info.size * 0.34, cy - info.size * 0.28);
+          }
+          ctx.restore();
+        }
+
         if (info && evolution.stage > 0) {
           const cx = info.pos.x;
           const cy = info.pos.y - info.size * 0.42 - info.zPx;
@@ -2048,7 +2117,11 @@ window.StarlightEntities = (function () {
       ctx.restore();
     });
 
-    // Crescent Sword Slash Arcs
+    // Crescent Sword Slash Arcs (styled by equipped Sword Skin!)
+    const swordVis =
+      typeof window !== 'undefined' && window.StarlightShop
+        ? window.StarlightShop.getEquippedVisuals().sword
+        : null;
     state.slashes.forEach((s) => {
       const p = World.worldToScreen(s.x, s.y - 0.02);
       const u = 1 - s.life / s.maxLife;
@@ -2061,12 +2134,12 @@ window.StarlightEntities = (function () {
       ctx.lineCap = 'round';
       ctx.strokeStyle = s.isRainbow
         ? `hsl(${Math.floor((state.time * 360) % 360)}, 96%, 64%)`
-        : '#fff8c7';
+        : (swordVis && swordVis.slashColor) || '#fff8c7';
       ctx.beginPath();
       ctx.arc(0, 0, r, -1.1 + u * 0.35, 1.1 + u * 0.35);
       ctx.stroke();
       ctx.lineWidth = (s.isBig ? 7 : 4) * scale;
-      ctx.strokeStyle = '#ffffff';
+      ctx.strokeStyle = (swordVis && swordVis.coreColor) || '#ffffff';
       ctx.beginPath();
       ctx.arc(0, 0, r * 0.94, -0.95 + u * 0.35, 0.95 + u * 0.35);
       ctx.stroke();

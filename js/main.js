@@ -312,6 +312,16 @@
         return;
       }
 
+      if (key === 'p') {
+        const shopEl = document.getElementById('shopModal');
+        if (shopEl && shopEl.classList.contains('hidden')) {
+          UI.openShopModal();
+        } else {
+          UI.closeShopModal();
+        }
+        return;
+      }
+
       if (key === 'h' && !UI.isModalOpen()) {
         UI.toggleMathHint();
         return;
@@ -506,6 +516,7 @@
       startSession,
       biomes: Biomes,
       collection: window.StarlightCollection,
+      shop: window.StarlightShop,
       storage: Storage,
       world: World,
       missions: Missions,

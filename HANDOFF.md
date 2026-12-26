@@ -26,6 +26,11 @@
 - **UI & Persistence:** Top-left `🃏 0/8` HUD pill (and hotkey `C`), biome filter tabs, live discovery popups/toasts, saved in `StarlightStorage` (`collection.monsters`).
 - **Verification:** `15 passed, 0 failed` (`node tests/verify_v2_logic.js`), syntax clean, browser smoke check passed (`0` console errors, `0` failed requests, live discovery `0/8 → 1/8` verified on desktop & mobile `844×390`).
 
+### Package 3: Coin Shop (`js/shop.js`)
+- **Features:** Kid-friendly cosmetics shop (Hero Capes with animated fluttering cloak on canvas, Sword Skins styling slash arcs, Sparky Skins with custom halo/particles, Collectible Stickers tray) plus `🪄 50/50 Star Wand` helper consumable usable in `#mathBar` to hide 1 wrong choice gently.
+- **UI & Persistence:** Top-left clickable `🪙 0 🛍️` pill (and hotkey `P`), 5 category tabs, live coin balance & equip state persisted in `StarlightStorage` (`shop.owned`, `shop.equipped`, `shop.consumables.fiftyFifty`, `collection.stickers`).
+- **Verification:** `16 passed, 0 failed` (`node tests/verify_v2_logic.js`), syntax clean, browser smoke check passed (`0` console errors, `0` failed requests, verified cape purchase/equip + wand purchase on desktop & mobile `844×390`).
+
 ## Needed Art (To Generate Next)
 *(Will be populated as new placeholder biomes/content are added below.)*
 

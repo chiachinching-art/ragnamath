@@ -59,6 +59,9 @@ window.StarlightStorage = (function () {
           sword: 'default',
           sparky: 'default',
         },
+        consumables: {
+          fiftyFifty: 0,
+        },
       },
       daily: {
         streak: 0,
@@ -169,6 +172,9 @@ window.StarlightStorage = (function () {
           typeof raw.shop.equipped.sparky === 'string' && raw.shop.equipped.sparky
             ? raw.shop.equipped.sparky
             : 'default';
+      }
+      if (isPlainObject(raw.shop.consumables)) {
+        base.shop.consumables.fiftyFifty = clampInt(raw.shop.consumables.fiftyFifty, 0, 99, 0);
       }
     }
 

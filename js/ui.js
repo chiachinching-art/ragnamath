@@ -16,6 +16,7 @@ window.StarlightUI = (function () {
   let activeMath = null;
   let activeSpellTab = 'quick';
   let activeAlbumFilter = 'all';
+  let activeShopCategory = 'cape';
   let practiceState = null;
   let toastTimer = null;
   let resetConfirmTimer = null;
@@ -42,6 +43,15 @@ window.StarlightUI = (function () {
       xpBarFill: document.getElementById('xpBarFill'),
       hudCoins: document.getElementById('hudCoins'),
       hudStars: document.getElementById('hudStars'),
+      shopBtn: document.getElementById('shopBtn'),
+      shopModal: document.getElementById('shopModal'),
+      closeShopBtn: document.getElementById('closeShopBtn'),
+      shopBalancePill: document.getElementById('shopBalancePill'),
+      shopCategoryTabs: document.getElementById('shopCategoryTabs'),
+      shopGrid: document.getElementById('shopGrid'),
+      shopStickersTray: document.getElementById('shopStickersTray'),
+      fiftyFiftyBtn: document.getElementById('fiftyFiftyBtn'),
+      fiftyFiftyCount: document.getElementById('fiftyFiftyCount'),
       albumBtn: document.getElementById('albumBtn'),
       hudAlbumCount: document.getElementById('hudAlbumCount'),
       albumModal: document.getElementById('albumModal'),
@@ -373,9 +383,38 @@ window.StarlightUI = (function () {
     });
 
     updateSpeedCritBar();
+    updateFiftyFiftyButton();
     els.hudLayer.classList.add('math-active');
     els.mathOverlayStack.classList.remove('hidden');
     Audio.skillOpen();
+  }
+
+  function updateFiftyFiftyButton() {
+    if (!els.fiftyFiftyBtn || !window.StarlightShop) return;
+    const count = window.StarlightShop.getFiftyFiftyCount();
+    if (els.fiftyFiftyCount) els.fiftyFiftyCount.textContent = String(count);
+    const usedHere = !!(activeMath && activeMath.usedFiftyFifty);
+    els.fiftyFiftyBtn.classList.toggle('hidden', count <= 0 && !usedHere);
+    els.fiftyFiftyBtn.disabled = count <= 0 || usedHere;
+  }
+
+  function triggerFiftyFifty() {
+    if (!activeMath || activeMath.usedFiftyFifty || !window.StarlightShop) return;
+    const buttons = Array.from(els.mathAnswersRow.querySelectorAll('.answer-btn'));
+    const wrongCandidates = buttons.filter((btn, i) => {
+      return !btn.disabled && activeMath.problem.choices[i] !== activeMath.problem.answer;
+    });
+    if (wrongCandidates.length === 0) return;
+    if (!window.StarlightShop.useFiftyFifty()) return;
+
+    activeMath.usedFiftyFifty = true;
+    const pick = wrongCandidates[Math.floor(Math.random() * wrongCandidates.length)];
+    pick.classList.add('wrong-picked');
+    pick.disabled = true;
+    els.mathFeedbackLine.textContent = '🪄 50/50 Star Wand hid one wrong choice!';
+    els.mathFeedbackLine.classList.remove('hidden');
+    Audio.hintChime();
+    updateFiftyFiftyButton();
   }
 
   function closeMathChallenge(cancelled = false) {
@@ -874,12 +913,133 @@ window.StarlightUI = (function () {
     });
   }
 
+  /* ---------- Coin Shop Modal ---------- */
+  function openShopModal() {
+    closeAllOverlays();
+    renderShopModal();
+    if (els.shopModal) els.shopModal.classList.remove('hidden');
+    Audio.hintChime();
+  }
+
+  function closeShopModal() {
+    if (els.shopModal) els.shopModal.classList.add('hidden');
+  }
+
+  function renderShopModal() {
+    const Shop = window.StarlightShop;
+    if (!Shop || !els.shopGrid) return;
+    const gs = getGameStateCb ? getGameStateCb() : null;
+    const st = Shop.getShopState(gs);
+
+    if (els.shopBalancePill) {
+      els.shopBalancePill.textContent = `🪙 ${st.coins} Gold · 🪄 ${st.consumables.fiftyFifty || 0} Wands`;
+    }
+
+    if (els.shopCategoryTabs) {
+      els.shopCategoryTabs.querySelectorAll('.album-tab-btn').forEach((btn) => {
+        btn.classList.toggle('active', btn.dataset.shopCat === activeShopCategory);
+      });
+    }
+
+    const items = Shop.getCatalog(activeShopCategory);
+    els.shopGrid.innerHTML = '';
+
+    items.forEach((it) => {
+      const owned = Shop.isOwned(it.id, it.category);
+      const equipped = Shop.isEquipped(it.category, it.id);
+      const canAfford = st.coins >= it.price;
+
+      const card = document.createElement('div');
+      card.className = `shop-item-card${equipped ? ' equipped' : owned ? ' owned' : ''}`;
+      card.dataset.itemId = it.id;
+
+      let btnLabel = `Buy 🪙 ${it.price}`;
+      let btnCls = canAfford ? 'btn-green' : 'btn-blue';
+      let disabled = false;
+
+      if (it.category === 'consumable') {
+        btnLabel = `Buy 1 (🪙 ${it.price})`;
+        disabled = !canAfford;
+      } else if (equipped) {
+        btnLabel = '✓ Equipped';
+        btnCls = 'btn-blue';
+        disabled = true;
+      } else if (owned && it.category === 'sticker') {
+        btnLabel = '★ Collected';
+        btnCls = 'btn-blue';
+        disabled = true;
+      } else if (owned) {
+        btnLabel = 'Equip ▶';
+        btnCls = 'btn-orange';
+      } else {
+        disabled = !canAfford;
+      }
+
+      const swatchStyle =
+        it.visual && (it.visual.color || it.visual.slashColor || it.visual.auraColor)
+          ? `style="background:${it.visual.rainbow ? 'linear-gradient(135deg,#ff6b9d,#ffe052,#5ee7ff)' : it.visual.color || it.visual.slashColor || it.visual.auraColor}"`
+          : '';
+
+      card.innerHTML = `
+        <div class="shop-item-icon" ${swatchStyle}>${it.icon}</div>
+        <div class="shop-item-name">${it.name}</div>
+        <div class="shop-item-desc">${it.desc}</div>
+        <button type="button" class="glossy-btn ${btnCls} btn-small shop-action-btn" ${disabled ? 'disabled' : ''}>${btnLabel}</button>
+      `;
+
+      const actionBtn = card.querySelector('.shop-action-btn');
+      actionBtn.addEventListener('click', () => {
+        if (owned && it.category !== 'consumable' && it.category !== 'sticker') {
+          const res = Shop.equipItem(it.category, it.id);
+          if (res.ok) {
+            Audio.hintChime();
+            showToast(`✨ Equipped ${it.name}!`);
+            renderShopModal();
+          }
+        } else {
+          const res = Shop.buyItem(it.id, it.category, gs);
+          if (res.ok) {
+            Audio.chestOpen();
+            showToast(
+              it.category === 'consumable'
+                ? `🪄 Bought 1 ${it.name}! Use it during any math question!`
+                : `🎉 Unlocked ${it.name}!`
+            );
+            renderShopModal();
+          } else {
+            Audio.wrongBonk();
+            showToast(`🪙 ${res.error}`);
+          }
+        }
+      });
+
+      els.shopGrid.appendChild(card);
+    });
+
+    if (els.shopStickersTray) {
+      if (st.stickers.length > 0) {
+        const allStickers = Shop.getCatalog('sticker');
+        const icons = st.stickers
+          .map((sid) => {
+            const s = allStickers.find((x) => x.id === sid);
+            return s ? `<span class="sticker-badge" title="${s.name}">${s.icon} ${s.name.replace(' Sticker', '')}</span>` : '';
+          })
+          .join('');
+        els.shopStickersTray.innerHTML = `<span class="sticker-tray-label">My Stickers (${st.stickers.length}/${allStickers.length}):</span> ${icons}`;
+        els.shopStickersTray.classList.remove('hidden');
+      } else {
+        els.shopStickersTray.classList.add('hidden');
+      }
+    }
+  }
+
   function closeAllOverlays() {
     closeMathChallenge(true);
     closeSessionsModal();
     closeVictoryModal();
     closeSpellbook();
     closeAlbumModal();
+    closeShopModal();
     closeSettings();
   }
 
@@ -1133,6 +1293,7 @@ window.StarlightUI = (function () {
     });
 
     // Math Bar & Hint Card controls
+    if (els.fiftyFiftyBtn) els.fiftyFiftyBtn.addEventListener('click', triggerFiftyFifty);
     els.hintToggleBtn.addEventListener('click', toggleMathHint);
     els.closeHintBtn.addEventListener('click', () => {
       if (activeMath) els.hintCard.classList.add('hidden');
@@ -1218,9 +1379,19 @@ window.StarlightUI = (function () {
     });
     els.practiceDoneBtn.addEventListener('click', closeSpellbook);
 
-    // Monster Card Album
+    // Monster Card Album & Coin Shop
     if (els.albumBtn) els.albumBtn.addEventListener('click', openAlbumModal);
     if (els.closeAlbumBtn) els.closeAlbumBtn.addEventListener('click', closeAlbumModal);
+    if (els.shopBtn) els.shopBtn.addEventListener('click', openShopModal);
+    if (els.closeShopBtn) els.closeShopBtn.addEventListener('click', closeShopModal);
+    if (els.shopCategoryTabs) {
+      els.shopCategoryTabs.querySelectorAll('.album-tab-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          activeShopCategory = btn.dataset.shopCat || 'cape';
+          renderShopModal();
+        });
+      });
+    }
 
     // Settings Modal
     els.closeSettingsBtn.addEventListener('click', closeSettings);
@@ -1367,6 +1538,8 @@ window.StarlightUI = (function () {
     closeSessionsModal,
     openAlbumModal,
     closeAlbumModal,
+    openShopModal,
+    closeShopModal,
     openVictoryModal,
     closeVictoryModal,
     openSpellbook,
@@ -1383,7 +1556,8 @@ window.StarlightUI = (function () {
         !els.settingsModal.classList.contains('hidden') ||
         !els.sessionsModal.classList.contains('hidden') ||
         !els.victoryModal.classList.contains('hidden') ||
-        (els.albumModal && !els.albumModal.classList.contains('hidden'))
+        (els.albumModal && !els.albumModal.classList.contains('hidden')) ||
+        (els.shopModal && !els.shopModal.classList.contains('hidden'))
       );
     },
   };

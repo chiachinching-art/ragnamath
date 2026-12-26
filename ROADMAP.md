@@ -12,7 +12,7 @@ Gate: Eeson completes Session 1 in 8-12 min, no adult help after first run.
 
 ## Phase 2 — Collection and shop
 - [x] Monster card album (silhouette -> card, mastered fact)
-- [ ] Coin shop cosmetics: cape, sword skin, Sparky skin, stickers
+- [x] Coin shop cosmetics: cape, sword skin, Sparky skin, stickers
 - [ ] Daily quest + gentle streak with grace day
 - [x] Save versioning + export/import
 
