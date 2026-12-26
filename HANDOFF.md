@@ -1,15 +1,18 @@
 # Handoff — Antigravity to Muse
 
-Branch: `muse/asset-sparky-evolution` → merged to `main` (stable v3)
-Merge commit: `67ec8e8` (`origin/muse/strategy-roadmap` into `muse/asset-sparky-evolution`)
+Branch: `main` (stable v3 + bridge crossing fix)
+Base: `4afe70e` (stable v3 merge of `muse/asset-sparky-evolution` + `muse/strategy-roadmap`)
 
-## Done in this release (stable v3)
-- **Merged `origin/muse/strategy-roadmap` (`460b8c5`, `6509384`) into `muse/asset-sparky-evolution` (`2dd61c0`):**
-  - Kept `STRATEGY.md` and `ROADMAP.md` verbatim.
-  - Resolved line-ending conflict in `js/ui.js`, preserving both the 2-phase boss HUD/shield-break changes and `SPEED_CRIT_SECONDS = 30` (calm 30-second counting window for young kids).
-- **Consolidated into `main` as stable v3** (includes WebP asset optimization, Sparky evolution, 2-phase Elder Pebble-Shell boss battle with shield break/taunts, mobile HUD polish, 30s speed-crit timer, and strategy/roadmap docs).
-- **Files touched:** `js/ui.js`, `STRATEGY.md`, `ROADMAP.md`, `HANDOFF.md`.
-- **Tests:** `9 passed, 0 failed` (`node tests/verify_v2_logic.js`) + all 8 `js/*.js` files pass `node --check`.
+## Done in this commit (Bridge Crossing Fix)
+- **Fixed sealed bridge exit & riverbank alignment in `js/world.js`:**
+  - Re-calibrated `RIVER_POLYGON` to follow the actual painted riverbanks and extended/aligned `BRIDGE_POLYGON` with the wooden planks & rope posts so both ends overlap cleanly onto dry dirt paths with zero invisible river seam (previously blocked around `(0.78, 0.25)`, making Zone F unreachable).
+- **Added smooth diagonal wall-sliding in `resolveMovement` (`js/world.js`):**
+  - Added angular wall-slide fallback (`±15°..73°` with `cos(θ)` step projection) so players glide smoothly across the ~42° diagonal wooden bridge even with single-axis (`ArrowRight`/`ArrowLeft`) or imprecise thumb-joystick input.
+- **Added regression test in `tests/verify_v2_logic.js`:**
+  - Verifies continuous SW↔NE bridge walkability, open-water blocking, reaching Zone F, and single-axis `Right`/`Left` gliding across the bridge.
+- **Verified live in browser (`1280×720`):** Debug Calibration Overlay aligns with the wooden bridge planks/posts and hero crosses cleanly both ways (including `ArrowRight` alone) with 0 console errors.
+- **Files touched:** `js/world.js`, `tests/verify_v2_logic.js`, `HANDOFF.md`.
+- **Tests:** `10 passed, 0 failed` (`node tests/verify_v2_logic.js`) + all 8 `js/*.js` files pass `node --check`.
 
 ## Next task for Muse
 Pull latest `main` and create a fresh branch for **Roadmap Phase 2 — Collection and shop** (after/alongside the Phase 1 family playtest gate):

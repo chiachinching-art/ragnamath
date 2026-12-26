@@ -62,23 +62,26 @@ window.StarlightWorld = (function () {
 
   // Diagonal Turquoise River polygon (non-walkable EXCEPT bridge corridor & river island)
   const RIVER_POLYGON = [
-    { x: 0.26, y: 0.00 },
-    { x: 0.53, y: 0.00 },
-    { x: 0.72, y: 0.16 },
-    { x: 0.87, y: 0.32 },
-    { x: 1.00, y: 0.43 },
-    { x: 1.00, y: 0.64 },
-    { x: 0.80, y: 0.48 },
-    { x: 0.56, y: 0.30 },
-    { x: 0.37, y: 0.13 },
+    { x: 0.28, y: 0.00 },
+    { x: 0.51, y: 0.00 },
+    { x: 0.69, y: 0.14 },
+    { x: 0.71, y: 0.22 },
+    { x: 0.80, y: 0.35 },
+    { x: 0.92, y: 0.41 },
+    { x: 1.00, y: 0.45 },
+    { x: 1.00, y: 0.62 },
+    { x: 0.81, y: 0.50 },
+    { x: 0.66, y: 0.43 },
+    { x: 0.56, y: 0.31 },
+    { x: 0.38, y: 0.13 },
   ];
 
-  // Walkable Wooden Bridge diagonal corridor between (0.60, 0.40) and (0.79, 0.27)
+  // Walkable Wooden Bridge diagonal corridor overlapping both dry banks cleanly
   const BRIDGE_POLYGON = [
-    { x: 0.56, y: 0.36 },
-    { x: 0.75, y: 0.22 },
-    { x: 0.83, y: 0.31 },
-    { x: 0.64, y: 0.45 },
+    { x: 0.57, y: 0.37 },
+    { x: 0.76, y: 0.20 },
+    { x: 0.85, y: 0.31 },
+    { x: 0.66, y: 0.47 },
   ];
 
   const CRATE_SPOTS = [
@@ -188,12 +191,39 @@ window.StarlightWorld = (function () {
     if (isWalkable(nextX, nextY)) {
       return { x: nextX, y: nextY, blocked: false };
     }
-    const canX = isWalkable(nextX, curY);
-    const canY = isWalkable(curX, nextY);
+
+    const dx = nextX - curX;
+    const dy = nextY - curY;
+    const step = Math.hypot(dx, dy);
+    if (step > 1e-7) {
+      const baseAng = Math.atan2(dy, dx);
+      // Angular slide fallback so players glide smoothly along diagonal bridge railings & riverbanks
+      const slideAngles = [0.26, 0.52, 0.78, 1.05, 1.28]; // ~15°, 30°, 45°, 60°, 73°
+      for (let i = 0; i < slideAngles.length; i++) {
+        const off = slideAngles[i];
+        const slideStep = step * Math.cos(off);
+        const ax = curX + Math.cos(baseAng + off) * slideStep;
+        const ay = curY + Math.sin(baseAng + off) * slideStep;
+        const bx = curX + Math.cos(baseAng - off) * slideStep;
+        const by = curY + Math.sin(baseAng - off) * slideStep;
+        const okA = isWalkable(ax, ay);
+        const okB = isWalkable(bx, by);
+        if (okA && !okB) return { x: ax, y: ay, blocked: true };
+        if (okB && !okA) return { x: bx, y: by, blocked: true };
+        if (okA && okB) {
+          const dA = Math.hypot(ax - nextX, ay - nextY);
+          const dB = Math.hypot(bx - nextX, by - nextY);
+          return dA <= dB ? { x: ax, y: ay, blocked: true } : { x: bx, y: by, blocked: true };
+        }
+      }
+    }
+
+    const canX = Math.abs(dx) > 1e-7 && isWalkable(nextX, curY);
+    const canY = Math.abs(dy) > 1e-7 && isWalkable(curX, nextY);
     if (canX && !canY) return { x: nextX, y: curY, blocked: true };
     if (canY && !canX) return { x: curX, y: nextY, blocked: true };
     if (canX && canY) {
-      return Math.abs(nextX - curX) >= Math.abs(nextY - curY)
+      return Math.abs(dx) >= Math.abs(dy)
         ? { x: nextX, y: curY, blocked: true }
         : { x: curX, y: nextY, blocked: true };
     }

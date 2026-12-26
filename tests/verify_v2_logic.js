@@ -378,5 +378,69 @@ test('Boss Phases: Phase 1 skip-count combo shatters shield -> Phase 2 taunt; Ph
   assert.strictEqual(boss.alive, false, 'Boss must be defeated after Phase 2 finisher');
 });
 
+// ---------------- Bridge Crossing & Diagonal Glide Regression ----------------
+test('Bridge Crossing: Unbroken walkable path SW <-> Zone F and smooth cardinal slide across diagonal bridge', () => {
+  const sb = createSandbox();
+  loadScript(sb, 'js/world.js');
+  const W = sb.StarlightWorld;
+
+  // 1. Centerline across bridge SW (0.58, 0.43) -> NE Zone F (0.86, 0.19) must never hit a water seam
+  for (let i = 0; i <= 40; i++) {
+    const t = i / 40;
+    const x = 0.58 + (0.86 - 0.58) * t;
+    const y = 0.43 + (0.19 - 0.43) * t;
+    assert.strictEqual(
+      W.isWalkable(x, y),
+      true,
+      `Bridge centerline must be walkable at (${x.toFixed(3)}, ${y.toFixed(3)})`
+    );
+  }
+
+  // 2. Open river water off-bridge stays non-walkable; island & return pad target stay walkable
+  assert.strictEqual(W.isWalkable(0.65, 0.25), false, 'Open water NW of bridge must stay blocked');
+  assert.strictEqual(W.isWalkable(0.86, 0.46), false, 'Open water SE of bridge must stay blocked');
+  assert.strictEqual(W.isWalkable(W.LANDMARKS.riverIsland.cx, W.LANDMARKS.riverIsland.cy), true, 'River island must stay walkable');
+  assert.strictEqual(
+    W.isWalkable(W.LANDMARKS.islandReturnPad.target.x, W.LANDMARKS.islandReturnPad.target.y),
+    true,
+    'Island return pad landing point must stay walkable'
+  );
+
+  // 3. Simulated walking from SW bridge entrance toward Zone F via resolveMovement reaches Zone F
+  let hx = 0.58, hy = 0.43;
+  const zoneF = W.MISSION_ZONES.find((z) => z.id === 'F');
+  for (let step = 0; step < 240; step++) {
+    const dx = zoneF.x - hx;
+    const dy = zoneF.y - hy;
+    const d = Math.hypot(dx, dy);
+    if (d < 0.02) break;
+    const res = W.resolveMovement(hx, hy, hx + (dx / d) * 0.003, hy + (dy / d) * 0.003);
+    hx = res.x;
+    hy = res.y;
+  }
+  assert.ok(
+    Math.hypot(zoneF.x - hx, zoneF.y - hy) < 0.03,
+    `Hero must cross bridge to Zone F (${zoneF.x}, ${zoneF.y}), stopped at (${hx.toFixed(3)}, ${hy.toFixed(3)})`
+  );
+
+  // 4. Holding ONLY Right (+x) from mid-bridge glides across to the NE meadow without snagging on railing
+  let rx = 0.65, ry = 0.38;
+  for (let step = 0; step < 120; step++) {
+    const res = W.resolveMovement(rx, ry, rx + 0.003, ry);
+    rx = res.x;
+    ry = res.y;
+  }
+  assert.ok(rx >= 0.79, `Holding Right on bridge should glide across to NE side (x >= 0.79), stopped at (${rx.toFixed(3)}, ${ry.toFixed(3)})`);
+
+  // 5. Holding ONLY Left (-x) from NE bridge exit glides back across to SW side without snagging
+  let lx = 0.79, ly = 0.25;
+  for (let step = 0; step < 120; step++) {
+    const res = W.resolveMovement(lx, ly, lx - 0.003, ly);
+    lx = res.x;
+    ly = res.y;
+  }
+  assert.ok(lx <= 0.62, `Holding Left on bridge should glide back to SW side (x <= 0.62), stopped at (${lx.toFixed(3)}, ${ly.toFixed(3)})`);
+});
+
 console.log(`SUMMARY: ${passed} passed, ${failed} failed`);
 if (failed > 0) process.exit(1);
