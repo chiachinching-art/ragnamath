@@ -17,6 +17,8 @@ window.StarlightUI = (function () {
   let activeSpellTab = 'quick';
   let practiceState = null;
   let toastTimer = null;
+  let resetConfirmTimer = null;
+  let resetConfirmArmed = false;
   let onSwitchSessionCb = null;
   let onDebugToggledCb = null;
   let getGameStateCb = null;
@@ -140,6 +142,13 @@ window.StarlightUI = (function () {
       settingsSoundToggle: document.getElementById('settingsSoundToggle'),
       settingsDebugToggle: document.getElementById('settingsDebugToggle'),
       settingsUnlockAllToggle: document.getElementById('settingsUnlockAllToggle'),
+      exportSaveFileBtn: document.getElementById('exportSaveFileBtn'),
+      importSaveFileBtn: document.getElementById('importSaveFileBtn'),
+      importSaveFileInput: document.getElementById('importSaveFileInput'),
+      saveCodeInput: document.getElementById('saveCodeInput'),
+      copySaveCodeBtn: document.getElementById('copySaveCodeBtn'),
+      importSaveCodeBtn: document.getElementById('importSaveCodeBtn'),
+      saveStatusText: document.getElementById('saveStatusText'),
       resetProgressBtn: document.getElementById('resetProgressBtn'),
     };
   }
@@ -707,15 +716,40 @@ window.StarlightUI = (function () {
   }
 
   /* ---------- Settings Modal ---------- */
+  function setSaveStatus(msg, kind) {
+    if (!els.saveStatusText) return;
+    els.saveStatusText.textContent = msg || '';
+    els.saveStatusText.classList.remove('is-ok', 'is-error');
+    if (kind === 'ok') els.saveStatusText.classList.add('is-ok');
+    else if (kind === 'error') els.saveStatusText.classList.add('is-error');
+  }
+
+  function disarmResetConfirm() {
+    resetConfirmArmed = false;
+    if (resetConfirmTimer) {
+      clearTimeout(resetConfirmTimer);
+      resetConfirmTimer = null;
+    }
+    if (els.resetProgressBtn) {
+      els.resetProgressBtn.textContent = 'Reset Progress & Stars';
+      els.resetProgressBtn.classList.remove('confirm-armed');
+      delete els.resetProgressBtn.dataset.confirm;
+    }
+  }
+
   function openSettings(isDebugOn) {
     closeAllOverlays();
     els.settingsModal.classList.remove('hidden');
     els.settingsSoundToggle.checked = !Audio.isMuted();
     els.settingsDebugToggle.checked = !!isDebugOn;
     els.settingsUnlockAllToggle.checked = !!MathEngine.getSessionProgress().unlockAll;
+    if (els.saveCodeInput) els.saveCodeInput.value = '';
+    setSaveStatus('');
+    disarmResetConfirm();
   }
 
   function closeSettings() {
+    disarmResetConfirm();
     els.settingsModal.classList.add('hidden');
   }
 
@@ -1063,10 +1097,116 @@ window.StarlightUI = (function () {
       MathEngine.setUnlockAll(els.settingsUnlockAllToggle.checked);
       els.unlockAllToggle.checked = els.settingsUnlockAllToggle.checked;
     });
+
+    if (els.exportSaveFileBtn) {
+      els.exportSaveFileBtn.addEventListener('click', () => {
+        const store = window.StarlightStorage;
+        if (!store) return;
+        const json = store.exportSaveString();
+        const dateTag = new Date().toISOString().slice(0, 10);
+        const filename = `starlight-meadows-save-v${store.SCHEMA_VERSION}-${dateTag}.json`;
+        try {
+          const blob = new Blob([json], { type: 'application/json' });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = filename;
+          document.body.appendChild(a);
+          a.click();
+          document.body.removeChild(a);
+          setTimeout(() => URL.revokeObjectURL(url), 1000);
+          setSaveStatus(`✅ Downloaded ${filename}`, 'ok');
+        } catch (_) {
+          if (els.saveCodeInput) els.saveCodeInput.value = json;
+          setSaveStatus('⚠️ Download blocked — copy the save code above instead.', 'error');
+        }
+      });
+    }
+
+    if (els.copySaveCodeBtn) {
+      els.copySaveCodeBtn.addEventListener('click', () => {
+        const store = window.StarlightStorage;
+        if (!store) return;
+        const json = store.exportSaveString();
+        if (els.saveCodeInput) {
+          els.saveCodeInput.value = json;
+          els.saveCodeInput.focus();
+          els.saveCodeInput.select();
+        }
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard
+            .writeText(json)
+            .then(() => setSaveStatus('📋 Save code copied! Paste it on another device.', 'ok'))
+            .catch(() => {
+              try {
+                document.execCommand('copy');
+              } catch (_) {}
+              setSaveStatus('📋 Save code ready in the box above (Ctrl+C / Copy).', 'ok');
+            });
+        } else {
+          try {
+            document.execCommand('copy');
+          } catch (_) {}
+          setSaveStatus('📋 Save code copied! Paste it on another device.', 'ok');
+        }
+      });
+    }
+
+    function applyImportedSaveText(text) {
+      const store = window.StarlightStorage;
+      if (!store) return;
+      const res = store.importSaveString(text);
+      if (!res.ok) {
+        setSaveStatus(`⚠️ ${res.error}`, 'error');
+        return;
+      }
+      els.settingsUnlockAllToggle.checked = !!MathEngine.getSessionProgress().unlockAll;
+      els.unlockAllToggle.checked = els.settingsUnlockAllToggle.checked;
+      setSaveStatus('✅ Save restored! Progress & coins updated.', 'ok');
+      showToast(`✨ Save restored! Welcome back to Session ×${MathEngine.getActiveSession()}!`);
+    }
+
+    if (els.importSaveFileBtn && els.importSaveFileInput) {
+      els.importSaveFileBtn.addEventListener('click', () => {
+        els.importSaveFileInput.value = '';
+        els.importSaveFileInput.click();
+      });
+      els.importSaveFileInput.addEventListener('change', () => {
+        const file = els.importSaveFileInput.files && els.importSaveFileInput.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = () => applyImportedSaveText(String(reader.result || ''));
+        reader.onerror = () => setSaveStatus('⚠️ Could not read that file. Your progress is safe.', 'error');
+        reader.readAsText(file);
+        els.importSaveFileInput.value = '';
+      });
+    }
+
+    if (els.importSaveCodeBtn) {
+      els.importSaveCodeBtn.addEventListener('click', () => {
+        const text = els.saveCodeInput ? els.saveCodeInput.value.trim() : '';
+        applyImportedSaveText(text);
+      });
+    }
+
     els.resetProgressBtn.addEventListener('click', () => {
-      MathEngine.resetMastery();
+      if (!resetConfirmArmed) {
+        resetConfirmArmed = true;
+        els.resetProgressBtn.textContent = 'Tap Again to Confirm Reset';
+        els.resetProgressBtn.classList.add('confirm-armed');
+        els.resetProgressBtn.dataset.confirm = 'true';
+        setSaveStatus('⚠️ Tap again within 4 seconds to reset all stars & coins.', 'error');
+        resetConfirmTimer = setTimeout(disarmResetConfirm, 4000);
+        return;
+      }
+      disarmResetConfirm();
+      if (window.StarlightStorage) {
+        window.StarlightStorage.resetSave();
+      } else {
+        MathEngine.resetMastery();
+        if (onSwitchSessionCb) onSwitchSessionCb(1);
+      }
       closeSettings();
-      if (onSwitchSessionCb) onSwitchSessionCb(1);
       showToast('✨ Progress reset! Back to Session ×1!');
     });
   }

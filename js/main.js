@@ -242,9 +242,19 @@
     });
   }
 
+  function isTypingTarget(el) {
+    if (!el || !el.tagName) return false;
+    const tag = el.tagName.toUpperCase();
+    return tag === 'INPUT' || tag === 'TEXTAREA' || !!el.isContentEditable;
+  }
+
   function setupKeyboard() {
     window.addEventListener('keydown', (e) => {
       const key = e.key.toLowerCase();
+      if (isTypingTarget(e.target)) {
+        if (key === 'escape') UI.closeAllOverlays();
+        return;
+      }
       Audio.unlock();
 
       if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].includes(key)) {
@@ -298,6 +308,10 @@
     window.addEventListener('keyup', (e) => {
       const key = e.key.toLowerCase();
       keys[key] = false;
+      if (isTypingTarget(e.target)) {
+        if (key === 'd') dHoldMoving = false;
+        return;
+      }
       if (key === 'd') {
         const heldMs = performance.now() - dDownTime;
         dHoldMoving = false;
