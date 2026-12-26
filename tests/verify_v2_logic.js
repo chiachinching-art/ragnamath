@@ -307,5 +307,76 @@ test('Sparky evolves at total session-star milestones and reports next goal', ()
   assert.strictEqual(replay.petEvolved, false);
 });
 
+// ---------------- Boss Phases: Taunts, Shield Break by Skip-Count HIT & Phase 2 ----------------
+test('Boss Phases: Phase 1 skip-count combo shatters shield -> Phase 2 taunt; Phase 2 combo defeats Boss', () => {
+  const sb = createSandbox();
+  sb.StarlightAssets = { get: () => null, getAnchor: () => ({ cx: 0.5, footY: 0.9 }), getWhiteFlash: () => null };
+  sb.StarlightAudio = {
+    swordSwing() {}, hitPop() {}, boing() {}, bounceLaunch() {}, coin() {}, apple() {},
+    starCard() {}, skillOpen() {}, skillBlast() {}, critFanfare() {}, wrongBonk() {},
+    hintChime() {}, chestOpen() {}, bossWarning() {}, levelUp() {},
+  };
+  loadScript(sb, 'js/mathEngine.js');
+  loadScript(sb, 'js/world.js');
+  loadScript(sb, 'js/missions.js');
+  loadScript(sb, 'js/entities.js');
+
+  const E = sb.StarlightEntities;
+  const M = sb.StarlightMath;
+  const MS = sb.StarlightMissions;
+  const state = E.createGameState(2); // Session ×2
+
+  // Spawn Stage 5 Boss squad
+  const bossZone = state.mission.zones[0];
+  E.spawnStageSquad(state, bossZone, MS.getWaveTemplate(4));
+  const boss = state.boss;
+  assert.ok(boss && boss.isBoss && boss.alive, 'Stage 5 must spawn alive Boss');
+  assert.strictEqual(boss.bossPhase, 1, 'Boss must start in Phase 1');
+  assert.strictEqual(boss.shieldActive, true, 'Boss Phase 1 must start with Crystal Math Shield');
+  assert.ok(boss.taunt && boss.taunt.text.length > 0, 'Boss must show an opening taunt');
+
+  // Phase 1 Encounter: 2 × 3 = 6 -> 3 skip-count taps (+2 each) to shatter shield!
+  const p1 = M.generateSessionProblem(2, 3);
+  E.chargeMonsterEncounter(state, boss, p1, { speedCrit: false });
+  assert.strictEqual(boss.hitsTotal, 3);
+
+  state.hero.hitCooldown = 0;
+  const h1 = E.performManualHit(state);
+  assert.strictEqual(h1.hit, true);
+  assert.strictEqual(h1.isFinisher, false);
+  assert.strictEqual(boss.shieldActive, true, 'Shield stays intact until final Phase 1 break hit');
+
+  state.hero.hitCooldown = 0;
+  E.performManualHit(state);
+
+  // 3rd tap shatters Crystal Shield and transitions Boss to Phase 2 (Boss stays alive at 50% HP!)
+  state.hero.hitCooldown = 0;
+  const brk = E.performManualHit(state);
+  assert.strictEqual(brk.hit, true);
+  assert.strictEqual(brk.isFinisher, true);
+  assert.strictEqual(brk.phaseTransition, true, 'Phase 1 finisher must trigger phaseTransition');
+  assert.strictEqual(brk.newPhase, 2);
+  assert.strictEqual(boss.bossPhase, 2);
+  assert.strictEqual(boss.shieldActive, false, 'Shield must be shattered in Phase 2');
+  assert.strictEqual(boss.alive, true, 'Boss must survive into Phase 2');
+  assert.strictEqual(boss.charged, false, 'Boss must reset charge for Phase 2 encounter');
+  assert.ok(boss.taunt && boss.taunt.text.length > 0, 'Boss must show a Phase 2 taunt');
+
+  // Phase 2 Encounter: 2 × 4 = 8 -> 4 skip-count taps (+2 each) defeats Boss!
+  const p2 = M.generateSessionProblem(2, 4);
+  E.chargeMonsterEncounter(state, boss, p2, { speedCrit: true });
+  for (let i = 0; i < 3; i++) {
+    state.hero.hitCooldown = 0;
+    const step = E.performManualHit(state);
+    assert.strictEqual(step.isFinisher, false);
+    assert.strictEqual(boss.alive, true);
+  }
+  state.hero.hitCooldown = 0;
+  const ko = E.performManualHit(state);
+  assert.strictEqual(ko.isFinisher, true);
+  assert.strictEqual(ko.bossDefeated, true, 'Phase 2 finisher must mark bossDefeated');
+  assert.strictEqual(boss.alive, false, 'Boss must be defeated after Phase 2 finisher');
+});
+
 console.log(`SUMMARY: ${passed} passed, ${failed} failed`);
 if (failed > 0) process.exit(1);

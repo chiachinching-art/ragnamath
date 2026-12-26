@@ -775,12 +775,22 @@ window.StarlightUI = (function () {
     els.feverTimerTrack.classList.toggle('hidden', !inFever);
     if (inFever) els.feverTimerFill.style.width = `${(h.feverTimer / h.feverDuration) * 100}%`;
 
-    // Boss Bar
+    // Boss Bar (Phase 1 Shield vs Phase 2 Golden Crown!)
     if (state.boss && state.boss.alive) {
       els.bossHud.classList.remove('hidden');
+      const phase = state.boss.bossPhase || 1;
+      els.bossName.textContent =
+        phase === 2 ? 'Elder Pebble-Shell · Phase 2/2' : 'Elder Pebble-Shell · Phase 1/2';
       els.bossHpFill.style.width = `${(state.boss.hp / state.boss.maxHp) * 100}%`;
       els.bossHpText.textContent = `${Math.round(state.boss.hp)} / ${state.boss.maxHp}`;
-      els.bossShieldTag.classList.toggle('hidden', !state.boss.shieldActive);
+      els.bossShieldTag.classList.remove('hidden');
+      if (state.boss.shieldActive) {
+        els.bossShieldTag.textContent = '🛡️ MATH SHIELD';
+        els.bossShieldTag.classList.remove('phase2');
+      } else {
+        els.bossShieldTag.textContent = '👑 PHASE 2 POWER!';
+        els.bossShieldTag.classList.add('phase2');
+      }
     } else {
       els.bossHud.classList.add('hidden');
     }
@@ -804,10 +814,11 @@ window.StarlightUI = (function () {
     if (charged) {
       const remain = charged.hitsTotal - charged.hitsDone;
       if (remain <= 1) {
+        const isShieldBreak = charged.isBoss && charged.bossPhase === 1;
         els.hitActionBtn.classList.add('mode-finisher');
-        els.hitBtnBadge.textContent = 'FINAL!';
-        els.hitBtnEmoji.textContent = '✨';
-        els.hitBtnLabel.textContent = 'FINISH!';
+        els.hitBtnBadge.textContent = isShieldBreak ? 'BREAK!' : 'FINAL!';
+        els.hitBtnEmoji.textContent = isShieldBreak ? '🛡️' : '✨';
+        els.hitBtnLabel.textContent = isShieldBreak ? 'SHATTER!' : 'FINISH!';
         els.hitBtnSub.textContent = `→ ${charged.targetValue}!`;
       } else {
         els.hitActionBtn.classList.add('mode-charged');
