@@ -7,43 +7,43 @@ window.StarlightAssets = (function () {
   const ASSET_MANIFEST = [
     {
       key: 'map_windmill_meadow',
-      exts: ['jpg', 'png', 'webp', 'jpeg'],
+      exts: ['webp', 'jpg', 'png', 'jpeg'],
       anchor: { cx: 0.5, footY: 0.5 },
       isMap: true,
     },
     {
       key: 'hero_swordsman',
-      exts: ['png', 'webp', 'jpg', 'jpeg'],
+      exts: ['webp', 'png', 'jpg', 'jpeg'],
       anchor: { cx: 0.516, footY: 0.918 },
     },
     {
       key: 'pet_dragon',
-      exts: ['png', 'webp', 'jpg', 'jpeg'],
+      exts: ['webp', 'png', 'jpg', 'jpeg'],
       anchor: { cx: 0.498, footY: 0.871 },
     },
     {
       key: 'monster_acorn',
-      exts: ['png', 'webp', 'jpg', 'jpeg'],
+      exts: ['webp', 'png', 'jpg', 'jpeg'],
       anchor: { cx: 0.504, footY: 0.887 },
     },
     {
       key: 'monster_turnip',
-      exts: ['png', 'webp', 'jpg', 'jpeg'],
+      exts: ['webp', 'png', 'jpg', 'jpeg'],
       anchor: { cx: 0.498, footY: 0.906 },
     },
     {
       key: 'monster_tortoise',
-      exts: ['png', 'webp', 'jpg', 'jpeg'],
+      exts: ['webp', 'png', 'jpg', 'jpeg'],
       anchor: { cx: 0.5, footY: 0.852 },
     },
     {
       key: 'prop_chest',
-      exts: ['png', 'webp', 'jpg', 'jpeg'],
+      exts: ['webp', 'png', 'jpg', 'jpeg'],
       anchor: { cx: 0.5, footY: 0.902 },
     },
     {
       key: 'npc_owl',
-      exts: ['png', 'webp', 'jpg', 'jpeg'],
+      exts: ['webp', 'png', 'jpg', 'jpeg'],
       anchor: { cx: 0.516, footY: 0.929 },
     },
   ];

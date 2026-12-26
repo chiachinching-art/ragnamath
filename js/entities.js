@@ -19,6 +19,13 @@ window.StarlightEntities = (function () {
     { key: 'rainbow', title: '🌈 RAINBOW NOVA FINISHER!', color: '#ff82eb', beam: '#ffe85c' },
   ];
 
+  const BOSS_TAUNTS = {
+    intro: 'Heh! Crack my Crystal Shield!',
+    phase1Hits: ['Whoa! My shield is wobbling!', 'Hey! Stop skip-counting so fast!', 'Oof! Almost cracked!'],
+    phase2Start: 'WHOA! Phase 2 — Golden Crown Power!',
+    phase2Hits: ['My golden crown is shaking!', 'No way! You are a math hero!', 'Aaaah! Final hit incoming!'],
+  };
+
   function dist(ax, ay, bx, by) {
     return Math.hypot(bx - ax, by - ay);
   }
@@ -202,6 +209,8 @@ window.StarlightEntities = (function () {
       chargeDirY: 0,
       stunTimer: 0,
       shieldActive: isBoss,
+      bossPhase: isBoss ? 1 : 0,
+      taunt: isBoss ? { text: BOSS_TAUNTS.intro, timer: 5.5 } : null,
       emote: null,
       wanderTarget: { x, y },
       wanderTimer: 2.0,
@@ -244,7 +253,7 @@ window.StarlightEntities = (function () {
 
     if (state.boss) {
       Audio.bossWarning();
-      state.pendingToast = `👑 Final Zone #${zone.number}! Walk up to the Boss to charge your sword!`;
+      state.pendingToast = `👑 Final Zone #${zone.number}! Phase 1: Break Elder Pebble-Shell's Crystal Shield!`;
     }
   }
 
@@ -360,19 +369,18 @@ window.StarlightEntities = (function () {
       const currentCount = m.hitsDone * m.stepValue;
       const isFinisher = m.hitsDone >= m.hitsTotal;
 
-      // Keep Boss shield shatter exciting halfway through Boss combo!
-      if (m.isBoss && m.shieldActive && (isFinisher || m.hitsDone >= Math.ceil(m.hitsTotal / 2))) {
-        m.shieldActive = false;
-        addBurst(state, m.x, m.y, 'shieldBreak', 0.12);
-        spawnSparkles(state, m.x, m.y, '#6ce2ff', 24, 0.12);
-        addPopup(state, m.x, m.y - 0.09, '🛡️ SHIELD SHATTERED!', '#6cf0ff', 1.3);
-        World.triggerShake(7, 0.26);
-      }
-
       if (!isFinisher) {
         // Normal manual Skip-Count strike!
         const remainFrac = Math.max(0.08, (m.hitsTotal - m.hitsDone) / m.hitsTotal);
-        m.hp = Math.max(1, Math.round(m.maxHp * remainFrac));
+        if (m.isBoss) {
+          // Phase 1 drains 100% -> 55%; Phase 2 drains 50% -> 8%
+          const hpFrac = m.bossPhase === 1 ? 0.55 + remainFrac * 0.45 : remainFrac * 0.5;
+          m.hp = Math.max(1, Math.round(m.maxHp * hpFrac));
+          const pool = m.bossPhase === 1 ? BOSS_TAUNTS.phase1Hits : BOSS_TAUNTS.phase2Hits;
+          m.taunt = { text: pool[(m.hitsDone - 1) % pool.length], timer: 2.6 };
+        } else {
+          m.hp = Math.max(1, Math.round(m.maxHp * remainFrac));
+        }
         m.hitFlash = 0.16;
         m.knockX = Math.cos(ang) * 0.032;
         m.knockY = Math.sin(ang) * 0.032;
@@ -380,16 +388,16 @@ window.StarlightEntities = (function () {
 
         addSlash(state, h.x, h.y, ang, 0.078, h.feverTimer > 0, false);
         spawnDustPuff(state, h.x, h.y, 3, 0.012);
-        spawnSparkles(state, m.x, m.y, '#fff099', 9, 0.08);
+        spawnSparkles(state, m.x, m.y, m.isBoss && m.shieldActive ? '#7be8ff' : '#fff099', 10, 0.08);
         Audio.swordSwing();
         Audio.hitPop();
 
         const stepLabel = m.stepValue === 1 ? `${currentCount}!` : `+${m.stepValue} → ${currentCount}!`;
         addPopup(state, m.x, m.y - 0.055, stepLabel, '#ffe85c', 1.25);
 
-        // Hype popup when the NEXT press is the Fancy Finisher!
         if (m.hitsTotal - m.hitsDone === 1) {
-          addPopup(state, h.x, h.y - 0.085, '✨ FINISHER READY!', '#7cf5ff', 1.2);
+          const hype = m.isBoss && m.bossPhase === 1 ? '🛡️ BREAK SHIELD READY!' : '✨ FINISHER READY!';
+          addPopup(state, h.x, h.y - 0.085, hype, '#7cf5ff', 1.2);
         }
 
         return {
@@ -402,47 +410,91 @@ window.StarlightEntities = (function () {
         };
       }
 
-      // ================= FANCY SKILL FINISHER!! =================
-      const style = FINISHER_STYLES[state.finisherIndex % FINISHER_STYLES.length];
+      // ================= BOSS PHASE 1 → PHASE 2 SHIELD SHATTER! =================
+      if (m.isBoss && m.bossPhase === 1) {
+        m.bossPhase = 2;
+        m.shieldActive = false;
+        m.charged = false;
+        m.hitsDone = 0;
+        m.hp = Math.round(m.maxHp * 0.5);
+        m.hitFlash = 0.25;
+        m.stunTimer = 2.0;
+        m.engageCooldown = 2.2;
+        m.taunt = { text: BOSS_TAUNTS.phase2Start, timer: 4.5 };
+        state.engagedMonsterId = null;
+        state.hitStopTimer = 0.07;
+
+        state.beams.push({ x: m.x, y: m.y, color: '#6ee8ff', life: 0.78, maxLife: 0.78 });
+        addBurst(state, m.x, m.y, 'shieldBreak', 0.16);
+        addBurst(state, m.x, m.y, 'bounce', 0.11);
+        addSlash(state, h.x, h.y, ang, 0.135, true, true);
+        spawnSparkles(state, m.x, m.y, '#6ce2ff', 28, 0.14);
+        spawnSparkles(state, m.x, m.y, '#ffe85c', 18, 0.11);
+        World.triggerShake(9, 0.34);
+
+        Audio.skillBlast('strike');
+        Audio.critFanfare();
+        addPopup(state, m.x, m.y - 0.09, `${currentCount}! 🛡️ SHIELD SHATTERED!`, '#70f0ff', 1.45);
+        state.pendingToast = '👑 PHASE 2! Shield shattered — grab the Apple and finish the Boss!';
+
+        // Celebratory mid-fight reward + free healing Apple (kid-friendly!)
+        for (let c = 0; c < 4; c++) spawnLoot(state, m.x, m.y, 'coin', 3);
+        spawnLoot(state, m.x, m.y, 'apple', 30);
+
+        return {
+          hit: true,
+          isFinisher: true,
+          phaseTransition: true,
+          newPhase: 2,
+          currentCount,
+          hitsDone: m.hitsTotal,
+          hitsTotal: m.hitsTotal,
+          monster: m,
+        };
+      }
+
+      // ================= FANCY SKILL FINISHER (Normal Mob OR Boss Phase 2 KO!) =================
+      const style = m.isBoss
+        ? { key: 'rainbow', title: '👑 MEGA RAINBOW CROWN FINISHER!', color: '#ffe45c', beam: '#ff8ef0' }
+        : FINISHER_STYLES[state.finisherIndex % FINISHER_STYLES.length];
       state.finisherIndex += 1;
 
       m.hp = 0;
       m.hitFlash = 0.25;
+      m.taunt = null;
       state.engagedMonsterId = null;
-      state.hitStopTimer = 0.07;
+      state.hitStopTimer = 0.08;
 
-      // Spectacular layered finisher VFX: sky beam + triple shockwave rings + giant rainbow slash + confetti stars!
-      state.beams.push({
-        x: m.x,
-        y: m.y,
-        color: style.beam,
-        life: 0.72,
-        maxLife: 0.72,
-      });
-      addBurst(state, m.x, m.y, style.key === 'rainbow' ? 'strike' : style.key, 0.16);
-      addBurst(state, m.x, m.y, 'bounce', 0.11);
+      state.beams.push({ x: m.x, y: m.y, color: style.beam, life: 0.78, maxLife: 0.78 });
+      if (m.isBoss) {
+        state.beams.push({ x: m.x - 0.025, y: m.y, color: '#6ee8ff', life: 0.68, maxLife: 0.68 });
+        state.beams.push({ x: m.x + 0.025, y: m.y, color: '#ffe85c', life: 0.68, maxLife: 0.68 });
+      }
+      addBurst(state, m.x, m.y, style.key === 'rainbow' ? 'strike' : style.key, m.isBoss ? 0.2 : 0.16);
+      addBurst(state, m.x, m.y, 'bounce', 0.12);
       addBurst(state, h.x, h.y, 'shieldBreak', 0.09);
       addSlash(state, h.x, h.y, ang, 0.135, true, true);
       spawnAfterimage(state, h.x, h.y, h.facing, h.zHeight, true);
-      spawnSparkles(state, m.x, m.y, style.color, 26, 0.14);
-      spawnSparkles(state, m.x, m.y, '#ffe85c', 18, 0.11);
-      World.triggerShake(10, 0.38);
+      spawnSparkles(state, m.x, m.y, style.color, m.isBoss ? 34 : 26, 0.14);
+      spawnSparkles(state, m.x, m.y, '#ffe85c', m.isBoss ? 24 : 18, 0.11);
+      World.triggerShake(m.isBoss ? 12 : 10, 0.42);
 
       Audio.skillBlast(style.key === 'bash' ? 'bash' : 'strike');
       Audio.critFanfare();
 
-      addPopup(state, m.x, m.y - 0.085, `${currentCount}! ${style.title}`, style.color, 1.48);
+      addPopup(state, m.x, m.y - 0.085, `${currentCount}! ${style.title}`, style.color, m.isBoss ? 1.55 : 1.48);
 
-      // Extra bonus coins for Speed-Crit finish!
       if (m.speedCritCharged) {
         spawnLoot(state, m.x, m.y, 'coin', 5);
       }
 
+      const wasBoss = !!m.isBoss;
       killMonster(state, m);
 
       return {
         hit: true,
         isFinisher: true,
+        bossDefeated: wasBoss,
         finisherStyle: style.key,
         currentCount,
         hitsDone: m.hitsDone,
@@ -1030,6 +1082,10 @@ window.StarlightEntities = (function () {
       if (m.emote) {
         m.emote.timer -= simDt;
         if (m.emote.timer <= 0) m.emote = null;
+      }
+      if (m.taunt) {
+        m.taunt.timer -= simDt;
+        if (m.taunt.timer <= 0) m.taunt = null;
       }
 
       if (Math.abs(m.knockX) > 0.001 || Math.abs(m.knockY) > 0.001) {
@@ -1666,6 +1722,36 @@ window.StarlightEntities = (function () {
               ctx.arc(info.pos.x, info.pos.y - info.size * 0.4, info.size * 0.54, 0, Math.PI * 2);
               ctx.fill();
               ctx.stroke();
+            } else if (m.bossPhase === 2) {
+              // Phase 2 Golden Crown Aura
+              const pPulse = 0.5 + 0.5 * Math.sin(state.time * 6);
+              ctx.strokeStyle = `rgba(255, 214, 72, ${(0.55 + pPulse * 0.4).toFixed(2)})`;
+              ctx.fillStyle = `rgba(255, 174, 52, ${(0.1 + pPulse * 0.08).toFixed(2)})`;
+              ctx.lineWidth = 3.5 * scale;
+              ctx.beginPath();
+              ctx.arc(info.pos.x, info.pos.y - info.size * 0.4, info.size * (0.52 + pPulse * 0.04), 0, Math.PI * 2);
+              ctx.fill();
+              ctx.stroke();
+            }
+
+            // Playful Boss Comic Taunt Speech Bubble
+            if (m.taunt && m.taunt.timer > 0) {
+              const bx = info.pos.x;
+              const by = crownY - (m.charged ? 58 : 34) * scale;
+              ctx.font = `900 ${Math.max(10, Math.round(11.5 * scale))}px "Fredoka", sans-serif`;
+              const tw = ctx.measureText(m.taunt.text).width + 18 * scale;
+              const th = 22 * scale;
+              ctx.fillStyle = '#fff9df';
+              ctx.strokeStyle = '#5c2b0c';
+              ctx.lineWidth = 2.4 * scale;
+              ctx.beginPath();
+              ctx.roundRect(bx - tw * 0.5, by - th * 0.5, tw, th, 10 * scale);
+              ctx.fill();
+              ctx.stroke();
+              ctx.fillStyle = '#532208';
+              ctx.textAlign = 'center';
+              ctx.textBaseline = 'middle';
+              ctx.fillText(m.taunt.text, bx, by);
             }
             ctx.restore();
           }
@@ -1811,12 +1897,13 @@ window.StarlightEntities = (function () {
       },
     });
 
-    // Sparky Baby Sky-Dragon Pet
+    // Sparky Sky-Dragon Pet — grows and glows as total session stars rise
     renderList.push({
       y: state.pet.y + 0.005,
       draw: () => {
         const p = state.pet;
-        drawAnimatedSprite(ctx, 'pet_dragon', p.x, p.y, 54, {
+        const evolution = MathEngine.getPetEvolution();
+        const info = drawAnimatedSprite(ctx, 'pet_dragon', p.x, p.y, 54 * evolution.scale, {
           facing: p.facing,
           zHeight: p.zHeight,
           rotation: Math.sin(p.hoverPhase) * 0.09,
@@ -1824,6 +1911,33 @@ window.StarlightEntities = (function () {
           scaleY: 1 + p.turnSquish * 0.08,
           shadowWidth: 0.28,
         });
+        if (info && evolution.stage > 0) {
+          const cx = info.pos.x;
+          const cy = info.pos.y - info.size * 0.42 - info.zPx;
+          const pulse = 1 + Math.sin(state.time * 4) * 0.06;
+          ctx.save();
+          ctx.globalAlpha = 0.35 + evolution.glow * 0.4;
+          ctx.strokeStyle = evolution.auraColor;
+          ctx.lineWidth = (2 + evolution.stage) * scale;
+          ctx.beginPath();
+          ctx.arc(cx, cy, info.size * 0.48 * pulse, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.globalAlpha = 0.18 + evolution.glow * 0.22;
+          ctx.fillStyle = evolution.auraColor;
+          ctx.beginPath();
+          ctx.arc(cx, cy, info.size * 0.42 * pulse, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.globalAlpha = 1;
+          ctx.font = `900 ${Math.max(10, Math.round(11 * scale))}px "Fredoka", "Trebuchet MS", sans-serif`;
+          ctx.textAlign = 'center';
+          ctx.lineWidth = 3.5;
+          ctx.strokeStyle = '#4c2711';
+          ctx.fillStyle = '#fff3a6';
+          const label = `${evolution.icon} ${evolution.title}`;
+          ctx.strokeText(label, cx, info.pos.y - info.size * 0.98 - info.zPx);
+          ctx.fillText(label, cx, info.pos.y - info.size * 0.98 - info.zPx);
+          ctx.restore();
+        }
       },
     });
 

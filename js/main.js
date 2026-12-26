@@ -72,16 +72,27 @@
     Audio.unlock();
     const mult = gameState.mission.multiplier;
     const problem = MathEngine.generateSessionProblem(mult);
-    const stepText =
-      mult === 1
-        ? 'Solve to see how many hits! (+1 each tap)'
-        : `Solve to charge your sword! (Each tap counts +${mult})`;
+    const isBossP1 = monster.isBoss && monster.bossPhase === 1;
+    const isBossP2 = monster.isBoss && monster.bossPhase === 2;
+    const stepText = isBossP1
+      ? `Phase 1: Solve & tap HIT (+${mult}) to shatter the Crystal Shield!`
+      : isBossP2
+      ? `Phase 2 Final: Solve & tap HIT (+${mult}) for the Mega Finisher!`
+      : mult === 1
+      ? 'Solve to see how many hits! (+1 each tap)'
+      : `Solve to charge your sword! (Each tap counts +${mult})`;
+
+    const badgeText = isBossP1
+      ? '🛡️ BOSS PHASE 1'
+      : isBossP2
+      ? '👑 BOSS PHASE 2'
+      : `⚔️ ${monster.name.toUpperCase()}`;
 
     UI.openMathChallenge({
       context: 'encounter',
       skillType: 'encounter',
       badgeKey: monster.isBoss ? 'boss' : 'encounter',
-      badgeText: monster.isBoss ? '👑 BOSS BATTLE!' : `⚔️ ${monster.name.toUpperCase()}`,
+      badgeText,
       subHintText: stepText,
       problem,
       onWrong: () => Missions.recordWrongMath(gameState.mission),
