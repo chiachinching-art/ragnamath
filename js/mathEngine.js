@@ -128,20 +128,57 @@ window.StarlightMath = (function () {
     return mastery[ruleId];
   }
 
+  const PET_EVOLUTIONS = [
+    { stage: 0, minStars: 0, title: 'Baby Sparky', icon: '🐉', scale: 1, glow: 0, auraColor: 'rgba(126, 231, 255, 0)' },
+    { stage: 1, minStars: 3, title: 'Star Buddy Sparky', icon: '✨🐉', scale: 1.12, glow: 0.35, auraColor: 'rgba(126, 231, 255, 0.45)' },
+    { stage: 2, minStars: 9, title: 'Sky Dancer Sparky', icon: '🌟🐉', scale: 1.24, glow: 0.55, auraColor: 'rgba(255, 214, 102, 0.55)' },
+    { stage: 3, minStars: 18, title: 'Rainbow Guardian Sparky', icon: '🌈🐉', scale: 1.38, glow: 0.75, auraColor: 'rgba(255, 130, 235, 0.6)' },
+    { stage: 4, minStars: 27, title: 'Legendary Star Dragon Sparky', icon: '👑🐉', scale: 1.52, glow: 1, auraColor: 'rgba(255, 226, 122, 0.75)' },
+  ];
+
+  function getTotalSessionStars(starsBySession) {
+    const source = starsBySession || sessionProgress.starsBySession || {};
+    return Object.values(source).reduce((sum, stars) => {
+      const n = Number(stars);
+      return sum + (Number.isFinite(n) ? Math.max(0, Math.min(3, n)) : 0);
+    }, 0);
+  }
+
+  function getPetEvolution(totalStars) {
+    const total = totalStars == null ? getTotalSessionStars() : Math.max(0, Math.min(30, Number(totalStars) || 0));
+    let current = PET_EVOLUTIONS[0];
+    PET_EVOLUTIONS.forEach((evolution) => {
+      if (total >= evolution.minStars) current = evolution;
+    });
+    const next = PET_EVOLUTIONS[current.stage + 1] || null;
+    return Object.assign({}, current, {
+      totalStars: total,
+      nextMilestone: next ? next.minStars : null,
+      nextTitle: next ? next.title : null,
+      starsToNext: next ? Math.max(0, next.minStars - total) : 0,
+    });
+  }
+
   function completeSession(multiplier, retries) {
     const m = clampSession(multiplier);
     const starsEarned = retries <= 1 ? 3 : retries <= 3 ? 2 : 1;
+    const previousPet = getPetEvolution();
     const prev = sessionProgress.starsBySession[m] || 0;
     const bestStars = Math.max(prev, starsEarned);
     sessionProgress.starsBySession[m] = bestStars;
     sessionProgress.unlockedMax = Math.max(sessionProgress.unlockedMax, Math.min(10, m + 1));
     boostPracticeMastery(`x${m}`, 6);
     saveState();
+    const petEvolution = getPetEvolution();
     return {
       multiplier: m,
       starsEarned,
       bestStars,
       unlockedMax: sessionProgress.unlockedMax,
+      totalStars: petEvolution.totalStars,
+      petEvolution,
+      petEvolved: petEvolution.stage > previousPet.stage,
+      previousPetTitle: previousPet.title,
     };
   }
 
@@ -487,6 +524,9 @@ window.StarlightMath = (function () {
       return sessionProgress.unlockAll;
     },
     completeSession,
+    PET_EVOLUTIONS,
+    getTotalSessionStars,
+    getPetEvolution,
     getMastery(ruleId) {
       return mastery[ruleId] || { correct: 0, misses: 0, stars: 0 };
     },

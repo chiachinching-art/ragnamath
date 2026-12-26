@@ -103,6 +103,7 @@ window.StarlightUI = (function () {
       victorySubtitle: document.getElementById('victorySubtitle'),
       victoryFactsList: document.getElementById('victoryFactsList'),
       victoryRewards: document.getElementById('victoryRewards'),
+      victoryPetEvolution: document.getElementById('victoryPetEvolution'),
       victoryNextBtn: document.getElementById('victoryNextBtn'),
       victoryReplayBtn: document.getElementById('victoryReplayBtn'),
       victoryMapBtn: document.getElementById('victoryMapBtn'),
@@ -531,6 +532,17 @@ window.StarlightUI = (function () {
     });
 
     els.victoryRewards.textContent = `🪙 ${gameState.hero.coins} Gold · ⭐ ${gameState.hero.starCards} Star Cards`;
+
+    const pet = comp.petEvolution || MathEngine.getPetEvolution();
+    if (els.victoryPetEvolution) {
+      if (comp.petEvolved) {
+        els.victoryPetEvolution.textContent = `🎉 Sparky evolved! ${comp.previousPetTitle} → ${pet.icon} ${pet.title}!`;
+      } else if (pet.nextTitle) {
+        els.victoryPetEvolution.textContent = `${pet.icon} ${pet.title} · ${pet.totalStars} session stars — ${pet.starsToNext} more to become ${pet.nextTitle}!`;
+      } else {
+        els.victoryPetEvolution.textContent = `${pet.icon} ${pet.title} · ${pet.totalStars} session stars — Sparky's final form!`;
+      }
+    }
 
     if (comp.multiplier < 10) {
       els.victoryNextBtn.classList.remove('hidden');

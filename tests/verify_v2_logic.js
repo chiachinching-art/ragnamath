@@ -280,5 +280,32 @@ test('v3: Charging a monster sets exact skip-count hit steps (e.g. 2x4 = 4 taps 
   assert.strictEqual(m.alive, false, 'Finisher must defeat the monster');
 });
 
+// ---------------- Sparky Evolution ----------------
+test('Sparky evolves at total session-star milestones and reports next goal', () => {
+  const sb = createSandbox();
+  loadScript(sb, 'js/mathEngine.js');
+  const M = sb.StarlightMath;
+
+  assert.strictEqual(M.getPetEvolution(0).title, 'Baby Sparky');
+  assert.strictEqual(M.getPetEvolution(2).stage, 0);
+  assert.strictEqual(M.getPetEvolution(2).starsToNext, 1);
+  assert.strictEqual(M.getPetEvolution(3).title, 'Star Buddy Sparky');
+  assert.strictEqual(M.getPetEvolution(9).title, 'Sky Dancer Sparky');
+  assert.strictEqual(M.getPetEvolution(18).title, 'Rainbow Guardian Sparky');
+  assert.strictEqual(M.getPetEvolution(27).title, 'Legendary Star Dragon Sparky');
+  assert.strictEqual(M.getPetEvolution(30).nextTitle, null);
+  assert.ok(M.getPetEvolution(27).scale > M.getPetEvolution(0).scale);
+
+  const first = M.completeSession(1, 0);
+  assert.strictEqual(first.totalStars, 3);
+  assert.strictEqual(first.petEvolved, true);
+  assert.strictEqual(first.previousPetTitle, 'Baby Sparky');
+  assert.strictEqual(first.petEvolution.title, 'Star Buddy Sparky');
+
+  const replay = M.completeSession(1, 0);
+  assert.strictEqual(replay.totalStars, 3, 'Replay must not double-count best stars');
+  assert.strictEqual(replay.petEvolved, false);
+});
+
 console.log(`SUMMARY: ${passed} passed, ${failed} failed`);
 if (failed > 0) process.exit(1);

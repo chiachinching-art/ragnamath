@@ -1811,12 +1811,13 @@ window.StarlightEntities = (function () {
       },
     });
 
-    // Sparky Baby Sky-Dragon Pet
+    // Sparky Sky-Dragon Pet — grows and glows as total session stars rise
     renderList.push({
       y: state.pet.y + 0.005,
       draw: () => {
         const p = state.pet;
-        drawAnimatedSprite(ctx, 'pet_dragon', p.x, p.y, 54, {
+        const evolution = MathEngine.getPetEvolution();
+        const info = drawAnimatedSprite(ctx, 'pet_dragon', p.x, p.y, 54 * evolution.scale, {
           facing: p.facing,
           zHeight: p.zHeight,
           rotation: Math.sin(p.hoverPhase) * 0.09,
@@ -1824,6 +1825,33 @@ window.StarlightEntities = (function () {
           scaleY: 1 + p.turnSquish * 0.08,
           shadowWidth: 0.28,
         });
+        if (info && evolution.stage > 0) {
+          const cx = info.pos.x;
+          const cy = info.pos.y - info.size * 0.42 - info.zPx;
+          const pulse = 1 + Math.sin(state.time * 4) * 0.06;
+          ctx.save();
+          ctx.globalAlpha = 0.35 + evolution.glow * 0.4;
+          ctx.strokeStyle = evolution.auraColor;
+          ctx.lineWidth = (2 + evolution.stage) * scale;
+          ctx.beginPath();
+          ctx.arc(cx, cy, info.size * 0.48 * pulse, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.globalAlpha = 0.18 + evolution.glow * 0.22;
+          ctx.fillStyle = evolution.auraColor;
+          ctx.beginPath();
+          ctx.arc(cx, cy, info.size * 0.42 * pulse, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.globalAlpha = 1;
+          ctx.font = `900 ${Math.max(10, Math.round(11 * scale))}px "Fredoka", "Trebuchet MS", sans-serif`;
+          ctx.textAlign = 'center';
+          ctx.lineWidth = 3.5;
+          ctx.strokeStyle = '#4c2711';
+          ctx.fillStyle = '#fff3a6';
+          const label = `${evolution.icon} ${evolution.title}`;
+          ctx.strokeText(label, cx, info.pos.y - info.size * 0.98 - info.zPx);
+          ctx.fillText(label, cx, info.pos.y - info.size * 0.98 - info.zPx);
+          ctx.restore();
+        }
       },
     });
 

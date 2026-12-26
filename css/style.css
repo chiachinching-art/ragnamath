@@ -1977,10 +1977,22 @@ body {
 }
 
 .victory-rewards {
-  margin-bottom: 16px;
+  margin-bottom: 8px;
   font-size: 15px;
   font-weight: 900;
   color: #1f7a38;
+}
+
+.victory-pet-evolution {
+  margin: 0 auto 16px;
+  padding: 8px 14px;
+  max-width: 520px;
+  border: 2px solid #ffd66e;
+  border-radius: 999px;
+  background: rgba(255, 243, 166, 0.85);
+  font-size: 14px;
+  font-weight: 900;
+  color: #6b3e1f;
 }
 
 .victory-actions {
