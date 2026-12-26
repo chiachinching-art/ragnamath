@@ -12,6 +12,7 @@ window.StarlightStorage = (function () {
 
   const listeners = new Set();
   let cachedSave = null;
+  let writeLocked = false;
 
   function clampInt(val, min, max, fallback) {
     const n = Number(val);
@@ -88,8 +89,8 @@ window.StarlightStorage = (function () {
     const out = {};
     if (!isPlainObject(raw)) return out;
     Object.keys(raw).forEach((k) => {
-      const id = clampInt(k, 1, 10, null);
-      if (id == null) return;
+      if (!/^(?:[1-9]|10)$/.test(k)) return;
+      const id = Number(k);
       out[id] = clampInt(raw[k], 0, 3, 0);
     });
     return out;
@@ -257,6 +258,7 @@ window.StarlightStorage = (function () {
   }
 
   function saveNow() {
+    if (writeLocked) return false;
     if (!cachedSave) cachedSave = createDefaultSave();
     cachedSave.schemaVersion = SCHEMA_VERSION;
     cachedSave.updatedAt = new Date().toISOString();
@@ -264,17 +266,21 @@ window.StarlightStorage = (function () {
   }
 
   function loadSave() {
+    writeLocked = false;
     const rawStr = safeGetItem(STORAGE_KEY);
     if (rawStr) {
       try {
         const parsed = JSON.parse(rawStr);
         if (isPlainObject(parsed)) {
           const parsedVer = Number.isInteger(parsed.schemaVersion) ? parsed.schemaVersion : 0;
-          if (parsedVer <= SCHEMA_VERSION) {
-            cachedSave = migrateSave(parsed);
-            if (parsedVer < SCHEMA_VERSION) saveNow();
+          if (parsedVer > SCHEMA_VERSION) {
+            writeLocked = true;
+            cachedSave = createDefaultSave();
             return cachedSave;
           }
+          cachedSave = migrateSave(parsed);
+          if (parsedVer < SCHEMA_VERSION) saveNow();
+          return cachedSave;
         }
       } catch (_) {
         // Fall back to fresh default if stored JSON is corrupted
@@ -331,18 +337,21 @@ window.StarlightStorage = (function () {
     return save.math;
   }
 
+  // Object patches are shallow-merged; use an updater callback for nested fields like shop.equipped.
   function updateSection(sectionKey, patchOrUpdater) {
     if (!['collection', 'shop', 'daily'].includes(sectionKey)) {
       throw new Error(`Unsupported save section: ${sectionKey}`);
     }
     const save = getSave();
     const current = save[sectionKey];
-    const nextVal =
-      typeof patchOrUpdater === 'function'
-        ? patchOrUpdater(JSON.parse(JSON.stringify(current)))
-        : isPlainObject(patchOrUpdater)
-        ? Object.assign({}, current, patchOrUpdater)
-        : current;
+    let nextVal = current;
+    if (typeof patchOrUpdater === 'function') {
+      const draft = JSON.parse(JSON.stringify(current));
+      const res = patchOrUpdater(draft);
+      nextVal = res === undefined ? draft : res;
+    } else if (isPlainObject(patchOrUpdater)) {
+      nextVal = Object.assign({}, current, patchOrUpdater);
+    }
     const probe = {};
     probe[sectionKey] = nextVal;
     save[sectionKey] = sanitizeSave(probe)[sectionKey];
@@ -404,6 +413,7 @@ window.StarlightStorage = (function () {
   function importSaveString(jsonText) {
     const check = validateAndMigrateImport(jsonText);
     if (!check.ok) return check;
+    writeLocked = false;
     cachedSave = check.save;
     saveNow();
     notify('import');
@@ -411,6 +421,7 @@ window.StarlightStorage = (function () {
   }
 
   function resetSave() {
+    writeLocked = false;
     cachedSave = createDefaultSave();
     safeRemoveItem(LEGACY_MASTERY_KEY);
     safeRemoveItem(LEGACY_SESSION_KEY);

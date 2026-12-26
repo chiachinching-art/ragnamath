@@ -15,10 +15,10 @@ Base: `a1b4fcd` (`main` stable v3 + bridge crossing fix)
   - Added **Save Backup & Transfer (v1)** inside Settings supporting both `.json` file download/upload and copy-paste save code transfer, plus typing-target hotkey guards.
   - Added two-tap confirmation (4s timeout) on `Reset Progress & Stars`.
 - **Files touched:** `js/storage.js`, `js/mathEngine.js`, `js/entities.js`, `js/ui.js`, `js/main.js`, `index.html`, `css/style.css`, `tests/verify_v2_logic.js`, `docs/superpowers/specs/2026-12-26-phase2-save-versioning-design.md`, `docs/superpowers/plans/2026-12-26-phase2-save-versioning.md`, `HANDOFF.md`.
-- **Tests & Verification:** `12 passed, 0 failed` (`node tests/verify_v2_logic.js`), all 9 `js/*.js` files pass `node --check`, and live browser checks passed on desktop (`1280×720`) and phone landscape (`844×390`) with `0` console errors.
+- **Tests & Verification:** `13 passed, 0 failed` (`node tests/verify_v2_logic.js`), all 9 `js/*.js` files pass `node --check`, and live browser checks passed on desktop (`1280×720`) and phone landscape (`844×390`) with `0` console errors.
 
 ## Next task for Muse
-Continue **Roadmap Phase 2 — Collection and shop** on top of `StarlightStorage.updateSection('collection' | 'shop' | 'daily', ...)`:
+Continue **Roadmap Phase 2 — Collection and shop** on top of `StarlightStorage.updateSection('collection' | 'shop' | 'daily', ...)` *(note: object patches shallow-merge top-level keys; use an updater callback `(draft) => { ... }` for nested fields like `shop.equipped` or `collection.monsters`)*:
 1. **Monster card album** (silhouette → coloured card after first defeat, showing mastered fact).
 2. **Coin shop cosmetics** (hero cape/sword skins, Sparky skins, stickers — cosmetics only).
 3. **Daily quest + gentle streak** with grace day.
