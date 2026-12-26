@@ -550,5 +550,71 @@ test('Storage Versioning: default v1 schema, legacy migration, export/import, sa
   assert.strictEqual(S3.getSave().hero.coins, 10);
 });
 
+// ---------------- Phase 2 Task 2: Hero & Math Storage Integration ----------------
+test('Hero & Math Storage Integration: persists session stars, coins, starCards, level/xp, and syncs live on import', () => {
+  const sb = createSandbox();
+  sb.StarlightAssets = { get: () => null, getAnchor: () => ({ cx: 0.5, footY: 0.9 }), getWhiteFlash: () => null };
+  sb.StarlightAudio = {
+    swordSwing() {}, hitPop() {}, boing() {}, bounceLaunch() {}, coin() {}, apple() {},
+    starCard() {}, skillOpen() {}, skillBlast() {}, critFanfare() {}, wrongBonk() {},
+    hintChime() {}, chestOpen() {}, bossWarning() {}, levelUp() {},
+  };
+  loadScript(sb, 'js/storage.js');
+  loadScript(sb, 'js/mathEngine.js');
+  loadScript(sb, 'js/world.js');
+  loadScript(sb, 'js/missions.js');
+  loadScript(sb, 'js/entities.js');
+
+  const S = sb.StarlightStorage;
+  const M = sb.StarlightMath;
+  const E = sb.StarlightEntities;
+
+  // 1. Completing a session writes into StarlightStorage
+  M.completeSession(1, 0);
+  assert.strictEqual(S.getSave().math.sessions.starsBySession[1], 3);
+  assert.strictEqual(S.getSave().math.sessions.unlockedMax, 2);
+
+  // 2. Hero currency & XP sync to StarlightStorage and hydrate into a fresh createGameState
+  const st1 = E.createGameState(1);
+  st1.hero.coins += 42;
+  st1.hero.starCards += 3;
+  st1.hero.level = 2;
+  st1.hero.xp = 35;
+  st1.hero.xpNext = 135;
+  E.syncHeroToStorage(st1);
+
+  assert.strictEqual(S.getSave().hero.coins, 42);
+  assert.strictEqual(S.getSave().hero.starCards, 3);
+  assert.strictEqual(S.getSave().hero.level, 2);
+
+  const st2 = E.createGameState(2);
+  assert.strictEqual(st2.hero.coins, 42, 'Fresh game state must hydrate saved coins');
+  assert.strictEqual(st2.hero.starCards, 3, 'Fresh game state must hydrate saved starCards');
+  assert.strictEqual(st2.hero.level, 2, 'Fresh game state must hydrate saved level');
+  assert.strictEqual(st2.hero.xp, 35, 'Fresh game state must hydrate saved xp');
+  assert.strictEqual(st2.hero.maxHp, 140, 'Fresh game state must scale maxHp from hydrated level');
+
+  // 3. Importing a modified save immediately updates StarlightMath via subscription
+  const importedPayload = JSON.stringify({
+    schemaVersion: 1,
+    hero: { level: 4, xp: 20, xpNext: 246, coins: 123, starCards: 9 },
+    math: {
+      mastery: { x3: { correct: 14, misses: 0, stars: 3 } },
+      sessions: { activeSession: 3, unlockedMax: 5, unlockAll: true, starsBySession: { 1: 3, 2: 3, 3: 2 } },
+    },
+  });
+  const imp = S.importSaveString(importedPayload);
+  assert.strictEqual(imp.ok, true);
+  assert.strictEqual(M.getActiveSession(), 3);
+  assert.strictEqual(M.getSessionProgress().unlockedMax, 5);
+  assert.strictEqual(M.getSessionProgress().unlockAll, true);
+  assert.strictEqual(M.getMastery('x3').stars, 3);
+
+  const st3 = E.createGameState(M.getActiveSession());
+  assert.strictEqual(st3.hero.coins, 123);
+  assert.strictEqual(st3.hero.level, 4);
+  assert.strictEqual(st3.hero.maxHp, 180);
+});
+
 console.log(`SUMMARY: ${passed} passed, ${failed} failed`);
 if (failed > 0) process.exit(1);

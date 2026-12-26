@@ -134,8 +134,40 @@ window.StarlightEntities = (function () {
       spawnStageSquad(state, firstZone, Missions.getWaveTemplate(0));
     }
 
+    applySavedHero(state);
+
     World.snapCamera(spawn.x, spawn.y);
     return state;
+  }
+
+  function applySavedHero(state) {
+    if (!state || !state.hero) return;
+    const store = typeof window !== 'undefined' && window.StarlightStorage ? window.StarlightStorage : null;
+    if (!store) return;
+    const saved = store.getSave().hero;
+    if (!saved) return;
+    const h = state.hero;
+    h.level = Math.max(1, Number(saved.level) || 1);
+    h.xp = Math.max(0, Number(saved.xp) || 0);
+    h.xpNext = Math.max(100, Number(saved.xpNext) || 100);
+    h.coins = Math.max(0, Number(saved.coins) || 0);
+    h.starCards = Math.max(0, Number(saved.starCards) || 0);
+    h.maxHp = 120 + (h.level - 1) * 20;
+    h.hp = h.maxHp;
+  }
+
+  function syncHeroToStorage(state) {
+    if (!state || !state.hero) return;
+    const store = typeof window !== 'undefined' && window.StarlightStorage ? window.StarlightStorage : null;
+    if (!store) return;
+    const h = state.hero;
+    store.updateHero({
+      level: h.level,
+      xp: h.xp,
+      xpNext: h.xpNext,
+      coins: h.coins,
+      starCards: h.starCards,
+    });
   }
 
   function createMonster(type, x, y, isBoss = false) {
@@ -323,6 +355,7 @@ window.StarlightEntities = (function () {
     if (opts.speedCrit) {
       const bonus = h.feverTimer > 0 ? 10 : 5;
       h.coins += bonus;
+      syncHeroToStorage(state);
       addPopup(state, h.x, h.y - 0.08, `⚡ SPEED CRIT! +${bonus}🪙`, '#ffe54d', 1.25);
     }
 
@@ -708,6 +741,7 @@ window.StarlightEntities = (function () {
       spawnSparkles(state, h.x, h.y, '#ffe857', 24, 0.11);
       state.pendingToast = `🎉 Star Knight reached Level ${h.level}! Full HP restored!`;
     }
+    syncHeroToStorage(state);
   }
 
   function killMonster(state, m) {
@@ -1287,6 +1321,7 @@ window.StarlightEntities = (function () {
         if (d < 0.022) {
           if (l.kind === 'coin') {
             h.coins += l.value;
+            syncHeroToStorage(state);
             Audio.coin();
             addPopup(state, h.x, h.y - 0.035, `+${l.value} 🪙`, '#ffe55c', 0.9);
           } else if (l.kind === 'apple') {
@@ -2042,6 +2077,8 @@ window.StarlightEntities = (function () {
 
   return {
     createGameState,
+    applySavedHero,
+    syncHeroToStorage,
     spawnStageSquad,
     getChargedMonster,
     findNearestUnchargedMonster,

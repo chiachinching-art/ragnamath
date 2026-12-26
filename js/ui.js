@@ -668,7 +668,12 @@ window.StarlightUI = (function () {
       const reward = 6;
       practiceState.score += 1;
       practiceState.coinsEarned += reward;
-      if (practiceState.gameState) practiceState.gameState.hero.coins += reward;
+      if (practiceState.gameState) {
+        practiceState.gameState.hero.coins += reward;
+        if (window.StarlightEntities && window.StarlightEntities.syncHeroToStorage) {
+          window.StarlightEntities.syncHeroToStorage(practiceState.gameState);
+        }
+      }
       MathEngine.recordResult(prob.ruleId, true, practiceState.usedHint);
       els.practiceCoinsEarned.textContent = String(practiceState.coinsEarned);
       els.practiceFeedback.textContent = `✨ Awesome! ${prob.a} ${prob.op} ${prob.b} = ${prob.answer}! (+${reward} 🪙)`;
