@@ -53,6 +53,10 @@
 - **Data-Driven Biome (`js/biomes.js`, `js/assets.js`):** Added `crystal_cave` (×4 Double-Double focus, Geode Island, Crystal Warp pad, Crystal Bridge, crystal-glint ambient weather, Professor Geode NPC, Echo Star-Bat, Gem-Miner Mole, Prism Golem, and **Emperor Prism-Golem** 2-phase boss) using clean styled SVG placeholders.
 - **Verification:** `21 passed, 0 failed` (`node tests/verify_v2_logic.js`), syntax clean, browser smoke check passed (`0` console errors, `0` failed requests, `16/16` album images loaded, combat + discovery verified on desktop `1280×720` & mobile `844×390`).
 
+### Package 9: Content Expansion — Dragon Castle (Map 5)
+- **Data-Driven Biome (`js/biomes.js`, `js/assets.js`):** Added `dragon_castle` (×5 High-Five focus, Castle Moat Island, Dragon Lift pad, Royal Drawbridge, golden ember ambient weather, Sir Ember Mentor NPC, Sir Squishy Slime, Sparkling Baby Wyvern, Castle Stone Guardian, and **Grand Dragon Ignis** 2-phase finale boss) using clean styled SVG placeholders.
+- **Verification:** `22 passed, 0 failed` (`node tests/verify_v2_logic.js`), all 14 `js/*.js` files pass `node --check`, end-to-end browser smoke check passed (`0` console errors, `0` failed requests, `20/20` album images loaded across all 5 biomes & 6 filter tabs, combat + discovery verified on desktop `1280×720` & mobile `844×390`).
+
 ## Needed Art (To Generate Next)
 All new biomes below are 100% playable right now using temporary SVG placeholders. Once generated, drop compressed `.webp` files into `assets/` and remove `placeholderOnly: true` in `js/assets.js`.
 
@@ -71,6 +75,19 @@ All new biomes below are 100% playable right now using temporary SVG placeholder
 - `assets/monster_crystal_golem.webp` — `512×512` RGBA transparent WebP (`<60KB`), friendly chunky blue-violet Prism Golem with sparkling quartz shoulders.
 - `assets/boss_crystal_wyrm.webp` — `512×512` RGBA transparent WebP (`<80KB`), crowned giant Emperor Prism-Golem boss with amethyst & rainbow crystal aura.
 - `assets/npc_gem_gnome.webp` — `512×512` RGBA transparent WebP (`<60KB`), friendly Professor Geode wizard-gnome with crystal spectacles.
+
+### Biome 5 — Dragon Castle (storybook hand-painted RPG style)
+- `assets/map_dragon_castle.webp` — `2688×1512` (16:9, RGB, `<550KB`), top-down warm fairytale stone castle courtyard with castle keep tower NW (`0.08–0.30, 0.05–0.24`), glowing golden moat & island NE (`cx: 0.77, cy: 0.20`), royal drawbridge (`0.56–0.80, 0.45–0.58`), banners, and spacious courtyards.
+- `assets/monster_knight_slime.webp` — `512×512` RGBA transparent WebP (`<60KB`), cute cheerful royal-blue Sir Squishy Slime wearing a shiny toy knight helmet.
+- `assets/monster_baby_wyvern.webp` — `512×512` RGBA transparent WebP (`<60KB`), cute friendly orange-gold Sparkling Baby Wyvern puffing tiny stars.
+- `assets/monster_stone_guardian.webp` — `512×512` RGBA transparent WebP (`<60KB`), friendly rounded Castle Stone Guardian golem with glowing golden runes.
+- `assets/boss_dragon_lord.webp` — `512×512` RGBA transparent WebP (`<80KB`), cheerful crowned Grand Dragon Ignis monarch with golden scales and royal cape.
+- `assets/npc_castle_knight.webp` — `512×512` RGBA transparent WebP (`<60KB`), friendly Sir Ember Mentor knight NPC holding a glowing starlight scroll.
+
+## Next Steps After Review
+1. Review & merge `overnight/phase-3` into `main` once satisfied with family playtest.
+2. Generate the Needed Art packs above (Mushroom Forest, Crystal Cave, Dragon Castle) when ready, compress to WebP (`2688×1512` maps, `512×512` RGBA sprites), drop into `assets/`, and remove `placeholderOnly: true` in `js/assets.js`.
+3. Remaining Roadmap items: Parent PIN Report (Phase 4), Division Reverse Quests, Printable Certificate, and PWA Offline Install Prompt (Phase 5).
 
 ## Rules
 - Keep vanilla HTML/CSS/JS, no build step, WebP assets, initial load `<2MB`.

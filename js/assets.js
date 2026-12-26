@@ -174,6 +174,52 @@ window.StarlightAssets = (function () {
       anchor: { cx: 0.5, footY: 0.89 },
       svgSpec: { bodyColor: '#52b8f5', accentColor: '#fff099', emoji: '🧙' },
     },
+    // ---- Biome 5: Dragon Castle (Temporary Styled SVG Placeholders) ----
+    map_dragon_castle: {
+      key: 'map_dragon_castle',
+      placeholderOnly: true,
+      isMap: true,
+      anchor: { cx: 0.5, footY: 0.5 },
+      svgSpec: {
+        isMap: true,
+        label: 'Dragon Castle (Map 5)',
+        bg1: '#7a4b5c',
+        bg2: '#3b212e',
+        pathColor: '#d9be9c',
+        waterColor: '#f0893a',
+        accentColor: '#ffe078',
+      },
+    },
+    monster_knight_slime: {
+      key: 'monster_knight_slime',
+      placeholderOnly: true,
+      anchor: { cx: 0.5, footY: 0.88 },
+      svgSpec: { bodyColor: '#4fa8ff', accentColor: '#d9ecff', emoji: '🛡️' },
+    },
+    monster_baby_wyvern: {
+      key: 'monster_baby_wyvern',
+      placeholderOnly: true,
+      anchor: { cx: 0.5, footY: 0.88 },
+      svgSpec: { bodyColor: '#ff7b47', accentColor: '#ffe278', emoji: '🐲' },
+    },
+    monster_stone_guardian: {
+      key: 'monster_stone_guardian',
+      placeholderOnly: true,
+      anchor: { cx: 0.5, footY: 0.89 },
+      svgSpec: { bodyColor: '#98a3b5', accentColor: '#ffe082', emoji: '🗿' },
+    },
+    boss_dragon_lord: {
+      key: 'boss_dragon_lord',
+      placeholderOnly: true,
+      anchor: { cx: 0.5, footY: 0.90 },
+      svgSpec: { bodyColor: '#e8483c', accentColor: '#ffd859', emoji: '🐉', isBoss: true },
+    },
+    npc_castle_knight: {
+      key: 'npc_castle_knight',
+      placeholderOnly: true,
+      anchor: { cx: 0.5, footY: 0.89 },
+      svgSpec: { bodyColor: '#f2a83b', accentColor: '#fff4bd', emoji: '🛡️' },
+    },
   };
 
   const ASSET_MANIFEST = CORE_MANIFEST;

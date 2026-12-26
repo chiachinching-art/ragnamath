@@ -1113,5 +1113,57 @@ test('Crystal Cave (Map 4): Walkable zones, crystal bridge, Bat/Mole/Golem/Emper
   assert.ok(Col.getSummary().total >= 16, 'Album must auto-include Crystal Cave monsters');
 });
 
+// ---------------- Content Expansion 3: Dragon Castle (Map 5) ----------------
+test('Dragon Castle (Map 5): Walkable zones, drawbridge, Slime/Wyvern/Guardian/Grand Dragon Ignis & 20-card Album', () => {
+  const sb = createSandbox();
+  sb.StarlightAssets = { get: () => null, getAnchor: () => ({ cx: 0.5, footY: 0.9 }), getWhiteFlash: () => null };
+  sb.StarlightAudio = {
+    swordSwing() {}, hitPop() {}, boing() {}, bounceLaunch() {}, coin() {}, apple() {},
+    starCard() {}, skillOpen() {}, skillBlast() {}, critFanfare() {}, wrongBonk() {},
+    hintChime() {}, chestOpen() {}, bossWarning() {}, levelUp() {},
+  };
+  loadScript(sb, 'js/biomes.js');
+  loadScript(sb, 'js/storage.js');
+  loadScript(sb, 'js/collection.js');
+  loadScript(sb, 'js/mathEngine.js');
+  loadScript(sb, 'js/world.js');
+  loadScript(sb, 'js/missions.js');
+  loadScript(sb, 'js/entities.js');
+
+  const B = sb.StarlightBiomes;
+  const W = sb.StarlightWorld;
+  const MS = sb.StarlightMissions;
+  const E = sb.StarlightEntities;
+  const Col = sb.StarlightCollection;
+
+  assert.strictEqual(B.getBiomeList().length, 5, 'All 5 World Plan biomes must be registered');
+  const castle = B.getBiome('dragon_castle');
+  assert.strictEqual(castle.id, 'dragon_castle');
+  assert.strictEqual(castle.order, 5);
+  assert.strictEqual(castle.recommendedMultiplier, 5);
+
+  W.setBiome('dragon_castle');
+  castle.missionZones.forEach((z) => {
+    assert.strictEqual(W.isWalkable(z.x, z.y), true, `Castle Zone ${z.id} must be walkable`);
+    assert.strictEqual(W.pointInIsland(z.x, z.y), false);
+  });
+  for (let i = 0; i <= 25; i++) {
+    const t = i / 25;
+    const x = 0.55 + (0.83 - 0.55) * t;
+    const y = 0.51 + (0.52 - 0.51) * t;
+    assert.strictEqual(W.isWalkable(x, y), true, `Castle drawbridge must be walkable at (${x.toFixed(3)}, ${y.toFixed(3)})`);
+  }
+  assert.strictEqual(W.isWalkable(0.65, 0.20), false, 'Castle moat must stay blocked');
+
+  const st = E.createGameState(5, 'dragon_castle');
+  assert.strictEqual(st.biomeId, 'dragon_castle');
+  assert.strictEqual(st.monsters[0].sprite, 'monster_knight_slime');
+
+  E.spawnStageSquad(st, st.mission.zones[0], MS.getWaveTemplate(4, 'dragon_castle'));
+  assert.strictEqual(st.boss.name, 'Grand Dragon Ignis');
+  assert.strictEqual(st.boss.sprite, 'boss_dragon_lord');
+  assert.strictEqual(Col.getSummary().total, 20, 'Album must include all 20 monsters across 5 biomes');
+});
+
 console.log(`SUMMARY: ${passed} passed, ${failed} failed`);
 if (failed > 0) process.exit(1);

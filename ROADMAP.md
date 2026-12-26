@@ -35,7 +35,7 @@ Gate: new map added mostly by data, not engine rewrite.
 Gate: weak fact accuracy improves over 3 short sessions.
 
 ## Phase 5 — More world
-- [ ] Mushroom Forest, Crystal Cave, Dragon Castle
+- [x] Mushroom Forest, Crystal Cave, Dragon Castle
 - [ ] Division reverse quests
 - [ ] Printable certificate, sticker album complete set
 - [ ] PWA offline install prompt
