@@ -1006,5 +1006,61 @@ test('Voice Reading Toggle: Fails gracefully without SpeechSynthesis and speaks 
   assert.strictEqual(V1.isEnabled(), false);
 });
 
+// ---------------- Content Expansion 1: Mushroom Forest (Map 3) ----------------
+test('Mushroom Forest (Map 3): Walkable zones, log bridge crossing, Firefly/Frog/Snail/King Sporecap & Album integration', () => {
+  const sb = createSandbox();
+  sb.StarlightAssets = { get: () => null, getAnchor: () => ({ cx: 0.5, footY: 0.9 }), getWhiteFlash: () => null };
+  sb.StarlightAudio = {
+    swordSwing() {}, hitPop() {}, boing() {}, bounceLaunch() {}, coin() {}, apple() {},
+    starCard() {}, skillOpen() {}, skillBlast() {}, critFanfare() {}, wrongBonk() {},
+    hintChime() {}, chestOpen() {}, bossWarning() {}, levelUp() {},
+  };
+  loadScript(sb, 'js/biomes.js');
+  loadScript(sb, 'js/storage.js');
+  loadScript(sb, 'js/collection.js');
+  loadScript(sb, 'js/mathEngine.js');
+  loadScript(sb, 'js/world.js');
+  loadScript(sb, 'js/missions.js');
+  loadScript(sb, 'js/entities.js');
+
+  const B = sb.StarlightBiomes;
+  const W = sb.StarlightWorld;
+  const MS = sb.StarlightMissions;
+  const E = sb.StarlightEntities;
+  const Col = sb.StarlightCollection;
+
+  const forest = B.getBiome('mushroom_forest');
+  assert.strictEqual(forest.id, 'mushroom_forest');
+  assert.strictEqual(forest.order, 3);
+  assert.strictEqual(forest.recommendedMultiplier, 3);
+
+  W.setBiome('mushroom_forest');
+  assert.strictEqual(W.isWalkable(forest.landmarks.heroSpawn.x, forest.landmarks.heroSpawn.y), true);
+  assert.strictEqual(W.isWalkable(forest.landmarks.owlSage.x, forest.landmarks.owlSage.y), true);
+  assert.strictEqual(W.isWalkable(forest.landmarks.bounceMushroom.x, forest.landmarks.bounceMushroom.y), true);
+  assert.strictEqual(W.isWalkable(forest.landmarks.riverIsland.cx, forest.landmarks.riverIsland.cy), true);
+  assert.strictEqual(W.isWalkable(forest.landmarks.islandReturnPad.target.x, forest.landmarks.islandReturnPad.target.y), true);
+  forest.missionZones.forEach((z) => {
+    assert.strictEqual(W.isWalkable(z.x, z.y), true, `Forest Zone ${z.id} must be walkable`);
+    assert.strictEqual(W.pointInIsland(z.x, z.y), false);
+  });
+  for (let i = 0; i <= 25; i++) {
+    const t = i / 25;
+    const x = 0.55 + (0.83 - 0.55) * t;
+    const y = 0.51 + (0.52 - 0.51) * t;
+    assert.strictEqual(W.isWalkable(x, y), true, `Forest log bridge must be walkable at (${x.toFixed(3)}, ${y.toFixed(3)})`);
+  }
+  assert.strictEqual(W.isWalkable(0.65, 0.20), false, 'Open Firefly Pond water must stay blocked');
+
+  const st = E.createGameState(3, 'mushroom_forest');
+  assert.strictEqual(st.biomeId, 'mushroom_forest');
+  assert.strictEqual(st.monsters[0].sprite, 'monster_firefly');
+
+  E.spawnStageSquad(st, st.mission.zones[0], MS.getWaveTemplate(4, 'mushroom_forest'));
+  assert.strictEqual(st.boss.name, 'King Sporecap');
+  assert.strictEqual(st.boss.sprite, 'boss_mushroom_king');
+  assert.ok(Col.getSummary().total >= 12, 'Album must auto-include Mushroom Forest monsters');
+});
+
 console.log(`SUMMARY: ${passed} passed, ${failed} failed`);
 if (failed > 0) process.exit(1);

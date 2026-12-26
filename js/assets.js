@@ -82,6 +82,52 @@ window.StarlightAssets = (function () {
       exts: ['webp', 'png', 'jpg', 'jpeg'],
       anchor: { cx: 0.499, footY: 0.895 },
     },
+    // ---- Biome 3: Mushroom Forest (Temporary Styled SVG Placeholders) ----
+    map_mushroom_forest: {
+      key: 'map_mushroom_forest',
+      placeholderOnly: true,
+      isMap: true,
+      anchor: { cx: 0.5, footY: 0.5 },
+      svgSpec: {
+        isMap: true,
+        label: 'Mushroom Forest (Map 3)',
+        bg1: '#4f8c5b',
+        bg2: '#274d35',
+        pathColor: '#c9a676',
+        waterColor: '#4bc6b9',
+        accentColor: '#d9ff70',
+      },
+    },
+    monster_firefly: {
+      key: 'monster_firefly',
+      placeholderOnly: true,
+      anchor: { cx: 0.5, footY: 0.88 },
+      svgSpec: { bodyColor: '#7be36b', accentColor: '#fff078', emoji: '✨' },
+    },
+    monster_frog: {
+      key: 'monster_frog',
+      placeholderOnly: true,
+      anchor: { cx: 0.5, footY: 0.88 },
+      svgSpec: { bodyColor: '#48c764', accentColor: '#c4ff9e', emoji: '🐸' },
+    },
+    monster_snail: {
+      key: 'monster_snail',
+      placeholderOnly: true,
+      anchor: { cx: 0.5, footY: 0.88 },
+      svgSpec: { bodyColor: '#b77ef2', accentColor: '#ffe0a3', emoji: '🐌' },
+    },
+    boss_mushroom_king: {
+      key: 'boss_mushroom_king',
+      placeholderOnly: true,
+      anchor: { cx: 0.5, footY: 0.90 },
+      svgSpec: { bodyColor: '#e85d75', accentColor: '#fff2cc', emoji: '🍄', isBoss: true },
+    },
+    npc_mushroom_sprite: {
+      key: 'npc_mushroom_sprite',
+      placeholderOnly: true,
+      anchor: { cx: 0.5, footY: 0.89 },
+      svgSpec: { bodyColor: '#9b72f2', accentColor: '#ffe994', emoji: '🍄' },
+    },
   };
 
   const ASSET_MANIFEST = CORE_MANIFEST;

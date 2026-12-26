@@ -626,7 +626,7 @@ window.StarlightUI = (function () {
         `;
         btn.addEventListener('click', () => {
           closeSessionsModal();
-          const targetMult = b.id === 'arctic_pairs' ? 2 : MathEngine.isSessionUnlocked(b.recommendedMultiplier) ? b.recommendedMultiplier : prog.activeSession;
+          const targetMult = b.recommendedMultiplier || prog.activeSession;
           if (onSwitchSessionCb) onSwitchSessionCb(targetMult, b.id);
         });
         els.biomeSelectorRow.appendChild(btn);

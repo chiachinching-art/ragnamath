@@ -45,8 +45,20 @@
 - **Features:** Kid-friendly English read-aloud (`What is 3 times 7?`) via Web Speech API (`SpeechSynthesis`), Settings toggle (`#settingsVoiceToggle`), hotkey `V`, repeat-aloud speaker buttons (`#voiceSpeakBtn`, `#practiceVoiceBtn`), and graceful no-throw fallback when `SpeechSynthesis` is unavailable.
 - **Verification:** `19 passed, 0 failed` (`node tests/verify_v2_logic.js`), syntax clean, browser smoke check passed (`0` console errors, `0` failed requests on desktop `1280×720` & mobile `844×390`).
 
+### Package 7: Content Expansion — Mushroom Forest (Map 3)
+- **Data-Driven Biome (`js/biomes.js`, `js/assets.js`):** Added `mushroom_forest` (×3 Triple-Star focus, Firefly Pond Island, Mega Bounce Cap trampoline, Log Bridge, glowing spore ambient weather, Puffcap Guide NPC, Lantern Firefly, Bouncy Bog-Frog, Swirl-Shell Snail, and **King Sporecap** 2-phase boss) using clean styled SVG placeholders.
+- **Verification:** `20 passed, 0 failed` (`node tests/verify_v2_logic.js`), syntax clean, browser smoke check passed (`0` console errors, `0` failed requests, `12/12` album images loaded, combat + discovery verified on desktop `1280×720` & mobile `844×390`).
+
 ## Needed Art (To Generate Next)
-*(Will be populated as new placeholder biomes/content are added below.)*
+All new biomes below are 100% playable right now using temporary SVG placeholders. Once generated, drop compressed `.webp` files into `assets/` and remove `placeholderOnly: true` in `js/assets.js`.
+
+### Biome 3 — Mushroom Forest (storybook hand-painted RPG style, matching Windmill Meadow / Arctic Pairs)
+- `assets/map_mushroom_forest.webp` — `2688×1512` (16:9, RGB, `<550KB`), top-down twilight mushroom forest with giant toadstool house NW (`0.08–0.30, 0.05–0.24`), glowing firefly pond & island NE (`cx: 0.77, cy: 0.20`), brook flowing south-east, log bridge (`0.56–0.80, 0.45–0.58`), and spacious clearings.
+- `assets/monster_firefly.webp` — `512×512` RGBA transparent WebP (`<60KB`), cute glowing emerald-gold lantern firefly creature.
+- `assets/monster_frog.webp` — `512×512` RGBA transparent WebP (`<60KB`), cute bouncy leaf-green tree frog wearing a tiny mushroom cap or scarf.
+- `assets/monster_snail.webp` — `512×512` RGBA transparent WebP (`<60KB`), cute smiling forest snail with a glowing purple spiral shell.
+- `assets/boss_mushroom_king.webp` — `512×512` RGBA transparent WebP (`<80KB`), cheerful giant spotted toadstool monarch wearing a golden crown.
+- `assets/npc_mushroom_sprite.webp` — `512×512` RGBA transparent WebP (`<60KB`), friendly Puffcap mushroom guide NPC holding a glowing lantern.
 
 ## Rules
 - Keep vanilla HTML/CSS/JS, no build step, WebP assets, initial load `<2MB`.
