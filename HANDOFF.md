@@ -1,9 +1,9 @@
 # Handoff — Antigravity to Muse
 
-Branch: `feat/phase2-save-versioning` (Phase 2 foundation — save versioning + export/import)
-Base: `a1b4fcd` (`main` stable v3 + bridge crossing fix)
+Branch: `main` (Phase 2 Save Versioning merged at `b76f885`)
+Next Branch: `overnight/phase-3` (autonomous Phase 3 + Core Features + Content Expansion)
 
-## Done on this branch (Phase 2 — Save Versioning & Export/Import)
+## Merged on `main` (Phase 2 — Save Versioning & Export/Import)
 - **Versioned Save Engine (`js/storage.js` — `window.StarlightStorage`):**
   - Single schema-versioned `localStorage` key (`starlight_save_v1`, `schemaVersion: 1`) with forward migration pipeline (`MIGRATIONS`), strict clamping/sanitization, and initialized Phase 2 sections (`hero`, `math`, `collection`, `shop`, `daily`).
   - Automatic one-time migration from legacy `starlight_math_mastery_v1` and `starlight_session_progress_v2` keys; `resetSave()` clears primary + legacy keys so reload never resurrects wiped data.
