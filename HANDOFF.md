@@ -21,6 +21,11 @@
   - Added World Map selector bar inside the Sessions modal so kids can enter Arctic Pairs (×2 Doubles focus) directly.
 - **Verification:** `14 passed, 0 failed` (`node tests/verify_v2_logic.js`), all `js/*.js` pass `node --check`, browser smoke check passed on desktop (`1280×720`) & mobile landscape (`844×390`) with `0` console errors and `0` failed requests.
 
+### Package 2: Monster Collection Album (`js/collection.js`)
+- **Features:** Data-driven Monster Card Album pulling automatically from `StarlightBiomes`; silhouettes (`???`) unlock to full-colour cards after first defeat, recording defeated counts and mastered multiplication facts; 3-star biome clears or Boss Speed Crits unlock holographic `✨ SHINY` cards.
+- **UI & Persistence:** Top-left `🃏 0/8` HUD pill (and hotkey `C`), biome filter tabs, live discovery popups/toasts, saved in `StarlightStorage` (`collection.monsters`).
+- **Verification:** `15 passed, 0 failed` (`node tests/verify_v2_logic.js`), syntax clean, browser smoke check passed (`0` console errors, `0` failed requests, live discovery `0/8 → 1/8` verified on desktop & mobile `844×390`).
+
 ## Needed Art (To Generate Next)
 *(Will be populated as new placeholder biomes/content are added below.)*
 

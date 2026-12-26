@@ -15,6 +15,7 @@ window.StarlightUI = (function () {
   let els = {};
   let activeMath = null;
   let activeSpellTab = 'quick';
+  let activeAlbumFilter = 'all';
   let practiceState = null;
   let toastTimer = null;
   let resetConfirmTimer = null;
@@ -41,6 +42,13 @@ window.StarlightUI = (function () {
       xpBarFill: document.getElementById('xpBarFill'),
       hudCoins: document.getElementById('hudCoins'),
       hudStars: document.getElementById('hudStars'),
+      albumBtn: document.getElementById('albumBtn'),
+      hudAlbumCount: document.getElementById('hudAlbumCount'),
+      albumModal: document.getElementById('albumModal'),
+      closeAlbumBtn: document.getElementById('closeAlbumBtn'),
+      albumSummaryPill: document.getElementById('albumSummaryPill'),
+      albumFilterTabs: document.getElementById('albumFilterTabs'),
+      albumGrid: document.getElementById('albumGrid'),
 
       missionSessionTitle: document.getElementById('missionSessionTitle'),
       missionStagePips: document.getElementById('missionStagePips'),
@@ -783,11 +791,95 @@ window.StarlightUI = (function () {
     els.settingsModal.classList.add('hidden');
   }
 
+  /* ---------- Monster Card Album Modal ---------- */
+  function openAlbumModal() {
+    closeAllOverlays();
+    renderAlbumModal();
+    if (els.albumModal) els.albumModal.classList.remove('hidden');
+    Audio.hintChime();
+  }
+
+  function closeAlbumModal() {
+    if (els.albumModal) els.albumModal.classList.add('hidden');
+  }
+
+  function renderAlbumModal() {
+    const Col = window.StarlightCollection;
+    const Biomes = window.StarlightBiomes;
+    if (!Col || !els.albumGrid) return;
+
+    const summary = Col.getSummary();
+    if (els.albumSummaryPill) {
+      els.albumSummaryPill.textContent = `${summary.discovered} / ${summary.total} Cards · ✨ ${summary.shinyCount} Shiny`;
+    }
+
+    if (els.albumFilterTabs && Biomes) {
+      els.albumFilterTabs.innerHTML = '';
+      const tabs = [{ id: 'all', label: `🌟 All (${summary.discovered}/${summary.total})` }];
+      Biomes.getBiomeList().forEach((b) => {
+        const sub = summary.byBiome[b.id] || { discovered: 0, total: 0 };
+        tabs.push({ id: b.id, label: `${b.icon} ${b.shortLabel} (${sub.discovered}/${sub.total})` });
+      });
+      tabs.forEach((t) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `album-tab-btn${activeAlbumFilter === t.id ? ' active' : ''}`;
+        btn.textContent = t.label;
+        btn.addEventListener('click', () => {
+          activeAlbumFilter = t.id;
+          renderAlbumModal();
+        });
+        els.albumFilterTabs.appendChild(btn);
+      });
+    }
+
+    const catalog = Col.getCatalog().filter(
+      (m) => activeAlbumFilter === 'all' || m.biomeId === activeAlbumFilter
+    );
+    els.albumGrid.innerHTML = '';
+
+    catalog.forEach((m) => {
+      const prog = Col.getMonsterProgress(m.id);
+      const biome = Biomes ? Biomes.getBiome(m.biomeId) : null;
+      const spriteUrl = Assets.getSpritePreviewUrl
+        ? Assets.getSpritePreviewUrl(m.sprite)
+        : `./assets/${m.sprite}.webp`;
+
+      const card = document.createElement('div');
+      card.className = `monster-card${prog.discovered ? ' discovered' : ' locked'}${prog.shiny ? ' shiny' : ''}`;
+      card.dataset.monsterId = m.id;
+
+      const factsHtml =
+        prog.discovered && prog.masteredFacts.length > 0
+          ? prog.masteredFacts
+              .slice(-3)
+              .map((f) => `<span class="mc-fact-chip">${f}</span>`)
+              .join('')
+          : `<span class="mc-fact-empty">${prog.discovered ? 'Battle more to log facts!' : `Explore ${biome ? biome.name : 'the world'}!`}</span>`;
+
+      card.innerHTML = `
+        <div class="mc-top-row">
+          <span class="mc-biome-tag">${biome ? `${biome.icon} ${biome.shortLabel}` : 'Meadow'}</span>
+          ${prog.shiny ? '<span class="mc-shiny-tag">✨ SHINY</span>' : m.isBoss ? '<span class="mc-boss-tag">👑 BOSS</span>' : ''}
+        </div>
+        <div class="mc-art-wrap">
+          <img class="mc-sprite" src="${spriteUrl}" alt="${prog.discovered ? m.name : 'Mystery Monster'}" loading="lazy" />
+        </div>
+        <div class="mc-name">${prog.discovered ? m.name : '???'}</div>
+        <div class="mc-bio">${prog.discovered ? m.bio : 'Meet & defeat this critter to reveal its card!'}</div>
+        <div class="mc-facts-row">${factsHtml}</div>
+        <div class="mc-footer">${prog.discovered ? `Defeated ×${prog.defeated}` : '🔒 Silhouette'}</div>
+      `;
+      els.albumGrid.appendChild(card);
+    });
+  }
+
   function closeAllOverlays() {
     closeMathChallenge(true);
     closeSessionsModal();
     closeVictoryModal();
     closeSpellbook();
+    closeAlbumModal();
     closeSettings();
   }
 
@@ -805,6 +897,10 @@ window.StarlightUI = (function () {
     els.xpBarFill.style.width = `${Math.min(100, (h.xp / h.xpNext) * 100)}%`;
     els.hudCoins.textContent = String(h.coins);
     els.hudStars.textContent = String(h.starCards);
+    if (els.hudAlbumCount && window.StarlightCollection) {
+      const colSum = window.StarlightCollection.getSummary();
+      els.hudAlbumCount.textContent = `${colSum.discovered}/${colSum.total}`;
+    }
 
     // Top-Center Mission Plaque
     const activeBiome = state.biome || (World.getBiome ? World.getBiome() : null);
@@ -1122,6 +1218,10 @@ window.StarlightUI = (function () {
     });
     els.practiceDoneBtn.addEventListener('click', closeSpellbook);
 
+    // Monster Card Album
+    if (els.albumBtn) els.albumBtn.addEventListener('click', openAlbumModal);
+    if (els.closeAlbumBtn) els.closeAlbumBtn.addEventListener('click', closeAlbumModal);
+
     // Settings Modal
     els.closeSettingsBtn.addEventListener('click', closeSettings);
     els.closeSettingsDoneBtn.addEventListener('click', closeSettings);
@@ -1265,6 +1365,8 @@ window.StarlightUI = (function () {
     tickMathTimer,
     openSessionsModal,
     closeSessionsModal,
+    openAlbumModal,
+    closeAlbumModal,
     openVictoryModal,
     closeVictoryModal,
     openSpellbook,
@@ -1280,7 +1382,8 @@ window.StarlightUI = (function () {
         !els.spellbookModal.classList.contains('hidden') ||
         !els.settingsModal.classList.contains('hidden') ||
         !els.sessionsModal.classList.contains('hidden') ||
-        !els.victoryModal.classList.contains('hidden')
+        !els.victoryModal.classList.contains('hidden') ||
+        (els.albumModal && !els.albumModal.classList.contains('hidden'))
       );
     },
   };

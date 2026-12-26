@@ -302,6 +302,16 @@
         return;
       }
 
+      if (key === 'c') {
+        const albumEl = document.getElementById('albumModal');
+        if (albumEl && albumEl.classList.contains('hidden')) {
+          UI.openAlbumModal();
+        } else {
+          UI.closeAlbumModal();
+        }
+        return;
+      }
+
       if (key === 'h' && !UI.isModalOpen()) {
         UI.toggleMathHint();
         return;
@@ -495,6 +505,7 @@
       },
       startSession,
       biomes: Biomes,
+      collection: window.StarlightCollection,
       storage: Storage,
       world: World,
       missions: Missions,

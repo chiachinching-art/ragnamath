@@ -774,5 +774,56 @@ test('Arctic Pairs (Map 2): Data-driven biome walkability, rope bridge, penguins
   });
 });
 
+// ---------------- Core Feature 1: Monster Collection Album ----------------
+test('Monster Collection: Silhouette -> discovered card with mastered facts, shiny 3-star unlock, and persistence', () => {
+  const sb = createSandbox();
+  sb.StarlightAssets = { get: () => null, getAnchor: () => ({ cx: 0.5, footY: 0.9 }), getWhiteFlash: () => null };
+  sb.StarlightAudio = {
+    swordSwing() {}, hitPop() {}, boing() {}, bounceLaunch() {}, coin() {}, apple() {},
+    starCard() {}, skillOpen() {}, skillBlast() {}, critFanfare() {}, wrongBonk() {},
+    hintChime() {}, chestOpen() {}, bossWarning() {}, levelUp() {},
+  };
+  loadScript(sb, 'js/biomes.js');
+  loadScript(sb, 'js/storage.js');
+  loadScript(sb, 'js/collection.js');
+  loadScript(sb, 'js/mathEngine.js');
+  loadScript(sb, 'js/world.js');
+  loadScript(sb, 'js/missions.js');
+  loadScript(sb, 'js/entities.js');
+
+  const Col = sb.StarlightCollection;
+  const E = sb.StarlightEntities;
+  const M = sb.StarlightMath;
+
+  const initSum = Col.getSummary();
+  assert.ok(initSum.total >= 8, `Expected at least 8 monsters across Meadow + Arctic, got ${initSum.total}`);
+  assert.strictEqual(initSum.discovered, 0);
+  assert.strictEqual(Col.getMonsterProgress('penguin').discovered, false);
+
+  // Defeat a Waddle Penguin via real combat flow -> discovers card + logs mastered fact!
+  const st = E.createGameState(2, 'arctic_pairs');
+  const peng = st.monsters[0];
+  const prob = M.generateSessionProblem(2, 3);
+  E.chargeMonsterEncounter(st, peng, prob, { speedCrit: false });
+  for (let i = 0; i < 3; i++) {
+    st.hero.hitCooldown = 0;
+    E.performManualHit(st);
+  }
+  assert.strictEqual(peng.alive, false);
+
+  const pProg = Col.getMonsterProgress('penguin');
+  assert.strictEqual(pProg.discovered, true, 'Defeated penguin must be discovered in Album');
+  assert.strictEqual(pProg.defeated, 1);
+  assert.ok(pProg.masteredFacts.includes('2 × 3 = 6'), `Expected fact "2 × 3 = 6", got ${pProg.masteredFacts}`);
+  assert.strictEqual(pProg.shiny, false);
+
+  // 3-star biome clear marks discovered Arctic monsters as Shiny!
+  const shinyIds = Col.markBiomeShiny('arctic_pairs');
+  assert.ok(shinyIds.includes('penguin'));
+  assert.strictEqual(Col.getMonsterProgress('penguin').shiny, true);
+  assert.strictEqual(Col.getSummary().shinyCount, 1);
+  assert.strictEqual(sb.StarlightStorage.getSave().collection.monsters.penguin.shiny, true);
+});
+
 console.log(`SUMMARY: ${passed} passed, ${failed} failed`);
 if (failed > 0) process.exit(1);

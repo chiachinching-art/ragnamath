@@ -2141,6 +2141,206 @@ body {
   gap: 10px;
 }
 
+/* ---------- HUD Interactive Currency/Feature Pills ---------- */
+.hud-pill-btn {
+  font-family: var(--font-display);
+  cursor: pointer;
+  transition: transform 0.08s ease, filter 0.12s ease;
+}
+
+.hud-pill-btn:hover {
+  filter: brightness(1.1);
+}
+
+.hud-pill-btn:active {
+  transform: translateY(2px);
+}
+
+/* ---------- Monster Card Album Modal ---------- */
+.album-shell {
+  position: relative;
+  width: min(860px, 95vw);
+  max-height: 90vh;
+  display: flex;
+  flex-direction: column;
+  padding: 18px 20px;
+  overflow: hidden;
+}
+
+.album-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding-right: 40px;
+  margin-bottom: 10px;
+}
+
+.album-summary-pill {
+  padding: 6px 13px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #ffe782 0%, #f3a928 100%);
+  border: 2.5px solid #5c2d0c;
+  color: #4a2006;
+  font-size: 12.5px;
+  font-weight: 900;
+  white-space: nowrap;
+}
+
+.album-filter-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+
+.album-tab-btn {
+  padding: 5px 12px;
+  border-radius: 999px;
+  border: 2.5px solid #b5833e;
+  background: #fff9e6;
+  color: #54280b;
+  font-family: var(--font-display);
+  font-size: 12px;
+  font-weight: 900;
+  cursor: pointer;
+}
+
+.album-tab-btn.active {
+  background: linear-gradient(180deg, #6bd2ff 0%, #2484e5 100%);
+  border-color: #164f8f;
+  color: #fff;
+}
+
+.album-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(175px, 1fr));
+  gap: 11px;
+  overflow-y: auto;
+  padding: 2px;
+}
+
+.monster-card {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 10px;
+  border-radius: 18px;
+  border: 3px solid #c29047;
+  background: linear-gradient(180deg, #fffdf7 0%, #f7e7c4 100%);
+  text-align: center;
+  position: relative;
+}
+
+.monster-card.locked {
+  background: linear-gradient(180deg, #ece3d2 0%, #d8cbb4 100%);
+  border-color: #9e8a6b;
+}
+
+.monster-card.shiny {
+  border-color: #f5a623;
+  background: linear-gradient(155deg, #fffbe2 0%, #ffe6f7 52%, #dff6ff 100%);
+  box-shadow: 0 0 0 3px rgba(255, 214, 92, 0.45);
+}
+
+.mc-top-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  font-size: 10.5px;
+  font-weight: 900;
+}
+
+.mc-biome-tag {
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(92, 48, 16, 0.12);
+  color: #572b0c;
+}
+
+.mc-boss-tag {
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: #ffe078;
+  color: #5a2606;
+}
+
+.mc-shiny-tag {
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #ff79c6, #ffce54, #5ee7ff);
+  color: #421806;
+}
+
+.mc-art-wrap {
+  height: 92px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 12px;
+  background: radial-gradient(circle at 50% 60%, rgba(255, 255, 255, 0.85), rgba(215, 190, 145, 0.28));
+}
+
+.mc-sprite {
+  width: 82px;
+  height: 82px;
+  object-fit: contain;
+  transition: filter 0.2s ease;
+}
+
+.monster-card.locked .mc-sprite {
+  filter: brightness(0) contrast(1.2) opacity(0.5);
+}
+
+.mc-name {
+  font-size: 14px;
+  font-weight: 900;
+  color: #4f2208;
+}
+
+.mc-bio {
+  font-size: 11px;
+  font-weight: 700;
+  color: #6f4c2f;
+  line-height: 1.3;
+  min-height: 28px;
+}
+
+.mc-facts-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px;
+  min-height: 22px;
+}
+
+.mc-fact-chip {
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: #fff;
+  border: 1.5px solid #d49e46;
+  font-size: 10.5px;
+  font-weight: 900;
+  color: #4d2207;
+}
+
+.mc-fact-empty {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #8b6a48;
+}
+
+.mc-footer {
+  margin-top: auto;
+  padding-top: 4px;
+  border-top: 1.5px dashed rgba(139, 92, 42, 0.28);
+  font-size: 11px;
+  font-weight: 900;
+  color: #5e3414;
+}
+
 /* ---------- Animations ---------- */
 @keyframes pulseFloat {
   0%, 100% { transform: translateY(0); }

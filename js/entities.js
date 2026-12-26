@@ -787,6 +787,20 @@ window.StarlightEntities = (function () {
     spawnSparkles(state, m.x, m.y, '#ffe866', m.isBoss ? 30 : 14, 0.1);
     Audio.boing();
 
+    if (typeof window !== 'undefined' && window.StarlightCollection) {
+      const colRes = window.StarlightCollection.recordDefeat(
+        m.monsterId || m.type,
+        m.questionLabel,
+        { shiny: !!(m.isBoss && m.speedCritCharged) }
+      );
+      if (colRes.isNewDiscovery) {
+        addPopup(state, m.x, m.y - 0.11, `🃏 NEW CARD: ${m.name}!`, '#ffe878', 1.35);
+        state.pendingToast = `🃏 Monster Card Unlocked: ${m.name}! Check your Album!`;
+      } else if (colRes.becameShiny) {
+        addPopup(state, m.x, m.y - 0.11, `✨ SHINY CARD: ${m.name}!`, '#ff9ef0', 1.35);
+      }
+    }
+
     if (m.isBoss) state.boss = null;
   }
 
@@ -1035,6 +1049,14 @@ window.StarlightEntities = (function () {
           state.pendingToast = `🧭 Squad Cleared! Find Zone ${res.clue.prompt}`;
           if (callbacks.onClueRevealed) callbacks.onClueRevealed(res);
         } else if (res.phase === 'victory') {
+          if (
+            res.completion &&
+            res.completion.starsEarned >= 3 &&
+            typeof window !== 'undefined' &&
+            window.StarlightCollection
+          ) {
+            window.StarlightCollection.markBiomeShiny(state.biomeId);
+          }
           Audio.levelUp();
           spawnSparkles(state, h.x, h.y, '#ffeb5c', 36, 0.13);
           if (callbacks.onMissionVictory) callbacks.onMissionVictory(res);
