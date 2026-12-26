@@ -1,0 +1,374 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="theme-color" content="#6b3e1f" />
+  <title>Starlight Meadows — Windmill Meadow</title>
+  <link rel="manifest" href="manifest.json" />
+  <link rel="icon" type="image/png" href="./assets/hero_swordsman.png" />
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <div id="gameContainer">
+    <!-- Main 60fps Action RPG Canvas -->
+    <canvas id="gameCanvas" aria-label="Starlight Meadows Game World"></canvas>
+
+    <!-- Loading Screen Overlay -->
+    <div id="loadingOverlay" class="overlay-backdrop">
+      <div class="wood-panel loading-card">
+        <div class="loading-emblem">✦</div>
+        <h1 class="game-title">Starlight Meadows</h1>
+        <p class="game-subtitle">Windmill Meadow · Guided Multiplier Adventure</p>
+        <div class="loading-bar-track">
+          <div id="loadingBarFill" class="loading-bar-fill"></div>
+        </div>
+        <p id="loadingStatus" class="loading-status">Summoning heroes &amp; meadows…</p>
+      </div>
+    </div>
+
+    <!-- Gentle Portrait Orientation Hint -->
+    <div id="rotateOverlay" class="rotate-overlay" aria-hidden="true">
+      <div class="wood-panel rotate-card">
+        <div class="rotate-icon">📱↻</div>
+        <h2>Rotate to Landscape!</h2>
+        <p>Starlight Meadows looks and plays best sideways on phones &amp; tablets.</p>
+        <button id="dismissRotateBtn" class="glossy-btn btn-green" type="button">Play Here Anyway</button>
+      </div>
+    </div>
+
+    <!-- In-Game HUD Layer -->
+    <div id="hudLayer" class="hud-layer">
+      <!-- Top-Left: Hero Portrait, Level, HP/MP/XP, Coins & Session Selector Pill -->
+      <div class="hud-top-left">
+        <div class="hero-card wood-frame">
+          <div class="hero-portrait-wrap">
+            <img id="hudHeroPortrait" class="hero-portrait" src="./assets/hero_swordsman.png" alt="Hero Swordsman" />
+            <span id="hudLevelBadge" class="level-badge">Lv 1</span>
+          </div>
+          <div class="hero-bars">
+            <div class="hero-name-row">
+              <span class="hero-name">Star Knight</span>
+              <button id="hudSessionPill" class="mode-pill" type="button" title="Switch Multiplier Session">Session ×1 ▾</button>
+            </div>
+            <div class="stat-bar hp-bar">
+              <div id="hpBarFill" class="stat-bar-fill" style="width: 100%"></div>
+              <span id="hpBarText" class="stat-bar-text">HP 120 / 120</span>
+            </div>
+            <div class="stat-bar mp-bar">
+              <div id="mpBarFill" class="stat-bar-fill" style="width: 100%"></div>
+              <span id="mpBarText" class="stat-bar-text">MP 100 / 100</span>
+            </div>
+            <div class="xp-bar-track" title="Experience">
+              <div id="xpBarFill" class="xp-bar-fill" style="width: 0%"></div>
+            </div>
+          </div>
+        </div>
+        <div class="currency-row">
+          <div class="currency-pill wood-pill" title="Gold Coins">
+            <span class="currency-icon">🪙</span>
+            <span id="hudCoins">0</span>
+          </div>
+          <div class="currency-pill wood-pill" title="Star Cards Collected">
+            <span class="currency-icon">⭐</span>
+            <span id="hudStars">0</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Top-Center: Guided Mission Clue Plaque, Stage Pips, Fever Combo & Boss Bar -->
+      <div class="hud-top-center">
+        <div id="missionPlaque" class="mission-plaque wood-frame">
+          <div class="mission-top-row">
+            <span id="missionSessionTitle" class="mission-session-title">🪞 ×1 Mirror Meadow</span>
+            <div id="missionStagePips" class="mission-stage-pips" aria-label="Mission Stage Progress">
+              <span class="stage-pip active">1</span>
+              <span class="stage-pip">2</span>
+              <span class="stage-pip">3</span>
+              <span class="stage-pip">4</span>
+              <span class="stage-pip">👑</span>
+            </div>
+            <div id="feverBanner" class="fever-pill" data-level="0" title="Fever Combo">
+              <span id="feverText">★ 0/3</span>
+            </div>
+          </div>
+          <div class="mission-clue-row">
+            <span id="missionClueText" class="mission-clue-text">⚔️ Clear Zone #1 Squad!</span>
+            <button id="clueHintBtn" class="clue-hint-btn hidden" type="button" title="Show Owl Sage Visual Hint (H)">
+              💡 HINT
+            </button>
+          </div>
+          <div id="feverTimerTrack" class="fever-timer-track hidden">
+            <div id="feverTimerFill" class="fever-timer-fill"></div>
+          </div>
+        </div>
+
+        <div id="bossHud" class="boss-hud wood-frame hidden">
+          <div class="boss-header">
+            <span class="boss-crown">👑</span>
+            <span id="bossName" class="boss-name">Elder Pebble-Shell (Boss)</span>
+            <span id="bossShieldTag" class="boss-shield-tag">🛡️ MATH SHIELD</span>
+          </div>
+          <div class="boss-hp-track">
+            <div id="bossHpFill" class="boss-hp-fill" style="width: 100%"></div>
+            <span id="bossHpText" class="stat-bar-text">290 / 290</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Top-Right: SESSIONS + BOOK + Settings + Sound + Numbered Minimap -->
+      <div class="hud-top-right">
+        <div class="utility-buttons">
+          <button id="sessionsBtn" class="wood-action-btn sessions-btn" type="button" title="Choose Multiplier Session (×1–×10)">
+            <span>🗺️</span>
+            <span>SESSIONS</span>
+          </button>
+          <button id="bookBtn" class="wood-action-btn book-btn" type="button" title="Quick Facts Spellbook (B)">
+            <img class="btn-owl-mini" src="./assets/npc_owl.png" alt="" />
+            <span>BOOK</span>
+          </button>
+          <button id="settingsBtn" class="wood-icon-btn" type="button" title="Settings">⚙️</button>
+          <button id="muteBtn" class="wood-icon-btn" type="button" title="Toggle Sound">🔊</button>
+          <button id="fullscreenBtn" class="wood-icon-btn" type="button" title="Toggle Fullscreen">⛶</button>
+        </div>
+        <div class="minimap-frame" title="Numbered Meadow Map">
+          <canvas id="minimapCanvas" width="136" height="136"></canvas>
+          <span class="minimap-label">Meadow</span>
+        </div>
+      </div>
+
+      <!-- Toast Banner -->
+      <div id="toastBanner" class="toast-banner hidden"></div>
+
+      <!-- Bottom-Left: Virtual Joystick & Control Hint -->
+      <div id="joystickZone" class="joystick-zone" aria-label="Movement Joystick">
+        <div id="joystickBase" class="joystick-base">
+          <div id="joystickKnob" class="joystick-knob"></div>
+        </div>
+      </div>
+      <div class="controls-hint" id="controlsHint">
+        Joystick / WASD · Space / HIT! to attack · 2 Heal · H Hint · B Book · D Debug
+      </div>
+
+      <!-- Bottom-Right: Giant Manual HIT / FANCY FINISHER Button + Friendly HEAL Button -->
+      <div class="skills-cluster" id="skillsCluster">
+        <button id="skillHealBtn" class="skill-orb skill-heal" type="button" data-skill="heal">
+          <span class="skill-key">2</span>
+          <span class="skill-emoji">✚</span>
+          <span class="skill-name">HEAL</span>
+          <span class="skill-sub">+40%</span>
+          <div class="skill-cd-mask" id="cdHeal"></div>
+        </button>
+        <button id="hitActionBtn" class="skill-orb skill-hit-main" type="button">
+          <span class="skill-key" id="hitBtnBadge">SPACE</span>
+          <span class="skill-emoji" id="hitBtnEmoji">⚔️</span>
+          <span class="skill-name" id="hitBtnLabel">HIT!</span>
+          <span class="skill-sub" id="hitBtnSub">Meet Critter</span>
+        </button>
+      </div>
+
+      <!-- Bottom-Center: Floating Visual Hint Card (works standalone for Owl Sage clues OR above Math Bar!) -->
+      <div id="mathOverlayStack" class="math-overlay-stack hidden">
+        <!-- Cream-Parchment Visual Hint Card -->
+        <div id="hintCard" class="parchment-card hint-card hidden" role="region" aria-label="Visual Math Hint">
+          <div class="hint-owl-col">
+            <img class="hint-owl-img" src="./assets/npc_owl.png" alt="Owl Wizard Sage" />
+          </div>
+          <div class="hint-body">
+            <div id="hintOwlBanner" class="hint-owl-banner hidden"></div>
+            <div class="hint-header">
+              <span id="hintRuleTitle" class="hint-rule-title">🪞 ×1 Mirror!</span>
+              <span id="hintRuleSubtitle" class="hint-rule-subtitle">Same number!</span>
+            </div>
+            <div id="hintVisual" class="hint-visual"></div>
+            <div id="hintFooterText" class="hint-footer-text"></div>
+          </div>
+          <button id="closeHintBtn" class="parchment-close-btn" type="button" aria-label="Hide hint">✕</button>
+        </div>
+
+        <!-- Wooden Bullet-Time Math Skill Bar -->
+        <div id="mathBar" class="wood-frame math-bar hidden" role="dialog" aria-label="Math Skill Challenge">
+          <div class="math-bar-top">
+            <div id="mathSkillBadge" class="math-skill-badge badge-strike">✦ STAR STRIKE</div>
+            <div class="math-prompt-wrap">
+              <div id="mathPromptText" class="math-prompt-text">1 × 4 = ?</div>
+              <button id="hintToggleBtn" class="hint-bulb-btn" type="button" title="Show Visual Hint (H)">
+                <span>💡</span>
+                <span>HINT</span>
+              </button>
+            </div>
+            <button id="cancelMathBtn" class="math-cancel-btn" type="button" title="Cancel (Esc)">✕</button>
+          </div>
+
+          <div class="speed-crit-row">
+            <div class="speed-crit-track">
+              <div id="speedCritFill" class="speed-crit-fill" style="width: 100%"></div>
+            </div>
+            <span id="speedCritLabel" class="speed-crit-label">⚡ SPEED CRIT 1.6×</span>
+          </div>
+
+          <div id="mathSubHintLine" class="math-subhint-line hidden"></div>
+          <div id="mathFeedbackLine" class="math-feedback-line hidden"></div>
+
+          <div class="math-answers-row" id="mathAnswersRow">
+            <button class="answer-btn ans-orange" data-idx="0" type="button">
+              <span class="ans-key">1</span>
+              <span class="ans-val">4</span>
+            </button>
+            <button class="answer-btn ans-green" data-idx="1" type="button">
+              <span class="ans-key">2</span>
+              <span class="ans-val">5</span>
+            </button>
+            <button class="answer-btn ans-blue" data-idx="2" type="button">
+              <span class="ans-key">3</span>
+              <span class="ans-val">3</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 10-Session Multiplier Campaign Selector Modal -->
+    <div id="sessionsModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Multiplier Sessions">
+      <div class="wood-panel sessions-shell">
+        <button id="closeSessionsBtn" class="modal-close-btn" type="button" aria-label="Close Sessions">✕</button>
+        <div class="sessions-header">
+          <div>
+            <h2 class="sessions-title">🗺️ Multiplier Adventure Sessions</h2>
+            <p class="sessions-subtitle">Master one multiplier per mission! Clear 5 numbered zones in order to unlock the next map.</p>
+          </div>
+          <label class="unlock-all-pill">
+            <input type="checkbox" id="unlockAllToggle" />
+            <span>🔓 Unlock All</span>
+          </label>
+        </div>
+        <div id="sessionsGrid" class="sessions-grid"></div>
+      </div>
+    </div>
+
+    <!-- Mission Complete Celebration Modal -->
+    <div id="victoryModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Mission Complete">
+      <div class="wood-panel victory-shell">
+        <div class="victory-stars" id="victoryStars">★★★</div>
+        <h2 class="victory-title" id="victoryTitle">×1 Mirror Meadow Complete!</h2>
+        <p class="victory-subtitle" id="victorySubtitle">You followed every clue in order and defeated the Session Boss!</p>
+        <div id="victoryFactsList" class="victory-facts-list"></div>
+        <div class="victory-rewards" id="victoryRewards">🪙 80 Gold · ⭐ 4 Star Cards</div>
+        <div class="victory-actions">
+          <button id="victoryNextBtn" class="glossy-btn btn-green" type="button">NEXT SESSION: ×2 ▶</button>
+          <button id="victoryReplayBtn" class="glossy-btn btn-orange" type="button">Replay Session</button>
+          <button id="victoryMapBtn" class="glossy-btn btn-blue" type="button">All Sessions</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Illustrated Quick Facts Spellbook Modal -->
+    <div id="spellbookModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Quick Facts Spellbook">
+      <div class="spellbook-shell">
+        <button id="closeSpellbookBtn" class="modal-close-btn" type="button" aria-label="Close Spellbook">✕</button>
+        <div class="spellbook-header">
+          <div class="spellbook-owl-wrap">
+            <img class="spellbook-owl-img" src="./assets/npc_owl.png" alt="Owl Wizard Sage" />
+          </div>
+          <div class="spellbook-title-col">
+            <h2 class="spellbook-title">Owl Sage's Quick Facts Spellbook</h2>
+            <div class="owl-speech-bubble" id="owlSpeechBubble">
+              “Multiplication is repeated addition! Pick any spell below to see its secret trick or practice for gold coins!”
+            </div>
+          </div>
+          <button id="spellbookPracticeAllBtn" class="glossy-btn btn-orange practice-hero-btn" type="button">
+            PRACTICE! ▶
+          </button>
+        </div>
+
+        <div class="spellbook-tabs">
+          <button class="book-tab active" data-tab="quick" type="button">⚡ Quick Facts (×0,1,2,3,5,10)</button>
+          <button class="book-tab" data-tab="master" type="button">👑 Master Tables (×4,6–9, +/−)</button>
+        </div>
+
+        <div id="spellbookGrid" class="spellbook-grid"></div>
+
+        <div id="practicePanel" class="practice-panel hidden">
+          <div class="practice-top-bar">
+            <button id="practiceBackBtn" class="wood-mini-btn" type="button">← Back to Spells</button>
+            <div class="practice-progress-wrap">
+              <span id="practiceRuleBadge" class="practice-rule-badge">×1 Mirror</span>
+              <span id="practiceStepText" class="practice-step-text">Question 1 / 5</span>
+            </div>
+            <div class="practice-reward-pill">🪙 +<span id="practiceCoinsEarned">0</span></div>
+          </div>
+
+          <div id="practiceQuestionCard" class="practice-question-card">
+            <div class="practice-prompt-row">
+              <span id="practicePromptText" class="practice-prompt-text">1 × 4 = ?</span>
+              <button id="practiceHintBtn" class="hint-bulb-btn" type="button">💡 HINT</button>
+            </div>
+            <div id="practiceHintBox" class="practice-hint-box hidden">
+              <div id="practiceHintTitle" class="hint-rule-title"></div>
+              <div id="practiceHintVisual" class="hint-visual"></div>
+              <div id="practiceHintFooter" class="hint-footer-text"></div>
+            </div>
+            <div id="practiceFeedback" class="practice-feedback"></div>
+            <div id="practiceAnswers" class="math-answers-row">
+              <button class="answer-btn ans-orange" data-pidx="0" type="button"><span class="ans-val">4</span></button>
+              <button class="answer-btn ans-green" data-pidx="1" type="button"><span class="ans-val">5</span></button>
+              <button class="answer-btn ans-blue" data-pidx="2" type="button"><span class="ans-val">3</span></button>
+            </div>
+          </div>
+
+          <div id="practiceSummary" class="practice-summary hidden">
+            <div class="summary-stars" id="summaryStars">★★★</div>
+            <h3 id="summaryHeadline">Spell Mastered!</h3>
+            <p id="summaryDetail">You earned 30 gold coins and powered up your spellbook!</p>
+            <div class="summary-actions">
+              <button id="practiceAgainBtn" class="glossy-btn btn-green" type="button">Practice Again ▶</button>
+              <button id="practiceDoneBtn" class="glossy-btn btn-blue" type="button">Back to Meadow</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Settings Modal -->
+    <div id="settingsModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Adventure Settings">
+      <div class="wood-panel settings-shell">
+        <button id="closeSettingsBtn" class="modal-close-btn" type="button" aria-label="Close Settings">✕</button>
+        <h2 class="settings-title">⚙️ Adventure Settings</h2>
+
+        <div class="settings-section settings-toggles">
+          <label class="toggle-row">
+            <span>🔊 Sound Effects</span>
+            <input type="checkbox" id="settingsSoundToggle" checked />
+          </label>
+          <label class="toggle-row">
+            <span>🗺️ Calibration Debug Overlay (Key: D)</span>
+            <input type="checkbox" id="settingsDebugToggle" />
+          </label>
+          <label class="toggle-row">
+            <span>🔓 Unlock All Multiplier Sessions (×1–×10)</span>
+            <input type="checkbox" id="settingsUnlockAllToggle" />
+          </label>
+        </div>
+
+        <div class="settings-footer">
+          <button id="resetProgressBtn" class="glossy-btn btn-orange btn-small" type="button">Reset Progress &amp; Stars</button>
+          <button id="closeSettingsDoneBtn" class="glossy-btn btn-green" type="button">Back to Adventure!</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modular Game Scripts (no build step required) -->
+  <script src="js/assets.js"></script>
+  <script src="js/audio.js"></script>
+  <script src="js/mathEngine.js"></script>
+  <script src="js/world.js"></script>
+  <script src="js/missions.js"></script>
+  <script src="js/entities.js"></script>
+  <script src="js/ui.js"></script>
+  <script src="js/main.js"></script>
+</body>
+</html>

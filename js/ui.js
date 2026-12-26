@@ -1,0 +1,1079 @@
+/* ============================================================================
+   js/ui.js — HUD, Guided Mission Clue Plaque, Standalone & Combat Visual Hints,
+   10-Session Campaign Selector, Victory Modal, Numbered Minimap & Spellbook
+   ============================================================================ */
+window.StarlightUI = (function () {
+  'use strict';
+
+  const MathEngine = window.StarlightMath;
+  const Audio = window.StarlightAudio;
+  const Assets = window.StarlightAssets;
+  const World = window.StarlightWorld;
+
+  const SPEED_CRIT_SECONDS = 9.5;
+
+  let els = {};
+  let activeMath = null;
+  let activeSpellTab = 'quick';
+  let practiceState = null;
+  let toastTimer = null;
+  let onSwitchSessionCb = null;
+  let onDebugToggledCb = null;
+  let getGameStateCb = null;
+
+  function cacheElements() {
+    els = {
+      loadingOverlay: document.getElementById('loadingOverlay'),
+      loadingBarFill: document.getElementById('loadingBarFill'),
+      loadingStatus: document.getElementById('loadingStatus'),
+      rotateOverlay: document.getElementById('rotateOverlay'),
+      dismissRotateBtn: document.getElementById('dismissRotateBtn'),
+      hudLayer: document.getElementById('hudLayer'),
+
+      hudLevelBadge: document.getElementById('hudLevelBadge'),
+      hudSessionPill: document.getElementById('hudSessionPill'),
+      hpBarFill: document.getElementById('hpBarFill'),
+      hpBarText: document.getElementById('hpBarText'),
+      mpBarFill: document.getElementById('mpBarFill'),
+      mpBarText: document.getElementById('mpBarText'),
+      xpBarFill: document.getElementById('xpBarFill'),
+      hudCoins: document.getElementById('hudCoins'),
+      hudStars: document.getElementById('hudStars'),
+
+      missionSessionTitle: document.getElementById('missionSessionTitle'),
+      missionStagePips: document.getElementById('missionStagePips'),
+      missionClueText: document.getElementById('missionClueText'),
+      clueHintBtn: document.getElementById('clueHintBtn'),
+
+      feverBanner: document.getElementById('feverBanner'),
+      feverText: document.getElementById('feverText'),
+      feverTimerTrack: document.getElementById('feverTimerTrack'),
+      feverTimerFill: document.getElementById('feverTimerFill'),
+
+      bossHud: document.getElementById('bossHud'),
+      bossName: document.getElementById('bossName'),
+      bossShieldTag: document.getElementById('bossShieldTag'),
+      bossHpFill: document.getElementById('bossHpFill'),
+      bossHpText: document.getElementById('bossHpText'),
+
+      minimapCanvas: document.getElementById('minimapCanvas'),
+      sessionsBtn: document.getElementById('sessionsBtn'),
+      bookBtn: document.getElementById('bookBtn'),
+      settingsBtn: document.getElementById('settingsBtn'),
+      muteBtn: document.getElementById('muteBtn'),
+      fullscreenBtn: document.getElementById('fullscreenBtn'),
+      toastBanner: document.getElementById('toastBanner'),
+
+      hitActionBtn: document.getElementById('hitActionBtn'),
+      hitBtnBadge: document.getElementById('hitBtnBadge'),
+      hitBtnEmoji: document.getElementById('hitBtnEmoji'),
+      hitBtnLabel: document.getElementById('hitBtnLabel'),
+      hitBtnSub: document.getElementById('hitBtnSub'),
+      skillHealBtn: document.getElementById('skillHealBtn'),
+      cdHeal: document.getElementById('cdHeal'),
+
+      mathOverlayStack: document.getElementById('mathOverlayStack'),
+      hintCard: document.getElementById('hintCard'),
+      hintOwlBanner: document.getElementById('hintOwlBanner'),
+      hintRuleTitle: document.getElementById('hintRuleTitle'),
+      hintRuleSubtitle: document.getElementById('hintRuleSubtitle'),
+      hintVisual: document.getElementById('hintVisual'),
+      hintFooterText: document.getElementById('hintFooterText'),
+      closeHintBtn: document.getElementById('closeHintBtn'),
+
+      mathBar: document.getElementById('mathBar'),
+      mathSkillBadge: document.getElementById('mathSkillBadge'),
+      mathPromptText: document.getElementById('mathPromptText'),
+      hintToggleBtn: document.getElementById('hintToggleBtn'),
+      cancelMathBtn: document.getElementById('cancelMathBtn'),
+      speedCritFill: document.getElementById('speedCritFill'),
+      speedCritLabel: document.getElementById('speedCritLabel'),
+      mathSubHintLine: document.getElementById('mathSubHintLine'),
+      mathFeedbackLine: document.getElementById('mathFeedbackLine'),
+      mathAnswersRow: document.getElementById('mathAnswersRow'),
+
+      sessionsModal: document.getElementById('sessionsModal'),
+      closeSessionsBtn: document.getElementById('closeSessionsBtn'),
+      unlockAllToggle: document.getElementById('unlockAllToggle'),
+      sessionsGrid: document.getElementById('sessionsGrid'),
+
+      victoryModal: document.getElementById('victoryModal'),
+      victoryStars: document.getElementById('victoryStars'),
+      victoryTitle: document.getElementById('victoryTitle'),
+      victorySubtitle: document.getElementById('victorySubtitle'),
+      victoryFactsList: document.getElementById('victoryFactsList'),
+      victoryRewards: document.getElementById('victoryRewards'),
+      victoryNextBtn: document.getElementById('victoryNextBtn'),
+      victoryReplayBtn: document.getElementById('victoryReplayBtn'),
+      victoryMapBtn: document.getElementById('victoryMapBtn'),
+
+      spellbookModal: document.getElementById('spellbookModal'),
+      closeSpellbookBtn: document.getElementById('closeSpellbookBtn'),
+      spellbookGrid: document.getElementById('spellbookGrid'),
+      spellbookPracticeAllBtn: document.getElementById('spellbookPracticeAllBtn'),
+
+      practicePanel: document.getElementById('practicePanel'),
+      practiceBackBtn: document.getElementById('practiceBackBtn'),
+      practiceRuleBadge: document.getElementById('practiceRuleBadge'),
+      practiceStepText: document.getElementById('practiceStepText'),
+      practiceCoinsEarned: document.getElementById('practiceCoinsEarned'),
+      practiceQuestionCard: document.getElementById('practiceQuestionCard'),
+      practicePromptText: document.getElementById('practicePromptText'),
+      practiceHintBtn: document.getElementById('practiceHintBtn'),
+      practiceHintBox: document.getElementById('practiceHintBox'),
+      practiceHintTitle: document.getElementById('practiceHintTitle'),
+      practiceHintVisual: document.getElementById('practiceHintVisual'),
+      practiceHintFooter: document.getElementById('practiceHintFooter'),
+      practiceFeedback: document.getElementById('practiceFeedback'),
+      practiceAnswers: document.getElementById('practiceAnswers'),
+      practiceSummary: document.getElementById('practiceSummary'),
+      summaryStars: document.getElementById('summaryStars'),
+      summaryHeadline: document.getElementById('summaryHeadline'),
+      summaryDetail: document.getElementById('summaryDetail'),
+      practiceAgainBtn: document.getElementById('practiceAgainBtn'),
+      practiceDoneBtn: document.getElementById('practiceDoneBtn'),
+
+      settingsModal: document.getElementById('settingsModal'),
+      closeSettingsBtn: document.getElementById('closeSettingsBtn'),
+      closeSettingsDoneBtn: document.getElementById('closeSettingsDoneBtn'),
+      settingsSoundToggle: document.getElementById('settingsSoundToggle'),
+      settingsDebugToggle: document.getElementById('settingsDebugToggle'),
+      settingsUnlockAllToggle: document.getElementById('settingsUnlockAllToggle'),
+      resetProgressBtn: document.getElementById('resetProgressBtn'),
+    };
+  }
+
+  /* ---------- Visual Hint Diagram Renderer ---------- */
+  function renderHintVisual(container, hint) {
+    container.innerHTML = '';
+    if (!hint) return;
+
+    if (hint.type === 'x0') {
+      container.innerHTML = `
+        <div class="hv-bubble">✨ Empty Basket → <strong>0</strong> ✨</div>
+        <div class="hv-tile hv-tile-zero">0</div>
+      `;
+      return;
+    }
+
+    if (hint.type === 'x1') {
+      container.innerHTML = `
+        <div class="hv-mirror">
+          <span class="hv-tile">${hint.n}</span>
+          <span>🪞</span>
+          <span>→</span>
+          <span class="hv-tile" style="background:#fff6be">${hint.n}</span>
+        </div>
+      `;
+      return;
+    }
+
+    if (hint.type === 'x2') {
+      const apples = '🍎'.repeat(Math.min(10, Math.max(1, hint.n)));
+      container.innerHTML = `
+        <div class="hv-basket"><div class="hv-basket-icons">${apples}</div><div class="hv-basket-num">${hint.n}</div></div>
+        <strong style="font-size:20px">+</strong>
+        <div class="hv-basket"><div class="hv-basket-icons">${apples}</div><div class="hv-basket-num">${hint.n}</div></div>
+        <strong style="font-size:20px">=</strong>
+        <div class="hv-tile" style="background:#ffe787">${hint.answer}</div>
+      `;
+      return;
+    }
+
+    if (hint.type === 'x3') {
+      const stars = '⭐'.repeat(Math.min(9, Math.max(1, hint.n)));
+      container.innerHTML = `
+        <div class="hv-star-group"><div class="hv-basket-icons">${stars}</div><div class="hv-basket-num">${hint.n}</div></div>
+        <strong>+</strong>
+        <div class="hv-star-group"><div class="hv-basket-icons">${stars}</div><div class="hv-basket-num">${hint.n}</div></div>
+        <strong>+</strong>
+        <div class="hv-star-group"><div class="hv-basket-icons">${stars}</div><div class="hv-basket-num">${hint.n}</div></div>
+        <strong>=</strong>
+        <div class="hv-tile" style="background:#ffe787">${hint.answer}</div>
+      `;
+      return;
+    }
+
+    if (hint.type === 'x5') {
+      let html = '';
+      hint.steps.forEach((val) => {
+        html += `<div class="hv-hand"><span class="hv-hand-emoji">🖐️</span><span class="hv-hand-count">${val}</span></div>`;
+      });
+      container.innerHTML = html || '<div class="hv-tile">0</div>';
+      return;
+    }
+
+    if (hint.type === 'x10') {
+      container.innerHTML = `
+        <div class="hv-tile">${hint.n}</div>
+        <strong style="font-size:18px">+</strong>
+        <div class="hv-tile hv-tile-zero">0</div>
+        <strong style="font-size:18px">→</strong>
+        <div class="hv-tile" style="background:#d9f7cb">${hint.answer}</div>
+      `;
+      return;
+    }
+
+    if (hint.type === 'x4') {
+      container.innerHTML = `
+        <div class="hv-tile">${hint.n}</div>
+        <span class="hv-jump-pill">×2 double</span>
+        <div class="hv-tile" style="background:#ddf2ff">${hint.mid}</div>
+        <span class="hv-jump-pill">×2 again!</span>
+        <div class="hv-tile" style="background:#ffe787">${hint.answer}</div>
+      `;
+      return;
+    }
+
+    if (hint.type === 'split') {
+      const clsB = hint.isSub ? 'hv-chunk-sub' : 'hv-chunk-b';
+      container.innerHTML = `
+        <div class="hv-split-bar">
+          <div class="hv-split-chunk hv-chunk-a">${hint.partALabel}</div>
+          <div class="hv-split-chunk ${clsB}">${hint.partBLabel}</div>
+          <strong style="font-size:18px">=</strong>
+          <div class="hv-tile" style="background:#ffe787">${hint.answer}</div>
+        </div>
+      `;
+      return;
+    }
+
+    if (hint.type === 'tenframe') {
+      const total = hint.op === '+' ? hint.a + hint.b : hint.a;
+      const frames = total > 10 ? 2 : 1;
+      let html = '';
+      for (let f = 0; f < frames; f++) {
+        html += '<div class="hv-tenframe">';
+        for (let slot = 0; slot < 10; slot++) {
+          const idx = f * 10 + slot;
+          let cls = 'hv-dot';
+          if (hint.op === '+') {
+            if (idx < hint.a) cls += ' a';
+            else if (idx < hint.a + hint.b) cls += ' b';
+          } else {
+            if (idx < hint.a - hint.b) cls += ' a';
+            else if (idx < hint.a) cls += ' crossed';
+          }
+          html += `<span class="${cls}"></span>`;
+        }
+        html += '</div>';
+      }
+      html += `<strong style="font-size:18px">=</strong><div class="hv-tile" style="background:#ffe787">${hint.answer}</div>`;
+      container.innerHTML = html;
+      return;
+    }
+
+    if (hint.type === 'numline') {
+      let html = `<div class="hv-numline"><span class="hv-tile">${hint.start}</span>`;
+      if (hint.tens > 0) {
+        html += `<span class="hv-jump-pill">${hint.op}${hint.tens}</span><span class="hv-tile" style="background:#e0f4ff">${hint.mid}</span>`;
+      }
+      if (hint.ones > 0) {
+        html += `<span class="hv-jump-pill">${hint.op}${hint.ones}</span>`;
+      }
+      html += `<span class="hv-tile" style="background:#ffe787">${hint.answer}</span></div>`;
+      container.innerHTML = html;
+    }
+  }
+
+  /* ---------- Standalone Owl Sage Hint (For Clue Plaque & Wrong-Zone Blocks) ---------- */
+  function showStandaloneHint(problem, owlBannerText) {
+    if (!problem || !problem.hint) return;
+    if (activeMath) closeMathChallenge(true);
+
+    const h = problem.hint;
+    if (owlBannerText) {
+      els.hintOwlBanner.textContent = owlBannerText;
+      els.hintOwlBanner.classList.remove('hidden');
+    } else {
+      els.hintOwlBanner.classList.add('hidden');
+    }
+    els.hintRuleTitle.textContent = h.title;
+    els.hintRuleSubtitle.textContent = h.subtitle;
+    renderHintVisual(els.hintVisual, h);
+    els.hintFooterText.textContent = `${h.footer}  →  Walk to Signpost #${problem.answer}!`;
+
+    els.mathBar.classList.add('hidden');
+    els.hintCard.classList.remove('hidden');
+    els.mathOverlayStack.classList.remove('hidden');
+    els.hudLayer.classList.add('hint-open');
+    Audio.hintChime();
+  }
+
+  function hideStandaloneHint() {
+    els.hintCard.classList.add('hidden');
+    els.hintOwlBanner.classList.add('hidden');
+    els.hudLayer.classList.remove('hint-open');
+    if (!activeMath) {
+      els.mathOverlayStack.classList.add('hidden');
+    }
+  }
+
+  /* ---------- Bullet-Time Combat / Chest Math Bar ---------- */
+  function openMathChallenge(opts) {
+    const problem = opts.problem || MathEngine.generateProblem(opts.forcedRuleId);
+    activeMath = {
+      context: opts.context || 'skill',
+      skillType: opts.skillType || 'strike',
+      problem,
+      critTimer: SPEED_CRIT_SECONDS,
+      usedHint: false,
+      onSuccess: opts.onSuccess,
+      onWrong: opts.onWrong,
+      onCancel: opts.onCancel,
+    };
+
+    const badgeMap = {
+      encounter: { text: opts.badgeText || '⚔️ HOW MANY HITS?', cls: 'badge-bash' },
+      heal: { text: '✚ MEADOW HEAL', cls: 'badge-heal' },
+      chest: { text: '🧰 CHEST LOCK', cls: 'badge-chest' },
+      boss: { text: opts.badgeText || '👑 BOSS HITS!', cls: 'badge-boss' },
+    };
+    const b = badgeMap[opts.badgeKey || opts.skillType] || badgeMap.encounter;
+    els.mathSkillBadge.textContent = b.text;
+    els.mathSkillBadge.className = `math-skill-badge ${b.cls}`;
+    els.mathPromptText.textContent = problem.prompt;
+    if (opts.subHintText) {
+      els.mathSubHintLine.textContent = opts.subHintText;
+      els.mathSubHintLine.classList.remove('hidden');
+    } else {
+      els.mathSubHintLine.classList.add('hidden');
+    }
+    els.mathFeedbackLine.classList.add('hidden');
+    els.hintOwlBanner.classList.add('hidden');
+    els.hintCard.classList.add('hidden');
+    els.mathBar.classList.remove('hidden');
+
+    const buttons = els.mathAnswersRow.querySelectorAll('.answer-btn');
+    buttons.forEach((btn, i) => {
+      btn.classList.remove('wrong-picked');
+      btn.disabled = false;
+      const valEl = btn.querySelector('.ans-val');
+      if (valEl) valEl.textContent = problem.choices[i];
+    });
+
+    updateSpeedCritBar();
+    els.hudLayer.classList.add('math-active');
+    els.mathOverlayStack.classList.remove('hidden');
+    Audio.skillOpen();
+  }
+
+  function closeMathChallenge(cancelled = false) {
+    if (!activeMath) {
+      hideStandaloneHint();
+      return;
+    }
+    const cb = activeMath.onCancel;
+    activeMath = null;
+    els.hudLayer.classList.remove('math-active');
+    els.mathBar.classList.add('hidden');
+    els.hintCard.classList.add('hidden');
+    els.mathOverlayStack.classList.add('hidden');
+    if (cancelled && cb) cb();
+  }
+
+  function showMathHint() {
+    if (!activeMath) return;
+    activeMath.usedHint = true;
+    const h = activeMath.problem.hint;
+    els.hintOwlBanner.classList.add('hidden');
+    els.hintRuleTitle.textContent = h.title;
+    els.hintRuleSubtitle.textContent = h.subtitle;
+    renderHintVisual(els.hintVisual, h);
+    els.hintFooterText.textContent = h.footer;
+    els.hintCard.classList.remove('hidden');
+    updateSpeedCritBar();
+    Audio.hintChime();
+  }
+
+  function toggleMathHint() {
+    if (activeMath) {
+      if (els.hintCard.classList.contains('hidden')) showMathHint();
+      else els.hintCard.classList.add('hidden');
+      return;
+    }
+    // If no combat bar is open, H key toggles Owl Sage's hint for the active Mission Clue!
+    const gs = getGameStateCb ? getGameStateCb() : null;
+    if (gs && gs.mission && gs.mission.phase === 'clue' && gs.mission.activeClue) {
+      if (els.hintCard.classList.contains('hidden')) {
+        showStandaloneHint(gs.mission.activeClue, `🦉 Clue Helper: Find Signpost for ${gs.mission.activeClue.prompt}`);
+      } else {
+        hideStandaloneHint();
+      }
+    }
+  }
+
+  function handleAnswerPick(idx) {
+    if (!activeMath) return;
+    const problem = activeMath.problem;
+    const picked = problem.choices[idx];
+    const buttons = els.mathAnswersRow.querySelectorAll('.answer-btn');
+
+    if (picked === problem.answer) {
+      const speedCrit = !activeMath.usedHint && activeMath.critTimer > 0;
+      MathEngine.recordResult(problem.ruleId, true, activeMath.usedHint);
+      const cb = activeMath.onSuccess;
+      const skillType = activeMath.skillType;
+      activeMath = null;
+      els.hudLayer.classList.remove('math-active');
+      els.mathBar.classList.add('hidden');
+      els.hintCard.classList.add('hidden');
+      els.mathOverlayStack.classList.add('hidden');
+      if (cb) cb({ speedCrit, skillType, problem });
+    } else {
+      MathEngine.recordResult(problem.ruleId, false, activeMath.usedHint);
+      if (activeMath.onWrong) activeMath.onWrong();
+      Audio.wrongBonk();
+      if (buttons[idx]) {
+        buttons[idx].classList.add('wrong-picked');
+        buttons[idx].disabled = true;
+      }
+      els.mathBar.classList.remove('shake');
+      void els.mathBar.offsetWidth;
+      els.mathBar.classList.add('shake');
+      els.mathFeedbackLine.textContent = '🦉 Owl Sage opened a visual hint! Try another button!';
+      els.mathFeedbackLine.classList.remove('hidden');
+      showMathHint();
+    }
+  }
+
+  function updateSpeedCritBar() {
+    if (!activeMath) return;
+    const pct = Math.max(0, (activeMath.critTimer / SPEED_CRIT_SECONDS) * 100);
+    els.speedCritFill.style.width = `${pct.toFixed(1)}%`;
+    if (activeMath.usedHint) {
+      els.speedCritLabel.textContent = '🦉 HINT ACTIVE · NORMAL';
+      els.speedCritFill.style.width = '0%';
+    } else if (activeMath.critTimer > 0) {
+      els.speedCritLabel.textContent = '⚡ SPEED CRIT 1.6×';
+    } else {
+      els.speedCritLabel.textContent = '✨ NORMAL HIT (NO RUSH!)';
+    }
+  }
+
+  function tickMathTimer(rawDt) {
+    if (!activeMath) return;
+    if (activeMath.critTimer > 0) {
+      activeMath.critTimer = Math.max(0, activeMath.critTimer - rawDt);
+      updateSpeedCritBar();
+    }
+  }
+
+  /* ---------- 10-Session Multiplier Selector Modal ---------- */
+  function openSessionsModal() {
+    closeAllOverlays();
+    renderSessionsGrid();
+    els.sessionsModal.classList.remove('hidden');
+    Audio.hintChime();
+  }
+
+  function closeSessionsModal() {
+    els.sessionsModal.classList.add('hidden');
+  }
+
+  function renderSessionsGrid() {
+    const prog = MathEngine.getSessionProgress();
+    els.unlockAllToggle.checked = !!prog.unlockAll;
+    els.settingsUnlockAllToggle.checked = !!prog.unlockAll;
+    els.sessionsGrid.innerHTML = '';
+
+    MathEngine.SESSIONS.forEach((sess) => {
+      const unlocked = MathEngine.isSessionUnlocked(sess.multiplier);
+      const isActive = prog.activeSession === sess.multiplier;
+      const earned = prog.starsBySession[sess.multiplier] || 0;
+
+      let starsHtml = '';
+      for (let s = 1; s <= 3; s++) {
+        starsHtml += `<span class="${s <= earned ? 'star-on' : ''}">★</span>`;
+      }
+
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `session-card${isActive ? ' active' : ''}${unlocked ? '' : ' locked'}`;
+      btn.disabled = !unlocked;
+      btn.innerHTML = `
+        <span style="font-size:24px">${unlocked ? sess.icon : '🔒'}</span>
+        <span class="session-card-mult">×${sess.multiplier}</span>
+        <span class="session-card-name">${sess.title.replace(/^×\d+\s*/, '')}</span>
+        <span class="session-card-stars">${starsHtml}</span>
+        <span class="session-card-tag">${isActive ? 'PLAYING' : unlocked ? 'PLAY ▶' : `Clear ×${sess.multiplier - 1}`}</span>
+      `;
+      if (unlocked) {
+        btn.addEventListener('click', () => {
+          closeSessionsModal();
+          if (onSwitchSessionCb) onSwitchSessionCb(sess.multiplier);
+        });
+      }
+      els.sessionsGrid.appendChild(btn);
+    });
+  }
+
+  /* ---------- Mission Victory Modal ---------- */
+  function openVictoryModal(victoryRes, gameState) {
+    closeMathChallenge(true);
+    const comp = victoryRes.completion;
+    const sess = MathEngine.getSessionInfo(comp.multiplier);
+    const starsStr = '★'.repeat(comp.starsEarned) + '☆'.repeat(3 - comp.starsEarned);
+
+    els.victoryStars.textContent = starsStr;
+    els.victoryTitle.textContent = `${sess.title} Cleared!`;
+    els.victorySubtitle.textContent =
+      comp.multiplier < 10
+        ? `Amazing! You followed every ×${comp.multiplier} clue in order and unlocked Session ×${comp.multiplier + 1}!`
+        : 'Legendary! You conquered every single Multiplier Session from ×1 to ×10!';
+
+    els.victoryFactsList.innerHTML = '';
+    (victoryRes.factsMastered || []).forEach((f) => {
+      const chip = document.createElement('span');
+      chip.className = 'victory-fact-chip';
+      chip.textContent = f;
+      els.victoryFactsList.appendChild(chip);
+    });
+
+    els.victoryRewards.textContent = `🪙 ${gameState.hero.coins} Gold · ⭐ ${gameState.hero.starCards} Star Cards`;
+
+    if (comp.multiplier < 10) {
+      els.victoryNextBtn.classList.remove('hidden');
+      els.victoryNextBtn.textContent = `NEXT SESSION: ×${comp.multiplier + 1} ▶`;
+      els.victoryNextBtn.dataset.nextMult = String(comp.multiplier + 1);
+    } else {
+      els.victoryNextBtn.classList.add('hidden');
+    }
+    els.victoryReplayBtn.dataset.replayMult = String(comp.multiplier);
+    els.victoryModal.classList.remove('hidden');
+  }
+
+  function closeVictoryModal() {
+    els.victoryModal.classList.add('hidden');
+  }
+
+  /* ---------- Illustrated Quick Facts Spellbook ---------- */
+  function openSpellbook(gameState) {
+    closeAllOverlays();
+    els.spellbookModal.classList.remove('hidden');
+    els.practicePanel.classList.add('hidden');
+    els.spellbookGrid.classList.remove('hidden');
+    renderSpellbookCards(gameState);
+    Audio.hintChime();
+  }
+
+  function closeSpellbook() {
+    els.spellbookModal.classList.add('hidden');
+    practiceState = null;
+  }
+
+  function renderSpellbookCards(gameState) {
+    const mastery = MathEngine.getAllMastery();
+    const rules = MathEngine.SPELL_RULES.filter((r) => r.tab === activeSpellTab);
+    els.spellbookGrid.innerHTML = '';
+
+    rules.forEach((rule) => {
+      const m = mastery[rule.id] || { stars: 0 };
+      let starsHtml = '';
+      for (let s = 1; s <= 3; s++) starsHtml += `<span class="${s <= m.stars ? 'star-on' : ''}">★</span>`;
+      const card = document.createElement('button');
+      card.type = 'button';
+      card.className = 'spell-card';
+      card.innerHTML = `
+        <div class="spell-card-top">
+          <span class="spell-card-icon">${rule.icon}</span>
+          <span class="spell-card-name">${rule.title}</span>
+          <span class="spell-stars">${starsHtml}</span>
+        </div>
+        <div class="spell-trick">${rule.trick}</div>
+        <div class="spell-example">Example: ${rule.example}</div>
+        <div class="spell-practice-cta">PRACTICE! ▶</div>
+      `;
+      card.addEventListener('click', () => startPractice(rule.id, gameState));
+      els.spellbookGrid.appendChild(card);
+    });
+  }
+
+  function startPractice(ruleId, gameState) {
+    const rule = ruleId ? MathEngine.getRule(ruleId) : null;
+    practiceState = {
+      ruleId: ruleId || null,
+      label: rule ? rule.title : `Session ×${MathEngine.getActiveSession()} Mix`,
+      step: 0,
+      total: 5,
+      score: 0,
+      coinsEarned: 0,
+      currentProblem: null,
+      gameState,
+    };
+
+    els.spellbookGrid.classList.add('hidden');
+    els.practicePanel.classList.remove('hidden');
+    els.practiceQuestionCard.classList.remove('hidden');
+    els.practiceSummary.classList.add('hidden');
+    els.practiceRuleBadge.textContent = practiceState.label;
+    els.practiceCoinsEarned.textContent = '0';
+    nextPracticeQuestion();
+  }
+
+  function nextPracticeQuestion() {
+    if (!practiceState) return;
+    if (practiceState.step >= practiceState.total) {
+      finishPractice();
+      return;
+    }
+    const prob = practiceState.ruleId
+      ? MathEngine.generateForRule(practiceState.ruleId)
+      : MathEngine.generateSessionProblem(MathEngine.getActiveSession());
+    practiceState.currentProblem = prob;
+    practiceState.usedHint = false;
+
+    els.practiceStepText.textContent = `Question ${practiceState.step + 1} / ${practiceState.total}`;
+    els.practicePromptText.textContent = prob.prompt;
+    els.practiceHintBox.classList.add('hidden');
+    els.practiceFeedback.textContent = '';
+
+    els.practiceAnswers.querySelectorAll('.answer-btn').forEach((btn, idx) => {
+      btn.disabled = false;
+      btn.classList.remove('wrong-picked');
+      btn.querySelector('.ans-val').textContent = prob.choices[idx];
+    });
+  }
+
+  function showPracticeHint() {
+    if (!practiceState || !practiceState.currentProblem) return;
+    practiceState.usedHint = true;
+    const h = practiceState.currentProblem.hint;
+    els.practiceHintTitle.textContent = `${h.title} — ${h.subtitle}`;
+    renderHintVisual(els.practiceHintVisual, h);
+    els.practiceHintFooter.textContent = h.footer;
+    els.practiceHintBox.classList.remove('hidden');
+    Audio.hintChime();
+  }
+
+  function handlePracticeAnswer(idx) {
+    if (!practiceState || !practiceState.currentProblem) return;
+    const prob = practiceState.currentProblem;
+    const picked = prob.choices[idx];
+    const btns = els.practiceAnswers.querySelectorAll('.answer-btn');
+
+    if (picked === prob.answer) {
+      const reward = 6;
+      practiceState.score += 1;
+      practiceState.coinsEarned += reward;
+      if (practiceState.gameState) practiceState.gameState.hero.coins += reward;
+      MathEngine.recordResult(prob.ruleId, true, practiceState.usedHint);
+      els.practiceCoinsEarned.textContent = String(practiceState.coinsEarned);
+      els.practiceFeedback.textContent = `✨ Awesome! ${prob.a} ${prob.op} ${prob.b} = ${prob.answer}! (+${reward} 🪙)`;
+      els.practiceFeedback.style.color = '#1e8537';
+      Audio.coin();
+      btns.forEach((b) => (b.disabled = true));
+      practiceState.step += 1;
+      setTimeout(() => nextPracticeQuestion(), 620);
+    } else {
+      Audio.wrongBonk();
+      if (btns[idx]) {
+        btns[idx].classList.add('wrong-picked');
+        btns[idx].disabled = true;
+      }
+      els.practiceFeedback.textContent = '🦉 Look at the visual helper below and try again!';
+      els.practiceFeedback.style.color = '#b85310';
+      showPracticeHint();
+    }
+  }
+
+  function finishPractice() {
+    if (!practiceState) return;
+    const targetRule = practiceState.ruleId || `x${MathEngine.getActiveSession()}`;
+    const m = MathEngine.boostPracticeMastery(targetRule, practiceState.score);
+    els.practiceQuestionCard.classList.add('hidden');
+    els.practiceSummary.classList.remove('hidden');
+    els.summaryStars.textContent = '★'.repeat(Math.max(1, m.stars)) + '☆'.repeat(3 - Math.max(1, m.stars));
+    els.summaryHeadline.textContent = `${practiceState.label} Warm-Up Complete!`;
+    els.summaryDetail.textContent = `You solved all ${practiceState.total} spells and earned +${practiceState.coinsEarned} gold coins!`;
+    Audio.levelUp();
+  }
+
+  /* ---------- Settings Modal ---------- */
+  function openSettings(isDebugOn) {
+    closeAllOverlays();
+    els.settingsModal.classList.remove('hidden');
+    els.settingsSoundToggle.checked = !Audio.isMuted();
+    els.settingsDebugToggle.checked = !!isDebugOn;
+    els.settingsUnlockAllToggle.checked = !!MathEngine.getSessionProgress().unlockAll;
+  }
+
+  function closeSettings() {
+    els.settingsModal.classList.add('hidden');
+  }
+
+  function closeAllOverlays() {
+    closeMathChallenge(true);
+    closeSessionsModal();
+    closeVictoryModal();
+    closeSpellbook();
+    closeSettings();
+  }
+
+  /* ---------- HUD & Numbered Circular Minimap ---------- */
+  function updateHud(state) {
+    const h = state.hero;
+    const mission = state.mission;
+
+    els.hudLevelBadge.textContent = `Lv ${h.level}`;
+    els.hudSessionPill.textContent = `Session ×${mission.multiplier} ▾`;
+    els.hpBarFill.style.width = `${Math.max(0, Math.min(100, (h.hp / h.maxHp) * 100))}%`;
+    els.hpBarText.textContent = `HP ${Math.round(h.hp)} / ${h.maxHp}`;
+    els.mpBarFill.style.width = `${Math.max(0, Math.min(100, (h.mp / h.maxMp) * 100))}%`;
+    els.mpBarText.textContent = `MP ${Math.round(h.mp)} / ${h.maxMp}`;
+    els.xpBarFill.style.width = `${Math.min(100, (h.xp / h.xpNext) * 100)}%`;
+    els.hudCoins.textContent = String(h.coins);
+    els.hudStars.textContent = String(h.starCards);
+
+    // Top-Center Mission Plaque
+    els.missionSessionTitle.textContent = `${mission.sessionInfo.icon} ${mission.sessionInfo.title}`;
+    const pips = els.missionStagePips.querySelectorAll('.stage-pip');
+    pips.forEach((pip, idx) => {
+      pip.classList.toggle('done', idx < mission.stageIndex || mission.phase === 'victory');
+      pip.classList.toggle('active', idx === mission.stageIndex && mission.phase !== 'victory');
+    });
+
+    if (mission.phase === 'battle') {
+      const alive = state.monsters.filter((m) => m.alive).length;
+      const curZ = mission.zones.find((z) => z.id === mission.activeZoneId);
+      const zNum = curZ ? curZ.number : mission.multiplier;
+      const charged = window.StarlightEntities && window.StarlightEntities.getChargedMonster(state);
+      if (charged) {
+        const left = charged.hitsTotal - charged.hitsDone;
+        els.missionClueText.textContent =
+          left === 1
+            ? `✨ Tap FINISH! (${charged.targetValue}!)`
+            : `⚔️ Tap HIT! (${charged.hitsDone * charged.stepValue}/${charged.targetValue} · ${left} left)`;
+      } else {
+        els.missionClueText.textContent = `⚔️ Zone #${zNum} Squad (${alive} left)`;
+      }
+      els.clueHintBtn.classList.add('hidden');
+    } else if (mission.phase === 'clue' && mission.activeClue) {
+      els.missionClueText.textContent = `🧭 Find Zone:  ${mission.activeClue.prompt}`;
+      els.clueHintBtn.classList.remove('hidden');
+    } else {
+      els.missionClueText.textContent = `🏆 Session ×${mission.multiplier} Complete!`;
+      els.clueHintBtn.classList.add('hidden');
+    }
+
+    // Inline Fever Pill
+    const inFever = h.feverTimer > 0;
+    els.feverBanner.classList.toggle('fever-active', inFever);
+    els.feverText.textContent = inFever ? `FEVER ${Math.ceil(h.feverTimer)}s!` : `★ ${Math.min(3, h.comboCount)}/3`;
+    els.feverTimerTrack.classList.toggle('hidden', !inFever);
+    if (inFever) els.feverTimerFill.style.width = `${(h.feverTimer / h.feverDuration) * 100}%`;
+
+    // Boss Bar
+    if (state.boss && state.boss.alive) {
+      els.bossHud.classList.remove('hidden');
+      els.bossHpFill.style.width = `${(state.boss.hp / state.boss.maxHp) * 100}%`;
+      els.bossHpText.textContent = `${Math.round(state.boss.hp)} / ${state.boss.maxHp}`;
+      els.bossShieldTag.classList.toggle('hidden', !state.boss.shieldActive);
+    } else {
+      els.bossHud.classList.add('hidden');
+    }
+
+    updateSkillButton(els.skillHealBtn, els.cdHeal, h.cooldowns.heal);
+    updateHitActionButton(state);
+
+    if (state.pendingToast) {
+      showToast(state.pendingToast);
+      state.pendingToast = null;
+    }
+
+    drawMinimap(state);
+  }
+
+  function updateHitActionButton(state) {
+    if (!els.hitActionBtn) return;
+    const charged = window.StarlightEntities && window.StarlightEntities.getChargedMonster(state);
+    els.hitActionBtn.classList.remove('mode-charged', 'mode-finisher');
+
+    if (charged) {
+      const remain = charged.hitsTotal - charged.hitsDone;
+      if (remain <= 1) {
+        els.hitActionBtn.classList.add('mode-finisher');
+        els.hitBtnBadge.textContent = 'FINAL!';
+        els.hitBtnEmoji.textContent = '✨';
+        els.hitBtnLabel.textContent = 'FINISH!';
+        els.hitBtnSub.textContent = `→ ${charged.targetValue}!`;
+      } else {
+        els.hitActionBtn.classList.add('mode-charged');
+        els.hitBtnBadge.textContent = `+${charged.stepValue}`;
+        els.hitBtnEmoji.textContent = '⚔️';
+        els.hitBtnLabel.textContent = 'HIT!';
+        els.hitBtnSub.textContent = `${charged.hitsDone}/${charged.hitsTotal} hits`;
+      }
+    } else {
+      const near = window.StarlightEntities && window.StarlightEntities.findNearestUnchargedMonster(state, 0.15);
+      els.hitBtnBadge.textContent = near ? 'BATTLE' : 'SPACE';
+      els.hitBtnEmoji.textContent = near ? '❓' : '⚔️';
+      els.hitBtnLabel.textContent = near ? 'FIGHT!' : 'HIT!';
+      els.hitBtnSub.textContent = near ? near.name.split(' ')[0] : 'Walk to mob';
+    }
+  }
+
+  function updateSkillButton(btn, maskEl, cd) {
+    if (cd > 0.05) {
+      btn.classList.add('on-cooldown');
+      maskEl.textContent = `${Math.ceil(cd)}s`;
+    } else {
+      btn.classList.remove('on-cooldown');
+      maskEl.textContent = '';
+    }
+  }
+
+  function drawMinimap(state) {
+    const c = els.minimapCanvas;
+    if (!c) return;
+    const ctx = c.getContext('2d');
+    const w = c.width;
+    const h = c.height;
+    ctx.clearRect(0, 0, w, h);
+
+    const mapImg = Assets.get('map_windmill_meadow');
+    if (mapImg) ctx.drawImage(mapImg, 0, 0, w, h);
+    else {
+      ctx.fillStyle = '#538c45';
+      ctx.fillRect(0, 0, w, h);
+    }
+
+    ctx.fillStyle = 'rgba(18, 30, 14, 0.16)';
+    ctx.fillRect(0, 0, w, h);
+
+    // Bounce Mushroom & Bonus Chest
+    const mb = World.LANDMARKS.bounceMushroom;
+    ctx.fillStyle = '#ff9d2e';
+    ctx.beginPath();
+    ctx.arc(mb.x * w, mb.y * h, 3.5, 0, Math.PI * 2);
+    ctx.fill();
+
+    if (!state.chest.opened) {
+      ctx.fillStyle = '#ffe03b';
+      ctx.fillRect(state.chest.x * w - 3, state.chest.y * h - 3, 6, 6);
+    }
+
+    // All 6 Numbered Mission Zones on Minimap!
+    if (state.mission && state.mission.zones) {
+      ctx.font = '900 9px "Fredoka", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      state.mission.zones.forEach((z) => {
+        const zx = z.x * w;
+        const zy = z.y * h;
+        ctx.fillStyle =
+          z.state === 'cleared' ? '#2fb84a' : z.state === 'active' ? '#2596f5' : '#96511e';
+        ctx.strokeStyle = z.state === 'active' ? '#fff380' : '#3d1c08';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.arc(zx, zy, 8.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = z.state === 'cleared' ? '#ffffff' : '#ffe985';
+        ctx.fillText(z.state === 'cleared' ? '✓' : String(z.number), zx, zy + 0.5);
+      });
+    }
+
+    // Active Monsters
+    state.monsters.forEach((m) => {
+      if (!m.alive) return;
+      ctx.fillStyle = m.isBoss ? '#ff3b9a' : '#ff4d4d';
+      ctx.beginPath();
+      ctx.arc(m.x * w, m.y * h, m.isBoss ? 4.5 : 2.5, 0, Math.PI * 2);
+      ctx.fill();
+    });
+
+    // Hero Beacon
+    const hx = state.hero.x * w;
+    const hy = state.hero.y * h;
+    ctx.fillStyle = '#ffffff';
+    ctx.strokeStyle = '#1b6ed6';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.arc(hx, hy, 4.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+  }
+
+  function showToast(msg) {
+    els.toastBanner.textContent = msg;
+    els.toastBanner.classList.remove('hidden');
+    if (toastTimer) clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => els.toastBanner.classList.add('hidden'), 3400);
+  }
+
+  function setLoadingProgress(done, total, lastKey) {
+    const pct = Math.round((done / Math.max(1, total)) * 100);
+    els.loadingBarFill.style.width = `${pct}%`;
+    els.loadingStatus.textContent = `Loaded ${lastKey} (${done}/${total})…`;
+    if (done >= total) {
+      setTimeout(() => els.loadingOverlay.classList.add('hidden'), 200);
+    }
+  }
+
+  function init(callbacks) {
+    cacheElements();
+    onSwitchSessionCb = callbacks.onSwitchSession;
+    onDebugToggledCb = callbacks.onDebugToggled;
+    getGameStateCb = callbacks.getGameState;
+
+    els.muteBtn.textContent = Audio.isMuted() ? '🔇' : '🔊';
+
+    els.dismissRotateBtn.addEventListener('click', () => els.rotateOverlay.classList.add('dismissed'));
+
+    // Manual HIT / Finisher + HEAL buttons
+    els.hitActionBtn.addEventListener('click', () => callbacks.onHitAction());
+    els.skillHealBtn.addEventListener('click', () => callbacks.onHealTap());
+
+    // Clue Plaque 💡 HINT button
+    els.clueHintBtn.addEventListener('click', () => {
+      const gs = getGameStateCb ? getGameStateCb() : null;
+      if (gs && gs.mission && gs.mission.activeClue) {
+        showStandaloneHint(gs.mission.activeClue, `🦉 Clue Helper: Find Signpost for ${gs.mission.activeClue.prompt}`);
+      }
+    });
+
+    // Math Bar & Hint Card controls
+    els.hintToggleBtn.addEventListener('click', toggleMathHint);
+    els.closeHintBtn.addEventListener('click', () => {
+      if (activeMath) els.hintCard.classList.add('hidden');
+      else hideStandaloneHint();
+    });
+    els.cancelMathBtn.addEventListener('click', () => closeMathChallenge(true));
+    els.mathAnswersRow.querySelectorAll('.answer-btn').forEach((btn) => {
+      btn.addEventListener('click', () => handleAnswerPick(Number(btn.dataset.idx)));
+    });
+
+    // Top-right & Top-left Utility Buttons
+    els.sessionsBtn.addEventListener('click', openSessionsModal);
+    els.hudSessionPill.addEventListener('click', openSessionsModal);
+    els.bookBtn.addEventListener('click', () => callbacks.onOpenSpellbook());
+    els.settingsBtn.addEventListener('click', () => callbacks.onOpenSettings());
+    els.muteBtn.addEventListener('click', () => {
+      const m = Audio.toggleMute();
+      els.muteBtn.textContent = m ? '🔇' : '🔊';
+      els.settingsSoundToggle.checked = !m;
+    });
+
+    if (els.fullscreenBtn) {
+      els.fullscreenBtn.addEventListener('click', () => {
+        const doc = document;
+        const el = doc.documentElement;
+        const isFs = doc.fullscreenElement || doc.webkitFullscreenElement;
+        if (!isFs) {
+          const req = el.requestFullscreen || el.webkitRequestFullscreen;
+          if (req) req.call(el).catch(() => {});
+        } else {
+          const exit = doc.exitFullscreen || doc.webkitExitFullscreen;
+          if (exit) exit.call(doc).catch(() => {});
+        }
+      });
+    }
+
+    // Sessions Modal
+    els.closeSessionsBtn.addEventListener('click', closeSessionsModal);
+    els.unlockAllToggle.addEventListener('change', () => {
+      MathEngine.setUnlockAll(els.unlockAllToggle.checked);
+      renderSessionsGrid();
+    });
+
+    // Victory Modal
+    els.victoryNextBtn.addEventListener('click', () => {
+      const nextM = Number(els.victoryNextBtn.dataset.nextMult || 2);
+      closeVictoryModal();
+      if (onSwitchSessionCb) onSwitchSessionCb(nextM);
+    });
+    els.victoryReplayBtn.addEventListener('click', () => {
+      const replayM = Number(els.victoryReplayBtn.dataset.replayMult || 1);
+      closeVictoryModal();
+      if (onSwitchSessionCb) onSwitchSessionCb(replayM);
+    });
+    els.victoryMapBtn.addEventListener('click', () => {
+      closeVictoryModal();
+      openSessionsModal();
+    });
+
+    // Spellbook Modal
+    els.closeSpellbookBtn.addEventListener('click', closeSpellbook);
+    els.spellbookPracticeAllBtn.addEventListener('click', () => startPractice(null, callbacks.getGameState()));
+    document.querySelectorAll('.book-tab').forEach((tab) => {
+      tab.addEventListener('click', () => {
+        activeSpellTab = tab.dataset.tab;
+        document.querySelectorAll('.book-tab').forEach((t) => t.classList.toggle('active', t === tab));
+        els.practicePanel.classList.add('hidden');
+        els.spellbookGrid.classList.remove('hidden');
+        renderSpellbookCards(callbacks.getGameState());
+      });
+    });
+    els.practiceBackBtn.addEventListener('click', () => {
+      els.practicePanel.classList.add('hidden');
+      els.spellbookGrid.classList.remove('hidden');
+      renderSpellbookCards(callbacks.getGameState());
+    });
+    els.practiceHintBtn.addEventListener('click', showPracticeHint);
+    els.practiceAnswers.querySelectorAll('.answer-btn').forEach((btn) => {
+      btn.addEventListener('click', () => handlePracticeAnswer(Number(btn.dataset.pidx)));
+    });
+    els.practiceAgainBtn.addEventListener('click', () => {
+      if (practiceState) startPractice(practiceState.ruleId, callbacks.getGameState());
+    });
+    els.practiceDoneBtn.addEventListener('click', closeSpellbook);
+
+    // Settings Modal
+    els.closeSettingsBtn.addEventListener('click', closeSettings);
+    els.closeSettingsDoneBtn.addEventListener('click', closeSettings);
+    els.settingsSoundToggle.addEventListener('change', () => {
+      const muted = !els.settingsSoundToggle.checked;
+      Audio.setMuted(muted);
+      els.muteBtn.textContent = muted ? '🔇' : '🔊';
+    });
+    els.settingsDebugToggle.addEventListener('change', () => {
+      if (onDebugToggledCb) onDebugToggledCb(els.settingsDebugToggle.checked);
+    });
+    els.settingsUnlockAllToggle.addEventListener('change', () => {
+      MathEngine.setUnlockAll(els.settingsUnlockAllToggle.checked);
+      els.unlockAllToggle.checked = els.settingsUnlockAllToggle.checked;
+    });
+    els.resetProgressBtn.addEventListener('click', () => {
+      MathEngine.resetMastery();
+      closeSettings();
+      if (onSwitchSessionCb) onSwitchSessionCb(1);
+      showToast('✨ Progress reset! Back to Session ×1!');
+    });
+  }
+
+  return {
+    init,
+    setLoadingProgress,
+    updateHud,
+    showToast,
+    showStandaloneHint,
+    hideStandaloneHint,
+    openMathChallenge,
+    closeMathChallenge,
+    toggleMathHint,
+    handleAnswerPick,
+    tickMathTimer,
+    openSessionsModal,
+    closeSessionsModal,
+    openVictoryModal,
+    closeVictoryModal,
+    openSpellbook,
+    closeSpellbook,
+    openSettings,
+    closeSettings,
+    closeAllOverlays,
+    isMathActive() {
+      return !!activeMath;
+    },
+    isModalOpen() {
+      return (
+        !els.spellbookModal.classList.contains('hidden') ||
+        !els.settingsModal.classList.contains('hidden') ||
+        !els.sessionsModal.classList.contains('hidden') ||
+        !els.victoryModal.classList.contains('hidden')
+      );
+    },
+  };
+})();

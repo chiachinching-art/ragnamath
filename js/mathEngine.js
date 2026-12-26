@@ -1,0 +1,506 @@
+/* ============================================================================
+   js/mathEngine.js — Session-by-Session Multiplier Engine (×1..×10),
+   3-Star Mastery & Session Progress Persistence, Smart Distractors & Visual Hints
+   ============================================================================ */
+window.StarlightMath = (function () {
+  'use strict';
+
+  const MASTERY_STORAGE_KEY = 'starlight_math_mastery_v1';
+  const SESSION_STORAGE_KEY = 'starlight_session_progress_v2';
+
+  const SESSIONS = [
+    { multiplier: 1, ruleId: 'x1', icon: '🪞', title: '×1 Mirror Meadow', subtitle: 'Master the ×1 Mirror trick!', tintColor: 'rgba(255, 250, 220, 0.04)' },
+    { multiplier: 2, ruleId: 'x2', icon: '🍎', title: '×2 Twin Trail', subtitle: 'Double every number across the meadow!', tintColor: 'rgba(255, 214, 228, 0.07)' },
+    { multiplier: 3, ruleId: 'x3', icon: '⭐', title: '×3 Triple Star Glade', subtitle: 'Add 3 star groups in order!', tintColor: 'rgba(255, 240, 170, 0.07)' },
+    { multiplier: 4, ruleId: 'x4', icon: '⚡', title: '×4 Double-Double Woods', subtitle: 'Double twice to find each signpost!', tintColor: 'rgba(170, 245, 195, 0.07)' },
+    { multiplier: 5, ruleId: 'x5', icon: '🖐️', title: '×5 High-Five Ridge', subtitle: 'Count in 5s to unlock every clearing!', tintColor: 'rgba(255, 210, 130, 0.09)' },
+    { multiplier: 6, ruleId: 'x6', icon: '🧩', title: '×6 Sunset Windmill', subtitle: 'Use ×5 plus 1 more group!', tintColor: 'rgba(255, 170, 115, 0.11)' },
+    { multiplier: 7, ruleId: 'x7', icon: '🌈', title: '×7 Rainbow Brook', subtitle: 'Split 7 into easy ×5 and ×2!', tintColor: 'rgba(204, 178, 255, 0.09)' },
+    { multiplier: 8, ruleId: 'x8', icon: '🐙', title: '×8 Twilight Clover', subtitle: 'Double ×4 to conquer Twilight Meadow!', tintColor: 'rgba(105, 155, 240, 0.12)' },
+    { multiplier: 9, ruleId: 'x9', icon: '🧙', title: '×9 Starlight Hollow', subtitle: 'Use ×10 minus 1 group!', tintColor: 'rgba(98, 108, 215, 0.13)' },
+    { multiplier: 10, ruleId: 'x10', icon: '🚀', title: '×10 Crowned Horizon', subtitle: 'Snap a golden zero onto every number!', tintColor: 'rgba(255, 226, 122, 0.10)' },
+  ];
+
+  const SPELL_RULES = [
+    // Quick Facts Tab
+    { id: 'x0', tab: 'quick', icon: '💨', title: '×0 Vanish', trick: 'Always 0!', example: '7 × 0 = 0', factor: 0 },
+    { id: 'x1', tab: 'quick', icon: '🪞', title: '×1 Mirror', trick: 'Same number!', example: '8 × 1 = 8', factor: 1 },
+    { id: 'x2', tab: 'quick', icon: '🍎', title: '×2 Twin Slash', trick: 'Double it!', example: '6 × 2 = 6 + 6 = 12', factor: 2 },
+    { id: 'x3', tab: 'quick', icon: '⭐', title: '×3 Triple Star', trick: 'Add 3 times!', example: '4 × 3 = 4 + 4 + 4 = 12', factor: 3 },
+    { id: 'x5', tab: 'quick', icon: '🖐️', title: '×5 High-Five', trick: 'Count in 5s!', example: '4 × 5 = 5, 10, 15, 20', factor: 5 },
+    { id: 'x10', tab: 'quick', icon: '🚀', title: '×10 Zero Boost', trick: 'Add a zero!', example: '7 × 10 = 70', factor: 10 },
+    // Master Tables Tab
+    { id: 'x4', tab: 'master', icon: '⚡', title: '×4 Double-Double', trick: 'Double it twice!', example: '6 × 4: 6 → 12 → 24', factor: 4 },
+    { id: 'x6', tab: 'master', icon: '🧩', title: '×6 Five + One', trick: 'Do ×5, then +1 group!', example: '6 × 4 = (5×4) + 4 = 24', factor: 6 },
+    { id: 'x7', tab: 'master', icon: '🌈', title: '×7 Five + Two', trick: 'Do ×5, then +×2!', example: '7 × 4 = (5×4) + (2×4) = 28', factor: 7 },
+    { id: 'x8', tab: 'master', icon: '🐙', title: '×8 Double ×4', trick: 'Double, double, double!', example: '8 × 3: 3 → 6 → 12 → 24', factor: 8 },
+    { id: 'x9', tab: 'master', icon: '🧙', title: '×9 Ten Minus One', trick: 'Do ×10, take away 1 group!', example: '9 × 6 = 60 − 6 = 54', factor: 9 },
+    { id: 'addsub', tab: 'master', icon: '➕', title: '+ / − Meadow Mix', trick: 'Make 10 or jump on the line!', example: '8 + 7 = 8 + 2 + 5 = 15', factor: null },
+  ];
+
+  let mastery = {};
+  let sessionProgress = {
+    activeSession: 1,
+    unlockedMax: 1,
+    unlockAll: false,
+    starsBySession: {},
+  };
+  let recentPromptKeys = [];
+
+  function loadState() {
+    try {
+      const rawMastery = localStorage.getItem(MASTERY_STORAGE_KEY);
+      mastery = rawMastery ? JSON.parse(rawMastery) : {};
+    } catch (_) {
+      mastery = {};
+    }
+    SPELL_RULES.forEach((r) => {
+      if (!mastery[r.id]) mastery[r.id] = { correct: 0, misses: 0, stars: 0 };
+    });
+
+    try {
+      const rawSess = localStorage.getItem(SESSION_STORAGE_KEY);
+      if (rawSess) {
+        const parsed = JSON.parse(rawSess);
+        sessionProgress.activeSession = clampSession(parsed.activeSession || 1);
+        sessionProgress.unlockedMax = clampSession(parsed.unlockedMax || 1);
+        sessionProgress.unlockAll = !!parsed.unlockAll;
+        sessionProgress.starsBySession = parsed.starsBySession || {};
+      }
+    } catch (_) {}
+  }
+
+  function saveState() {
+    try {
+      localStorage.setItem(MASTERY_STORAGE_KEY, JSON.stringify(mastery));
+      localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(sessionProgress));
+    } catch (_) {}
+  }
+
+  function clampSession(m) {
+    const n = Number(m);
+    if (!Number.isFinite(n)) return 1;
+    return Math.max(1, Math.min(10, Math.round(n)));
+  }
+
+  loadState();
+
+  function randInt(min, max) {
+    return Math.floor(Math.random() * (max - min + 1)) + min;
+  }
+
+  function shuffle(arr) {
+    const a = arr.slice();
+    for (let i = a.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      const tmp = a[i];
+      a[i] = a[j];
+      a[j] = tmp;
+    }
+    return a;
+  }
+
+  function computeStars(correct) {
+    if (correct >= 12) return 3;
+    if (correct >= 6) return 2;
+    if (correct >= 2) return 1;
+    return 0;
+  }
+
+  function recordResult(ruleId, wasCorrect, usedHint) {
+    if (!mastery[ruleId]) mastery[ruleId] = { correct: 0, misses: 0, stars: 0 };
+    const m = mastery[ruleId];
+    if (wasCorrect) {
+      m.correct += usedHint ? 1 : 2;
+      m.stars = computeStars(m.correct);
+    } else {
+      m.misses += 1;
+    }
+    saveState();
+    return m;
+  }
+
+  function boostPracticeMastery(ruleId, score) {
+    if (!mastery[ruleId]) mastery[ruleId] = { correct: 0, misses: 0, stars: 0 };
+    mastery[ruleId].correct += Math.max(2, score);
+    mastery[ruleId].stars = computeStars(mastery[ruleId].correct);
+    saveState();
+    return mastery[ruleId];
+  }
+
+  function completeSession(multiplier, retries) {
+    const m = clampSession(multiplier);
+    const starsEarned = retries <= 1 ? 3 : retries <= 3 ? 2 : 1;
+    const prev = sessionProgress.starsBySession[m] || 0;
+    const bestStars = Math.max(prev, starsEarned);
+    sessionProgress.starsBySession[m] = bestStars;
+    sessionProgress.unlockedMax = Math.max(sessionProgress.unlockedMax, Math.min(10, m + 1));
+    boostPracticeMastery(`x${m}`, 6);
+    saveState();
+    return {
+      multiplier: m,
+      starsEarned,
+      bestStars,
+      unlockedMax: sessionProgress.unlockedMax,
+    };
+  }
+
+  function resetMastery() {
+    mastery = {};
+    SPELL_RULES.forEach((r) => {
+      mastery[r.id] = { correct: 0, misses: 0, stars: 0 };
+    });
+    sessionProgress = {
+      activeSession: 1,
+      unlockedMax: 1,
+      unlockAll: false,
+      starsBySession: {},
+    };
+    saveState();
+  }
+
+  function buildChoices(answer, ruleId, a, b) {
+    const candidates = new Set();
+
+    if (ruleId === 'x0') {
+      candidates.add(Math.max(1, a || b));
+      candidates.add(1);
+      candidates.add(Math.max(2, (a || b) + 1));
+    } else if (ruleId === 'x1') {
+      candidates.add(answer + 1);
+      candidates.add(Math.max(0, answer - 1));
+      candidates.add(answer + 2);
+      candidates.add(answer * 2);
+    } else if (ruleId === 'x10') {
+      candidates.add(answer + 10);
+      candidates.add(Math.max(10, answer - 10));
+      candidates.add(Math.max(1, a));
+      candidates.add(answer + 1);
+    } else if (ruleId === 'addsub') {
+      [-3, -2, -1, 1, 2, 3, 5, -5, 10].forEach((d) => {
+        if (answer + d >= 0 && answer + d !== answer) candidates.add(answer + d);
+      });
+    } else {
+      const step = Math.max(2, Math.min(a, b));
+      [answer + step, answer - step, answer + Math.max(a, b), answer - Math.max(a, b), answer + 2, answer - 2, a + b].forEach(
+        (v) => {
+          if (v >= 0 && v !== answer) candidates.add(v);
+        }
+      );
+    }
+
+    const pool = shuffle(Array.from(candidates).filter((v) => Number.isFinite(v) && v >= 0 && v !== answer));
+    const distractors = [];
+    for (let i = 0; i < pool.length && distractors.length < 2; i++) {
+      distractors.push(pool[i]);
+    }
+    let fallback = answer + 1;
+    while (distractors.length < 2) {
+      if (fallback !== answer && !distractors.includes(fallback)) distractors.push(fallback);
+      fallback += 1;
+    }
+    return shuffle([answer, distractors[0], distractors[1]]);
+  }
+
+  function buildHintPayload(ruleId, a, b, op, answer) {
+    const rule = SPELL_RULES.find((r) => r.id === ruleId) || SPELL_RULES[1];
+
+    if (op === '+' || op === '−') {
+      const useTenFrame = op === '+' ? answer <= 20 : a <= 20;
+      if (useTenFrame) {
+        return {
+          type: 'tenframe',
+          title: op === '+' ? '➕ Ten-Frame Count' : '➖ Take Away Dots',
+          subtitle: op === '+' ? 'Count the blue & orange dots together!' : `Start with ${a} dots and cross out ${b}!`,
+          a,
+          b,
+          op,
+          answer,
+          footer: op === '+' ? `${a} + ${b} = ${answer}` : `${a} − ${b} = ${answer}`,
+        };
+      }
+      const tens = Math.floor(b / 10) * 10;
+      const ones = b % 10;
+      const mid = op === '+' ? a + tens : a - tens;
+      return {
+        type: 'numline',
+        title: op === '+' ? '🦘 Number-Line Jump (+)' : '🦘 Number-Line Hop Back (−)',
+        subtitle: tens > 0 ? 'Jump by tens first, then ones!' : 'Hop gently along the number line!',
+        start: a,
+        tens,
+        ones,
+        mid,
+        op,
+        answer,
+        footer:
+          tens > 0 && ones > 0
+            ? `${a} ${op} ${tens} = ${mid}, then ${op} ${ones} = ${answer}`
+            : `${a} ${op} ${b} = ${answer}`,
+      };
+    }
+
+    const f = rule.factor;
+    const n = a === f ? b : b === f ? a : b;
+
+    switch (ruleId) {
+      case 'x0':
+        return {
+          type: 'x0',
+          title: '💨 ×0 Vanish!',
+          subtitle: 'Anything times 0 disappears into 0!',
+          n,
+          answer: 0,
+          footer: `${a} × ${b} = 0 (Zero groups means 0!)`,
+        };
+      case 'x1':
+        return {
+          type: 'x1',
+          title: '🪞 ×1 Mirror!',
+          subtitle: 'Times 1 keeps the exact same number!',
+          n,
+          answer: n,
+          footer: `${n} looks in the mirror → still ${n}!`,
+        };
+      case 'x2':
+        return {
+          type: 'x2',
+          title: '🍎 ×2 Twin Slash!',
+          subtitle: 'Double it! Two matching baskets.',
+          n,
+          answer: n * 2,
+          footer: `${n} + ${n} = ${n * 2}`,
+        };
+      case 'x3':
+        return {
+          type: 'x3',
+          title: '⭐ ×3 Triple Star!',
+          subtitle: 'Add the same group 3 times!',
+          n,
+          answer: n * 3,
+          footer: `${n} + ${n} + ${n} = ${n * 3}`,
+        };
+      case 'x5': {
+        const steps = [];
+        for (let i = 1; i <= n; i++) steps.push(i * 5);
+        return {
+          type: 'x5',
+          title: '🖐️ ×5 High-Five!',
+          subtitle: `Count ${n} high-fives in 5s!`,
+          n,
+          steps,
+          answer: n * 5,
+          footer: steps.length ? `${steps.join(', ')} → ${n * 5}!` : '0!',
+        };
+      }
+      case 'x10':
+        return {
+          type: 'x10',
+          title: '🚀 ×10 Zero Boost!',
+          subtitle: 'Snap a golden 0 onto the end!',
+          n,
+          answer: n * 10,
+          footer: `[${n}] + [0] = ${n * 10}`,
+        };
+      case 'x4':
+        return {
+          type: 'x4',
+          title: '⚡ ×4 Double-Double!',
+          subtitle: 'Double the number twice!',
+          n,
+          mid: n * 2,
+          answer: n * 4,
+          footer: `${n} → double to ${n * 2} → double again to ${n * 4}!`,
+        };
+      case 'x6':
+        return {
+          type: 'split',
+          title: '🧩 ×6 = ×5 + 1 group!',
+          subtitle: `Find 5 × ${n}, then add one more ${n}.`,
+          partALabel: `5 × ${n} = ${5 * n}`,
+          partBLabel: `+ 1 × ${n} = +${n}`,
+          isSub: false,
+          answer: 6 * n,
+          footer: `${5 * n} + ${n} = ${6 * n}`,
+        };
+      case 'x7':
+        return {
+          type: 'split',
+          title: '🌈 ×7 = ×5 + ×2!',
+          subtitle: 'Break 7 into easy 5 and 2!',
+          partALabel: `5 × ${n} = ${5 * n}`,
+          partBLabel: `+ 2 × ${n} = +${2 * n}`,
+          isSub: false,
+          answer: 7 * n,
+          footer: `${5 * n} + ${2 * n} = ${7 * n}`,
+        };
+      case 'x8':
+        return {
+          type: 'split',
+          title: '🐙 ×8 = ×4 + ×4!',
+          subtitle: `Find 4 × ${n}, then double it!`,
+          partALabel: `4 × ${n} = ${4 * n}`,
+          partBLabel: `+ 4 × ${n} = +${4 * n}`,
+          isSub: false,
+          answer: 8 * n,
+          footer: `${4 * n} + ${4 * n} = ${8 * n}`,
+        };
+      case 'x9':
+        return {
+          type: 'split',
+          title: '🧙 ×9 = ×10 − 1 group!',
+          subtitle: `Do 10 × ${n}, then take away one ${n}!`,
+          partALabel: `10 × ${n} = ${10 * n}`,
+          partBLabel: `− 1 × ${n} = −${n}`,
+          isSub: true,
+          answer: 9 * n,
+          footer: `${10 * n} − ${n} = ${9 * n}`,
+        };
+      default:
+        return {
+          type: 'split',
+          title: '⭐ Repeat & Add!',
+          subtitle: `${a} groups of ${b}`,
+          partALabel: `${a} × ${b}`,
+          partBLabel: `= ${answer}`,
+          isSub: false,
+          answer,
+          footer: `${a} × ${b} = ${answer}`,
+        };
+    }
+  }
+
+  function generateSessionProblem(multiplier, forcedOtherFactor) {
+    const m = clampSession(multiplier);
+    const ruleId = `x${m}`;
+    let a, b;
+
+    if (forcedOtherFactor != null) {
+      a = m;
+      b = forcedOtherFactor;
+    } else {
+      const other = randInt(1, 9);
+      if (Math.random() < 0.65) {
+        a = m;
+        b = other;
+      } else {
+        a = other;
+        b = m;
+      }
+    }
+
+    const op = '×';
+    const answer = a * b;
+    const prompt = `${a} ${op} ${b} = ?`;
+    const choices = buildChoices(answer, ruleId, a, b);
+    const hint = buildHintPayload(ruleId, a, b, op, answer);
+
+    return { ruleId, multiplier: m, a, b, op, answer, prompt, choices, hint };
+  }
+
+  function generateForRule(ruleId, options = {}) {
+    let a, b, op, answer;
+
+    if (ruleId === 'addsub') {
+      const maxVal = options.maxAddSub || 20;
+      const isAdd = Math.random() < 0.55;
+      if (isAdd) {
+        op = '+';
+        a = randInt(2, Math.min(12, Math.floor(maxVal * 0.6)));
+        b = randInt(2, Math.max(4, Math.min(15, maxVal - a)));
+        answer = a + b;
+      } else {
+        op = '−';
+        a = randInt(6, maxVal);
+        b = randInt(2, Math.min(a - 1, Math.max(6, Math.floor(maxVal * 0.55))));
+        answer = a - b;
+      }
+    } else {
+      op = '×';
+      const rule = SPELL_RULES.find((r) => r.id === ruleId) || SPELL_RULES[1];
+      const f = rule.factor;
+      const other = randInt(1, 9);
+      if (Math.random() < 0.5) {
+        a = f;
+        b = other;
+      } else {
+        a = other;
+        b = f;
+      }
+      answer = a * b;
+    }
+
+    const prompt = `${a} ${op} ${b} = ?`;
+    const choices = buildChoices(answer, ruleId, a, b);
+    const hint = buildHintPayload(ruleId, a, b, op, answer);
+    return { ruleId, a, b, op, answer, prompt, choices, hint };
+  }
+
+  function generateProblem(forcedRuleId) {
+    let problem = null;
+    for (let attempt = 0; attempt < 8; attempt++) {
+      const candidate = forcedRuleId
+        ? generateForRule(forcedRuleId)
+        : generateSessionProblem(sessionProgress.activeSession);
+      if (!recentPromptKeys.includes(candidate.prompt)) {
+        problem = candidate;
+        break;
+      }
+      problem = candidate;
+    }
+    recentPromptKeys.push(problem.prompt);
+    if (recentPromptKeys.length > 5) recentPromptKeys.shift();
+    return problem;
+  }
+
+  function getSessionInfo(m) {
+    const id = clampSession(m != null ? m : sessionProgress.activeSession);
+    return SESSIONS[id - 1] || SESSIONS[0];
+  }
+
+  return {
+    SESSIONS,
+    SPELL_RULES,
+    getActiveSession() {
+      return sessionProgress.activeSession;
+    },
+    getSessionInfo,
+    setActiveSession(m) {
+      sessionProgress.activeSession = clampSession(m);
+      recentPromptKeys = [];
+      saveState();
+      return sessionProgress.activeSession;
+    },
+    getSessionProgress() {
+      return {
+        activeSession: sessionProgress.activeSession,
+        unlockedMax: sessionProgress.unlockedMax,
+        unlockAll: sessionProgress.unlockAll,
+        starsBySession: Object.assign({}, sessionProgress.starsBySession),
+      };
+    },
+    isSessionUnlocked(m) {
+      return sessionProgress.unlockAll || clampSession(m) <= sessionProgress.unlockedMax;
+    },
+    setUnlockAll(flag) {
+      sessionProgress.unlockAll = !!flag;
+      saveState();
+      return sessionProgress.unlockAll;
+    },
+    completeSession,
+    getMastery(ruleId) {
+      return mastery[ruleId] || { correct: 0, misses: 0, stars: 0 };
+    },
+    getAllMastery() {
+      return Object.assign({}, mastery);
+    },
+    recordResult,
+    boostPracticeMastery,
+    resetMastery,
+    generateSessionProblem,
+    generateProblem,
+    generateForRule,
+    getRule(ruleId) {
+      return SPELL_RULES.find((r) => r.id === ruleId) || SPELL_RULES[1];
+    },
+  };
+})();

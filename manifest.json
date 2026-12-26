@@ -1,0 +1,18 @@
+{
+  "name": "Starlight Meadows — Windmill Meadow",
+  "short_name": "Starlight Math",
+  "description": "Original cel-shaded 2D Action Math RPG for primary school kids in Windmill Meadow.",
+  "start_url": "./index.html",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#4f8d48",
+  "theme_color": "#6b3e1f",
+  "icons": [
+    {
+      "src": "./assets/hero_swordsman.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}

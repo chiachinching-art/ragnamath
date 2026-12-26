@@ -1,0 +1,284 @@
+/* ============================================================================
+   tests/verify_v2_logic.js — Node Unit Suite for Starlight Meadows v2
+   Tests: Task 2 (Session Math), Task 3 (Missions & Owl Gatekeeper),
+          Task 4 (Zoomed Camera Clamp & 6 Walkable Mission Zones)
+   ============================================================================ */
+'use strict';
+
+const assert = require('assert');
+const fs = require('fs');
+const path = require('path');
+const vm = require('vm');
+
+const root = path.resolve(__dirname, '..');
+
+function createSandbox() {
+  const storage = {};
+  const sandbox = {
+    console,
+    Math,
+    Date,
+    Set,
+    Map,
+    Array,
+    Object,
+    Number,
+    String,
+    Boolean,
+    JSON,
+    Infinity,
+    isFinite,
+    localStorage: {
+      getItem: (k) => (Object.prototype.hasOwnProperty.call(storage, k) ? storage[k] : null),
+      setItem: (k, v) => { storage[k] = String(v); },
+      removeItem: (k) => { delete storage[k]; },
+    },
+    window: null,
+  };
+  sandbox.window = sandbox;
+  vm.createContext(sandbox);
+  return sandbox;
+}
+
+function loadScript(sandbox, relPath) {
+  const full = path.join(root, relPath);
+  const code = fs.readFileSync(full, 'utf8');
+  vm.runInContext(code, sandbox, { filename: relPath });
+}
+
+let passed = 0;
+let failed = 0;
+
+function test(name, fn) {
+  try {
+    fn();
+    passed += 1;
+    console.log(`  PASS: ${name}`);
+  } catch (err) {
+    failed += 1;
+    console.error(`  FAIL: ${name}\n    ${err.message}`);
+  }
+}
+
+console.log('Running Starlight Meadows v2 logic tests...');
+
+// ---------------- Task 2: Session Math & Stars ----------------
+test('Task 2: Default session is 1 (×1) with 10 sessions defined', () => {
+  const sb = createSandbox();
+  loadScript(sb, 'js/mathEngine.js');
+  const M = sb.StarlightMath;
+  assert.ok(Array.isArray(M.SESSIONS), 'SESSIONS must be an array');
+  assert.strictEqual(M.SESSIONS.length, 10, 'Must have 10 multiplier sessions (×1..×10)');
+  assert.strictEqual(M.getActiveSession(), 1, 'Default active session must be 1');
+});
+
+test('Task 2: generateSessionProblem locks strictly to ×M with matching visual hint', () => {
+  const sb = createSandbox();
+  loadScript(sb, 'js/mathEngine.js');
+  const M = sb.StarlightMath;
+
+  for (let i = 0; i < 25; i++) {
+    const p1 = M.generateSessionProblem(1);
+    assert.strictEqual(p1.ruleId, 'x1');
+    assert.ok(p1.a === 1 || p1.b === 1, `Expected factor 1, got ${p1.prompt}`);
+    assert.strictEqual(p1.answer, p1.a * p1.b);
+    assert.strictEqual(p1.hint.type, 'x1');
+  }
+
+  const p3 = M.generateSessionProblem(3, 4);
+  assert.strictEqual(p3.ruleId, 'x3');
+  assert.strictEqual(p3.answer, 12);
+  assert.strictEqual(p3.hint.type, 'x3');
+
+  const p7 = M.generateSessionProblem(7, 6);
+  assert.strictEqual(p7.ruleId, 'x7');
+  assert.strictEqual(p7.answer, 42);
+  assert.strictEqual(p7.hint.type, 'split');
+});
+
+test('Task 2: completeSession awards 1–3 stars and always unlocks next session', () => {
+  const sb = createSandbox();
+  loadScript(sb, 'js/mathEngine.js');
+  const M = sb.StarlightMath;
+
+  const r1 = M.completeSession(1, 0);
+  assert.strictEqual(r1.starsEarned, 3);
+  assert.strictEqual(r1.unlockedMax, 2);
+
+  const r2 = M.completeSession(2, 5);
+  assert.strictEqual(r2.starsEarned, 1);
+  assert.strictEqual(r2.unlockedMax, 3);
+
+  const r2Better = M.completeSession(2, 2);
+  assert.strictEqual(r2Better.starsEarned, 2);
+  assert.strictEqual(M.getSessionProgress().starsBySession[2], 2);
+
+  // Best star count never downgrades
+  M.completeSession(2, 6);
+  assert.strictEqual(M.getSessionProgress().starsBySession[2], 2);
+
+  M.setUnlockAll(true);
+  assert.strictEqual(M.getSessionProgress().unlockAll, true);
+});
+
+// ---------------- Task 3: Guided 5-Stage Missions & Owl Gatekeeper ----------------
+test('Task 3: createMissionState builds 6 distinct ×M zones & starts Stage 1 in battle', () => {
+  const sb = createSandbox();
+  loadScript(sb, 'js/mathEngine.js');
+  loadScript(sb, 'js/world.js');
+  loadScript(sb, 'js/missions.js');
+  const MS = sb.StarlightMissions;
+
+  const mission = MS.createMissionState(2);
+  assert.strictEqual(mission.multiplier, 2);
+  assert.strictEqual(mission.totalStages, 5);
+  assert.strictEqual(mission.stageIndex, 0);
+  assert.strictEqual(mission.phase, 'battle');
+  assert.strictEqual(mission.zones.length, 6);
+
+  const nums = new Set(mission.zones.map((z) => z.number));
+  assert.strictEqual(nums.size, 6, 'All 6 signpost numbers must be distinct');
+  mission.zones.forEach((z) => {
+    assert.strictEqual(z.number % 2, 0, `Zone number ${z.number} must be a multiple of 2`);
+  });
+
+  const activeZone = mission.zones.find((z) => z.id === mission.activeZoneId);
+  assert.ok(activeZone, 'Must have an active Stage 1 zone');
+  assert.strictEqual(activeZone.state, 'active');
+});
+
+test('Task 3: Clearing Stage 1 creates Path Clue; wrong zone triggers Owl Sage + cooldown; right zone unlocks Stage 2', () => {
+  const sb = createSandbox();
+  loadScript(sb, 'js/mathEngine.js');
+  loadScript(sb, 'js/world.js');
+  loadScript(sb, 'js/missions.js');
+  const MS = sb.StarlightMissions;
+
+  const mission = MS.createMissionState(1);
+  const res1 = MS.onSquadCleared(mission);
+  assert.strictEqual(mission.phase, 'clue');
+  assert.ok(res1.clue, 'Clearing Stage 1 must produce a clue');
+
+  const targetZone = mission.zones.find((z) => z.stageIndex === 1);
+  assert.strictEqual(res1.clue.answer, targetZone.number, 'Clue answer must match Stage 2 signpost number');
+
+  // Walk into a WRONG unvisited zone
+  const wrongZone = mission.zones.find((z) => z.state === 'locked' && z.id !== targetZone.id);
+  const wrongRes = MS.checkHeroZoneEntry(mission, wrongZone.x, wrongZone.y);
+  assert.strictEqual(wrongRes.event, 'wrong');
+  assert.strictEqual(mission.retries, 1);
+
+  // Immediately re-entering same frame must NOT spam (cooldown active)
+  const spamRes = MS.checkHeroZoneEntry(mission, wrongZone.x, wrongZone.y);
+  assert.strictEqual(spamRes.event, 'none');
+
+  // Walk into the RIGHT zone -> unlocks Stage 2!
+  const unlockRes = MS.checkHeroZoneEntry(mission, targetZone.x, targetZone.y);
+  assert.strictEqual(unlockRes.event, 'unlock');
+  assert.strictEqual(mission.stageIndex, 1);
+  assert.strictEqual(mission.phase, 'battle');
+  assert.strictEqual(targetZone.state, 'active');
+
+  // Clear remaining stages 2..5 -> victory!
+  for (let s = 1; s < 5; s++) {
+    const c = MS.onSquadCleared(mission);
+    if (s < 4) {
+      const nextZ = mission.zones.find((z) => z.stageIndex === s + 1);
+      const u = MS.checkHeroZoneEntry(mission, nextZ.x, nextZ.y);
+      assert.strictEqual(u.event, 'unlock');
+    } else {
+      assert.strictEqual(c.phase, 'victory');
+      assert.strictEqual(mission.phase, 'victory');
+    }
+  }
+});
+
+// ---------------- Task 4: Zoomed Meadow & 6 Walkable Mission Zones ----------------
+test('Task 4: All 6 MISSION_ZONES are walkable & off River Island, and 2x look-ahead camera clamps cleanly', () => {
+  const sb = createSandbox();
+  loadScript(sb, 'js/world.js');
+  const W = sb.StarlightWorld;
+
+  assert.ok(Array.isArray(W.MISSION_ZONES) && W.MISSION_ZONES.length === 6, 'Must define 6 MISSION_ZONES');
+  W.MISSION_ZONES.forEach((z) => {
+    assert.strictEqual(W.isWalkable(z.x, z.y), true, `Zone ${z.id} (${z.x},${z.y}) must be walkable`);
+    assert.strictEqual(W.pointInIsland(z.x, z.y), false, `Zone ${z.id} must not sit on River Island`);
+  });
+
+  // Step camera several frames toward top-left corner with negative look-ahead
+  for (let i = 0; i < 40; i++) {
+    W.updateCamera(1280, 720, 0.02, 0.02, 0.05, -1, -1);
+  }
+  assert.ok(W.camera.zoom >= 1.85, `Desktop zoom should be >= 1.85x, got ${W.camera.zoom}`);
+  assert.ok(W.camera.viewX <= 0.001, `viewX must not expose left void, got ${W.camera.viewX}`);
+  assert.ok(W.camera.viewY <= 0.001, `viewY must not expose top void, got ${W.camera.viewY}`);
+
+  // And bottom-right corner with positive look-ahead
+  for (let i = 0; i < 40; i++) {
+    W.updateCamera(1280, 720, 0.98, 0.98, 0.05, 1, 1);
+  }
+  assert.ok(
+    W.camera.viewX + W.camera.mapW >= 1279.9,
+    `Right edge must cover viewport, got ${W.camera.viewX + W.camera.mapW}`
+  );
+  assert.ok(
+    W.camera.viewY + W.camera.mapH >= 719.9,
+    `Bottom edge must cover viewport, got ${W.camera.viewY + W.camera.mapH}`
+  );
+});
+
+// ---------------- v3: Manual HIT, Skip-Count Strikes & Fancy Finisher ----------------
+test('v3: Charging a monster sets exact skip-count hit steps (e.g. 2x4 = 4 taps of +2) and final tap triggers Fancy Finisher', () => {
+  const sb = createSandbox();
+  sb.StarlightAssets = { get: () => null, getAnchor: () => ({ cx: 0.5, footY: 0.9 }), getWhiteFlash: () => null };
+  sb.StarlightAudio = {
+    swordSwing() {}, hitPop() {}, boing() {}, bounceLaunch() {}, coin() {}, apple() {},
+    starCard() {}, skillOpen() {}, skillBlast() {}, critFanfare() {}, wrongBonk() {},
+    hintChime() {}, chestOpen() {}, bossWarning() {}, levelUp() {},
+  };
+  loadScript(sb, 'js/mathEngine.js');
+  loadScript(sb, 'js/world.js');
+  loadScript(sb, 'js/missions.js');
+  loadScript(sb, 'js/entities.js');
+
+  const E = sb.StarlightEntities;
+  const M = sb.StarlightMath;
+  const state = E.createGameState(2); // Session ×2
+  const m = state.monsters[0];
+  assert.ok(m && m.alive, 'Stage 1 must have a monster');
+
+  // Charge monster with 2 × 4 = 8 -> must require 4 taps of +2 each!
+  const prob = M.generateSessionProblem(2, 4);
+  E.chargeMonsterEncounter(state, m, prob, { speedCrit: true });
+  assert.strictEqual(m.charged, true, 'Monster must be marked charged');
+  assert.strictEqual(m.stepValue, 2, 'Session ×2 skip-count stepValue must be 2');
+  assert.strictEqual(m.hitsTotal, 4, '2 × 4 must take 4 taps');
+  assert.strictEqual(m.hitsDone, 0);
+  assert.strictEqual(m.targetValue, 8);
+
+  // First 3 manual HIT presses count 2, 4, 6 (not yet finisher)
+  for (let i = 1; i <= 3; i++) {
+    state.hero.hitCooldown = 0;
+    const res = E.performManualHit(state);
+    assert.strictEqual(res.hit, true);
+    assert.strictEqual(res.isFinisher, false, `Tap ${i} of 4 must NOT be finisher yet`);
+    assert.strictEqual(res.currentCount, i * 2);
+    assert.strictEqual(m.alive, true);
+  }
+
+  // Immediate double-tap during cooldown is gently ignored
+  const cdRes = E.performManualHit(state);
+  assert.strictEqual(cdRes.hit, false);
+  assert.strictEqual(cdRes.reason, 'cooldown');
+
+  // 4th tap MUST trigger Fancy Skill Finisher and defeat the monster!
+  state.hero.hitCooldown = 0;
+  const fin = E.performManualHit(state);
+  assert.strictEqual(fin.hit, true);
+  assert.strictEqual(fin.isFinisher, true, 'Final tap must trigger Fancy Skill Finisher');
+  assert.strictEqual(fin.currentCount, 8);
+  assert.strictEqual(m.alive, false, 'Finisher must defeat the monster');
+});
+
+console.log(`SUMMARY: ${passed} passed, ${failed} failed`);
+if (failed > 0) process.exit(1);
