@@ -354,6 +354,27 @@
           </label>
         </div>
 
+        <div class="settings-section settings-backup">
+          <h3 class="settings-heading">💾 Save Backup &amp; Transfer (v1)</h3>
+          <div class="backup-btn-row">
+            <button id="exportSaveFileBtn" class="glossy-btn btn-blue btn-small" type="button">⬇️ Download .json</button>
+            <button id="importSaveFileBtn" class="glossy-btn btn-blue btn-small" type="button">⬆️ Load .json</button>
+            <input type="file" id="importSaveFileInput" accept=".json,application/json" hidden />
+          </div>
+          <textarea
+            id="saveCodeInput"
+            class="save-code-input"
+            rows="2"
+            spellcheck="false"
+            placeholder="Paste a save code here to import, or tap Copy Code to back up…"
+          ></textarea>
+          <div class="backup-btn-row">
+            <button id="copySaveCodeBtn" class="glossy-btn btn-green btn-small" type="button">📋 Copy Code</button>
+            <button id="importSaveCodeBtn" class="glossy-btn btn-orange btn-small" type="button">📥 Import Code</button>
+          </div>
+          <p id="saveStatusText" class="save-status-text" aria-live="polite"></p>
+        </div>
+
         <div class="settings-footer">
           <button id="resetProgressBtn" class="glossy-btn btn-orange btn-small" type="button">Reset Progress &amp; Stars</button>
           <button id="closeSettingsDoneBtn" class="glossy-btn btn-green" type="button">Back to Adventure!</button>
