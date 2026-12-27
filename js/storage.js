@@ -45,6 +45,7 @@ window.StarlightStorage = (function () {
         sessions: {
           activeSession: 1,
           activeBiome: 'windmill_meadow',
+          questMode: 'multiply',
           unlockedMax: 1,
           unlockAll: false,
           starsBySession: {},
@@ -158,6 +159,8 @@ window.StarlightStorage = (function () {
           typeof raw.math.sessions.activeBiome === 'string' && raw.math.sessions.activeBiome.trim()
             ? raw.math.sessions.activeBiome.trim()
             : 'windmill_meadow';
+        base.math.sessions.questMode =
+          raw.math.sessions.questMode === 'divide' ? 'divide' : 'multiply';
         base.math.sessions.unlockedMax = clampInt(raw.math.sessions.unlockedMax, 1, 10, 1);
         base.math.sessions.unlockAll = !!raw.math.sessions.unlockAll;
         base.math.sessions.starsBySession = sanitizeStarsBySession(raw.math.sessions.starsBySession);

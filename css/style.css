@@ -2899,6 +2899,87 @@ body {
   gap: 8px;
 }
 
+/* ---------- Division Reverse Quest Cards & Sharing-Groups Hint ---------- */
+.session-main-btn {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  border: none;
+  background: transparent;
+  padding: 0;
+  font-family: var(--font-display);
+  cursor: pointer;
+}
+
+.session-main-btn:disabled {
+  cursor: not-allowed;
+}
+
+.session-div-btn {
+  margin-top: 6px;
+  width: 100%;
+  padding: 4px 6px;
+  border-radius: 10px;
+  border: 2px solid #7d4cd1;
+  background: linear-gradient(180deg, #f3e8ff 0%, #dfc7ff 100%);
+  color: #421882;
+  font-family: var(--font-display);
+  font-size: 10.5px;
+  font-weight: 900;
+  cursor: pointer;
+}
+
+.session-div-btn.active {
+  background: linear-gradient(180deg, #9b66f5 0%, #6331ba 100%);
+  color: #fff;
+}
+
+.session-div-btn:disabled {
+  opacity: 0.55;
+  border-color: #b5a38d;
+  background: #ebe2d3;
+  color: #6b5842;
+  cursor: not-allowed;
+}
+
+.hv-div-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+}
+
+.hv-div-groups {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 5px;
+}
+
+.hv-div-group {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 4px 8px;
+  border-radius: 10px;
+  background: #f2e8ff;
+  border: 2px solid #8a56db;
+}
+
+.hv-div-num {
+  font-size: 14px;
+  font-weight: 900;
+  color: #431885;
+}
+
+.hv-div-idx {
+  font-size: 9.5px;
+  font-weight: 800;
+  color: #6c43ab;
+}
+
 /* ---------- Animations ---------- */
 @keyframes pulseFloat {
   0%, 100% { transform: translateY(0); }

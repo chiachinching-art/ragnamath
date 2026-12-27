@@ -5,6 +5,10 @@
 - **Features:** Local 4-digit PIN gate (default `1234`, changeable inside), live active study-time tracking, 5 KPI overview cards (Study Time, Accuracy, Table Stars, Daily Streak, Monster Cards), Weak Facts focus list, Per-Table `×1–×10` mastery/accuracy grid, and one-tap Save Export.
 - **Verification:** `23 passed, 0 failed` (`node tests/verify_v2_logic.js`), syntax clean, browser smoke check passed (`0` console errors, `0` failed requests, PIN gate + dashboard verified on desktop `1280×720` & mobile `844×390`).
 
+### Package 11: Division Reverse Quests (`js/mathEngine.js`, `js/missions.js`, `js/entities.js`, `js/ui.js`)
+- **Features:** Mastery-gated `÷M` Reverse Quests (unlocked once Session `×M` has `1+` star or via `Unlock All`), quotient signposts (`1..10`), division Path Clues, Sharing-Groups visual hint (`What × M = dividend?`), and 1-tap-per-group combat hits.
+- **Verification:** `24 passed, 0 failed` (`node tests/verify_v2_logic.js`), syntax clean, browser smoke check passed (`0` console errors, `0` failed requests, `16 ÷ 2 = 8` + sharing-groups hint + Sessions modal verified on desktop & mobile `844×390`).
+
 ## Merged on `main` (Safe & Pushed — `726292c`)
 - **Phase 2 — Save Versioning & Export/Import** (`01323e4` on `origin/main`):
   - `js/storage.js` (`starlight_save_v1`, `schemaVersion: 1`, legacy migration, strict clamping, atomic import/export, two-tap reset confirm).

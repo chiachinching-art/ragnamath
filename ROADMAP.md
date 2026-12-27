@@ -36,7 +36,7 @@ Gate: weak fact accuracy improves over 3 short sessions.
 
 ## Phase 5 — More world
 - [x] Mushroom Forest, Crystal Cave, Dragon Castle
-- [ ] Division reverse quests
+- [x] Division reverse quests
 - [ ] Printable certificate, sticker album complete set
 - [ ] PWA offline install prompt
 

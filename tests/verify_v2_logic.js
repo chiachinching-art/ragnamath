@@ -1209,5 +1209,55 @@ test('Parent PIN Report: Default/custom PIN verification, playtime tracking, per
   assert.strictEqual(rep.weakFacts[0].key, '3x8');
 });
 
+// ---------------- Phase 5: Division Reverse Quests ----------------
+test('Division Reverse Quests: Mastery-gated unlock, ÷M problem/hint generation, quotient signposts & combat hits', () => {
+  const sb = createSandbox();
+  sb.StarlightAssets = { get: () => null, getAnchor: () => ({ cx: 0.5, footY: 0.9 }), getWhiteFlash: () => null };
+  sb.StarlightAudio = {
+    swordSwing() {}, hitPop() {}, boing() {}, bounceLaunch() {}, coin() {}, apple() {},
+    starCard() {}, skillOpen() {}, skillBlast() {}, critFanfare() {}, wrongBonk() {},
+    hintChime() {}, chestOpen() {}, bossWarning() {}, levelUp() {},
+  };
+  loadScript(sb, 'js/biomes.js');
+  loadScript(sb, 'js/storage.js');
+  loadScript(sb, 'js/mathEngine.js');
+  loadScript(sb, 'js/world.js');
+  loadScript(sb, 'js/missions.js');
+  loadScript(sb, 'js/entities.js');
+
+  const M = sb.StarlightMath;
+  const MS = sb.StarlightMissions;
+  const E = sb.StarlightEntities;
+
+  // 1. Division is locked until ×3 is mastered (1+ star)
+  assert.strictEqual(M.isDivisionUnlocked(3), false, '÷3 must be locked before mastering ×3');
+  M.completeSession(3, 1);
+  assert.strictEqual(M.isDivisionUnlocked(3), true, '÷3 must unlock after mastering ×3');
+
+  // 2. Division problem & sharing-groups hint
+  const dp = M.generateDivisionProblem(3, 4);
+  assert.strictEqual(dp.prompt, '12 ÷ 3 = ?');
+  assert.strictEqual(dp.answer, 4);
+  assert.strictEqual(dp.hint.type, 'division');
+  assert.ok(dp.hint.footer.includes('4 × 3 = 12'));
+
+  // 3. Division mission uses quotient signposts & division Path Clues
+  const mission = MS.createMissionState(3, 'windmill_meadow', 'divide');
+  assert.strictEqual(mission.questMode, 'divide');
+  assert.strictEqual(mission.zones[0].number, 1, 'Stage 1 quotient signpost must be 1');
+  const clueRes = MS.onSquadCleared(mission);
+  assert.strictEqual(clueRes.phase, 'clue');
+  assert.strictEqual(clueRes.clue.op, '÷');
+  assert.strictEqual(clueRes.clue.answer, clueRes.targetZone.number);
+
+  // 4. Division combat charges exact quotient hits (step = 1, hitsTotal = 4)
+  const st = E.createGameState(3, 'windmill_meadow', 'divide');
+  const mon = st.monsters[0];
+  E.chargeMonsterEncounter(st, mon, dp, { speedCrit: false });
+  assert.strictEqual(mon.stepValue, 1);
+  assert.strictEqual(mon.hitsTotal, 4);
+  assert.strictEqual(mon.questionLabel, '12 ÷ 3 = 4');
+});
+
 console.log(`SUMMARY: ${passed} passed, ${failed} failed`);
 if (failed > 0) process.exit(1);

@@ -61,24 +61,31 @@
     const targetBiomeId =
       options.biomeId ||
       (MathEngine.getActiveBiome ? MathEngine.getActiveBiome() : 'windmill_meadow');
+    const targetMode =
+      options.questMode ||
+      (MathEngine.getQuestMode ? MathEngine.getQuestMode() : 'multiply');
     const biome = Biomes ? Biomes.getBiome(targetBiomeId) : null;
 
     MathEngine.setActiveSession(multiplier);
     if (MathEngine.setActiveBiome && biome) {
       MathEngine.setActiveBiome(biome.id);
     }
+    if (MathEngine.setQuestMode) {
+      MathEngine.setQuestMode(targetMode);
+    }
 
     if (biome && Assets.ensureBiomeLoaded) {
       await Assets.ensureBiomeLoaded(biome);
     }
 
-    gameState = Entities.createGameState(multiplier, biome ? biome.id : targetBiomeId);
+    gameState = Entities.createGameState(multiplier, biome ? biome.id : targetBiomeId, targetMode);
 
     const info = MathEngine.getSessionInfo(multiplier);
     const firstZone = Missions.getActiveZone(gameState.mission);
     const biomeLabel = biome ? `${biome.icon} ${biome.name}` : info.title;
+    const modeTag = targetMode === 'divide' ? `🔄 ÷${multiplier} Reverse Quest` : `×${multiplier}`;
     if (!options.silentToast) {
-      UI.showToast(`${biomeLabel} (×${multiplier}) — Clear Zone #${firstZone.number} to unlock the first clue!`);
+      UI.showToast(`${biomeLabel} (${modeTag}) — Clear Zone #${firstZone.number} to unlock the first clue!`);
     }
   }
 
@@ -86,10 +93,16 @@
     if (!gameState || !monster || !monster.alive || UI.isMathActive() || UI.isModalOpen()) return;
     Audio.unlock();
     const mult = gameState.mission.multiplier;
-    const problem = MathEngine.generateSessionProblem(mult);
+    const isDivide = gameState.mission.questMode === 'divide';
+    const problem =
+      isDivide && MathEngine.generateDivisionProblem
+        ? MathEngine.generateDivisionProblem(mult)
+        : MathEngine.generateSessionProblem(mult);
     const isBossP1 = monster.isBoss && monster.bossPhase === 1;
     const isBossP2 = monster.isBoss && monster.bossPhase === 2;
-    const stepText = isBossP1
+    const stepText = isDivide
+      ? `Reverse Quest: Think what × ${mult} makes ${problem.a}!`
+      : isBossP1
       ? `Phase 1: Solve & tap HIT (+${mult}) to shatter the Crystal Shield!`
       : isBossP2
       ? `Phase 2 Final: Solve & tap HIT (+${mult}) for the Mega Finisher!`
@@ -508,7 +521,11 @@
       onHealTap: triggerHeal,
       onOpenSpellbook: () => UI.openSpellbook(gameState),
       onOpenSettings: () => UI.openSettings(debugMode),
-      onSwitchSession: (m, biomeId) => startSession(m, biomeId ? { biomeId } : undefined),
+      onSwitchSession: (m, biomeId, questMode) =>
+        startSession(m, {
+          biomeId: biomeId || undefined,
+          questMode: questMode || 'multiply',
+        }),
       onDebugToggled: (val) => {
         debugMode = !!val;
       },

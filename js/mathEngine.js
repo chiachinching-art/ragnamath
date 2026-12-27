@@ -51,6 +51,7 @@ window.StarlightMath = (function () {
   let sessionProgress = {
     activeSession: 1,
     activeBiome: 'windmill_meadow',
+    questMode: 'multiply',
     unlockedMax: 1,
     unlockAll: false,
     starsBySession: {},
@@ -85,6 +86,7 @@ window.StarlightMath = (function () {
       sessionProgress = {
         activeSession: clampSession(s.activeSession || 1),
         activeBiome: typeof s.activeBiome === 'string' && s.activeBiome ? s.activeBiome : 'windmill_meadow',
+        questMode: s.questMode === 'divide' ? 'divide' : 'multiply',
         unlockedMax: clampSession(s.unlockedMax || 1),
         unlockAll: !!s.unlockAll,
         starsBySession: Object.assign({}, s.starsBySession || {}),
@@ -101,6 +103,7 @@ window.StarlightMath = (function () {
       sessionProgress = {
         activeSession: 1,
         activeBiome: 'windmill_meadow',
+        questMode: 'multiply',
         unlockedMax: 1,
         unlockAll: false,
         starsBySession: {},
@@ -312,6 +315,7 @@ window.StarlightMath = (function () {
     sessionProgress = {
       activeSession: 1,
       activeBiome: 'windmill_meadow',
+      questMode: 'multiply',
       unlockedMax: 1,
       unlockAll: false,
       starsBySession: {},
@@ -606,6 +610,58 @@ window.StarlightMath = (function () {
     return { ruleId, multiplier: m, a, b, op, answer, prompt, choices, hint, factKey, isWeakReview };
   }
 
+  function generateDivisionProblem(divisor, forcedQuotient) {
+    const d = clampSession(divisor);
+    const q =
+      forcedQuotient != null
+        ? Math.max(1, Math.min(10, Math.round(forcedQuotient)))
+        : randInt(1, 9);
+    const dividend = d * q;
+    const op = '÷';
+    const ruleId = `x${d}`;
+    const prompt = `${dividend} ÷ ${d} = ?`;
+
+    const cands = new Set();
+    [q + 1, q - 1, q + 2, q - 2, q + 3, d, d + 1].forEach((v) => {
+      if (v >= 1 && v <= 12 && v !== q) cands.add(v);
+    });
+    const pool = shuffle(Array.from(cands));
+    const d1 = pool[0] != null ? pool[0] : q + 1;
+    const d2 = pool[1] != null ? pool[1] : q + 2;
+    const choices = shuffle([q, d1, d2]);
+
+    const hint = {
+      type: 'division',
+      title: `🔄 ÷${d} Reverse Quest!`,
+      subtitle: `Think backwards! What × ${d} = ${dividend}?`,
+      dividend,
+      divisor: d,
+      quotient: q,
+      answer: q,
+      footer: `${q} × ${d} = ${dividend}  →  ${dividend} ÷ ${d} = ${q}!`,
+    };
+
+    return {
+      ruleId,
+      multiplier: d,
+      questMode: 'divide',
+      a: dividend,
+      b: d,
+      op,
+      answer: q,
+      prompt,
+      choices,
+      hint,
+      factKey: canonicalFactKey(d, q),
+      isWeakReview: false,
+    };
+  }
+
+  function isDivisionUnlocked(m) {
+    const id = clampSession(m);
+    return !!(sessionProgress.unlockAll || (sessionProgress.starsBySession[id] || 0) >= 1);
+  }
+
   function generateWeakFactProblem() {
     const list = getWeakFacts();
     if (list.length === 0) return generateSessionProblem(sessionProgress.activeSession);
@@ -710,6 +766,15 @@ window.StarlightMath = (function () {
       saveState();
       return sessionProgress.activeBiome;
     },
+    getQuestMode() {
+      return sessionProgress.questMode === 'divide' ? 'divide' : 'multiply';
+    },
+    setQuestMode(mode) {
+      sessionProgress.questMode = mode === 'divide' ? 'divide' : 'multiply';
+      saveState();
+      return sessionProgress.questMode;
+    },
+    isDivisionUnlocked,
     getSessionInfo,
     setActiveSession(m) {
       sessionProgress.activeSession = clampSession(m);
@@ -721,6 +786,7 @@ window.StarlightMath = (function () {
       return {
         activeSession: sessionProgress.activeSession,
         activeBiome: sessionProgress.activeBiome || 'windmill_meadow',
+        questMode: sessionProgress.questMode === 'divide' ? 'divide' : 'multiply',
         unlockedMax: sessionProgress.unlockedMax,
         unlockAll: sessionProgress.unlockAll,
         starsBySession: Object.assign({}, sessionProgress.starsBySession),
@@ -754,6 +820,7 @@ window.StarlightMath = (function () {
       return Object.assign({}, factStats);
     },
     generateWeakFactProblem,
+    generateDivisionProblem,
     generateSessionProblem,
     generateProblem,
     generateForRule,

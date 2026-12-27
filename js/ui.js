@@ -334,6 +334,21 @@ window.StarlightUI = (function () {
       return;
     }
 
+    if (hint.type === 'division') {
+      let groupsHtml = '';
+      const maxGroups = Math.min(9, Math.max(1, hint.quotient));
+      for (let g = 0; g < maxGroups; g++) {
+        groupsHtml += `<div class="hv-div-group"><span class="hv-div-num">${hint.divisor}</span><span class="hv-div-idx">#${g + 1}</span></div>`;
+      }
+      container.innerHTML = `
+        <div class="hv-div-wrap">
+          <div class="hv-div-groups">${groupsHtml}</div>
+          <div class="hv-commutative-pill">🔄 ${hint.quotient} × ${hint.divisor} = ${hint.dividend}</div>
+        </div>
+      `;
+      return;
+    }
+
     if (hint.type === 'tenframe') {
       const total = hint.op === '+' ? hint.a + hint.b : hint.a;
       const frames = total > 10 ? 2 : 1;
@@ -653,7 +668,9 @@ window.StarlightUI = (function () {
 
     MathEngine.SESSIONS.forEach((sess) => {
       const unlocked = MathEngine.isSessionUnlocked(sess.multiplier);
-      const isActive = prog.activeSession === sess.multiplier;
+      const isActive = prog.activeSession === sess.multiplier && prog.questMode !== 'divide';
+      const isDivActive = prog.activeSession === sess.multiplier && prog.questMode === 'divide';
+      const divUnlocked = MathEngine.isDivisionUnlocked && MathEngine.isDivisionUnlocked(sess.multiplier);
       const earned = prog.starsBySession[sess.multiplier] || 0;
 
       let starsHtml = '';
@@ -661,24 +678,35 @@ window.StarlightUI = (function () {
         starsHtml += `<span class="${s <= earned ? 'star-on' : ''}">★</span>`;
       }
 
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = `session-card${isActive ? ' active' : ''}${unlocked ? '' : ' locked'}`;
-      btn.disabled = !unlocked;
-      btn.innerHTML = `
-        <span style="font-size:24px">${unlocked ? sess.icon : '🔒'}</span>
-        <span class="session-card-mult">×${sess.multiplier}</span>
-        <span class="session-card-name">${sess.title.replace(/^×\d+\s*/, '')}</span>
-        <span class="session-card-stars">${starsHtml}</span>
-        <span class="session-card-tag">${isActive ? 'PLAYING' : unlocked ? 'PLAY ▶' : `Clear ×${sess.multiplier - 1}`}</span>
+      const card = document.createElement('div');
+      card.className = `session-card${isActive || isDivActive ? ' active' : ''}${unlocked ? '' : ' locked'}`;
+      card.innerHTML = `
+        <button type="button" class="session-main-btn" ${unlocked ? '' : 'disabled'}>
+          <span style="font-size:24px">${unlocked ? sess.icon : '🔒'}</span>
+          <span class="session-card-mult">×${sess.multiplier}</span>
+          <span class="session-card-name">${sess.title.replace(/^×\d+\s*/, '')}</span>
+          <span class="session-card-stars">${starsHtml}</span>
+          <span class="session-card-tag">${isActive ? 'PLAYING ×' : unlocked ? 'PLAY × ▶' : `Clear ×${sess.multiplier - 1}`}</span>
+        </button>
+        <button type="button" class="session-div-btn${isDivActive ? ' active' : ''}" data-div-mult="${sess.multiplier}" ${divUnlocked ? '' : 'disabled'}>
+          ${isDivActive ? `🔄 PLAYING ÷${sess.multiplier}` : divUnlocked ? `🔄 ÷${sess.multiplier} Reverse` : `🔒 ÷${sess.multiplier} (Master ×${sess.multiplier})`}
+        </button>
       `;
-      if (unlocked) {
-        btn.addEventListener('click', () => {
+      const mainBtn = card.querySelector('.session-main-btn');
+      if (unlocked && mainBtn) {
+        mainBtn.addEventListener('click', () => {
           closeSessionsModal();
-          if (onSwitchSessionCb) onSwitchSessionCb(sess.multiplier);
+          if (onSwitchSessionCb) onSwitchSessionCb(sess.multiplier, null, 'multiply');
         });
       }
-      els.sessionsGrid.appendChild(btn);
+      const divBtn = card.querySelector('.session-div-btn');
+      if (divUnlocked && divBtn) {
+        divBtn.addEventListener('click', () => {
+          closeSessionsModal();
+          if (onSwitchSessionCb) onSwitchSessionCb(sess.multiplier, null, 'divide');
+        });
+      }
+      els.sessionsGrid.appendChild(card);
     });
   }
 
@@ -1336,7 +1364,8 @@ window.StarlightUI = (function () {
     const mission = state.mission;
 
     els.hudLevelBadge.textContent = `Lv ${h.level}`;
-    els.hudSessionPill.textContent = `Session ×${mission.multiplier} ▾`;
+    const modeSym = mission.questMode === 'divide' ? '÷' : '×';
+    els.hudSessionPill.textContent = `Session ${modeSym}${mission.multiplier} ▾`;
     els.hpBarFill.style.width = `${Math.max(0, Math.min(100, (h.hp / h.maxHp) * 100))}%`;
     els.hpBarText.textContent = `HP ${Math.round(h.hp)} / ${h.maxHp}`;
     els.mpBarFill.style.width = `${Math.max(0, Math.min(100, (h.mp / h.maxMp) * 100))}%`;
@@ -1360,7 +1389,10 @@ window.StarlightUI = (function () {
 
     // Top-Center Mission Plaque
     const activeBiome = state.biome || (World.getBiome ? World.getBiome() : null);
-    if (activeBiome && activeBiome.id !== 'windmill_meadow') {
+    if (mission.questMode === 'divide') {
+      const bLabel = activeBiome ? `${activeBiome.icon} ${activeBiome.shortLabel}` : '🔄';
+      els.missionSessionTitle.textContent = `${bLabel} · ÷${mission.multiplier} Reverse`;
+    } else if (activeBiome && activeBiome.id !== 'windmill_meadow') {
       els.missionSessionTitle.textContent = `${activeBiome.icon} ${activeBiome.name} · ×${mission.multiplier}`;
     } else {
       els.missionSessionTitle.textContent = `${mission.sessionInfo.icon} ${mission.sessionInfo.title}`;
