@@ -5,7 +5,7 @@
    ============================================================================ */
 'use strict';
 
-const CACHE_NAME = 'starlight-meadows-v7';
+const CACHE_NAME = 'starlight-meadows-v8';
 
 const CORE_PRECACHE = [
   './',
@@ -39,6 +39,8 @@ const CORE_PRECACHE = [
   './assets/monster_tortoise.webp',
   './assets/npc_owl.webp',
   './assets/prop_chest.webp',
+  './assets/prop_chest_open.webp',
+  './assets/prop_crate.webp',
 ];
 
 self.addEventListener('install', (event) => {

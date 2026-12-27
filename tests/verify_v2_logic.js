@@ -1722,6 +1722,12 @@ test('Equipment progression: gear tiers affect gameplay, first upgrade affordabl
   const mainJs = fs.readFileSync(path.join(root, 'js/main.js'), 'utf8');
   assert.ok(!mainJs.includes('dHoldMoving'), 'D key must move right immediately without hold hack');
   assert.ok(mainJs.includes("keys['d'] || keys['arrowright']"), 'D key must directly drive rightward WASD movement');
+  // Transparent WebP prop sprites exist under budget
+  ['prop_chest.webp', 'prop_chest_open.webp', 'prop_crate.webp'].forEach((f) => {
+    const fp = path.join(root, 'assets', f);
+    assert.ok(fs.existsSync(fp), `assets/${f} must exist`);
+    assert.ok(fs.statSync(fp).size < 80 * 1024, `assets/${f} must stay compressed (<80KB)`);
+  });
 });
 
 test('Save v2 migration: v1 save gains equipment slots and keeps progress', () => {

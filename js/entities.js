@@ -2152,6 +2152,20 @@ window.StarlightEntities = (function () {
   }
 
   function drawCrate(ctx, c) {
+    if (Assets.get('prop_crate')) {
+      const wobble = c.hitFlash > 0 ? Math.sin(c.hitFlash * 55) * 0.14 : 0;
+      const squash = c.hitFlash > 0 ? 0.12 : 0;
+      drawAnimatedSprite(ctx, 'prop_crate', c.x, c.y, 44, {
+        facing: 1,
+        rotation: wobble,
+        scaleX: 1 + squash,
+        scaleY: 1 - squash,
+        hitFlash: c.hitFlash,
+        shadowWidth: 0.42,
+      });
+      return;
+    }
+
     const scale = World.getScale();
     const pos = World.worldToScreen(c.x, c.y);
     const s = 30 * scale;
@@ -3359,11 +3373,12 @@ window.StarlightEntities = (function () {
       draw: () => {
         const ch = state.chest;
         const pulse = ch.opened ? 0 : Math.sin(ch.pulsePhase) * 0.035;
-        const info = drawAnimatedSprite(ctx, 'prop_chest', ch.x, ch.y, 56, {
+        const chestKey = ch.opened && Assets.get('prop_chest_open') ? 'prop_chest_open' : 'prop_chest';
+        const info = drawAnimatedSprite(ctx, chestKey, ch.x, ch.y, ch.opened ? 62 : 56, {
           facing: 1,
           scaleX: 1 + pulse,
           scaleY: 1 - pulse * 0.8,
-          alpha: ch.opened ? 0.48 : 1.0,
+          alpha: ch.opened && chestKey === 'prop_chest' ? 0.48 : 1.0,
         });
         if (info) {
           ctx.save();
@@ -3372,7 +3387,7 @@ window.StarlightEntities = (function () {
           ctx.lineWidth = 3.5;
           ctx.strokeStyle = '#4c2711';
           ctx.fillStyle = ch.opened ? '#d7f3ff' : '#ffe86b';
-          const txt = ch.opened ? `⏳ ${Math.ceil(ch.respawnTimer)}s` : '🔒 Bonus Chest!';
+          const txt = ch.opened ? `✨ Opened · ${Math.ceil(ch.respawnTimer)}s` : '🔒 Bonus Chest!';
           ctx.strokeText(txt, info.pos.x, info.pos.y - info.size * 0.94);
           ctx.fillText(txt, info.pos.x, info.pos.y - info.size * 0.94);
           ctx.restore();

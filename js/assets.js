@@ -40,7 +40,17 @@ window.StarlightAssets = (function () {
     {
       key: 'prop_chest',
       exts: ['webp', 'png', 'jpg', 'jpeg'],
-      anchor: { cx: 0.5, footY: 0.902 },
+      anchor: { cx: 0.498, footY: 0.877 },
+    },
+    {
+      key: 'prop_chest_open',
+      exts: ['webp', 'png', 'jpg', 'jpeg'],
+      anchor: { cx: 0.499, footY: 0.902 },
+    },
+    {
+      key: 'prop_crate',
+      exts: ['webp', 'png', 'jpg', 'jpeg'],
+      anchor: { cx: 0.5, footY: 0.869 },
     },
     {
       key: 'npc_owl',

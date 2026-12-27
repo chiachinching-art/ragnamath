@@ -31,17 +31,21 @@ Tests: `34 passed, 0 failed` (`node tests/verify_v2_logic.js`), `0` console/netw
 5. **Handoff Sync:** Replaced stale review headers with current `main` status.
 
 ## Art Status (100% Complete!)
-All 5 Biome map backgrounds, all 20 monsters/bosses, all 5 guide NPCs, and all 8 companion pets (`pet_dragon`, `pet_slime_pup`, `pet_owl_chick`, `pet_dino`, `pet_kitsune`, `pet_unicorn`, `pet_phoenix`, `pet_solar_dragon`) are now 100% hand-painted, transparent/compressed WebP assets — zero placeholder sprites remain!
+All 5 Biome map backgrounds, all 20 monsters/bosses, all 5 guide NPCs, all 8 companion pets (`pet_dragon`, `pet_slime_pup`, `pet_owl_chick`, `pet_dino`, `pet_kitsune`, `pet_unicorn`, `pet_phoenix`, `pet_solar_dragon`), and all world props (`prop_chest.webp` closed, `prop_chest_open.webp` open overflowing chest, `prop_crate.webp` wooden star crate) are now 100% hand-painted, transparent/compressed WebP assets — zero placeholder sprites remain!
 
 ## Rules
 - Keep vanilla HTML/CSS/JS, no build step, WebP assets, initial load `<2MB`.
 - Kid-friendly: wrong answer/zone never punishes or resets progress; no timer pressure by default; no ads/accounts/chat/IAP.
 - Never force-push `main`.
 
-## Equipment Progression (Muse, local — not pushed yet)
-- Battle gear tiers 1–5 per map in Coin Shop: Sword (power/knockback/stun + bonus finisher coins, never skips skip-count taps), Shield (10–42% less damage), Boots (+6–22% walk speed), Armour (+20–130 max HP); pet power scales finisher assist coins/heal pets.
-- Balance: Tier 1 gear 20 coins each (~3–5 Meadow fights); tiers 45/70/95/120. Higher-tier gear unlocks after exploring its map. Recommended gear tier shown in shop loadout + biome pills (Map 2 = Tier 1 … Map 5 = Tier 4) — tip only, never a hard gate/paywall.
-- Less grind: maps unlock by total mastery stars (Map 2: 2, Map 3: 4, Map 4: 6, Map 5: 9) OR old session unlock, whichever first; existing progress preserved. Improving/replaying sessions counts.
-- Save schema v2: `shop.equipped.shield/boots/armour` added with v1→v2 migration; progress/coins/owned items preserved.
-- Files touched: `js/shop.js`, `js/entities.js`, `js/biomes.js`, `js/mathEngine.js`, `js/storage.js`, `js/ui.js`, `index.html`, `css/style.css`, `tests/verify_v2_logic.js`.
-- Next: Eeson playtest — can he afford first gear in one short session, does gear tip read clearly, is map unlock pace fun? Then push branch.
+## Recent Updates on `main` (Equipment Progression, Shop Polish & World Props)
+- **Equipment Progression & Mastery Map Unlocks:**
+  - Battle gear tiers 1–5 per map in Coin Shop: Sword (power/knockback/stun, faster crate smash, `⚔️ +N🪙 Sword Bonus!` on finishers; never skips skip-count taps), Shield (`10–42%` damage reduction with `🛡️ Blocked` popup & guard flash), Boots (`+12%` to `+45%` walk speed, faster stride cadence, speed sparkles), Armour (`+20` to `+130` live Max HP); pet power scales finisher assist coins/heal pets.
+  - Balance: Tier 1 gear 20 coins each (~3–5 Meadow fights); tiers 45/70/95/120. Higher-tier gear unlocks after exploring its map. Recommended gear tier shown in shop loadout + biome pills (Map 2 = Tier 1 … Map 5 = Tier 4) — tip only, never a hard gate.
+  - Less grind: maps unlock by total mastery stars (Map 2: 2, Map 3: 4, Map 4: 6, Map 5: 9) OR old session unlock, whichever first; existing progress preserved.
+  - Save schema v2 (`js/storage.js`): `shop.equipped.shield/boots/armour` added with v1→v2 migration.
+- **Controls & Visual Polish (`2d923d7`, `2aca0b4` + Prop WebP wiring):**
+  - Separated `D` WASD rightward movement from the debug overlay shortcut (moved Calibration Debug Overlay to `F8`, cleared stuck keys on window `blur`).
+  - Added live `#hudGearPill` boost badge on the HUD, average `gearTier` calculation across all 4 gear slots, and live `applyEquipment` sync on Dev Lab shop reset.
+  - Replaced additive `'lighter'` sword washout with opaque, distinct elemental blades + silhouettes (Meadow, Frost, Fire, Amethyst, Rainbow); rendered cape cloth patterns (`stars`, `snow`, `royal`), wing motion sparkles, armour shoulder pauldrons + chest crests, tiered shield emblems, custom SVG shop cards for Shields/Boots/Armour, celebratory equip bursts, and clean Z-order (both wings behind Hero, clasp/crest off face, Frosty Pet Aura snowflakes).
+  - Converted and wired transparent WebP world props (`prop_chest.webp`, `prop_chest_open.webp`, `prop_crate.webp`, cached in `sw.js` `starlight-meadows-v8`) so crates render as hand-painted wooden crates and opened River Island chests display the overflowing treasure sprite.
