@@ -32,6 +32,7 @@ window.StarlightStorage = (function () {
       schemaVersion: SCHEMA_VERSION,
       updatedAt: new Date().toISOString(),
       hero: {
+        name: 'Star Knight',
         level: 1,
         xp: 0,
         xpNext: 100,
@@ -45,6 +46,7 @@ window.StarlightStorage = (function () {
         sessions: {
           activeSession: 1,
           activeBiome: 'windmill_meadow',
+          questMode: 'multiply',
           unlockedMax: 1,
           unlockAll: false,
           starsBySession: {},
@@ -73,6 +75,12 @@ window.StarlightStorage = (function () {
         questProgress: 0,
         questClaimed: false,
         rewardChoice: 'coins',
+      },
+      parent: {
+        pin: '1234',
+        totalPlaySeconds: 0,
+        lastPlayedAt: null,
+        sessionsCompleted: 0,
       },
     };
   }
@@ -135,6 +143,10 @@ window.StarlightStorage = (function () {
         : new Date().toISOString();
 
     if (isPlainObject(raw.hero)) {
+      base.hero.name =
+        typeof raw.hero.name === 'string' && raw.hero.name.trim()
+          ? raw.hero.name.replace(/[<>]/g, '').trim().slice(0, 28)
+          : 'Star Knight';
       base.hero.level = clampInt(raw.hero.level, 1, 999, 1);
       base.hero.xp = clampInt(raw.hero.xp, 0, null, 0);
       base.hero.xpNext = clampInt(raw.hero.xpNext, 100, null, 100);
@@ -152,6 +164,8 @@ window.StarlightStorage = (function () {
           typeof raw.math.sessions.activeBiome === 'string' && raw.math.sessions.activeBiome.trim()
             ? raw.math.sessions.activeBiome.trim()
             : 'windmill_meadow';
+        base.math.sessions.questMode =
+          raw.math.sessions.questMode === 'divide' ? 'divide' : 'multiply';
         base.math.sessions.unlockedMax = clampInt(raw.math.sessions.unlockedMax, 1, 10, 1);
         base.math.sessions.unlockAll = !!raw.math.sessions.unlockAll;
         base.math.sessions.starsBySession = sanitizeStarsBySession(raw.math.sessions.starsBySession);
@@ -216,6 +230,17 @@ window.StarlightStorage = (function () {
       base.daily.rewardChoice = ['coins', 'wands', 'stars'].includes(raw.daily.rewardChoice)
         ? raw.daily.rewardChoice
         : 'coins';
+    }
+
+    if (isPlainObject(raw.parent)) {
+      base.parent.pin =
+        typeof raw.parent.pin === 'string' && /^\d{4}$/.test(raw.parent.pin)
+          ? raw.parent.pin
+          : '1234';
+      base.parent.totalPlaySeconds = clampInt(raw.parent.totalPlaySeconds, 0, null, 0);
+      base.parent.lastPlayedAt =
+        typeof raw.parent.lastPlayedAt === 'string' ? raw.parent.lastPlayedAt : null;
+      base.parent.sessionsCompleted = clampInt(raw.parent.sessionsCompleted, 0, null, 0);
     }
 
     return base;
@@ -382,7 +407,7 @@ window.StarlightStorage = (function () {
 
   // Object patches are shallow-merged; use an updater callback for nested fields like shop.equipped.
   function updateSection(sectionKey, patchOrUpdater) {
-    if (!['collection', 'shop', 'daily'].includes(sectionKey)) {
+    if (!['collection', 'shop', 'daily', 'parent'].includes(sectionKey)) {
       throw new Error(`Unsupported save section: ${sectionKey}`);
     }
     const save = getSave();

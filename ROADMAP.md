@@ -29,16 +29,16 @@ Gate: new map added mostly by data, not engine rewrite.
 ## Phase 4 — Adaptive learning and parent report
 - [x] Spaced repetition queue for missed facts
 - [x] Visual array hint, strategy hints, near-miss distractors
-- [ ] Parent PIN report: weak facts, stars per table, accuracy, time
+- [x] Parent PIN report: weak facts, stars per table, accuracy, time
 - [x] Voice read-aloud EN, then BM/Chinese if needed
 
 Gate: weak fact accuracy improves over 3 short sessions.
 
 ## Phase 5 — More world
 - [x] Mushroom Forest, Crystal Cave, Dragon Castle
-- [ ] Division reverse quests
-- [ ] Printable certificate, sticker album complete set
-- [ ] PWA offline install prompt
+- [x] Division reverse quests
+- [x] Printable certificate, sticker album complete set
+- [x] PWA offline install prompt
 
 ## Rules for Muse / Antigravity
 - Pull latest before editing; one agent edits a branch at a time

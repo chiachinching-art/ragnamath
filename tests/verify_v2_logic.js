@@ -455,7 +455,7 @@ test('Storage Versioning: default v1 schema, legacy migration, export/import, sa
   assert.strictEqual(def.schemaVersion, 1);
   assert.deepStrictEqual(
     JSON.parse(JSON.stringify(def.hero)),
-    { level: 1, xp: 0, xpNext: 100, coins: 0, starCards: 0 }
+    { name: 'Star Knight', level: 1, xp: 0, xpNext: 100, coins: 0, starCards: 0 }
   );
   assert.strictEqual(def.math.sessions.activeSession, 1);
   assert.strictEqual(def.math.sessions.unlockedMax, 1);
@@ -1163,6 +1163,193 @@ test('Dragon Castle (Map 5): Walkable zones, drawbridge, Slime/Wyvern/Guardian/G
   assert.strictEqual(st.boss.name, 'Grand Dragon Ignis');
   assert.strictEqual(st.boss.sprite, 'boss_dragon_lord');
   assert.strictEqual(Col.getSummary().total, 20, 'Album must include all 20 monsters across 5 biomes');
+});
+
+// ---------------- Phase 4: Parent PIN Report ----------------
+test('Parent PIN Report: Default/custom PIN verification, playtime tracking, per-table stars, accuracy & weak facts', () => {
+  const sb = createSandbox();
+  loadScript(sb, 'js/biomes.js');
+  loadScript(sb, 'js/storage.js');
+  loadScript(sb, 'js/collection.js');
+  loadScript(sb, 'js/daily.js');
+  loadScript(sb, 'js/mathEngine.js');
+  loadScript(sb, 'js/parentReport.js');
+
+  const P = sb.StarlightParent;
+  const M = sb.StarlightMath;
+
+  // 1. Default PIN 1234 works; wrong PIN fails; custom 4-digit PIN validates strictly
+  assert.strictEqual(P.verifyPin('1234'), true);
+  assert.strictEqual(P.verifyPin('0000'), false);
+  assert.strictEqual(P.setPin('12').ok, false);
+  assert.strictEqual(P.setPin('abcd').ok, false);
+  assert.strictEqual(P.setPin('2580').ok, true);
+  assert.strictEqual(P.verifyPin('1234'), false);
+  assert.strictEqual(P.verifyPin('2580'), true);
+
+  // 2. Playtime accumulation & formatting
+  P.addPlaySeconds(95);
+  assert.strictEqual(P.formatDuration(95), '1m 35s');
+  assert.strictEqual(P.formatDuration(3665), '1h 01m');
+
+  // 3. Report reflects real accuracy, weak facts, and per-table stars
+  M.completeSession(1, 0); // 3 stars on ×1
+  M.recordResult('x3', false, false, { a: 3, b: 8, op: '×' });
+  M.recordResult('x3', true, false, { a: 3, b: 2, op: '×' });
+  M.recordResult('x3', true, false, { a: 3, b: 4, op: '×' });
+
+  const rep = P.buildReport();
+  assert.strictEqual(rep.totalPlaySeconds, 95);
+  assert.strictEqual(rep.playTimeFormatted, '1m 35s');
+  assert.strictEqual(rep.totalAttempts, 3);
+  assert.strictEqual(rep.accuracyPct, 67);
+  assert.strictEqual(rep.tables.length, 10);
+  assert.strictEqual(rep.tables[0].stars, 3);
+  assert.strictEqual(rep.weakFacts.length, 1);
+  assert.strictEqual(rep.weakFacts[0].key, '3x8');
+});
+
+// ---------------- Phase 5: Division Reverse Quests ----------------
+test('Division Reverse Quests: Mastery-gated unlock, ÷M problem/hint generation, quotient signposts & combat hits', () => {
+  const sb = createSandbox();
+  sb.StarlightAssets = { get: () => null, getAnchor: () => ({ cx: 0.5, footY: 0.9 }), getWhiteFlash: () => null };
+  sb.StarlightAudio = {
+    swordSwing() {}, hitPop() {}, boing() {}, bounceLaunch() {}, coin() {}, apple() {},
+    starCard() {}, skillOpen() {}, skillBlast() {}, critFanfare() {}, wrongBonk() {},
+    hintChime() {}, chestOpen() {}, bossWarning() {}, levelUp() {},
+  };
+  loadScript(sb, 'js/biomes.js');
+  loadScript(sb, 'js/storage.js');
+  loadScript(sb, 'js/mathEngine.js');
+  loadScript(sb, 'js/world.js');
+  loadScript(sb, 'js/missions.js');
+  loadScript(sb, 'js/entities.js');
+
+  const M = sb.StarlightMath;
+  const MS = sb.StarlightMissions;
+  const E = sb.StarlightEntities;
+
+  // 1. Division is locked until ×3 is mastered (1+ star)
+  assert.strictEqual(M.isDivisionUnlocked(3), false, '÷3 must be locked before mastering ×3');
+  M.completeSession(3, 1);
+  assert.strictEqual(M.isDivisionUnlocked(3), true, '÷3 must unlock after mastering ×3');
+
+  // 2. Division problem & sharing-groups hint
+  const dp = M.generateDivisionProblem(3, 4);
+  assert.strictEqual(dp.prompt, '12 ÷ 3 = ?');
+  assert.strictEqual(dp.answer, 4);
+  assert.strictEqual(dp.hint.type, 'division');
+  assert.ok(dp.hint.footer.includes('4 × 3 = 12'));
+
+  // 3. Division mission uses quotient signposts & division Path Clues
+  const mission = MS.createMissionState(3, 'windmill_meadow', 'divide');
+  assert.strictEqual(mission.questMode, 'divide');
+  assert.strictEqual(mission.zones[0].number, 1, 'Stage 1 quotient signpost must be 1');
+  const clueRes = MS.onSquadCleared(mission);
+  assert.strictEqual(clueRes.phase, 'clue');
+  assert.strictEqual(clueRes.clue.op, '÷');
+  assert.strictEqual(clueRes.clue.answer, clueRes.targetZone.number);
+
+  // 4. Division combat charges exact quotient hits (step = 1, hitsTotal = 4)
+  const st = E.createGameState(3, 'windmill_meadow', 'divide');
+  const mon = st.monsters[0];
+  E.chargeMonsterEncounter(st, mon, dp, { speedCrit: false });
+  assert.strictEqual(mon.stepValue, 1);
+  assert.strictEqual(mon.hitsTotal, 4);
+  assert.strictEqual(mon.questionLabel, '12 ÷ 3 = 4');
+});
+
+// ---------------- Phase 5: Printable Certificate & Complete Sticker Album ----------------
+test('Printable Certificate & Complete Sticker Album: 10-sticker set completion, child name persistence & SVG export', () => {
+  const sb = createSandbox();
+  loadScript(sb, 'js/biomes.js');
+  loadScript(sb, 'js/storage.js');
+  loadScript(sb, 'js/collection.js');
+  loadScript(sb, 'js/shop.js');
+  loadScript(sb, 'js/mathEngine.js');
+  loadScript(sb, 'js/certificate.js');
+
+  const Store = sb.StarlightStorage;
+  const Shop = sb.StarlightShop;
+  const M = sb.StarlightMath;
+  const Cert = sb.StarlightCertificate;
+
+  // 1. Complete Sticker Catalog has 10 stickers
+  const initStickers = Cert.getStickerSummary();
+  assert.strictEqual(initStickers.total, 10, 'Complete sticker set must have 10 stickers');
+  assert.strictEqual(initStickers.collected, 0);
+  assert.strictEqual(initStickers.completeSet, false);
+
+  // 2. Buying all 10 stickers marks completeSet === true
+  Store.updateHero({ coins: 500 });
+  const fakeState = { hero: { coins: 500 } };
+  Shop.getCatalog('sticker').forEach((s) => {
+    assert.strictEqual(Shop.buyItem(s.id, 'sticker', fakeState).ok, true);
+  });
+  const doneStickers = Cert.getStickerSummary();
+  assert.strictEqual(doneStickers.collected, 10);
+  assert.strictEqual(doneStickers.completeSet, true);
+
+  // 3. Child name persists and SVG certificate escapes XML cleanly
+  assert.strictEqual(Cert.setChildName('Eeson <Hero>'), 'Eeson Hero');
+  assert.strictEqual(Cert.getChildName(), 'Eeson Hero');
+  M.completeSession(1, 0);
+  M.completeSession(2, 0);
+
+  const data = Cert.buildCertificateData('December 27, 2026');
+  assert.strictEqual(data.childName, 'Eeson Hero');
+  assert.strictEqual(data.totalStars, 6);
+  assert.strictEqual(data.stickerSetComplete, true);
+
+  const svg = Cert.buildCertificateSvg(data);
+  assert.ok(svg.startsWith('<svg '), 'Must output valid SVG markup');
+  assert.ok(svg.includes('Eeson Hero'), 'SVG must include child name');
+  assert.ok(svg.includes('10/10'), 'SVG must show 10/10 stickers');
+  assert.ok(svg.includes('December 27, 2026'), 'SVG must include date');
+});
+
+// ---------------- Phase 5: PWA Offline Service Worker & Install Prompt ----------------
+test('PWA Offline & Install Prompt: valid manifest, verified sw.js precache paths & graceful install lifecycle', () => {
+  // 1. manifest.json is valid and references existing icon
+  const manifest = JSON.parse(fs.readFileSync(path.join(root, 'manifest.json'), 'utf8'));
+  assert.strictEqual(manifest.start_url, './index.html');
+  assert.ok(Array.isArray(manifest.icons) && manifest.icons.length >= 1);
+  const iconRel = manifest.icons[0].src.replace(/^\.\//, '');
+  assert.ok(fs.existsSync(path.join(root, iconRel)), `Manifest icon missing: ${iconRel}`);
+
+  // 2. sw.js precaches only existing local files and stays under 2MB total initial budget
+  const swSrc = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
+  const precacheMatch = swSrc.match(/const CORE_PRECACHE = \[([\s\S]*?)\];/);
+  assert.ok(precacheMatch, 'sw.js must define CORE_PRECACHE');
+  const entries = Array.from(precacheMatch[1].matchAll(/'([^']+)'/g)).map((m) => m[1]);
+  assert.ok(entries.length >= 20, `Expected full app shell in CORE_PRECACHE, got ${entries.length}`);
+  let totalBytes = 0;
+  entries.forEach((rel) => {
+    if (rel === './') return;
+    const diskPath = path.join(root, rel.replace(/^\.\//, ''));
+    assert.ok(fs.existsSync(diskPath), `Missing file in sw.js CORE_PRECACHE: ${rel}`);
+    totalBytes += fs.statSync(diskPath).size;
+  });
+  assert.ok(totalBytes < 2 * 1024 * 1024, `Initial precache ${totalBytes}B must stay < 2MB`);
+
+  // 3. StarlightPWA handles beforeinstallprompt -> triggerInstall -> installed cleanly
+  const sb = createSandbox();
+  loadScript(sb, 'js/pwa.js');
+  const PWA = sb.StarlightPWA;
+  assert.strictEqual(PWA.getStatus().canInstall, false);
+
+  let prompted = false;
+  let prevented = false;
+  PWA.handleBeforeInstallPrompt({
+    preventDefault() { prevented = true; },
+    prompt() { prompted = true; return Promise.resolve(); },
+    userChoice: Promise.resolve({ outcome: 'accepted' }),
+  });
+  assert.strictEqual(prevented, true);
+  assert.strictEqual(PWA.getStatus().canInstall, true);
+  PWA.handleAppInstalled();
+  assert.strictEqual(PWA.getStatus().installed, true);
+  assert.strictEqual(PWA.getStatus().canInstall, false);
 });
 
 console.log(`SUMMARY: ${passed} passed, ${failed} failed`);

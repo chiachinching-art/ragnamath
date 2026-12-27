@@ -63,6 +63,17 @@ window.StarlightUI = (function () {
       albumSummaryPill: document.getElementById('albumSummaryPill'),
       albumFilterTabs: document.getElementById('albumFilterTabs'),
       albumGrid: document.getElementById('albumGrid'),
+      openCertificateBtn: document.getElementById('openCertificateBtn'),
+      certificateModal: document.getElementById('certificateModal'),
+      closeCertificateBtn: document.getElementById('closeCertificateBtn'),
+      certNameInput: document.getElementById('certNameInput'),
+      printCertBtn: document.getElementById('printCertBtn'),
+      downloadCertBtn: document.getElementById('downloadCertBtn'),
+      certHeroNameDisplay: document.getElementById('certHeroNameDisplay'),
+      certRankDisplay: document.getElementById('certRankDisplay'),
+      certStatsRibbon: document.getElementById('certStatsRibbon'),
+      certTablesLine: document.getElementById('certTablesLine'),
+      certDateDisplay: document.getElementById('certDateDisplay'),
       dailyBtn: document.getElementById('dailyBtn'),
       hudDailyCount: document.getElementById('hudDailyCount'),
       dailyModal: document.getElementById('dailyModal'),
@@ -188,7 +199,25 @@ window.StarlightUI = (function () {
       copySaveCodeBtn: document.getElementById('copySaveCodeBtn'),
       importSaveCodeBtn: document.getElementById('importSaveCodeBtn'),
       saveStatusText: document.getElementById('saveStatusText'),
+      pwaStatusText: document.getElementById('pwaStatusText'),
+      pwaInstallBtn: document.getElementById('pwaInstallBtn'),
       resetProgressBtn: document.getElementById('resetProgressBtn'),
+      openParentReportBtn: document.getElementById('openParentReportBtn'),
+      parentModal: document.getElementById('parentModal'),
+      closeParentBtn: document.getElementById('closeParentBtn'),
+      parentPinGate: document.getElementById('parentPinGate'),
+      parentPinInput: document.getElementById('parentPinInput'),
+      parentPinUnlockBtn: document.getElementById('parentPinUnlockBtn'),
+      parentPinError: document.getElementById('parentPinError'),
+      parentDashboard: document.getElementById('parentDashboard'),
+      parentLastPlayed: document.getElementById('parentLastPlayed'),
+      parentExportBtn: document.getElementById('parentExportBtn'),
+      parentKpiGrid: document.getElementById('parentKpiGrid'),
+      parentWeakFactsList: document.getElementById('parentWeakFactsList'),
+      parentTablesGrid: document.getElementById('parentTablesGrid'),
+      parentNewPinInput: document.getElementById('parentNewPinInput'),
+      parentSavePinBtn: document.getElementById('parentSavePinBtn'),
+      parentPinSaveStatus: document.getElementById('parentPinSaveStatus'),
     };
   }
 
@@ -315,6 +344,21 @@ window.StarlightUI = (function () {
         </div>
       `;
       appendArrayAndCommutative(container, hint);
+      return;
+    }
+
+    if (hint.type === 'division') {
+      let groupsHtml = '';
+      const maxGroups = Math.min(9, Math.max(1, hint.quotient));
+      for (let g = 0; g < maxGroups; g++) {
+        groupsHtml += `<div class="hv-div-group"><span class="hv-div-num">${hint.divisor}</span><span class="hv-div-idx">#${g + 1}</span></div>`;
+      }
+      container.innerHTML = `
+        <div class="hv-div-wrap">
+          <div class="hv-div-groups">${groupsHtml}</div>
+          <div class="hv-commutative-pill">🔄 ${hint.quotient} × ${hint.divisor} = ${hint.dividend}</div>
+        </div>
+      `;
       return;
     }
 
@@ -637,7 +681,9 @@ window.StarlightUI = (function () {
 
     MathEngine.SESSIONS.forEach((sess) => {
       const unlocked = MathEngine.isSessionUnlocked(sess.multiplier);
-      const isActive = prog.activeSession === sess.multiplier;
+      const isActive = prog.activeSession === sess.multiplier && prog.questMode !== 'divide';
+      const isDivActive = prog.activeSession === sess.multiplier && prog.questMode === 'divide';
+      const divUnlocked = MathEngine.isDivisionUnlocked && MathEngine.isDivisionUnlocked(sess.multiplier);
       const earned = prog.starsBySession[sess.multiplier] || 0;
 
       let starsHtml = '';
@@ -645,24 +691,35 @@ window.StarlightUI = (function () {
         starsHtml += `<span class="${s <= earned ? 'star-on' : ''}">★</span>`;
       }
 
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = `session-card${isActive ? ' active' : ''}${unlocked ? '' : ' locked'}`;
-      btn.disabled = !unlocked;
-      btn.innerHTML = `
-        <span style="font-size:24px">${unlocked ? sess.icon : '🔒'}</span>
-        <span class="session-card-mult">×${sess.multiplier}</span>
-        <span class="session-card-name">${sess.title.replace(/^×\d+\s*/, '')}</span>
-        <span class="session-card-stars">${starsHtml}</span>
-        <span class="session-card-tag">${isActive ? 'PLAYING' : unlocked ? 'PLAY ▶' : `Clear ×${sess.multiplier - 1}`}</span>
+      const card = document.createElement('div');
+      card.className = `session-card${isActive || isDivActive ? ' active' : ''}${unlocked ? '' : ' locked'}`;
+      card.innerHTML = `
+        <button type="button" class="session-main-btn" ${unlocked ? '' : 'disabled'}>
+          <span style="font-size:24px">${unlocked ? sess.icon : '🔒'}</span>
+          <span class="session-card-mult">×${sess.multiplier}</span>
+          <span class="session-card-name">${sess.title.replace(/^×\d+\s*/, '')}</span>
+          <span class="session-card-stars">${starsHtml}</span>
+          <span class="session-card-tag">${isActive ? 'PLAYING ×' : unlocked ? 'PLAY × ▶' : `Clear ×${sess.multiplier - 1}`}</span>
+        </button>
+        <button type="button" class="session-div-btn${isDivActive ? ' active' : ''}" data-div-mult="${sess.multiplier}" ${divUnlocked ? '' : 'disabled'}>
+          ${isDivActive ? `🔄 PLAYING ÷${sess.multiplier}` : divUnlocked ? `🔄 ÷${sess.multiplier} Reverse` : `🔒 ÷${sess.multiplier} (Master ×${sess.multiplier})`}
+        </button>
       `;
-      if (unlocked) {
-        btn.addEventListener('click', () => {
+      const mainBtn = card.querySelector('.session-main-btn');
+      if (unlocked && mainBtn) {
+        mainBtn.addEventListener('click', () => {
           closeSessionsModal();
-          if (onSwitchSessionCb) onSwitchSessionCb(sess.multiplier);
+          if (onSwitchSessionCb) onSwitchSessionCb(sess.multiplier, null, 'multiply');
         });
       }
-      els.sessionsGrid.appendChild(btn);
+      const divBtn = card.querySelector('.session-div-btn');
+      if (divUnlocked && divBtn) {
+        divBtn.addEventListener('click', () => {
+          closeSessionsModal();
+          if (onSwitchSessionCb) onSwitchSessionCb(sess.multiplier, null, 'divide');
+        });
+      }
+      els.sessionsGrid.appendChild(card);
     });
   }
 
@@ -919,6 +976,27 @@ window.StarlightUI = (function () {
     }
   }
 
+  function updatePwaStatusUi() {
+    if (!window.StarlightPWA) return;
+    const st = window.StarlightPWA.getStatus();
+    if (els.pwaInstallBtn) {
+      els.pwaInstallBtn.classList.toggle('hidden', !st.canInstall);
+    }
+    if (els.pwaStatusText) {
+      if (st.installed) {
+        els.pwaStatusText.textContent = '✅ Installed as an App — Ready for offline play!';
+      } else if (st.canInstall) {
+        els.pwaStatusText.textContent = '📲 Install Starlight Meadows on your device for one-tap offline play!';
+      } else if (st.iosHint) {
+        els.pwaStatusText.textContent = '📱 On iPad/iPhone: tap Share ↑ then "Add to Home Screen" for offline play!';
+      } else if (st.swRegistered) {
+        els.pwaStatusText.textContent = '✅ Offline cache active — works even without Wi-Fi!';
+      } else {
+        els.pwaStatusText.textContent = '💡 Works in any browser; use Chrome/Edge/Safari to install offline.';
+      }
+    }
+  }
+
   function openSettings(isDebugOn) {
     closeAllOverlays();
     els.settingsModal.classList.remove('hidden');
@@ -937,6 +1015,7 @@ window.StarlightUI = (function () {
     els.settingsUnlockAllToggle.checked = !!MathEngine.getSessionProgress().unlockAll;
     if (els.saveCodeInput) els.saveCodeInput.value = '';
     setSaveStatus('');
+    updatePwaStatusUi();
     disarmResetConfirm();
   }
 
@@ -974,10 +1053,18 @@ window.StarlightUI = (function () {
         const sub = summary.byBiome[b.id] || { discovered: 0, total: 0 };
         tabs.push({ id: b.id, label: `${b.icon} ${b.shortLabel} (${sub.discovered}/${sub.total})` });
       });
+      if (window.StarlightCertificate) {
+        const stk = window.StarlightCertificate.getStickerSummary();
+        tabs.push({
+          id: 'stickers',
+          label: `⭐ Stickers (${stk.collected}/${stk.total})`,
+        });
+      }
       tabs.forEach((t) => {
         const btn = document.createElement('button');
         btn.type = 'button';
         btn.className = `album-tab-btn${activeAlbumFilter === t.id ? ' active' : ''}`;
+        btn.dataset.albumTab = t.id;
         btn.textContent = t.label;
         btn.addEventListener('click', () => {
           activeAlbumFilter = t.id;
@@ -987,10 +1074,34 @@ window.StarlightUI = (function () {
       });
     }
 
+    els.albumGrid.innerHTML = '';
+
+    if (activeAlbumFilter === 'stickers' && window.StarlightCertificate) {
+      const stk = window.StarlightCertificate.getStickerSummary();
+      stk.items.forEach((s) => {
+        const card = document.createElement('div');
+        card.className = `monster-card sticker-album-card${s.owned ? ' discovered shiny' : ' locked'}`;
+        card.dataset.stickerId = s.id;
+        card.innerHTML = `
+          <div class="mc-top-row">
+            <span class="mc-biome-tag">⭐ Sticker</span>
+            ${s.owned ? '<span class="mc-shiny-tag">COLLECTED</span>' : '<span class="mc-biome-tag">🛍️ Shop</span>'}
+          </div>
+          <div class="mc-art-wrap sticker-art-wrap">
+            <span class="sticker-big-icon">${s.icon}</span>
+          </div>
+          <div class="mc-name">${s.owned ? s.name : '???'}</div>
+          <div class="mc-bio">${s.owned ? s.desc : `Unlock in the Coin Shop for 🪙 ${s.price}!`}</div>
+          <div class="mc-footer">${s.owned ? '★ In Your Complete Set!' : `🪙 ${s.price} in Coin Shop`}</div>
+        `;
+        els.albumGrid.appendChild(card);
+      });
+      return;
+    }
+
     const catalog = Col.getCatalog().filter(
       (m) => activeAlbumFilter === 'all' || m.biomeId === activeAlbumFilter
     );
-    els.albumGrid.innerHTML = '';
 
     catalog.forEach((m) => {
       const prog = Col.getMonsterProgress(m.id);
@@ -1224,14 +1335,132 @@ window.StarlightUI = (function () {
     }
   }
 
+  /* ---------- Parent PIN Gate & Learning Report Modal ---------- */
+  function openParentModal() {
+    closeAllOverlays();
+    if (!els.parentModal) return;
+    if (els.parentPinGate) els.parentPinGate.classList.remove('hidden');
+    if (els.parentDashboard) els.parentDashboard.classList.add('hidden');
+    if (els.parentPinInput) els.parentPinInput.value = '';
+    if (els.parentPinError) els.parentPinError.textContent = '';
+    if (els.parentPinSaveStatus) els.parentPinSaveStatus.textContent = '';
+    els.parentModal.classList.remove('hidden');
+    if (els.parentPinInput) els.parentPinInput.focus();
+  }
+
+  function closeParentModal() {
+    if (els.parentModal) els.parentModal.classList.add('hidden');
+  }
+
+  function renderParentDashboard() {
+    const Parent = window.StarlightParent;
+    if (!Parent) return;
+    const rep = Parent.buildReport();
+
+    if (els.parentLastPlayed) {
+      const lastStr = rep.lastPlayedAt
+        ? new Date(rep.lastPlayedAt).toLocaleString()
+        : 'Active now';
+      els.parentLastPlayed.textContent = `Last played: ${lastStr} · 100% local on this device`;
+    }
+
+    if (els.parentKpiGrid) {
+      const accStr = rep.accuracyPct != null ? `${rep.accuracyPct}%` : '—';
+      els.parentKpiGrid.innerHTML = `
+        <div class="parent-kpi-card"><span class="pk-val">${rep.playTimeFormatted}</span><span class="pk-lbl">Study Time</span></div>
+        <div class="parent-kpi-card"><span class="pk-val">${accStr}</span><span class="pk-lbl">Accuracy (${rep.totalCorrect}/${rep.totalAttempts})</span></div>
+        <div class="parent-kpi-card"><span class="pk-val">★ ${rep.totalSessionStars}/${rep.maxSessionStars}</span><span class="pk-lbl">Table Stars</span></div>
+        <div class="parent-kpi-card"><span class="pk-val">🔥 ${rep.streak}d</span><span class="pk-lbl">Daily Streak</span></div>
+        <div class="parent-kpi-card"><span class="pk-val">🃏 ${rep.discoveredMonsters}/${rep.totalMonsters}</span><span class="pk-lbl">Monster Cards</span></div>
+      `;
+    }
+
+    if (els.parentWeakFactsList) {
+      if (rep.weakFacts.length === 0) {
+        els.parentWeakFactsList.innerHTML =
+          '<div class="parent-weak-empty">🌟 No tricky facts queued right now — great momentum!</div>';
+      } else {
+        els.parentWeakFactsList.innerHTML = rep.weakFacts
+          .map(
+            (f) =>
+              `<span class="parent-weak-chip"><strong>${f.a} × ${f.b} = ${f.a * f.b}</strong> · ${f.misses} miss${f.misses === 1 ? '' : 'es'} · Box ${f.box}/4</span>`
+          )
+          .join('');
+      }
+    }
+
+    if (els.parentTablesGrid) {
+      els.parentTablesGrid.innerHTML = rep.tables
+        .map((t) => {
+          const starsHtml = '★'.repeat(t.stars) + '☆'.repeat(3 - t.stars);
+          const accText = t.accuracyPct != null ? `${t.accuracyPct}%` : '—';
+          const badgeMap = {
+            mastered: 'Mastered',
+            focus: 'Focus',
+            learning: 'Learning',
+            new: 'New',
+          };
+          return `
+            <div class="parent-table-card status-${t.status}">
+              <div class="pt-mult">×${t.multiplier}</div>
+              <div class="pt-stars">${starsHtml}</div>
+              <div class="pt-acc">${accText}</div>
+              <div class="pt-tag">${badgeMap[t.status]}</div>
+            </div>
+          `;
+        })
+        .join('');
+    }
+  }
+
+  /* ---------- Printable Achievement Certificate Modal ---------- */
+  function openCertificateModal() {
+    closeAllOverlays();
+    renderCertificateModal();
+    if (els.certificateModal) els.certificateModal.classList.remove('hidden');
+    Audio.hintChime();
+  }
+
+  function closeCertificateModal() {
+    if (els.certificateModal) els.certificateModal.classList.add('hidden');
+  }
+
+  function renderCertificateModal() {
+    const Cert = window.StarlightCertificate;
+    if (!Cert) return;
+    const d = Cert.buildCertificateData();
+    if (els.certNameInput && document.activeElement !== els.certNameInput) {
+      els.certNameInput.value = d.childName;
+    }
+    if (els.certHeroNameDisplay) els.certHeroNameDisplay.textContent = d.childName;
+    if (els.certRankDisplay) els.certRankDisplay.textContent = `Rank: ${d.rankTitle}`;
+    if (els.certDateDisplay) els.certDateDisplay.textContent = d.dateStr;
+    if (els.certStatsRibbon) {
+      els.certStatsRibbon.innerHTML = `
+        <div class="cert-stat"><strong>★ ${d.totalStars}/${d.maxStars}</strong><span>Table Stars</span></div>
+        <div class="cert-stat"><strong>🃏 ${d.discoveredMonsters}/${d.totalMonsters}</strong><span>Monster Cards</span></div>
+        <div class="cert-stat"><strong>⭐ ${d.stickersCollected}/${d.stickersTotal}</strong><span>Stickers${d.stickerSetComplete ? ' ✓' : ''}</span></div>
+        <div class="cert-stat"><strong>${d.petIcon} ${d.petTitle}</strong><span>Dragon Partner</span></div>
+      `;
+    }
+    if (els.certTablesLine) {
+      els.certTablesLine.textContent =
+        d.masteredTables.length > 0
+          ? `Tables Mastered: ${d.masteredTables.map((t) => `×${t.multiplier} ${'★'.repeat(t.stars)}`).join(' · ')}`
+          : 'Adventure Started — Keep collecting Stars across all 5 worlds!';
+    }
+  }
+
   function closeAllOverlays() {
     closeMathChallenge(true);
     closeSessionsModal();
     closeVictoryModal();
     closeSpellbook();
     closeAlbumModal();
+    closeCertificateModal();
     closeShopModal();
     closeDailyModal();
+    closeParentModal();
     closeSettings();
   }
 
@@ -1241,7 +1470,8 @@ window.StarlightUI = (function () {
     const mission = state.mission;
 
     els.hudLevelBadge.textContent = `Lv ${h.level}`;
-    els.hudSessionPill.textContent = `Session ×${mission.multiplier} ▾`;
+    const modeSym = mission.questMode === 'divide' ? '÷' : '×';
+    els.hudSessionPill.textContent = `Session ${modeSym}${mission.multiplier} ▾`;
     els.hpBarFill.style.width = `${Math.max(0, Math.min(100, (h.hp / h.maxHp) * 100))}%`;
     els.hpBarText.textContent = `HP ${Math.round(h.hp)} / ${h.maxHp}`;
     els.mpBarFill.style.width = `${Math.max(0, Math.min(100, (h.mp / h.maxMp) * 100))}%`;
@@ -1265,7 +1495,10 @@ window.StarlightUI = (function () {
 
     // Top-Center Mission Plaque
     const activeBiome = state.biome || (World.getBiome ? World.getBiome() : null);
-    if (activeBiome && activeBiome.id !== 'windmill_meadow') {
+    if (mission.questMode === 'divide') {
+      const bLabel = activeBiome ? `${activeBiome.icon} ${activeBiome.shortLabel}` : '🔄';
+      els.missionSessionTitle.textContent = `${bLabel} · ÷${mission.multiplier} Reverse`;
+    } else if (activeBiome && activeBiome.id !== 'windmill_meadow') {
       els.missionSessionTitle.textContent = `${activeBiome.icon} ${activeBiome.name} · ×${mission.multiplier}`;
     } else {
       els.missionSessionTitle.textContent = `${mission.sessionInfo.icon} ${mission.sessionInfo.title}`;
@@ -1599,9 +1832,44 @@ window.StarlightUI = (function () {
     });
     els.practiceDoneBtn.addEventListener('click', closeSpellbook);
 
-    // Monster Card Album & Coin Shop
+    // Monster Card Album, Certificate & Coin Shop
     if (els.albumBtn) els.albumBtn.addEventListener('click', openAlbumModal);
     if (els.closeAlbumBtn) els.closeAlbumBtn.addEventListener('click', closeAlbumModal);
+    if (els.openCertificateBtn) els.openCertificateBtn.addEventListener('click', openCertificateModal);
+    if (els.closeCertificateBtn) els.closeCertificateBtn.addEventListener('click', closeCertificateModal);
+    if (els.certNameInput) {
+      els.certNameInput.addEventListener('input', () => {
+        if (!window.StarlightCertificate) return;
+        const nextName = window.StarlightCertificate.setChildName(els.certNameInput.value);
+        if (els.certHeroNameDisplay) els.certHeroNameDisplay.textContent = nextName;
+      });
+    }
+    if (els.printCertBtn) {
+      els.printCertBtn.addEventListener('click', () => {
+        if (typeof window.print === 'function') window.print();
+      });
+    }
+    if (els.downloadCertBtn) {
+      els.downloadCertBtn.addEventListener('click', () => {
+        if (!window.StarlightCertificate) return;
+        const svg = window.StarlightCertificate.buildCertificateSvg();
+        const safeName = window.StarlightCertificate.getChildName().toLowerCase().replace(/[^a-z0-9]+/g, '-') || 'hero';
+        try {
+          const blob = new Blob([svg], { type: 'image/svg+xml;charset=utf-8' });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = `starlight-certificate-${safeName}.svg`;
+          document.body.appendChild(a);
+          a.click();
+          document.body.removeChild(a);
+          setTimeout(() => URL.revokeObjectURL(url), 1000);
+          showToast('🏅 Certificate saved as printable SVG!');
+        } catch (_) {
+          showToast('🖨️ Use the Print button to print your Certificate!');
+        }
+      });
+    }
     if (els.shopBtn) els.shopBtn.addEventListener('click', openShopModal);
     if (els.closeShopBtn) els.closeShopBtn.addEventListener('click', closeShopModal);
     if (els.shopCategoryTabs) {
@@ -1627,6 +1895,50 @@ window.StarlightUI = (function () {
           renderDailyModal();
         }
       });
+    }
+
+    // Parent Report Modal
+    if (els.openParentReportBtn) {
+      els.openParentReportBtn.addEventListener('click', openParentModal);
+    }
+    if (els.closeParentBtn) {
+      els.closeParentBtn.addEventListener('click', closeParentModal);
+    }
+    function tryUnlockParentPin() {
+      if (!window.StarlightParent || !els.parentPinInput) return;
+      if (window.StarlightParent.verifyPin(els.parentPinInput.value)) {
+        if (els.parentPinError) els.parentPinError.textContent = '';
+        if (els.parentPinGate) els.parentPinGate.classList.add('hidden');
+        if (els.parentDashboard) els.parentDashboard.classList.remove('hidden');
+        renderParentDashboard();
+        Audio.hintChime();
+      } else {
+        if (els.parentPinError) els.parentPinError.textContent = 'Incorrect 4-digit PIN. Default is 1234.';
+        Audio.wrongBonk();
+      }
+    }
+    if (els.parentPinUnlockBtn) {
+      els.parentPinUnlockBtn.addEventListener('click', tryUnlockParentPin);
+    }
+    if (els.parentPinInput) {
+      els.parentPinInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') tryUnlockParentPin();
+      });
+    }
+    if (els.parentSavePinBtn && els.parentNewPinInput) {
+      els.parentSavePinBtn.addEventListener('click', () => {
+        if (!window.StarlightParent) return;
+        const res = window.StarlightParent.setPin(els.parentNewPinInput.value);
+        if (els.parentPinSaveStatus) {
+          els.parentPinSaveStatus.textContent = res.ok ? '✅ PIN updated!' : `⚠️ ${res.error}`;
+          els.parentPinSaveStatus.classList.toggle('is-ok', !!res.ok);
+          els.parentPinSaveStatus.classList.toggle('is-error', !res.ok);
+        }
+        if (res.ok) els.parentNewPinInput.value = '';
+      });
+    }
+    if (els.parentExportBtn && els.exportSaveFileBtn) {
+      els.parentExportBtn.addEventListener('click', () => els.exportSaveFileBtn.click());
     }
 
     // Settings Modal
@@ -1748,6 +2060,18 @@ window.StarlightUI = (function () {
       });
     }
 
+    if (els.pwaInstallBtn) {
+      els.pwaInstallBtn.addEventListener('click', async () => {
+        if (!window.StarlightPWA) return;
+        const res = await window.StarlightPWA.triggerInstall();
+        updatePwaStatusUi();
+        if (res.ok) showToast('📲 Starlight Meadows installed for offline play!');
+      });
+    }
+    if (window.StarlightPWA && window.StarlightPWA.subscribe) {
+      window.StarlightPWA.subscribe(() => updatePwaStatusUi());
+    }
+
     els.resetProgressBtn.addEventListener('click', () => {
       if (!resetConfirmArmed) {
         resetConfirmArmed = true;
@@ -1786,10 +2110,14 @@ window.StarlightUI = (function () {
     closeSessionsModal,
     openAlbumModal,
     closeAlbumModal,
+    openCertificateModal,
+    closeCertificateModal,
     openShopModal,
     closeShopModal,
     openDailyModal,
     closeDailyModal,
+    openParentModal,
+    closeParentModal,
     openVictoryModal,
     closeVictoryModal,
     openSpellbook,
@@ -1807,8 +2135,10 @@ window.StarlightUI = (function () {
         !els.sessionsModal.classList.contains('hidden') ||
         !els.victoryModal.classList.contains('hidden') ||
         (els.albumModal && !els.albumModal.classList.contains('hidden')) ||
+        (els.certificateModal && !els.certificateModal.classList.contains('hidden')) ||
         (els.shopModal && !els.shopModal.classList.contains('hidden')) ||
-        (els.dailyModal && !els.dailyModal.classList.contains('hidden'))
+        (els.dailyModal && !els.dailyModal.classList.contains('hidden')) ||
+        (els.parentModal && !els.parentModal.classList.contains('hidden'))
       );
     },
   };

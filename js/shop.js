@@ -170,6 +170,46 @@ window.StarlightShop = (function () {
       price: 35,
       desc: 'Sparkling rainbow badge for skip-count masters!',
     },
+    {
+      id: 'sticker_meadow',
+      category: 'sticker',
+      name: 'Meadow Explorer',
+      icon: '🌻',
+      price: 20,
+      desc: 'Sunny windmill sticker from Windmill Meadow!',
+    },
+    {
+      id: 'sticker_forest',
+      category: 'sticker',
+      name: 'Firefly Bouncer',
+      icon: '🍄',
+      price: 25,
+      desc: 'Glowing mushroom sticker from Mushroom Forest!',
+    },
+    {
+      id: 'sticker_crystal',
+      category: 'sticker',
+      name: 'Prism Builder',
+      icon: '💎',
+      price: 30,
+      desc: 'Sparkling amethyst array sticker from Crystal Cave!',
+    },
+    {
+      id: 'sticker_castle',
+      category: 'sticker',
+      name: 'Castle Knight',
+      icon: '🏰',
+      price: 35,
+      desc: 'Royal dragon-banner sticker from Dragon Castle!',
+    },
+    {
+      id: 'sticker_streak',
+      category: 'sticker',
+      name: 'Starlight Streak',
+      icon: '🔥',
+      price: 25,
+      desc: 'Celebrates returning for cozy daily math quests!',
+    },
 
     // ---- Kid-Friendly Consumable Helper ----
     {

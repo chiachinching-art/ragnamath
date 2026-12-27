@@ -30,14 +30,17 @@ window.StarlightEntities = (function () {
     return Math.hypot(bx - ax, by - ay);
   }
 
-  function createGameState(multiplier, biomeId) {
+  function createGameState(multiplier, biomeId, questMode) {
     const m = multiplier != null ? multiplier : MathEngine.getActiveSession();
     const resolvedBiomeId =
       biomeId ||
       (MathEngine.getActiveBiome ? MathEngine.getActiveBiome() : 'windmill_meadow');
+    const resolvedMode =
+      questMode ||
+      (MathEngine.getQuestMode ? MathEngine.getQuestMode() : 'multiply');
     const activeBiome = World.setBiome ? World.setBiome(resolvedBiomeId) : null;
     const spawn = World.LANDMARKS.heroSpawn;
-    const mission = Missions.createMissionState(m, resolvedBiomeId);
+    const mission = Missions.createMissionState(m, resolvedBiomeId, resolvedMode);
 
     const state = {
       time: 0,
@@ -337,8 +340,11 @@ window.StarlightEntities = (function () {
   function chargeMonsterEncounter(state, monster, problem, opts = {}) {
     if (!monster || !monster.alive || !problem) return null;
     const h = state.hero;
-    const step = Math.max(1, state.mission ? state.mission.multiplier : 1);
-    const totalTaps = Math.max(1, Math.round(problem.answer / step));
+    const isDivide = problem.op === '÷' || (state.mission && state.mission.questMode === 'divide');
+    const step = isDivide ? 1 : Math.max(1, state.mission ? state.mission.multiplier : 1);
+    const totalTaps = isDivide
+      ? Math.max(1, Math.round(problem.answer))
+      : Math.max(1, Math.round(problem.answer / step));
 
     // Clear any prior charge
     state.monsters.forEach((other) => {
@@ -351,7 +357,7 @@ window.StarlightEntities = (function () {
     monster.hitsDone = 0;
     monster.targetValue = problem.answer;
     monster.speedCritCharged = !!opts.speedCrit;
-    monster.questionLabel = `${problem.a} × ${problem.b} = ${problem.answer}`;
+    monster.questionLabel = `${problem.a} ${problem.op || '×'} ${problem.b} = ${problem.answer}`;
     monster.chargeState = 'idle';
     monster.stunTimer = Math.max(monster.stunTimer, 0.6);
     state.engagedMonsterId = monster.id;

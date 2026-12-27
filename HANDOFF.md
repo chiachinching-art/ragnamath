@@ -1,6 +1,23 @@
 # Handoff — Overnight Autonomous Run (`overnight/phase-3`)
 
-## Merged on `main` (Safe & Pushed)
+## Ready for Review on `feat/phase4-5-completion`
+### Package 10: Parent PIN Report (`js/parentReport.js`)
+- **Features:** Local 4-digit PIN gate (default `1234`, changeable inside), live active study-time tracking, 5 KPI overview cards (Study Time, Accuracy, Table Stars, Daily Streak, Monster Cards), Weak Facts focus list, Per-Table `×1–×10` mastery/accuracy grid, and one-tap Save Export.
+- **Verification:** `23 passed, 0 failed` (`node tests/verify_v2_logic.js`), syntax clean, browser smoke check passed (`0` console errors, `0` failed requests, PIN gate + dashboard verified on desktop `1280×720` & mobile `844×390`).
+
+### Package 11: Division Reverse Quests (`js/mathEngine.js`, `js/missions.js`, `js/entities.js`, `js/ui.js`)
+- **Features:** Mastery-gated `÷M` Reverse Quests (unlocked once Session `×M` has `1+` star or via `Unlock All`), quotient signposts (`1..10`), division Path Clues, Sharing-Groups visual hint (`What × M = dividend?`), and 1-tap-per-group combat hits.
+- **Verification:** `24 passed, 0 failed` (`node tests/verify_v2_logic.js`), syntax clean, browser smoke check passed (`0` console errors, `0` failed requests, `16 ÷ 2 = 8` + sharing-groups hint + Sessions modal verified on desktop & mobile `844×390`).
+
+### Package 12: Printable Certificate & Complete Sticker Album (`js/certificate.js`, `js/shop.js`, `js/ui.js`)
+- **Features:** Expanded Complete Sticker Set to 10 collectible stickers with a dedicated `⭐ Stickers` Album tab, editable persisted hero name (`hero.name`), Printable Achievement Certificate modal (`@media print` clean paper output), and standalone `.svg` download for devices without a printer.
+- **Verification:** `25 passed, 0 failed` (`node tests/verify_v2_logic.js`), syntax clean, browser smoke check passed (`0` console errors, `0` failed requests, 10 stickers + live `"Eeson"` name update verified on desktop & mobile `844×390`).
+
+### Package 13: PWA Offline Service Worker & Install Prompt (`sw.js`, `js/pwa.js`, `manifest.json`)
+- **Features:** Offline app-shell precache (`<2MB` initial budget verified in tests) + runtime caching for lazy-loaded biome WebPs, `beforeinstallprompt` install button in Settings, iOS Add-to-Home-Screen hint, and live offline cache status (`✅ Offline cache active — works even without Wi-Fi!`).
+- **Verification:** `26 passed, 0 failed` (`node tests/verify_v2_logic.js`), `sw.js` + all `js/*.js` pass `node --check`, browser smoke check passed (`0` console errors, `0` failed requests, `manifest.json` & `sw.js` HTTP 200 on desktop `1280×720` & mobile `844×390`).
+
+## Merged on `main` (Safe & Pushed — `726292c`)
 - **Phase 2 — Save Versioning & Export/Import** (`01323e4` on `origin/main`):
   - `js/storage.js` (`starlight_save_v1`, `schemaVersion: 1`, legacy migration, strict clamping, atomic import/export, two-tap reset confirm).
   - Baseline verified: `13 passed, 0 failed`.
@@ -85,9 +102,9 @@ All new biomes below are 100% playable right now using temporary SVG placeholder
 - `assets/npc_castle_knight.webp` — `512×512` RGBA transparent WebP (`<60KB`), friendly Sir Ember Mentor knight NPC holding a glowing starlight scroll.
 
 ## Next Steps After Review
-1. Review & merge `overnight/phase-3` into `main` once satisfied with family playtest.
+1. Review & merge `feat/phase4-5-completion` into `main` once ready.
 2. Generate the Needed Art packs above (Mushroom Forest, Crystal Cave, Dragon Castle) when ready, compress to WebP (`2688×1512` maps, `512×512` RGBA sprites), drop into `assets/`, and remove `placeholderOnly: true` in `js/assets.js`.
-3. Remaining Roadmap items: Parent PIN Report (Phase 4), Division Reverse Quests, Printable Certificate, and PWA Offline Install Prompt (Phase 5).
+3. Family playtest across desktop + phone/tablet (Phase 1 gate: Eeson completes a session in 8–12 min with zero frustration!).
 
 ## Rules
 - Keep vanilla HTML/CSS/JS, no build step, WebP assets, initial load `<2MB`.
