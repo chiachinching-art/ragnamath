@@ -58,15 +58,22 @@
       Entities.syncHeroToStorage(gameState);
     }
 
-    const targetBiomeId =
+    const requestedBiomeId =
       options.biomeId ||
       (MathEngine.getActiveBiome ? MathEngine.getActiveBiome() : 'windmill_meadow');
+    const requestedBiome = Biomes ? Biomes.getBiome(requestedBiomeId) : null;
+    const biome =
+      requestedBiome && MathEngine.isBiomeUnlocked && !MathEngine.isBiomeUnlocked(requestedBiome)
+        ? Biomes.getBiome('windmill_meadow')
+        : requestedBiome;
+    const safeMultiplier = MathEngine.isSessionUnlocked(multiplier)
+      ? multiplier
+      : MathEngine.getActiveSession();
     const targetMode =
       options.questMode ||
       (MathEngine.getQuestMode ? MathEngine.getQuestMode() : 'multiply');
-    const biome = Biomes ? Biomes.getBiome(targetBiomeId) : null;
 
-    MathEngine.setActiveSession(multiplier);
+    MathEngine.setActiveSession(safeMultiplier);
     if (MathEngine.setActiveBiome && biome) {
       MathEngine.setActiveBiome(biome.id);
     }
@@ -78,12 +85,12 @@
       await Assets.ensureBiomeLoaded(biome);
     }
 
-    gameState = Entities.createGameState(multiplier, biome ? biome.id : targetBiomeId, targetMode);
+    gameState = Entities.createGameState(safeMultiplier, biome ? biome.id : 'windmill_meadow', targetMode);
 
-    const info = MathEngine.getSessionInfo(multiplier);
+    const info = MathEngine.getSessionInfo(safeMultiplier);
     const firstZone = Missions.getActiveZone(gameState.mission);
     const biomeLabel = biome ? `${biome.icon} ${biome.name}` : info.title;
-    const modeTag = targetMode === 'divide' ? `🔄 ÷${multiplier} Reverse Quest` : `×${multiplier}`;
+    const modeTag = targetMode === 'divide' ? `🔄 ÷${safeMultiplier} Reverse Quest` : `×${safeMultiplier}`;
     if (!options.silentToast) {
       UI.showToast(`${biomeLabel} (${modeTag}) — Clear Zone #${firstZone.number} to unlock the first clue!`);
     }

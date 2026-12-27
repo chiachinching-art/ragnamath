@@ -795,6 +795,18 @@ window.StarlightMath = (function () {
     isSessionUnlocked(m) {
       return sessionProgress.unlockAll || clampSession(m) <= sessionProgress.unlockedMax;
     },
+    isBiomeUnlocked(biomeOrId) {
+      const biome =
+        typeof biomeOrId === 'string'
+          ? typeof window !== 'undefined' && window.StarlightBiomes
+            ? window.StarlightBiomes.getBiome(biomeOrId)
+            : null
+          : biomeOrId;
+      if (!biome) return true;
+      if (sessionProgress.unlockAll || biome.unlockedByDefault) return true;
+      const req = clampSession(biome.requiredSession || biome.order || 1);
+      return sessionProgress.unlockedMax >= req;
+    },
     setUnlockAll(flag) {
       sessionProgress.unlockAll = !!flag;
       saveState();

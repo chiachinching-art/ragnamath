@@ -1,10 +1,11 @@
 /* ============================================================================
-   sw.js — Starlight Meadows Offline PWA Service Worker
-   Caches the app shell + core WebP assets (<2MB) and runtime-caches lazy maps
+   sw.js — Starlight Meadows Offline PWA Service Worker (v2)
+   App-shell precache (<2MB) + stale-while-revalidate images so replaced art
+   refreshes automatically in the background without staying stale
    ============================================================================ */
 'use strict';
 
-const CACHE_NAME = 'starlight-meadows-v1';
+const CACHE_NAME = 'starlight-meadows-v2';
 
 const CORE_PRECACHE = [
   './',
@@ -28,6 +29,8 @@ const CORE_PRECACHE = [
   './js/entities.js',
   './js/ui.js',
   './js/main.js',
+  './assets/icon-192.png',
+  './assets/icon-512.png',
   './assets/hero_swordsman.webp',
   './assets/pet_dragon.webp',
   './assets/map_windmill_meadow.webp',
@@ -72,18 +75,26 @@ self.addEventListener('fetch', (event) => {
   const isAssetImage = /\.(?:webp|png|jpg|jpeg|svg)$/i.test(url.pathname);
 
   if (isAssetImage) {
-    // Cache-first for WebP/image assets (also caches lazy-loaded biomes like Arctic Pairs!)
+    // Stale-while-revalidate: serve cached image instantly and refresh in background so replaced art never stays stale
     event.respondWith(
-      caches.match(req).then((cached) => {
-        if (cached) return cached;
-        return fetch(req).then((resp) => {
-          if (resp && resp.ok) {
-            const copy = resp.clone();
-            caches.open(CACHE_NAME).then((c) => c.put(req, copy));
+      caches.open(CACHE_NAME).then((cache) =>
+        cache.match(req).then((cached) => {
+          const networkRefresh = fetch(req, { cache: 'no-cache' })
+            .then((resp) => {
+              if (resp && resp.ok) {
+                cache.put(req, resp.clone());
+              }
+              return resp;
+            })
+            .catch(() => null);
+
+          if (cached) {
+            event.waitUntil(networkRefresh);
+            return cached;
           }
-          return resp;
-        });
-      })
+          return networkRefresh.then((resp) => resp || new Response('', { status: 404 }));
+        })
+      )
     );
     return;
   }

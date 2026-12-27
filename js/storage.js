@@ -77,7 +77,8 @@ window.StarlightStorage = (function () {
         rewardChoice: 'coins',
       },
       parent: {
-        pin: '1234',
+        pin: null,
+        pinConfigured: false,
         totalPlaySeconds: 0,
         lastPlayedAt: null,
         sessionsCompleted: 0,
@@ -233,10 +234,14 @@ window.StarlightStorage = (function () {
     }
 
     if (isPlainObject(raw.parent)) {
-      base.parent.pin =
+      const validPin =
         typeof raw.parent.pin === 'string' && /^\d{4}$/.test(raw.parent.pin)
           ? raw.parent.pin
-          : '1234';
+          : null;
+      const hasFlag = typeof raw.parent.pinConfigured === 'boolean';
+      const configured = hasFlag ? raw.parent.pinConfigured && !!validPin : !!validPin && validPin !== '1234';
+      base.parent.pinConfigured = configured;
+      base.parent.pin = configured ? validPin : null;
       base.parent.totalPlaySeconds = clampInt(raw.parent.totalPlaySeconds, 0, null, 0);
       base.parent.lastPlayedAt =
         typeof raw.parent.lastPlayedAt === 'string' ? raw.parent.lastPlayedAt : null;

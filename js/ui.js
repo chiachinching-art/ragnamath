@@ -21,6 +21,7 @@ window.StarlightUI = (function () {
   let toastTimer = null;
   let resetConfirmTimer = null;
   let resetConfirmArmed = false;
+  let activeAdultChallenge = null;
   let onSwitchSessionCb = null;
   let onDebugToggledCb = null;
   let getGameStateCb = null;
@@ -208,7 +209,14 @@ window.StarlightUI = (function () {
       parentPinGate: document.getElementById('parentPinGate'),
       parentPinInput: document.getElementById('parentPinInput'),
       parentPinUnlockBtn: document.getElementById('parentPinUnlockBtn'),
+      parentForgotPinBtn: document.getElementById('parentForgotPinBtn'),
       parentPinError: document.getElementById('parentPinError'),
+      parentSetupGate: document.getElementById('parentSetupGate'),
+      parentAdultPrompt: document.getElementById('parentAdultPrompt'),
+      parentAdultAnswerInput: document.getElementById('parentAdultAnswerInput'),
+      parentSetupPinInput: document.getElementById('parentSetupPinInput'),
+      parentSetupUnlockBtn: document.getElementById('parentSetupUnlockBtn'),
+      parentSetupError: document.getElementById('parentSetupError'),
       parentDashboard: document.getElementById('parentDashboard'),
       parentLastPlayed: document.getElementById('parentLastPlayed'),
       parentExportBtn: document.getElementById('parentExportBtn'),
@@ -656,23 +664,30 @@ window.StarlightUI = (function () {
       els.biomeSelectorRow.innerHTML = '';
       window.StarlightBiomes.getBiomeList().forEach((b) => {
         const isCurrent = b.id === activeBiomeId;
+        const unlocked = MathEngine.isBiomeUnlocked ? MathEngine.isBiomeUnlocked(b) : true;
+        const reqMult = Math.max(1, (b.requiredSession || b.order || 1) - 1);
         const btn = document.createElement('button');
         btn.type = 'button';
-        btn.className = `biome-pill-btn${isCurrent ? ' active' : ''}`;
+        btn.className = `biome-pill-btn${isCurrent ? ' active' : ''}${unlocked ? '' : ' locked'}`;
         btn.dataset.biomeId = b.id;
+        btn.disabled = !unlocked;
         btn.innerHTML = `
-          <span class="biome-pill-icon">${b.icon}</span>
+          <span class="biome-pill-icon">${unlocked ? b.icon : '🔒'}</span>
           <span class="biome-pill-info">
             <span class="biome-pill-name">${b.name}</span>
             <span class="biome-pill-sub">Map ${b.order} · ×${b.recommendedMultiplier} Focus</span>
           </span>
-          <span class="biome-pill-tag">${isCurrent ? 'HERE' : 'GO ▶'}</span>
+          <span class="biome-pill-tag">${isCurrent ? 'HERE' : unlocked ? 'GO ▶' : `Clear ×${reqMult}`}</span>
         `;
-        btn.addEventListener('click', () => {
-          closeSessionsModal();
-          const targetMult = b.recommendedMultiplier || prog.activeSession;
-          if (onSwitchSessionCb) onSwitchSessionCb(targetMult, b.id);
-        });
+        if (unlocked) {
+          btn.addEventListener('click', () => {
+            closeSessionsModal();
+            const targetMult = MathEngine.isSessionUnlocked(b.recommendedMultiplier)
+              ? b.recommendedMultiplier
+              : prog.activeSession;
+            if (onSwitchSessionCb) onSwitchSessionCb(targetMult, b.id);
+          });
+        }
         els.biomeSelectorRow.appendChild(btn);
       });
     }
@@ -1336,16 +1351,38 @@ window.StarlightUI = (function () {
   }
 
   /* ---------- Parent PIN Gate & Learning Report Modal ---------- */
+  function showParentSetupGate() {
+    if (!window.StarlightParent) return;
+    activeAdultChallenge = window.StarlightParent.generateAdultChallenge();
+    if (els.parentAdultPrompt) els.parentAdultPrompt.textContent = activeAdultChallenge.prompt;
+    if (els.parentAdultAnswerInput) els.parentAdultAnswerInput.value = '';
+    if (els.parentSetupPinInput) els.parentSetupPinInput.value = '';
+    if (els.parentSetupError) els.parentSetupError.textContent = '';
+    if (els.parentPinGate) els.parentPinGate.classList.add('hidden');
+    if (els.parentDashboard) els.parentDashboard.classList.add('hidden');
+    if (els.parentSetupGate) els.parentSetupGate.classList.remove('hidden');
+    if (els.parentAdultAnswerInput) els.parentAdultAnswerInput.focus();
+  }
+
   function openParentModal() {
     closeAllOverlays();
     if (!els.parentModal) return;
-    if (els.parentPinGate) els.parentPinGate.classList.remove('hidden');
     if (els.parentDashboard) els.parentDashboard.classList.add('hidden');
-    if (els.parentPinInput) els.parentPinInput.value = '';
     if (els.parentPinError) els.parentPinError.textContent = '';
+    if (els.parentSetupError) els.parentSetupError.textContent = '';
     if (els.parentPinSaveStatus) els.parentPinSaveStatus.textContent = '';
     els.parentModal.classList.remove('hidden');
-    if (els.parentPinInput) els.parentPinInput.focus();
+
+    if (window.StarlightParent && window.StarlightParent.hasCustomPin()) {
+      if (els.parentSetupGate) els.parentSetupGate.classList.add('hidden');
+      if (els.parentPinGate) els.parentPinGate.classList.remove('hidden');
+      if (els.parentPinInput) {
+        els.parentPinInput.value = '';
+        els.parentPinInput.focus();
+      }
+    } else {
+      showParentSetupGate();
+    }
   }
 
   function closeParentModal() {
@@ -1909,20 +1946,53 @@ window.StarlightUI = (function () {
       if (window.StarlightParent.verifyPin(els.parentPinInput.value)) {
         if (els.parentPinError) els.parentPinError.textContent = '';
         if (els.parentPinGate) els.parentPinGate.classList.add('hidden');
+        if (els.parentSetupGate) els.parentSetupGate.classList.add('hidden');
         if (els.parentDashboard) els.parentDashboard.classList.remove('hidden');
         renderParentDashboard();
         Audio.hintChime();
       } else {
-        if (els.parentPinError) els.parentPinError.textContent = 'Incorrect 4-digit PIN. Default is 1234.';
+        if (els.parentPinError) els.parentPinError.textContent = 'Incorrect 4-digit PIN.';
         Audio.wrongBonk();
       }
+    }
+    function tryParentSetupUnlock() {
+      if (!window.StarlightParent || !els.parentAdultAnswerInput || !els.parentSetupPinInput) return;
+      if (!window.StarlightParent.verifyAdultAnswer(activeAdultChallenge, els.parentAdultAnswerInput.value)) {
+        if (els.parentSetupError) els.parentSetupError.textContent = 'Check the adult math answer and try again.';
+        Audio.wrongBonk();
+        return;
+      }
+      const res = window.StarlightParent.setPin(els.parentSetupPinInput.value);
+      if (!res.ok) {
+        if (els.parentSetupError) els.parentSetupError.textContent = res.error;
+        Audio.wrongBonk();
+        return;
+      }
+      if (els.parentSetupError) els.parentSetupError.textContent = '';
+      if (els.parentSetupGate) els.parentSetupGate.classList.add('hidden');
+      if (els.parentPinGate) els.parentPinGate.classList.add('hidden');
+      if (els.parentDashboard) els.parentDashboard.classList.remove('hidden');
+      renderParentDashboard();
+      Audio.hintChime();
+      showToast('🔐 Parent PIN saved!');
     }
     if (els.parentPinUnlockBtn) {
       els.parentPinUnlockBtn.addEventListener('click', tryUnlockParentPin);
     }
+    if (els.parentForgotPinBtn) {
+      els.parentForgotPinBtn.addEventListener('click', showParentSetupGate);
+    }
+    if (els.parentSetupUnlockBtn) {
+      els.parentSetupUnlockBtn.addEventListener('click', tryParentSetupUnlock);
+    }
     if (els.parentPinInput) {
       els.parentPinInput.addEventListener('keydown', (e) => {
         if (e.key === 'Enter') tryUnlockParentPin();
+      });
+    }
+    if (els.parentSetupPinInput) {
+      els.parentSetupPinInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') tryParentSetupUnlock();
       });
     }
     if (els.parentSavePinBtn && els.parentNewPinInput) {
