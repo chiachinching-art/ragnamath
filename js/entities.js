@@ -1416,16 +1416,17 @@ window.StarlightEntities = (function () {
           }
         }
 
-        // Calm, cheerful stride hop & dust puffs
-        const freq = h.feverTimer > 0 ? 8.2 : 6.8;
+        // Natural grounded human walk cycle (feet stay planted, zero bunny-hopping!)
+        const freq = h.feverTimer > 0 ? 10.5 : 8.4;
         h.walkPhase += simDt * freq;
-        const strideArc = Math.abs(Math.sin(h.walkPhase));
-        h.zHeight = strideArc * 0.014;
+        h.zHeight = 0;
 
         const curBeat = Math.floor(h.walkPhase / Math.PI);
         if (curBeat !== h.lastStepBeat) {
           h.lastStepBeat = curBeat;
-          spawnDustPuff(state, h.x - h.facing * 0.008, h.y + 0.004, 2, 0.012);
+          const stepSide = curBeat % 2 === 0 ? -0.006 : 0.006;
+          spawnDustPuff(state, h.x - h.facing * 0.006 + stepSide, h.y + 0.003, 1, 0.008);
+          if (Audio.footstep) Audio.footstep(curBeat % 2);
         }
 
         h.afterimageTimer -= simDt;
@@ -1434,7 +1435,7 @@ window.StarlightEntities = (function () {
           spawnAfterimage(state, h.x, h.y, h.facing, h.zHeight, true);
         }
       } else {
-        if (h.zHeight > 0.004) h.landSquash = Math.max(h.landSquash, 0.45);
+        if (h.zHeight > 0.015) h.landSquash = Math.max(h.landSquash, 0.45);
         h.vx *= Math.pow(0.02, simDt);
         h.vy *= Math.pow(0.02, simDt);
         h.zHeight *= Math.pow(0.01, simDt);
@@ -2841,6 +2842,84 @@ window.StarlightEntities = (function () {
     ctx.globalAlpha = 1;
   }
 
+  function drawWalkingHeroSprite(ctx, nx, ny, baseSizePx, walkPhase, opts = {}) {
+    const img = Assets.get('hero_swordsman');
+    if (!img) return null;
+    const anchor = Assets.getAnchor('hero_swordsman');
+    const scale = World.getScale();
+    const pos = World.worldToScreen(nx, ny);
+    const size = baseSizePx * scale;
+    const zPx = (opts.zHeight || 0) * World.camera.mapH;
+
+    // Grounded steady shadow directly under Hero's feet
+    ctx.save();
+    ctx.fillStyle = 'rgba(22, 34, 18, 0.34)';
+    ctx.beginPath();
+    ctx.ellipse(pos.x, pos.y + 2 * scale, size * 0.34, size * 0.13, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    const iw = img.naturalWidth || 512;
+    const ih = img.naturalHeight || 512;
+    const drawX = -size * anchor.cx;
+    const drawY = -size * anchor.footY;
+
+    const swing = Math.sin(walkPhase);
+    const liftL = Math.max(0, Math.cos(walkPhase)) * 2.8 * scale;
+    const liftR = Math.max(0, -Math.cos(walkPhase)) * 2.8 * scale;
+    // Gentle realistic 2px human head/hip rise as weight passes over planted leg
+    const bodyBob = Math.abs(swing) * 2.2 * scale;
+    const bodySway = swing * 0.032;
+
+    const drawPart = (srcX, srcY, srcW, srcH, pivotX, pivotY, legAngle, offX, offY) => {
+      ctx.save();
+      ctx.translate(pos.x, pos.y - zPx);
+      if (opts.rotation) ctx.rotate(opts.rotation);
+      const sx = (opts.facing === -1 ? -1 : 1) * (opts.scaleX || 1);
+      const sy = opts.scaleY || 1;
+      ctx.scale(sx, sy);
+
+      const px = drawX + pivotX * size;
+      const py = drawY + pivotY * size;
+      ctx.translate(px + offX, py + offY);
+      if (legAngle) ctx.rotate(legAngle);
+      ctx.drawImage(
+        img,
+        srcX * iw,
+        srcY * ih,
+        srcW * iw,
+        srcH * ih,
+        (srcX - pivotX) * size,
+        (srcY - pivotY) * size,
+        srcW * size,
+        srcH * size
+      );
+      ctx.restore();
+    };
+
+    // 1. Back / Left Leg striding from hip (cleanly isolated in x: 0.21..0.47, y: 0.72..0.95)
+    drawPart(0.21, 0.72, 0.26, 0.23, 0.37, 0.74, swing * 0.28, swing * 3.8 * scale, -liftL);
+    // 2. Front / Right Leg striding in exact opposite phase (x: 0.47..0.70, y: 0.72..0.95)
+    drawPart(0.47, 0.72, 0.23, 0.23, 0.56, 0.74, -swing * 0.28, -swing * 3.8 * scale, -liftR);
+    // 3. Upper Body & Tunic overlapping hips seamlessly (y: 0..0.76) with subtle human sway
+    drawPart(0, 0, 1.0, 0.76, 0.50, 0.72, bodySway, 0, -bodyBob);
+
+    if (opts.hitFlash > 0) {
+      const flash = Assets.getWhiteFlash('hero_swordsman');
+      if (flash) {
+        ctx.save();
+        ctx.translate(pos.x, pos.y - zPx - bodyBob);
+        const sx = (opts.facing === -1 ? -1 : 1) * (opts.scaleX || 1);
+        ctx.scale(sx, opts.scaleY || 1);
+        ctx.globalAlpha = Math.min(0.85, opts.hitFlash * 5.2);
+        ctx.drawImage(flash, drawX, drawY, size, size);
+        ctx.restore();
+      }
+    }
+
+    return { pos, size, zPx: zPx + bodyBob, scale };
+  }
+
   function drawAll(ctx, state) {
     const scale = World.getScale();
     drawDangerLanes(ctx, state);
@@ -3126,7 +3205,6 @@ window.StarlightEntities = (function () {
       draw: () => {
         const h = state.hero;
         const moving = Math.hypot(h.vx, h.vy) > 0.08;
-        const strideArc = Math.abs(Math.sin(h.walkPhase));
 
         let sx = 1, sy = 1, rot = 0;
         if (h.bounceArc) {
@@ -3134,18 +3212,20 @@ window.StarlightEntities = (function () {
           sy = 1.15;
           rot = h.facing * 0.12;
         } else if (moving) {
-          sx = 1 + (0.45 - strideArc) * 0.14;
-          sy = 1 + (strideArc - 0.45) * 0.16;
-          rot = h.facing * (0.08 + Math.sin(h.walkPhase * 2) * 0.045);
+          // Grounded, natural human walk posture (subtle 2% stride rhythm, no rubbery hopping!)
+          const stepPulse = Math.abs(Math.cos(h.walkPhase));
+          sx = 1 + stepPulse * 0.015;
+          sy = 1 - stepPulse * 0.022;
+          rot = h.facing * 0.028;
         } else {
-          const breathe = Math.sin(state.time * 3.0) * 0.028;
+          const breathe = Math.sin(state.time * 3.0) * 0.024;
           sx = 1 - breathe;
           sy = 1 + breathe;
         }
 
         if (h.turnSquish > 0) {
-          sx *= 1 - h.turnSquish * 0.24;
-          sy *= 1 + h.turnSquish * 0.11;
+          sx *= 1 - h.turnSquish * 0.18;
+          sy *= 1 + h.turnSquish * 0.08;
         }
         if (h.landSquash > 0) {
           sx *= 1 + h.landSquash * 0.18;
@@ -3203,14 +3283,24 @@ window.StarlightEntities = (function () {
           drawCapeVisual(ctx, heroPos.x, heroPos.y - heroZPx, scale, h.facing, state.time, moving, shopVis.cape);
         }
 
-        const info = drawAnimatedSprite(ctx, 'hero_swordsman', h.x + lungeX, h.y, 78, {
-          facing: h.facing,
-          zHeight: h.zHeight,
-          rotation: rot,
-          scaleX: sx,
-          scaleY: sy,
-          hitFlash: h.hitFlash,
-        });
+        const isArticulatedWalk = moving && !h.bounceArc && h.spinTimer <= 0 && h.attackLunge <= 0;
+        const info = isArticulatedWalk
+          ? drawWalkingHeroSprite(ctx, h.x + lungeX, h.y, 78, h.walkPhase, {
+              facing: h.facing,
+              zHeight: h.zHeight,
+              rotation: rot,
+              scaleX: sx,
+              scaleY: sy,
+              hitFlash: h.hitFlash,
+            })
+          : drawAnimatedSprite(ctx, 'hero_swordsman', h.x + lungeX, h.y, 78, {
+              facing: h.facing,
+              zHeight: h.zHeight,
+              rotation: rot,
+              scaleX: sx,
+              scaleY: sy,
+              hitFlash: h.hitFlash,
+            });
 
         // Front Wing & Cape Shoulder Clasp (in front of back shoulder for 3D depth!)
         if (info && shopVis && shopVis.wing && shopVis.wing.style !== 'none') {

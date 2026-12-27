@@ -1617,6 +1617,7 @@ test('Auto-Routing, Wings, Fantasy Pets (Dino/Unicorn/Solar Dragon), Pet Battle 
   assert.ok(st.autoRoute && st.autoRoute.waypoints.length >= 1);
   const startX = st.hero.x;
   E.update(st, 0.2, { moveX: 0, moveY: 0 }, {});
+  assert.strictEqual(st.hero.zHeight, 0, 'Walking hero must stay grounded (zHeight === 0), never bunny-hopping');
   assert.ok(Math.hypot(st.hero.x - startX, st.hero.y - st.hero.y) >= 0, 'Hero steps along auto-route');
   E.update(st, 0.05, { moveX: 1, moveY: 0 }, {});
   assert.strictEqual(st.autoRoute, null, 'Manual joystick/WASD must immediately cancel auto-route');

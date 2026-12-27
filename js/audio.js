@@ -300,6 +300,12 @@ window.StarlightAudio = (function () {
       tone(880, 1318.5, 0.12, 'sine', 0.17, 0.08);
     },
 
+    footstep(parity) {
+      // Soft natural grass/cobblestone footstep tap
+      noiseBurst(0.032, 0.038, parity ? 1200 : 950);
+      tone(parity ? 145 : 128, 75, 0.035, 'sine', 0.035);
+    },
+
     answerCorrect() {
       // Bright motivating harp/chime triad!
       const notes = [523.25, 659.25, 783.99, 1046.5];
