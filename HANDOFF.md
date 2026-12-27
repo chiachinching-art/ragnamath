@@ -2,7 +2,7 @@
 
 Current Branch: `main` (Phases 2–5 + Audit Hardening + Playtest UX Polish merged & verified)
 Live Public URL: `https://chiachinching-art.github.io/ragnamath/` (GitHub repo set to Public + GitHub Pages deployed from `main`)
-Tests: `35 passed, 0 failed` (`node tests/verify_v2_logic.js`), `0` console/network errors on desktop (`1280×720`) & mobile landscape (`844×390`).
+Tests: `36 passed, 0 failed` (`node tests/verify_v2_logic.js`), `16 screenshots captured, 0 issue(s)` (`node tests/visual_smoke.js`), `0` console/network errors on desktop (`1280×720`) & mobile landscape (`844×390`).
 
 ## Completed & Merged on `main`
 - **Phase 2 — Core Progression & Retention:**
@@ -73,8 +73,13 @@ See [`AGENTS.md`](AGENTS.md) for the full always-on game development & session h
      - Added clickable Hero Profile modal (`#hudProfileBtn`) with custom hero name (synced to Certificate), 8 avatar badges, and **3 isolated local player slots** on device.
      - Bumped `sw.js` `CACHE_NAME` to `starlight-meadows-v9`.
 
+- **HUD Mission Plaque Readability Fix (`css/style.css`, `js/ui.js`, `sw.js`, `tests/verify_v2_logic.js`, `tests/visual_smoke.js`):**
+  - Widened `.hud-top-center` cleanly within the open top HUD space (`min(420px, max(260px, calc(100vw - 696px)))` desktop; `min(344px, max(206px, calc(100vw - 492px)))` mobile landscape) so `Walk to Signpost: <equation>` and `💡 HINT` fit on one line with zero HUD overlap.
+  - Removed `white-space: nowrap` and `text-overflow: ellipsis` clipping from `.mission-clue-text`, wrapped the Clue Hunt math prompt in a non-breaking `.mission-clue-eq` highlight badge (cached via `dataset.clueKey` in `js/ui.js`), and added `flex: 1 1 auto; min-width: 0` on `.mission-session-title` with `flex-shrink: 0` on `.mission-stage-pips` / `.fever-pill` so `#feverBanner` never overflows `#missionPlaque`.
+  - Bumped `sw.js` `CACHE_NAME` to `starlight-meadows-v10`, added a CSS regression test in `tests/verify_v2_logic.js` (`36 passed, 0 failed`), and added a Clue Hunt screenshot + `#missionPlaque` containment/truncation guard in `tests/visual_smoke.js` (`16 screenshots captured, 0 issue(s)`).
+
 ## Next Steps / Playtest Notes
-- Verified & committed on `main`: `35 passed, 0 failed` (`node tests/verify_v2_logic.js`), `node --check` clean on all 10 modified JS files, and live browser QA passed with `0` console errors & `0` network errors at both `1280×720` and `844×390`.
+- Verified on `main`: `36 passed, 0 failed` (`node tests/verify_v2_logic.js`), `node --check` clean on modified JS files, and `node tests/visual_smoke.js` passed (`16 screenshots captured, 0 issue(s)`) at both `1280×720` and `844×390`.
 - Suggested next playtest: end-to-end Map 1 → Map 2 Victory auto-advance and multi-profile sibling switching on a tablet/phone.
   - Added automated **Asset & PWA Budget Guard** in `tests/verify_v2_logic.js` (`35 passed, 0 failed`) asserting all non-map WebP sprites/props stay `< 80 KB`, biome maps stay `< 600 KB`, no stray raw `.png`/`.jpg` sprites remain in `assets/` (outside `icon-192.png` and `icon-512.png`), and every `CORE_PRECACHE` entry in `sw.js` exists on disk with total initial shell `< 2 MB`.
   - Added zero-dependency **Visual-Regression Smoke Script** (`tests/visual_smoke.js`, `.visual-smoke/` ignored in `.gitignore`, commit `950900c`) — boots an ephemeral local server and headless Chrome/Edge via CDP to verify zero console/network/image/HUD-overlap/modal-overflow errors and generate a Desktop (`1280×720`) vs. Mobile Landscape (`844×390`) HTML contact sheet across the HUD, Coin Shop, Parent Report, and all 5 Biomes (`14 screenshots captured, 0 issue(s)`).

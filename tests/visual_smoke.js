@@ -53,6 +53,7 @@ const VIEWPORTS = [
 
 const SCREENS = [
   { id: '01_hud_windmill_meadow', label: 'HUD — Windmill Meadow (Map 1)', kind: 'hud', biomeId: 'windmill_meadow', session: 1 },
+  { id: '01b_hud_clue_prompt', label: 'HUD — Clue Hunt Signpost Prompt', kind: 'hud_clue', biomeId: 'windmill_meadow', session: 1 },
   { id: '02_shop_modal', label: 'Coin Shop Modal', kind: 'modal', modalId: 'shopModal' },
   { id: '03_parent_report', label: 'Parent Progress Report', kind: 'modal', modalId: 'parentModal' },
   { id: '04_biome_arctic_pairs', label: 'Arctic Pairs (Map 2)', kind: 'biome', biomeId: 'arctic_pairs', session: 2 },
@@ -327,7 +328,7 @@ async function inspectScreenHealth(cdp, screen) {
       const kind = ${JSON.stringify(screen.kind)};
       const modalId = ${JSON.stringify(screen.modalId || '')};
 
-      if (kind === 'hud' || kind === 'biome') {
+      if (kind === 'hud' || kind === 'hud_clue' || kind === 'biome') {
         const topLeft = rectOf(document.querySelector('.hud-top-left'));
         const topCenter = rectOf(document.querySelector('.hud-top-center'));
         const topRight = rectOf(document.querySelector('.hud-top-right'));
@@ -350,6 +351,37 @@ async function inspectScreenHealth(cdp, screen) {
         }
         if (topLeft && topRight && overlapArea(topLeft, topRight) > 16) {
           issues.push('HUD overlap: .hud-top-left overlaps .hud-top-right');
+        }
+
+        // Mission plaque containment & full clue visibility (no hidden/ellipsis math prompts)
+        const plaqueEl = document.getElementById('missionPlaque');
+        const plaqueRect = rectOf(plaqueEl);
+        if (plaqueRect) {
+          ['missionSessionTitle', 'missionStagePips', 'feverBanner', 'missionClueText', 'clueHintBtn'].forEach((id) => {
+            const el = document.getElementById(id);
+            const r = rectOf(el);
+            if (r && (r.right > plaqueRect.right + 2 || r.left < plaqueRect.left - 2)) {
+              issues.push('Mission plaque overflow: #' + id + ' extends outside #missionPlaque (' + Math.round(r.right) + ' > ' + Math.round(plaqueRect.right) + ')');
+            }
+          });
+        }
+        const clueEl = document.getElementById('missionClueText');
+        if (clueEl && rectOf(clueEl)) {
+          const clueStyle = window.getComputedStyle(clueEl);
+          if (clueStyle.textOverflow === 'ellipsis') {
+            issues.push('#missionClueText must not truncate with text-overflow: ellipsis');
+          }
+          if (clueEl.scrollWidth > clueEl.clientWidth + 1) {
+            issues.push('#missionClueText is horizontally clipped (scrollWidth=' + clueEl.scrollWidth + ' > clientWidth=' + clueEl.clientWidth + ')');
+          }
+          if (kind === 'hud_clue') {
+            if (!(clueEl.textContent || '').includes('10 × 9 = ?')) {
+              issues.push('#missionClueText missing full clue equation');
+            }
+            if (!rectOf(document.getElementById('clueHintBtn'))) {
+              issues.push('#clueHintBtn must be visible during clue phase');
+            }
+          }
         }
 
         const expectedBiome = ${JSON.stringify(screen.biomeId || '')};
@@ -472,6 +504,18 @@ async function captureViewport(cdp, baseUrl, viewport, outDir) {
   for (const screen of SCREENS) {
     if (screen.kind === 'hud') {
       await evaluate(cdp, 'window.StarlightUI.closeAllOverlays(); true;');
+    } else if (screen.kind === 'hud_clue') {
+      await evaluate(
+        cdp,
+        `(() => {
+          window.StarlightUI.closeAllOverlays();
+          const st = window.__STARLIGHT__.state;
+          st.mission.phase = 'clue';
+          st.mission.activeClue = { prompt: '10 × 9 = ?', answer: 90 };
+          st.hero.comboCount = 2;
+          return true;
+        })()`
+      );
     } else if (screen.modalId === 'shopModal') {
       await evaluate(cdp, 'window.StarlightUI.openShopModal(); true;');
     } else if (screen.modalId === 'parentModal') {

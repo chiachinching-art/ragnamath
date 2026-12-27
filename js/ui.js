@@ -2375,25 +2375,43 @@ window.StarlightUI = (function () {
       const curZ = mission.zones.find((z) => z.id === mission.activeZoneId);
       const zNum = curZ ? curZ.number : mission.multiplier;
       const charged = window.StarlightEntities && window.StarlightEntities.getChargedMonster(state);
+      let battleText;
       if (charged) {
         const left = charged.hitsTotal - charged.hitsDone;
-        els.missionClueText.textContent =
+        battleText =
           left === 1
             ? `✨ Tap FINISH! → ${charged.targetValue}`
             : `⚔️ Hit ${charged.hitsDone}/${charged.hitsTotal} → ${charged.targetValue}`;
       } else if (state.boss && state.boss.alive) {
         const ph = state.boss.bossPhase || 1;
         const maxP = state.boss.bossMaxPhases || 3;
-        els.missionClueText.textContent = `👑 Boss Duel · Round ${ph}/${maxP}`;
+        battleText = `👑 Boss Duel · Round ${ph}/${maxP}`;
       } else {
-        els.missionClueText.textContent = `⚔️ Clearing #${zNum} (${alive} critter${alive === 1 ? '' : 's'} left)`;
+        battleText = `⚔️ Clearing #${zNum} (${alive} critter${alive === 1 ? '' : 's'} left)`;
+      }
+      if (els.missionClueText.dataset.clueKey !== battleText) {
+        els.missionClueText.dataset.clueKey = battleText;
+        els.missionClueText.textContent = battleText;
       }
       els.clueHintBtn.classList.add('hidden');
     } else if (mission.phase === 'clue' && mission.activeClue) {
-      els.missionClueText.textContent = `🧭 Walk to Signpost: ${mission.activeClue.prompt}`;
+      const clueKey = `clue:${mission.activeClue.prompt}`;
+      if (els.missionClueText.dataset.clueKey !== clueKey) {
+        els.missionClueText.dataset.clueKey = clueKey;
+        els.missionClueText.textContent = '';
+        els.missionClueText.appendChild(document.createTextNode('🧭 Walk to Signpost: '));
+        const eqSpan = document.createElement('span');
+        eqSpan.className = 'mission-clue-eq';
+        eqSpan.textContent = mission.activeClue.prompt;
+        els.missionClueText.appendChild(eqSpan);
+      }
       els.clueHintBtn.classList.remove('hidden');
     } else {
-      els.missionClueText.textContent = `🏆 Quest Complete!`;
+      const doneText = `🏆 Quest Complete!`;
+      if (els.missionClueText.dataset.clueKey !== doneText) {
+        els.missionClueText.dataset.clueKey = doneText;
+        els.missionClueText.textContent = doneText;
+      }
       els.clueHintBtn.classList.add('hidden');
     }
 

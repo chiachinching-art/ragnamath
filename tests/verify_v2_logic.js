@@ -1888,5 +1888,17 @@ test('Asset & PWA budget guard: compressed WebP sprites (<80KB), no stray PNGs, 
   );
 });
 
+test('HUD mission plaque CSS never truncates signpost clue prompts with ellipsis', () => {
+  const css = fs.readFileSync(path.join(root, 'css/style.css'), 'utf8');
+  const clueRuleMatch = css.match(/\.mission-clue-text\s*\{([^}]*)\}/);
+  assert.ok(clueRuleMatch, 'css/style.css must define .mission-clue-text');
+  const clueBlock = clueRuleMatch[1];
+  assert.ok(!/text-overflow\s*:\s*ellipsis/i.test(clueBlock), '.mission-clue-text must not hide math prompts with ellipsis');
+  assert.ok(!/white-space\s*:\s*nowrap/i.test(clueBlock), '.mission-clue-text must allow wrapping instead of clipping');
+  const titleRuleMatch = css.match(/\.mission-session-title\s*\{([^}]*)\}/);
+  assert.ok(titleRuleMatch, 'css/style.css must define .mission-session-title');
+  assert.ok(/min-width\s*:\s*0/i.test(titleRuleMatch[1]), '.mission-session-title must shrink cleanly so fever pill never overflows plaque');
+});
+
 console.log(`SUMMARY: ${passed} passed, ${failed} failed`);
 if (failed > 0) process.exit(1);
