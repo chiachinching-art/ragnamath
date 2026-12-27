@@ -74,6 +74,12 @@ window.StarlightStorage = (function () {
         questClaimed: false,
         rewardChoice: 'coins',
       },
+      parent: {
+        pin: '1234',
+        totalPlaySeconds: 0,
+        lastPlayedAt: null,
+        sessionsCompleted: 0,
+      },
     };
   }
 
@@ -216,6 +222,17 @@ window.StarlightStorage = (function () {
       base.daily.rewardChoice = ['coins', 'wands', 'stars'].includes(raw.daily.rewardChoice)
         ? raw.daily.rewardChoice
         : 'coins';
+    }
+
+    if (isPlainObject(raw.parent)) {
+      base.parent.pin =
+        typeof raw.parent.pin === 'string' && /^\d{4}$/.test(raw.parent.pin)
+          ? raw.parent.pin
+          : '1234';
+      base.parent.totalPlaySeconds = clampInt(raw.parent.totalPlaySeconds, 0, null, 0);
+      base.parent.lastPlayedAt =
+        typeof raw.parent.lastPlayedAt === 'string' ? raw.parent.lastPlayedAt : null;
+      base.parent.sessionsCompleted = clampInt(raw.parent.sessionsCompleted, 0, null, 0);
     }
 
     return base;
@@ -382,7 +399,7 @@ window.StarlightStorage = (function () {
 
   // Object patches are shallow-merged; use an updater callback for nested fields like shop.equipped.
   function updateSection(sectionKey, patchOrUpdater) {
-    if (!['collection', 'shop', 'daily'].includes(sectionKey)) {
+    if (!['collection', 'shop', 'daily', 'parent'].includes(sectionKey)) {
       throw new Error(`Unsupported save section: ${sectionKey}`);
     }
     const save = getSave();

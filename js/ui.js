@@ -189,6 +189,22 @@ window.StarlightUI = (function () {
       importSaveCodeBtn: document.getElementById('importSaveCodeBtn'),
       saveStatusText: document.getElementById('saveStatusText'),
       resetProgressBtn: document.getElementById('resetProgressBtn'),
+      openParentReportBtn: document.getElementById('openParentReportBtn'),
+      parentModal: document.getElementById('parentModal'),
+      closeParentBtn: document.getElementById('closeParentBtn'),
+      parentPinGate: document.getElementById('parentPinGate'),
+      parentPinInput: document.getElementById('parentPinInput'),
+      parentPinUnlockBtn: document.getElementById('parentPinUnlockBtn'),
+      parentPinError: document.getElementById('parentPinError'),
+      parentDashboard: document.getElementById('parentDashboard'),
+      parentLastPlayed: document.getElementById('parentLastPlayed'),
+      parentExportBtn: document.getElementById('parentExportBtn'),
+      parentKpiGrid: document.getElementById('parentKpiGrid'),
+      parentWeakFactsList: document.getElementById('parentWeakFactsList'),
+      parentTablesGrid: document.getElementById('parentTablesGrid'),
+      parentNewPinInput: document.getElementById('parentNewPinInput'),
+      parentSavePinBtn: document.getElementById('parentSavePinBtn'),
+      parentPinSaveStatus: document.getElementById('parentPinSaveStatus'),
     };
   }
 
@@ -1224,6 +1240,84 @@ window.StarlightUI = (function () {
     }
   }
 
+  /* ---------- Parent PIN Gate & Learning Report Modal ---------- */
+  function openParentModal() {
+    closeAllOverlays();
+    if (!els.parentModal) return;
+    if (els.parentPinGate) els.parentPinGate.classList.remove('hidden');
+    if (els.parentDashboard) els.parentDashboard.classList.add('hidden');
+    if (els.parentPinInput) els.parentPinInput.value = '';
+    if (els.parentPinError) els.parentPinError.textContent = '';
+    if (els.parentPinSaveStatus) els.parentPinSaveStatus.textContent = '';
+    els.parentModal.classList.remove('hidden');
+    if (els.parentPinInput) els.parentPinInput.focus();
+  }
+
+  function closeParentModal() {
+    if (els.parentModal) els.parentModal.classList.add('hidden');
+  }
+
+  function renderParentDashboard() {
+    const Parent = window.StarlightParent;
+    if (!Parent) return;
+    const rep = Parent.buildReport();
+
+    if (els.parentLastPlayed) {
+      const lastStr = rep.lastPlayedAt
+        ? new Date(rep.lastPlayedAt).toLocaleString()
+        : 'Active now';
+      els.parentLastPlayed.textContent = `Last played: ${lastStr} · 100% local on this device`;
+    }
+
+    if (els.parentKpiGrid) {
+      const accStr = rep.accuracyPct != null ? `${rep.accuracyPct}%` : '—';
+      els.parentKpiGrid.innerHTML = `
+        <div class="parent-kpi-card"><span class="pk-val">${rep.playTimeFormatted}</span><span class="pk-lbl">Study Time</span></div>
+        <div class="parent-kpi-card"><span class="pk-val">${accStr}</span><span class="pk-lbl">Accuracy (${rep.totalCorrect}/${rep.totalAttempts})</span></div>
+        <div class="parent-kpi-card"><span class="pk-val">★ ${rep.totalSessionStars}/${rep.maxSessionStars}</span><span class="pk-lbl">Table Stars</span></div>
+        <div class="parent-kpi-card"><span class="pk-val">🔥 ${rep.streak}d</span><span class="pk-lbl">Daily Streak</span></div>
+        <div class="parent-kpi-card"><span class="pk-val">🃏 ${rep.discoveredMonsters}/${rep.totalMonsters}</span><span class="pk-lbl">Monster Cards</span></div>
+      `;
+    }
+
+    if (els.parentWeakFactsList) {
+      if (rep.weakFacts.length === 0) {
+        els.parentWeakFactsList.innerHTML =
+          '<div class="parent-weak-empty">🌟 No tricky facts queued right now — great momentum!</div>';
+      } else {
+        els.parentWeakFactsList.innerHTML = rep.weakFacts
+          .map(
+            (f) =>
+              `<span class="parent-weak-chip"><strong>${f.a} × ${f.b} = ${f.a * f.b}</strong> · ${f.misses} miss${f.misses === 1 ? '' : 'es'} · Box ${f.box}/4</span>`
+          )
+          .join('');
+      }
+    }
+
+    if (els.parentTablesGrid) {
+      els.parentTablesGrid.innerHTML = rep.tables
+        .map((t) => {
+          const starsHtml = '★'.repeat(t.stars) + '☆'.repeat(3 - t.stars);
+          const accText = t.accuracyPct != null ? `${t.accuracyPct}%` : '—';
+          const badgeMap = {
+            mastered: 'Mastered',
+            focus: 'Focus',
+            learning: 'Learning',
+            new: 'New',
+          };
+          return `
+            <div class="parent-table-card status-${t.status}">
+              <div class="pt-mult">×${t.multiplier}</div>
+              <div class="pt-stars">${starsHtml}</div>
+              <div class="pt-acc">${accText}</div>
+              <div class="pt-tag">${badgeMap[t.status]}</div>
+            </div>
+          `;
+        })
+        .join('');
+    }
+  }
+
   function closeAllOverlays() {
     closeMathChallenge(true);
     closeSessionsModal();
@@ -1232,6 +1326,7 @@ window.StarlightUI = (function () {
     closeAlbumModal();
     closeShopModal();
     closeDailyModal();
+    closeParentModal();
     closeSettings();
   }
 
@@ -1629,6 +1724,50 @@ window.StarlightUI = (function () {
       });
     }
 
+    // Parent Report Modal
+    if (els.openParentReportBtn) {
+      els.openParentReportBtn.addEventListener('click', openParentModal);
+    }
+    if (els.closeParentBtn) {
+      els.closeParentBtn.addEventListener('click', closeParentModal);
+    }
+    function tryUnlockParentPin() {
+      if (!window.StarlightParent || !els.parentPinInput) return;
+      if (window.StarlightParent.verifyPin(els.parentPinInput.value)) {
+        if (els.parentPinError) els.parentPinError.textContent = '';
+        if (els.parentPinGate) els.parentPinGate.classList.add('hidden');
+        if (els.parentDashboard) els.parentDashboard.classList.remove('hidden');
+        renderParentDashboard();
+        Audio.hintChime();
+      } else {
+        if (els.parentPinError) els.parentPinError.textContent = 'Incorrect 4-digit PIN. Default is 1234.';
+        Audio.wrongBonk();
+      }
+    }
+    if (els.parentPinUnlockBtn) {
+      els.parentPinUnlockBtn.addEventListener('click', tryUnlockParentPin);
+    }
+    if (els.parentPinInput) {
+      els.parentPinInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') tryUnlockParentPin();
+      });
+    }
+    if (els.parentSavePinBtn && els.parentNewPinInput) {
+      els.parentSavePinBtn.addEventListener('click', () => {
+        if (!window.StarlightParent) return;
+        const res = window.StarlightParent.setPin(els.parentNewPinInput.value);
+        if (els.parentPinSaveStatus) {
+          els.parentPinSaveStatus.textContent = res.ok ? '✅ PIN updated!' : `⚠️ ${res.error}`;
+          els.parentPinSaveStatus.classList.toggle('is-ok', !!res.ok);
+          els.parentPinSaveStatus.classList.toggle('is-error', !res.ok);
+        }
+        if (res.ok) els.parentNewPinInput.value = '';
+      });
+    }
+    if (els.parentExportBtn && els.exportSaveFileBtn) {
+      els.parentExportBtn.addEventListener('click', () => els.exportSaveFileBtn.click());
+    }
+
     // Settings Modal
     els.closeSettingsBtn.addEventListener('click', closeSettings);
     els.closeSettingsDoneBtn.addEventListener('click', closeSettings);
@@ -1790,6 +1929,8 @@ window.StarlightUI = (function () {
     closeShopModal,
     openDailyModal,
     closeDailyModal,
+    openParentModal,
+    closeParentModal,
     openVictoryModal,
     closeVictoryModal,
     openSpellbook,
@@ -1808,7 +1949,8 @@ window.StarlightUI = (function () {
         !els.victoryModal.classList.contains('hidden') ||
         (els.albumModal && !els.albumModal.classList.contains('hidden')) ||
         (els.shopModal && !els.shopModal.classList.contains('hidden')) ||
-        (els.dailyModal && !els.dailyModal.classList.contains('hidden'))
+        (els.dailyModal && !els.dailyModal.classList.contains('hidden')) ||
+        (els.parentModal && !els.parentModal.classList.contains('hidden'))
       );
     },
   };

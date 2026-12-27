@@ -1165,5 +1165,49 @@ test('Dragon Castle (Map 5): Walkable zones, drawbridge, Slime/Wyvern/Guardian/G
   assert.strictEqual(Col.getSummary().total, 20, 'Album must include all 20 monsters across 5 biomes');
 });
 
+// ---------------- Phase 4: Parent PIN Report ----------------
+test('Parent PIN Report: Default/custom PIN verification, playtime tracking, per-table stars, accuracy & weak facts', () => {
+  const sb = createSandbox();
+  loadScript(sb, 'js/biomes.js');
+  loadScript(sb, 'js/storage.js');
+  loadScript(sb, 'js/collection.js');
+  loadScript(sb, 'js/daily.js');
+  loadScript(sb, 'js/mathEngine.js');
+  loadScript(sb, 'js/parentReport.js');
+
+  const P = sb.StarlightParent;
+  const M = sb.StarlightMath;
+
+  // 1. Default PIN 1234 works; wrong PIN fails; custom 4-digit PIN validates strictly
+  assert.strictEqual(P.verifyPin('1234'), true);
+  assert.strictEqual(P.verifyPin('0000'), false);
+  assert.strictEqual(P.setPin('12').ok, false);
+  assert.strictEqual(P.setPin('abcd').ok, false);
+  assert.strictEqual(P.setPin('2580').ok, true);
+  assert.strictEqual(P.verifyPin('1234'), false);
+  assert.strictEqual(P.verifyPin('2580'), true);
+
+  // 2. Playtime accumulation & formatting
+  P.addPlaySeconds(95);
+  assert.strictEqual(P.formatDuration(95), '1m 35s');
+  assert.strictEqual(P.formatDuration(3665), '1h 01m');
+
+  // 3. Report reflects real accuracy, weak facts, and per-table stars
+  M.completeSession(1, 0); // 3 stars on ×1
+  M.recordResult('x3', false, false, { a: 3, b: 8, op: '×' });
+  M.recordResult('x3', true, false, { a: 3, b: 2, op: '×' });
+  M.recordResult('x3', true, false, { a: 3, b: 4, op: '×' });
+
+  const rep = P.buildReport();
+  assert.strictEqual(rep.totalPlaySeconds, 95);
+  assert.strictEqual(rep.playTimeFormatted, '1m 35s');
+  assert.strictEqual(rep.totalAttempts, 3);
+  assert.strictEqual(rep.accuracyPct, 67);
+  assert.strictEqual(rep.tables.length, 10);
+  assert.strictEqual(rep.tables[0].stars, 3);
+  assert.strictEqual(rep.weakFacts.length, 1);
+  assert.strictEqual(rep.weakFacts[0].key, '3x8');
+});
+
 console.log(`SUMMARY: ${passed} passed, ${failed} failed`);
 if (failed > 0) process.exit(1);

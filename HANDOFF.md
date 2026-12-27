@@ -1,6 +1,11 @@
 # Handoff — Overnight Autonomous Run (`overnight/phase-3`)
 
-## Merged on `main` (Safe & Pushed)
+## Ready for Review on `feat/phase4-5-completion`
+### Package 10: Parent PIN Report (`js/parentReport.js`)
+- **Features:** Local 4-digit PIN gate (default `1234`, changeable inside), live active study-time tracking, 5 KPI overview cards (Study Time, Accuracy, Table Stars, Daily Streak, Monster Cards), Weak Facts focus list, Per-Table `×1–×10` mastery/accuracy grid, and one-tap Save Export.
+- **Verification:** `23 passed, 0 failed` (`node tests/verify_v2_logic.js`), syntax clean, browser smoke check passed (`0` console errors, `0` failed requests, PIN gate + dashboard verified on desktop `1280×720` & mobile `844×390`).
+
+## Merged on `main` (Safe & Pushed — `726292c`)
 - **Phase 2 — Save Versioning & Export/Import** (`01323e4` on `origin/main`):
   - `js/storage.js` (`starlight_save_v1`, `schemaVersion: 1`, legacy migration, strict clamping, atomic import/export, two-tap reset confirm).
   - Baseline verified: `13 passed, 0 failed`.

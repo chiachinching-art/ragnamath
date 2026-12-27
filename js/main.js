@@ -24,6 +24,7 @@
   let debugMode = false;
   let cursorWorld = null;
   let lastTs = 0;
+  let playTimeBuffer = 0;
 
   const keys = {};
   let dDownTime = 0;
@@ -413,6 +414,15 @@
     const timeScale = modalPaused ? 0 : mathSlowMo ? 0.12 : 1.0;
     const simDt = rawDt * timeScale;
 
+    if (!modalPaused && !document.hidden && window.StarlightParent) {
+      playTimeBuffer += rawDt;
+      if (playTimeBuffer >= 15) {
+        const whole = Math.floor(playTimeBuffer);
+        playTimeBuffer -= whole;
+        window.StarlightParent.addPlaySeconds(whole);
+      }
+    }
+
     if (mathSlowMo) UI.tickMathTimer(rawDt);
 
     if (gameState) {
@@ -432,6 +442,13 @@
             UI.hideStandaloneHint();
           },
           onMissionVictory: (res) => {
+            if (window.StarlightParent) {
+              if (playTimeBuffer >= 1) {
+                window.StarlightParent.addPlaySeconds(Math.floor(playTimeBuffer));
+                playTimeBuffer = 0;
+              }
+              window.StarlightParent.recordSessionComplete();
+            }
             UI.openVictoryModal(res, gameState);
           },
         });
@@ -539,6 +556,7 @@
       shop: window.StarlightShop,
       daily: window.StarlightDaily,
       voice: window.StarlightVoice,
+      parent: window.StarlightParent,
       storage: Storage,
       world: World,
       missions: Missions,

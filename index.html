@@ -475,8 +475,76 @@
         </div>
 
         <div class="settings-footer">
+          <button id="openParentReportBtn" class="glossy-btn btn-blue btn-small" type="button">👨‍👩‍👧 Parent Report (PIN)</button>
           <button id="resetProgressBtn" class="glossy-btn btn-orange btn-small" type="button">Reset Progress &amp; Stars</button>
           <button id="closeSettingsDoneBtn" class="glossy-btn btn-green" type="button">Back to Adventure!</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Parent PIN Gate & Progress Report Modal -->
+    <div id="parentModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Parent Progress Report">
+      <div class="wood-panel parent-shell">
+        <button id="closeParentBtn" class="modal-close-btn" type="button" aria-label="Close Parent Report">✕</button>
+
+        <!-- Step 1: 4-Digit PIN Gate -->
+        <div id="parentPinGate" class="parent-pin-gate">
+          <h2 class="sessions-title">👨‍👩‍👧 Parent Corner</h2>
+          <p class="sessions-subtitle">Enter your 4-digit Parent PIN to view accuracy, weak facts, study time, and table mastery.</p>
+          <div class="parent-pin-box">
+            <input
+              id="parentPinInput"
+              class="parent-pin-input"
+              type="password"
+              inputmode="numeric"
+              maxlength="4"
+              placeholder="••••"
+              autocomplete="off"
+            />
+            <button id="parentPinUnlockBtn" class="glossy-btn btn-green btn-small" type="button">Unlock ▶</button>
+          </div>
+          <p id="parentPinHint" class="parent-pin-hint">Default PIN: <strong>1234</strong> (you can change it inside).</p>
+          <p id="parentPinError" class="save-status-text is-error"></p>
+        </div>
+
+        <!-- Step 2: Unlocked Parent Dashboard -->
+        <div id="parentDashboard" class="parent-dashboard hidden">
+          <div class="album-header">
+            <div>
+              <h2 class="sessions-title">📊 Parent Learning Report</h2>
+              <p id="parentLastPlayed" class="sessions-subtitle">100% private &amp; local on this device.</p>
+            </div>
+            <button id="parentExportBtn" class="glossy-btn btn-blue btn-small" type="button">⬇️ Export Save</button>
+          </div>
+
+          <div id="parentKpiGrid" class="parent-kpi-grid"></div>
+
+          <div class="parent-section">
+            <h3 class="settings-heading">🎯 Weak Facts to Practice Together</h3>
+            <div id="parentWeakFactsList" class="parent-weak-list"></div>
+          </div>
+
+          <div class="parent-section">
+            <h3 class="settings-heading">⭐ Per-Table Stars &amp; Accuracy (×1–×10)</h3>
+            <div id="parentTablesGrid" class="parent-tables-grid"></div>
+          </div>
+
+          <div class="parent-section parent-pin-change">
+            <h3 class="settings-heading">🔐 Change Parent PIN</h3>
+            <div class="parent-pin-change-row">
+              <input
+                id="parentNewPinInput"
+                class="parent-pin-input small"
+                type="password"
+                inputmode="numeric"
+                maxlength="4"
+                placeholder="New 4 digits"
+                autocomplete="off"
+              />
+              <button id="parentSavePinBtn" class="glossy-btn btn-orange btn-small" type="button">Save PIN</button>
+              <span id="parentPinSaveStatus" class="save-status-text"></span>
+            </div>
+          </div>
         </div>
       </div>
     </div>
@@ -491,6 +559,7 @@
   <script src="js/collection.js"></script>
   <script src="js/shop.js"></script>
   <script src="js/daily.js"></script>
+  <script src="js/parentReport.js"></script>
   <script src="js/mathEngine.js"></script>
   <script src="js/world.js"></script>
   <script src="js/missions.js"></script>
