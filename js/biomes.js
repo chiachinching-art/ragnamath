@@ -376,6 +376,8 @@ window.StarlightBiomes = (function () {
       icon: '🌻',
       recommendedMultiplier: 1,
       requiredSession: 1,
+      unlockStars: 0,
+      recommendedGearTier: 0,
       subtitle: 'Sunny clearings, bounce mushrooms & friendly critters!',
       unlockedByDefault: true,
       palette: {
@@ -511,6 +513,8 @@ window.StarlightBiomes = (function () {
       icon: '❄️',
       recommendedMultiplier: 2,
       requiredSession: 2,
+      unlockStars: 2,
+      recommendedGearTier: 1,
       subtitle: 'Penguin pairs, ×2 doubles & Aurora Ice Slide!',
       unlockedByDefault: false,
       palette: {
@@ -643,6 +647,8 @@ window.StarlightBiomes = (function () {
       icon: '🍄',
       recommendedMultiplier: 3,
       requiredSession: 3,
+      unlockStars: 4,
+      recommendedGearTier: 2,
       subtitle: 'Glowing fireflies, bouncy frogs & giant toadstool caps!',
       unlockedByDefault: false,
       palette: {
@@ -773,6 +779,8 @@ window.StarlightBiomes = (function () {
       icon: '💎',
       recommendedMultiplier: 4,
       requiredSession: 4,
+      unlockStars: 6,
+      recommendedGearTier: 3,
       subtitle: 'Sparkling geodes, bats, moles & array-building caverns!',
       unlockedByDefault: false,
       palette: {
@@ -903,6 +911,8 @@ window.StarlightBiomes = (function () {
       icon: '🏰',
       recommendedMultiplier: 5,
       requiredSession: 5,
+      unlockStars: 9,
+      recommendedGearTier: 4,
       subtitle: 'Knight slimes, baby wyverns & Grand Dragon Ignis!',
       unlockedByDefault: false,
       palette: {

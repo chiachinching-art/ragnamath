@@ -40,6 +40,13 @@ Gate: weak fact accuracy improves over 3 short sessions.
 - [x] Printable certificate, sticker album complete set
 - [x] PWA offline install prompt
 
+## Phase 6 — Equipment progression & less grind
+- [x] Gear tiers per map: sword/shield/boots/armour affecting gameplay (not cosmetics only)
+- [x] First upgrade affordable in 3-5 fights (20 coins); recommended gear tip, never hard gate
+- [x] Map unlock by total mastery stars (2/4/6/9), old session unlock preserved
+- [x] Save schema v2 migration for equipment slots
+- [ ] Playtest gate: Eeson buys first gear in one session and wants next map
+
 ## Rules for Muse / Antigravity
 - Pull latest before editing; one agent edits a branch at a time
 - Update HANDOFF.md every handoff: done, tests, next task, files touched

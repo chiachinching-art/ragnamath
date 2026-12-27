@@ -16,7 +16,7 @@ window.StarlightUI = (function () {
   let activeMath = null;
   let activeSpellTab = 'quick';
   let activeAlbumFilter = 'all';
-  let activeShopCategory = 'cape';
+  let activeShopCategory = 'sword';
   let practiceState = null;
   let toastTimer = null;
   let resetConfirmTimer = null;
@@ -749,19 +749,21 @@ window.StarlightUI = (function () {
       window.StarlightBiomes.getBiomeList().forEach((b) => {
         const isCurrent = b.id === activeBiomeId;
         const unlocked = MathEngine.isBiomeUnlocked ? MathEngine.isBiomeUnlocked(b) : true;
-        const reqMult = Math.max(1, (b.requiredSession || b.order || 1) - 1);
+        const reqStars = b.unlockStars != null ? b.unlockStars : 0;
+        const gearTip = window.StarlightShop && window.StarlightShop.getRecommendedGear ? window.StarlightShop.getRecommendedGear(b).label : '';
         const btn = document.createElement('button');
         btn.type = 'button';
         btn.className = `biome-pill-btn${isCurrent ? ' active' : ''}${unlocked ? '' : ' locked'}`;
         btn.dataset.biomeId = b.id;
+        btn.title = gearTip;
         btn.disabled = !unlocked;
         btn.innerHTML = `
           <span class="biome-pill-icon">${unlocked ? b.icon : '🔒'}</span>
           <span class="biome-pill-info">
             <span class="biome-pill-name">${b.name}</span>
-            <span class="biome-pill-sub">Map ${b.order} · ×${b.recommendedMultiplier} Focus</span>
+            <span class="biome-pill-sub">Map ${b.order} · ×${b.recommendedMultiplier} Focus${b.recommendedGearTier ? ` · Gear Tier ${b.recommendedGearTier} tip` : ''}</span>
           </span>
-          <span class="biome-pill-tag">${isCurrent ? 'HERE' : unlocked ? 'GO ▶' : `Clear ×${reqMult}`}</span>
+          <span class="biome-pill-tag">${isCurrent ? 'HERE' : unlocked ? 'GO ▶' : `⭐ ${reqStars} stars`}</span>
         `;
         if (unlocked) {
           btn.addEventListener('click', () => {
@@ -1535,6 +1537,11 @@ window.StarlightUI = (function () {
       const eqHat = Shop.getItem('hat', st.equipped.hat) || Shop.getItem('hat', 'default');
       const eqPet = Shop.getItem('pet', st.equipped.pet) || Shop.getItem('pet', 'pet_dragon');
       const eqSparky = Shop.getItem('sparky', st.equipped.sparky) || Shop.getItem('sparky', 'default');
+      const eqShield = Shop.getItem('shield', st.equipped.shield) || Shop.getItem('shield', 'default');
+      const eqBoots = Shop.getItem('boots', st.equipped.boots) || Shop.getItem('boots', 'default');
+      const eqArmour = Shop.getItem('armour', st.equipped.armour) || Shop.getItem('armour', 'default');
+      const gear = Shop.getGearStats ? Shop.getGearStats() : null;
+      const nextTip = Shop.getRecommendedGear && gs ? Shop.getRecommendedGear(gs.biomeId).label : '';
       els.shopLoadoutBar.innerHTML = `
         <span class="loadout-chip">🧥 ${eqCape ? eqCape.name : 'Classic'}</span>
         <span class="loadout-chip">🪽 ${eqWing ? eqWing.name : 'None'}</span>
@@ -1542,6 +1549,11 @@ window.StarlightUI = (function () {
         <span class="loadout-chip">👑 ${eqHat ? eqHat.name : 'Headband'}</span>
         <span class="loadout-chip">🐾 ${eqPet ? eqPet.name : 'Sparky'}</span>
         <span class="loadout-chip">✨ ${eqSparky ? eqSparky.name : 'Natural'}</span>
+        <span class="loadout-chip">🛡️ ${eqShield ? eqShield.name : 'Shield'}</span>
+        <span class="loadout-chip">👟 ${eqBoots ? eqBoots.name : 'Boots'}</span>
+        <span class="loadout-chip">🍃 ${eqArmour ? eqArmour.name : 'Armour'}</span>
+        ${gear ? `<span class="loadout-chip gear-power-chip">⭐ Gear Tier ${gear.gearTier} · ⚔️${gear.swordPower} 🛡️-${gear.damageReductionPct}% 👟+${gear.speedPct}% ❤️+${gear.maxHpBonus}</span>` : ''}
+        ${nextTip ? `<span class="loadout-chip gear-tip-chip">${nextTip}</span>` : ''}
         <span class="loadout-chip">🪄 ${st.consumables.fiftyFifty || 0} Wands</span>
       `;
     }
@@ -1559,6 +1571,7 @@ window.StarlightUI = (function () {
       const owned = Shop.isOwned(it.id, it.category);
       const equipped = Shop.isEquipped(it.category, it.id);
       const canAfford = st.coins >= it.price;
+      const mapLocked = Shop.isItemMapUnlocked ? !Shop.isItemMapUnlocked(it) : false;
 
       const card = document.createElement('div');
       card.className = `shop-item-card${equipped ? ' equipped' : owned ? ' owned' : ''}`;
@@ -1582,6 +1595,9 @@ window.StarlightUI = (function () {
       } else if (owned) {
         btnLabel = 'Equip ▶';
         btnCls = 'btn-orange';
+      } else if (mapLocked) {
+        btnLabel = '🔒 Explore map first';
+        disabled = true;
       } else {
         disabled = !canAfford;
       }
@@ -1589,6 +1605,7 @@ window.StarlightUI = (function () {
       card.innerHTML = `
         ${buildShopItemVisualHtml(it)}
         <div class="shop-item-name">${it.name}</div>
+        ${it.tier ? `<div class="shop-item-tier">⭐ Tier ${it.tier} Gear</div>` : ''}
         <div class="shop-item-desc">${it.desc}</div>
         <button type="button" class="glossy-btn ${btnCls} btn-small shop-action-btn" ${disabled ? 'disabled' : ''}>${btnLabel}</button>
       `;
@@ -1605,6 +1622,7 @@ window.StarlightUI = (function () {
               const col = (it.visual && (it.visual.sparkle || it.visual.sparkleColor || it.visual.trailColor || it.visual.color || it.visual.slashColor)) || '#ffe866';
               window.StarlightEntities.spawnSparkles(gs, target.x, target.y, col, 22, 0.12);
             }
+            if (gs && window.StarlightEntities && window.StarlightEntities.applyEquipment) window.StarlightEntities.applyEquipment(gs);
             showToast(`✨ Equipped ${it.name}! Look at your Hero & Pet!`);
             renderShopModal();
           }
@@ -1625,6 +1643,7 @@ window.StarlightUI = (function () {
                 ? `⭐ Collected ${it.name}! View it in your Sticker Album!`
                 : `🎉 Unlocked & Equipped ${it.name}!`
             );
+            if (gs && window.StarlightEntities && window.StarlightEntities.applyEquipment) window.StarlightEntities.applyEquipment(gs);
             renderShopModal();
           } else {
             Audio.wrongBonk();

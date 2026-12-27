@@ -248,6 +248,28 @@ window.StarlightEntities = (function () {
     return state;
   }
 
+
+  function getGearStats() {
+    if (typeof window !== 'undefined' && window.StarlightShop && window.StarlightShop.getGearStats) {
+      return window.StarlightShop.getGearStats();
+    }
+    return { swordPower: 0, guard: 0, damageReductionPct: 0, speedPct: 0, maxHpBonus: 0, petPower: 1, gearTier: 0 };
+  }
+
+  // Re-apply equipped gear to a live hero (after buying/equipping in the shop).
+  function applyEquipment(state) {
+    if (!state || !state.hero) return null;
+    const h = state.hero;
+    const gear = getGearStats();
+    const oldMax = h.maxHp || 120;
+    h.gear = gear;
+    h.maxHp = 120 + (Math.max(1, h.level || 1) - 1) * 20 + gear.maxHpBonus;
+    if (h.maxHp > oldMax) h.hp = Math.min(h.maxHp, (h.hp || oldMax) + (h.maxHp - oldMax));
+    else h.hp = Math.min(h.hp || h.maxHp, h.maxHp);
+    h.speed = 0.105 * (1 + gear.speedPct / 100);
+    return gear;
+  }
+
   function applySavedHero(state) {
     if (!state || !state.hero) return;
     const store = typeof window !== 'undefined' && window.StarlightStorage ? window.StarlightStorage : null;
@@ -261,6 +283,8 @@ window.StarlightEntities = (function () {
     h.coins = Math.max(0, Number(saved.coins) || 0);
     h.starCards = Math.max(0, Number(saved.starCards) || 0);
     h.maxHp = 120 + (h.level - 1) * 20;
+    h.hp = h.maxHp;
+    applyEquipment(state);
     h.hp = h.maxHp;
   }
 
@@ -590,8 +614,9 @@ window.StarlightEntities = (function () {
     if (isFinisher) {
       p.happyFlipTimer = 0.7;
       p.cheer = { text: (petSpec && petSpec.cheer) || 'Yay! ✨', timer: 2.6 };
-      spawnLoot(state, monster.x, monster.y, 'coin', 1);
-      addPopup(state, p.x, p.y - 0.06, `🐾 ${petName} Team Assist! +1🪙`, col, 1.12);
+      const petBonus = Math.max(1, getGearStats().petPower || 1);
+      spawnLoot(state, monster.x, monster.y, 'coin', petBonus);
+      addPopup(state, p.x, p.y - 0.06, `🐾 ${petName} Team Assist! +${petBonus}🪙`, col, 1.12);
     } else {
       p.cheer = { text: `${moveName}!`, timer: 1.1 };
     }
@@ -623,9 +648,11 @@ window.StarlightEntities = (function () {
         m.hp = Math.max(1, Math.round(m.maxHp * remainFrac));
       }
       m.hitFlash = 0.18;
-      m.knockX = Math.cos(ang) * (opts.knockScale || 0.032);
-      m.knockY = Math.sin(ang) * (opts.knockScale || 0.032);
-      if (opts.stunSec) m.stunTimer = Math.max(m.stunTimer || 0, opts.stunSec);
+      const swordPower = getGearStats().swordPower || 0;
+      const knock = opts.knockScale || 0.032 + swordPower * 0.006;
+      m.knockX = Math.cos(ang) * knock;
+      m.knockY = Math.sin(ang) * knock;
+      m.stunTimer = Math.max(m.stunTimer || 0, opts.stunSec || swordPower * 0.12);
       m.emote = {
         text: opts.emote || (m.behavior === 'hop' ? '💧' : '!'),
         timer: 0.75,
@@ -752,6 +779,8 @@ window.StarlightEntities = (function () {
     if (m.speedCritCharged) {
       spawnLoot(state, m.x, m.y, 'coin', 5);
     }
+    const swordBonus = getGearStats().swordPower || 0;
+    if (swordBonus > 0) spawnLoot(state, m.x, m.y, 'coin', swordBonus);
 
     const wasBoss = !!m.isBoss;
     killMonster(state, m);
@@ -802,7 +831,7 @@ window.StarlightEntities = (function () {
       h.facing = crate.x >= h.x ? 1 : -1;
       addSlash(state, h.x, h.y, ang, 0.072, h.feverTimer > 0, false);
       Audio.swordSwing();
-      damageCrate(state, crate, 25);
+      damageCrate(state, crate, 25 + (getGearStats().swordPower || 0) * 5);
       return { hit: true, isFinisher: false, crateHit: true };
     }
 
@@ -1204,7 +1233,7 @@ window.StarlightEntities = (function () {
       h.xp -= h.xpNext;
       h.level += 1;
       h.xpNext = Math.round(h.xpNext * 1.35);
-      h.maxHp += 20;
+      h.maxHp = 120 + (h.level - 1) * 20 + (getGearStats().maxHpBonus || 0);
       h.hp = h.maxHp;
       h.mp = h.maxMp;
       Audio.levelUp();
@@ -1842,6 +1871,8 @@ window.StarlightEntities = (function () {
     const h = state.hero;
     if (h.bounceArc) return;
     let finalDmg = Math.round(dmg);
+    const gearReduction = (getGearStats().damageReductionPct || 0) / 100;
+    if (gearReduction > 0) finalDmg = Math.max(1, Math.round(finalDmg * (1 - gearReduction)));
     if (h.shieldTimer > 0) finalDmg = Math.max(1, Math.round(finalDmg * 0.35));
     h.hp = Math.max(1, h.hp - finalDmg);
     h.hitFlash = 0.16;
@@ -3702,6 +3733,9 @@ window.StarlightEntities = (function () {
     ACTION_SKILLS,
     createGameState,
     applySavedHero,
+    applyEquipment,
+    getGearStats,
+    hitHero,
     syncHeroToStorage,
     spawnStageSquad,
     getChargedMonster,
