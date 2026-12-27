@@ -199,6 +199,8 @@ window.StarlightUI = (function () {
       copySaveCodeBtn: document.getElementById('copySaveCodeBtn'),
       importSaveCodeBtn: document.getElementById('importSaveCodeBtn'),
       saveStatusText: document.getElementById('saveStatusText'),
+      pwaStatusText: document.getElementById('pwaStatusText'),
+      pwaInstallBtn: document.getElementById('pwaInstallBtn'),
       resetProgressBtn: document.getElementById('resetProgressBtn'),
       openParentReportBtn: document.getElementById('openParentReportBtn'),
       parentModal: document.getElementById('parentModal'),
@@ -974,6 +976,27 @@ window.StarlightUI = (function () {
     }
   }
 
+  function updatePwaStatusUi() {
+    if (!window.StarlightPWA) return;
+    const st = window.StarlightPWA.getStatus();
+    if (els.pwaInstallBtn) {
+      els.pwaInstallBtn.classList.toggle('hidden', !st.canInstall);
+    }
+    if (els.pwaStatusText) {
+      if (st.installed) {
+        els.pwaStatusText.textContent = '✅ Installed as an App — Ready for offline play!';
+      } else if (st.canInstall) {
+        els.pwaStatusText.textContent = '📲 Install Starlight Meadows on your device for one-tap offline play!';
+      } else if (st.iosHint) {
+        els.pwaStatusText.textContent = '📱 On iPad/iPhone: tap Share ↑ then "Add to Home Screen" for offline play!';
+      } else if (st.swRegistered) {
+        els.pwaStatusText.textContent = '✅ Offline cache active — works even without Wi-Fi!';
+      } else {
+        els.pwaStatusText.textContent = '💡 Works in any browser; use Chrome/Edge/Safari to install offline.';
+      }
+    }
+  }
+
   function openSettings(isDebugOn) {
     closeAllOverlays();
     els.settingsModal.classList.remove('hidden');
@@ -992,6 +1015,7 @@ window.StarlightUI = (function () {
     els.settingsUnlockAllToggle.checked = !!MathEngine.getSessionProgress().unlockAll;
     if (els.saveCodeInput) els.saveCodeInput.value = '';
     setSaveStatus('');
+    updatePwaStatusUi();
     disarmResetConfirm();
   }
 
@@ -2034,6 +2058,18 @@ window.StarlightUI = (function () {
         const text = els.saveCodeInput ? els.saveCodeInput.value.trim() : '';
         applyImportedSaveText(text);
       });
+    }
+
+    if (els.pwaInstallBtn) {
+      els.pwaInstallBtn.addEventListener('click', async () => {
+        if (!window.StarlightPWA) return;
+        const res = await window.StarlightPWA.triggerInstall();
+        updatePwaStatusUi();
+        if (res.ok) showToast('📲 Starlight Meadows installed for offline play!');
+      });
+    }
+    if (window.StarlightPWA && window.StarlightPWA.subscribe) {
+      window.StarlightPWA.subscribe(() => updatePwaStatusUi());
     }
 
     els.resetProgressBtn.addEventListener('click', () => {

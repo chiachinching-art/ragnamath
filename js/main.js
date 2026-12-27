@@ -535,6 +535,9 @@
     setupJoystick();
     setupCanvasInput();
     setupKeyboard();
+    if (window.StarlightPWA && window.StarlightPWA.init) {
+      window.StarlightPWA.init();
+    }
 
     try {
       await Assets.loadAll((done, total, key) => UI.setLoadingProgress(done, total, key));
@@ -575,6 +578,7 @@
       voice: window.StarlightVoice,
       parent: window.StarlightParent,
       certificate: window.StarlightCertificate,
+      pwa: window.StarlightPWA,
       storage: Storage,
       world: World,
       missions: Missions,

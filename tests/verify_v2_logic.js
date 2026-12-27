@@ -1308,5 +1308,49 @@ test('Printable Certificate & Complete Sticker Album: 10-sticker set completion,
   assert.ok(svg.includes('December 27, 2026'), 'SVG must include date');
 });
 
+// ---------------- Phase 5: PWA Offline Service Worker & Install Prompt ----------------
+test('PWA Offline & Install Prompt: valid manifest, verified sw.js precache paths & graceful install lifecycle', () => {
+  // 1. manifest.json is valid and references existing icon
+  const manifest = JSON.parse(fs.readFileSync(path.join(root, 'manifest.json'), 'utf8'));
+  assert.strictEqual(manifest.start_url, './index.html');
+  assert.ok(Array.isArray(manifest.icons) && manifest.icons.length >= 1);
+  const iconRel = manifest.icons[0].src.replace(/^\.\//, '');
+  assert.ok(fs.existsSync(path.join(root, iconRel)), `Manifest icon missing: ${iconRel}`);
+
+  // 2. sw.js precaches only existing local files and stays under 2MB total initial budget
+  const swSrc = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
+  const precacheMatch = swSrc.match(/const CORE_PRECACHE = \[([\s\S]*?)\];/);
+  assert.ok(precacheMatch, 'sw.js must define CORE_PRECACHE');
+  const entries = Array.from(precacheMatch[1].matchAll(/'([^']+)'/g)).map((m) => m[1]);
+  assert.ok(entries.length >= 20, `Expected full app shell in CORE_PRECACHE, got ${entries.length}`);
+  let totalBytes = 0;
+  entries.forEach((rel) => {
+    if (rel === './') return;
+    const diskPath = path.join(root, rel.replace(/^\.\//, ''));
+    assert.ok(fs.existsSync(diskPath), `Missing file in sw.js CORE_PRECACHE: ${rel}`);
+    totalBytes += fs.statSync(diskPath).size;
+  });
+  assert.ok(totalBytes < 2 * 1024 * 1024, `Initial precache ${totalBytes}B must stay < 2MB`);
+
+  // 3. StarlightPWA handles beforeinstallprompt -> triggerInstall -> installed cleanly
+  const sb = createSandbox();
+  loadScript(sb, 'js/pwa.js');
+  const PWA = sb.StarlightPWA;
+  assert.strictEqual(PWA.getStatus().canInstall, false);
+
+  let prompted = false;
+  let prevented = false;
+  PWA.handleBeforeInstallPrompt({
+    preventDefault() { prevented = true; },
+    prompt() { prompted = true; return Promise.resolve(); },
+    userChoice: Promise.resolve({ outcome: 'accepted' }),
+  });
+  assert.strictEqual(prevented, true);
+  assert.strictEqual(PWA.getStatus().canInstall, true);
+  PWA.handleAppInstalled();
+  assert.strictEqual(PWA.getStatus().installed, true);
+  assert.strictEqual(PWA.getStatus().canInstall, false);
+});
+
 console.log(`SUMMARY: ${passed} passed, ${failed} failed`);
 if (failed > 0) process.exit(1);

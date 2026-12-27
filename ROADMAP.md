@@ -38,7 +38,7 @@ Gate: weak fact accuracy improves over 3 short sessions.
 - [x] Mushroom Forest, Crystal Cave, Dragon Castle
 - [x] Division reverse quests
 - [x] Printable certificate, sticker album complete set
-- [ ] PWA offline install prompt
+- [x] PWA offline install prompt
 
 ## Rules for Muse / Antigravity
 - Pull latest before editing; one agent edits a branch at a time

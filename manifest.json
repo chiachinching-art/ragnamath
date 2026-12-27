@@ -1,8 +1,10 @@
 {
-  "name": "Starlight Meadows — Windmill Meadow",
+  "id": "./",
+  "name": "Starlight Meadows — Kids Math Adventure RPG",
   "short_name": "Starlight Math",
-  "description": "Original cel-shaded 2D Action Math RPG for primary school kids in Windmill Meadow.",
+  "description": "Original cel-shaded 2D Action Math RPG across 5 worlds for primary school kids — works offline!",
   "start_url": "./index.html",
+  "scope": "./",
   "display": "fullscreen",
   "orientation": "landscape",
   "background_color": "#4f8d48",
