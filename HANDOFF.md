@@ -90,6 +90,14 @@ See [`AGENTS.md`](AGENTS.md) for the full always-on game development & session h
 - **PWA:** Cache bumped `starlight-meadows-v10 → v11` (`sw.js`).
 - **Verification:** `37 passed, 0 failed` (`node tests/verify_v2_logic.js`), `node --check` clean on modified JS + `sw.js`, HTTP smoke 200 for index/manifest/sw/main/css. Visual smoke could not run in this workspace (no Chrome/Edge executable); needs desktop `1280×720` + mobile landscape `844×390` browser playtest before merge.
 
+
+## Start Page (local, not pushed)
+- **Title screen:** Landscape-only start page over meadow title art with hero, Sparky, Owl Sage and acorn monster; game world/HUD pause behind it and portrait rotate gate stays above it (`index.html`, `css/style.css`, `js/ui.js`, `js/main.js`).
+- **Menu:** Continue/Start Adventure, New Game, How to Play, Parent and Settings. Parent/Settings return to the start page when closed; Settings also has a Start Page button for later profile switching.
+- **Profile picker & summary:** All 3 local slots are selectable before play, showing avatar/name/level/stars or New Hero; active summary shows map, ×/÷ session, resume stage, stars, coins and star cards. Continue preserves the selected save and resume state; profile/import/reset session reload now passes saved resume/quest mode (`js/storage.js`, `js/ui.js`, `js/main.js`).
+- **New Game guard:** Fresh profiles enter immediately. Erasing a progressed selected profile requires the configured Parent PIN, or an adult multiplication check when no PIN is configured; warning states other player slots stay safe. Storage `hasProgress()` and richer `listProfiles()` summaries support this without a save-schema change.
+- **PWA/tests:** Cache bumped `starlight-meadows-v11 → v12`; visual smoke now captures the start page first at desktop/mobile landscape and then closes it for HUD screens. Verification: `38 passed, 0 failed` (`node tests/verify_v2_logic.js`), `node --check` clean on modified JS/`sw.js`/visual smoke, HTTP smoke 200 for index/CSS/JS/title art. Visual smoke could not run in this workspace (no Chrome/Edge executable); needs desktop `1280×720` + mobile landscape `844×390` browser playtest before merge.
+
 ## Next Steps / Playtest Notes
 - Verified on `main`: `36 passed, 0 failed` (`node tests/verify_v2_logic.js`), `node --check` clean on modified JS files, and `node tests/visual_smoke.js` passed (`16 screenshots captured, 0 issue(s)`) at both `1280×720` and `844×390`.
 - Suggested next playtest: end-to-end Map 1 → Map 2 Victory auto-advance and multi-profile sibling switching on a tablet/phone.

@@ -51,6 +51,8 @@ window.StarlightUI = (function () {
   let resetConfirmTimer = null;
   let resetConfirmArmed = false;
   let activeAdultChallenge = null;
+  let startAdultChallenge = null;
+  let startReadyTimer = null;
   let onSwitchSessionCb = null;
   let onDebugToggledCb = null;
   let onActionSkillCb = null;
@@ -88,6 +90,25 @@ window.StarlightUI = (function () {
       loadingBarFill: document.getElementById('loadingBarFill'),
       loadingStatus: document.getElementById('loadingStatus'),
       rotateOverlay: document.getElementById('rotateOverlay'),
+      startPage: document.getElementById('startPage'),
+      startSummary: document.getElementById('startSummary'),
+      startProfileGrid: document.getElementById('startProfileGrid'),
+      startContinueBtn: document.getElementById('startContinueBtn'),
+      startNewGameBtn: document.getElementById('startNewGameBtn'),
+      startHowBtn: document.getElementById('startHowBtn'),
+      startParentBtn: document.getElementById('startParentBtn'),
+      startSettingsBtn: document.getElementById('startSettingsBtn'),
+      startHowPanel: document.getElementById('startHowPanel'),
+      startHowCloseBtn: document.getElementById('startHowCloseBtn'),
+      startHowDoneBtn: document.getElementById('startHowDoneBtn'),
+      startNewPanel: document.getElementById('startNewPanel'),
+      startNewWarning: document.getElementById('startNewWarning'),
+      startAdultPrompt: document.getElementById('startAdultPrompt'),
+      startAdultInput: document.getElementById('startAdultInput'),
+      startNewError: document.getElementById('startNewError'),
+      startNewCancelBtn: document.getElementById('startNewCancelBtn'),
+      startNewConfirmBtn: document.getElementById('startNewConfirmBtn'),
+      openStartPageBtn: document.getElementById('openStartPageBtn'),
       hudLayer: document.getElementById('hudLayer'),
 
       hudLevelBadge: document.getElementById('hudLevelBadge'),
@@ -2173,6 +2194,178 @@ window.StarlightUI = (function () {
     }
   }
 
+
+  /* ---------- Start Page / Title Screen ---------- */
+  function escapeStartText(value) {
+    return String(value == null ? '' : value).replace(/[&<>"']/g, (c) => ({
+      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+    }[c]));
+  }
+
+  function isStartPageOpen() {
+    return !!(els.startPage && !els.startPage.classList.contains('hidden'));
+  }
+
+  function renderStartPage() {
+    const Store = window.StarlightStorage;
+    if (!Store || !els.startPage) return;
+    const save = Store.getSave();
+    const profiles = Store.listProfiles ? Store.listProfiles() : [];
+    const active = profiles.find((p) => p.active) || profiles[0] || {};
+    const sessions = (save.math && save.math.sessions) || {};
+    const biomeId = (save.resume && save.resume.biomeId) || sessions.activeBiome || 'windmill_meadow';
+    const biome = window.StarlightBiomes && window.StarlightBiomes.getBiome
+      ? window.StarlightBiomes.getBiome(biomeId) : null;
+    const multiplier = (save.resume && save.resume.multiplier) || sessions.activeSession || 1;
+    const mode = ((save.resume && save.resume.questMode) || sessions.questMode) === 'divide' ? '÷' : '×';
+    const stage = save.resume ? ` · Stage ${Math.min(5, (save.resume.stageIndex || 0) + 1)}/5` : '';
+    const progress = Store.hasProgress ? Store.hasProgress(save) : !!active.hasProgress;
+    const name = escapeStartText((save.hero && save.hero.name) || active.name || 'Star Knight');
+    const avatar = escapeStartText((save.profile && save.profile.avatar) || active.avatar || '⚔️');
+    if (els.startSummary) {
+      els.startSummary.innerHTML = progress
+        ? `${avatar} <strong>${name}</strong> · Lv ${active.level || 1}<br />${biome ? `${biome.icon} ${escapeStartText(biome.name)}` : '🌻 Windmill Meadow'} · ${mode}${multiplier}${stage}<br />⭐ ${active.totalStars || 0} stars · 🪙 ${active.coins || 0} coins · 🃏 ${active.starCards || 0} cards`
+        : `${avatar} <strong>${name}</strong> is ready!<br />🌻 Windmill Meadow · ×1<br />A brand-new adventure is waiting.`;
+    }
+    if (els.startContinueBtn && !els.startContinueBtn.disabled) {
+      els.startContinueBtn.textContent = progress ? '▶ Continue Adventure' : '▶ Start Adventure';
+    }
+    if (els.startProfileGrid) {
+      els.startProfileGrid.innerHTML = '';
+      profiles.forEach((profile) => {
+        const card = document.createElement('button');
+        card.type = 'button';
+        card.className = `start-profile-card${profile.active ? ' active' : ''}`;
+        card.dataset.startProfile = String(profile.id);
+        card.setAttribute('aria-pressed', profile.active ? 'true' : 'false');
+        card.innerHTML = `
+          <span class="start-profile-avatar">${escapeStartText(profile.avatar)}</span>
+          <span class="start-profile-name">${escapeStartText(profile.name)}</span>
+          <span class="start-profile-meta">${profile.hasProgress ? `Lv ${profile.level} · ⭐ ${profile.totalStars}` : 'New hero'}</span>`;
+        card.addEventListener('click', () => switchStartProfile(profile.id));
+        els.startProfileGrid.appendChild(card);
+      });
+    }
+  }
+
+  function waitForStartSessionReady() {
+    const Store = window.StarlightStorage;
+    if (!Store || !els.startContinueBtn) return;
+    if (startReadyTimer) clearInterval(startReadyTimer);
+    els.startContinueBtn.disabled = true;
+    els.startContinueBtn.textContent = '⏳ Loading Hero…';
+    let tries = 0;
+    startReadyTimer = setInterval(() => {
+      tries += 1;
+      const save = Store.getSave();
+      const sessions = (save.math && save.math.sessions) || {};
+      const gs = getGameStateCb ? getGameStateCb() : null;
+      const ready = gs && gs.mission && gs.hero &&
+        gs.biomeId === (sessions.activeBiome || 'windmill_meadow') &&
+        gs.mission.multiplier === (sessions.activeSession || 1) &&
+        gs.hero.level === ((save.hero && save.hero.level) || 1) &&
+        gs.hero.coins === ((save.hero && save.hero.coins) || 0);
+      if (ready || tries >= 50) {
+        clearInterval(startReadyTimer);
+        startReadyTimer = null;
+        els.startContinueBtn.disabled = false;
+        renderStartPage();
+      }
+    }, 100);
+  }
+
+  function switchStartProfile(profileId) {
+    const Store = window.StarlightStorage;
+    if (!Store || !Store.switchProfile) return;
+    if (Store.getActiveProfileId && Store.getActiveProfileId() === profileId) return;
+    closeStartPanels();
+    Store.switchProfile(profileId);
+    Audio.hintChime();
+    renderStartPage();
+    waitForStartSessionReady();
+  }
+
+  function closeStartPanels() {
+    if (els.startHowPanel) els.startHowPanel.classList.add('hidden');
+    if (els.startNewPanel) els.startNewPanel.classList.add('hidden');
+    if (els.startNewError) els.startNewError.textContent = '';
+    if (els.startAdultInput) els.startAdultInput.value = '';
+    startAdultChallenge = null;
+  }
+
+  function openStartPage() {
+    closeAllOverlays();
+    closeStartPanels();
+    renderStartPage();
+    if (els.startPage) els.startPage.classList.remove('hidden');
+    if (els.startContinueBtn) els.startContinueBtn.focus();
+  }
+
+  function closeStartPage() {
+    closeStartPanels();
+    if (els.startPage) els.startPage.classList.add('hidden');
+  }
+
+  function enterFromStartPage() {
+    Audio.unlock();
+    closeStartPage();
+    const save = window.StarlightStorage ? window.StarlightStorage.getSave() : null;
+    const name = save && save.hero && save.hero.name ? save.hero.name : 'Star Knight';
+    showToast(`🌟 Welcome, ${name}! Your adventure continues!`);
+  }
+
+  function openStartNewGame() {
+    const Store = window.StarlightStorage;
+    if (!Store) return;
+    closeStartPanels();
+    const save = Store.getSave();
+    const progress = Store.hasProgress ? Store.hasProgress(save) : false;
+    if (!progress) {
+      enterFromStartPage();
+      return;
+    }
+    const name = (save.hero && save.hero.name) || 'Star Knight';
+    const hasPin = !!(window.StarlightParent && window.StarlightParent.hasCustomPin());
+    startAdultChallenge = hasPin || !window.StarlightParent
+      ? null
+      : window.StarlightParent.generateAdultChallenge();
+    if (els.startNewWarning) {
+      els.startNewWarning.textContent = `This erases only ${name}'s progress, coins, stars and gear. Other player slots stay safe.`;
+    }
+    if (els.startAdultPrompt) {
+      els.startAdultPrompt.textContent = hasPin
+        ? 'Grown-up Check: Enter the Parent PIN'
+        : (startAdultChallenge ? startAdultChallenge.prompt : 'Grown-up confirmation required');
+    }
+    if (els.startAdultInput) {
+      els.startAdultInput.placeholder = hasPin ? 'Parent PIN' : 'Adult answer';
+      els.startAdultInput.maxLength = hasPin ? 4 : 6;
+    }
+    if (els.startNewPanel) els.startNewPanel.classList.remove('hidden');
+    if (els.startAdultInput) els.startAdultInput.focus();
+  }
+
+  function confirmStartNewGame() {
+    const Store = window.StarlightStorage;
+    if (!Store || !els.startAdultInput) return;
+    const hasPin = !!(window.StarlightParent && window.StarlightParent.hasCustomPin());
+    const ok = hasPin
+      ? window.StarlightParent.verifyPin(els.startAdultInput.value)
+      : !!(window.StarlightParent && window.StarlightParent.verifyAdultAnswer(startAdultChallenge, els.startAdultInput.value));
+    if (!ok) {
+      if (els.startNewError) els.startNewError.textContent = hasPin
+        ? 'That Parent PIN is not correct. Your game is safe.'
+        : 'Check the grown-up answer and try again. Your game is safe.';
+      Audio.wrongBonk();
+      return;
+    }
+    Store.resetSave();
+    closeStartPanels();
+    renderStartPage();
+    waitForStartSessionReady();
+    showToast('🌱 New adventure ready! Good luck, hero!');
+  }
+
   /* ---------- Hero Profile & Local Kid Slots Modal ---------- */
   function openProfileModal() {
     closeAllOverlays();
@@ -2275,6 +2468,7 @@ window.StarlightUI = (function () {
   function isModalOpen() {
     return (
       isPortrait() ||
+      isStartPageOpen() ||
       (els.chestRewardModal && !els.chestRewardModal.classList.contains('hidden')) ||
       (els.spellbookModal && !els.spellbookModal.classList.contains('hidden')) ||
       (els.settingsModal && !els.settingsModal.classList.contains('hidden')) ||
@@ -2729,6 +2923,28 @@ window.StarlightUI = (function () {
 
     devModeEnabled = loadDevModeFlag();
     saveDevModeFlag(devModeEnabled);
+    renderStartPage();
+    if (els.startContinueBtn) els.startContinueBtn.addEventListener('click', enterFromStartPage);
+    if (els.startNewGameBtn) els.startNewGameBtn.addEventListener('click', openStartNewGame);
+    if (els.startHowBtn) {
+      els.startHowBtn.addEventListener('click', () => {
+        closeStartPanels();
+        if (els.startHowPanel) els.startHowPanel.classList.remove('hidden');
+        Audio.hintChime();
+      });
+    }
+    if (els.startHowCloseBtn) els.startHowCloseBtn.addEventListener('click', closeStartPanels);
+    if (els.startHowDoneBtn) els.startHowDoneBtn.addEventListener('click', enterFromStartPage);
+    if (els.startParentBtn) els.startParentBtn.addEventListener('click', openParentModal);
+    if (els.startSettingsBtn) els.startSettingsBtn.addEventListener('click', () => openSettings(devModeEnabled));
+    if (els.startNewCancelBtn) els.startNewCancelBtn.addEventListener('click', closeStartPanels);
+    if (els.startNewConfirmBtn) els.startNewConfirmBtn.addEventListener('click', confirmStartNewGame);
+    if (els.startAdultInput) {
+      els.startAdultInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') confirmStartNewGame();
+      });
+    }
+    if (els.openStartPageBtn) els.openStartPageBtn.addEventListener('click', openStartPage);
 
     els.muteBtn.textContent = Audio.isMuted() ? '🔇' : '🔊';
     if (els.bgmBtn && Audio.isBgmMuted) {
@@ -3541,6 +3757,10 @@ window.StarlightUI = (function () {
     closeParentModal,
     openProfileModal,
     closeProfileModal,
+    openStartPage,
+    closeStartPage,
+    renderStartPage,
+    isStartPageOpen,
     openChestRewardModal,
     closeChestRewardModal,
     isPortrait,

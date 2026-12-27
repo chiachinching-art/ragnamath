@@ -62,3 +62,10 @@ Gate: weak fact accuracy improves over 3 short sessions.
 - [x] Save v4 resume map/stage/position/chest after reload
 - [x] One-target clue arrow, chest reward modal, HIT grouping explanation
 - [ ] Browser playtest desktop + mobile landscape before merge
+
+## Phase 8 — Start page
+- [x] Landscape title art with hero, Sparky, Owl Sage and monster
+- [x] Continue, New Game, How to Play, Parent and Settings
+- [x] 3-profile picker with map/session/level/stars/coins summary
+- [x] New Game reset requires Parent PIN or adult math check; other profiles preserved
+- [ ] Browser playtest desktop + mobile landscape before merge
