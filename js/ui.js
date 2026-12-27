@@ -28,6 +28,7 @@ window.StarlightUI = (function () {
   let getGameStateCb = null;
   let shopPreviewRaf = 0;
   let shopTestSwingTimer = 0;
+  let shopEquipBurst = { timer: 0, target: 'hero', color: '#ffe866', cheer: '' };
   let shopPreviewLastTs = 0;
   let practiceFwRaf = 0;
   let practiceFwTimers = [];
@@ -1464,6 +1465,35 @@ window.StarlightUI = (function () {
       return `<div class="shop-item-icon"><svg viewBox="0 0 64 64" aria-hidden="true">${inner}</svg></div>`;
     }
 
+    if (it.category === 'shield' && it.visual) {
+      const col = it.visual.color || '#b57a45';
+      const rim = (it.tier || 0) >= 5 ? '#ffd447' : '#ffe999';
+      const svg = `<svg viewBox="0 0 64 64" aria-hidden="true">
+        <path d="M32 8 Q52 11 51 28 Q49 47 32 57 Q15 47 13 28 Q12 11 32 8 Z" fill="${rim}" stroke="#3b1907" stroke-width="3.5" stroke-linejoin="round"/>
+        <path d="M32 14 Q46 16 45 29 Q44 43 32 51 Q20 43 19 29 Q18 16 32 14 Z" fill="${col}"/>
+        <polygon points="32,22 39,32 32,42 25,32" fill="#ffffff" opacity="0.9"/>
+      </svg>`;
+      return `<div class="shop-item-icon">${svg}</div>`;
+    }
+    if (it.category === 'boots' && it.visual) {
+      const col = it.visual.color || '#8a6a4a';
+      const svg = `<svg viewBox="0 0 64 64" aria-hidden="true">
+        <path d="M22 14 L38 14 L38 36 L52 40 Q56 42 56 48 L56 52 L18 52 L18 38 L22 36 Z" fill="${col}" stroke="#3b1907" stroke-width="3.5" stroke-linejoin="round"/>
+        <rect x="20" y="14" width="20" height="8" rx="3" fill="#ffe999" stroke="#3b1907" stroke-width="2.5"/>
+        <path d="M18 30 L6 22 L12 32 L6 36 L18 36 Z" fill="#fff9d6" stroke="#3b1907" stroke-width="2.2" stroke-linejoin="round"/>
+      </svg>`;
+      return `<div class="shop-item-icon">${svg}</div>`;
+    }
+    if (it.category === 'armour' && it.visual) {
+      const col = it.visual.color || '#3b82d6';
+      const svg = `<svg viewBox="0 0 64 64" aria-hidden="true">
+        <path d="M16 14 L26 10 L32 16 L38 10 L48 14 L56 26 L46 32 L44 54 L20 54 L18 32 L8 26 Z" fill="${col}" stroke="#3b1907" stroke-width="3.5" stroke-linejoin="round"/>
+        <polygon points="32,22 40,28 38,40 32,45 26,40 24,28" fill="#ffe999" stroke="#3b1907" stroke-width="2.2"/>
+        <circle cx="32" cy="33" r="4" fill="#ffffff" opacity="0.9"/>
+      </svg>`;
+      return `<div class="shop-item-icon">${svg}</div>`;
+    }
+
     const swatchStyle =
       it.visual && (it.visual.color || it.visual.slashColor || it.visual.auraColor)
         ? `style="background:${it.visual.rainbow ? 'linear-gradient(135deg,#ff6b9d,#ffe052,#5ee7ff)' : it.visual.color || it.visual.slashColor || it.visual.auraColor}"`
@@ -1486,6 +1516,7 @@ window.StarlightUI = (function () {
       const dt = Math.min(0.05, Math.max(0.001, (now - shopPreviewLastTs) / 1000));
       shopPreviewLastTs = now;
       if (shopTestSwingTimer > 0) shopTestSwingTimer = Math.max(0, shopTestSwingTimer - dt);
+      if (shopEquipBurst.timer > 0) shopEquipBurst.timer = Math.max(0, shopEquipBurst.timer - dt);
       const pctx = els.shopPreviewCanvas.getContext('2d');
       if (pctx && window.StarlightEntities && window.StarlightEntities.drawShopPreview) {
         window.StarlightEntities.drawShopPreview(
@@ -1493,7 +1524,8 @@ window.StarlightUI = (function () {
           els.shopPreviewCanvas.width,
           els.shopPreviewCanvas.height,
           now / 1000,
-          shopTestSwingTimer
+          shopTestSwingTimer,
+          shopEquipBurst
         );
       }
       shopPreviewRaf = requestAnimationFrame(tick);
@@ -1618,10 +1650,16 @@ window.StarlightUI = (function () {
           if (res.ok) {
             Audio.hintChime();
             if (it.category === 'sword') shopTestSwingTimer = 0.36;
+            const burstCol = (it.visual && (it.visual.bladeColor || it.visual.sparkle || it.visual.sparkleColor || it.visual.trailColor || it.visual.color || it.visual.primary || it.visual.slashColor)) || '#ffe866';
+            shopEquipBurst = {
+              timer: 0.55,
+              target: it.category === 'sparky' || it.category === 'pet' ? 'pet' : 'hero',
+              color: burstCol,
+              cheer: it.category === 'pet' && it.visual && it.visual.cheer ? it.visual.cheer : '',
+            };
             if (gs && window.StarlightEntities && window.StarlightEntities.spawnSparkles) {
               const target = it.category === 'sparky' || it.category === 'pet' ? gs.pet : gs.hero;
-              const col = (it.visual && (it.visual.sparkle || it.visual.sparkleColor || it.visual.trailColor || it.visual.color || it.visual.slashColor)) || '#ffe866';
-              window.StarlightEntities.spawnSparkles(gs, target.x, target.y, col, 22, 0.12);
+              window.StarlightEntities.spawnSparkles(gs, target.x, target.y, burstCol, 22, 0.12);
             }
             if (gs && window.StarlightEntities && window.StarlightEntities.applyEquipment) window.StarlightEntities.applyEquipment(gs);
             const boostNote =
@@ -1638,10 +1676,18 @@ window.StarlightUI = (function () {
           if (res.ok) {
             Audio.chestOpen();
             if (it.category === 'sword') shopTestSwingTimer = 0.36;
+            const burstCol = (it.visual && (it.visual.bladeColor || it.visual.sparkle || it.visual.sparkleColor || it.visual.trailColor || it.visual.color || it.visual.primary || it.visual.slashColor)) || '#ffe866';
+            if (it.category !== 'consumable' && it.category !== 'sticker') {
+              shopEquipBurst = {
+                timer: 0.55,
+                target: it.category === 'sparky' || it.category === 'pet' ? 'pet' : 'hero',
+                color: burstCol,
+                cheer: it.category === 'pet' && it.visual && it.visual.cheer ? it.visual.cheer : '',
+              };
+            }
             if (gs && window.StarlightEntities && window.StarlightEntities.spawnSparkles && it.category !== 'consumable') {
               const target = it.category === 'sparky' || it.category === 'pet' ? gs.pet : gs.hero;
-              const col = (it.visual && (it.visual.sparkle || it.visual.sparkleColor || it.visual.trailColor || it.visual.color || it.visual.slashColor)) || '#ffe866';
-              window.StarlightEntities.spawnSparkles(gs, target.x, target.y, col, 26, 0.13);
+              window.StarlightEntities.spawnSparkles(gs, target.x, target.y, burstCol, 26, 0.13);
             }
             if (gs && window.StarlightEntities && window.StarlightEntities.applyEquipment) window.StarlightEntities.applyEquipment(gs);
             const boostNote =

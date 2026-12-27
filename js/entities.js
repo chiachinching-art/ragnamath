@@ -1535,7 +1535,7 @@ window.StarlightEntities = (function () {
         }
       }
 
-      // Cape sparkle trail while exploring
+      // Cape & Wing sparkle trails while exploring
       if (Math.hypot(h.vx, h.vy) > 0.08 && Math.random() < simDt * 12) {
         const shopVisWalk =
           typeof window !== 'undefined' && window.StarlightShop
@@ -1546,6 +1546,12 @@ window.StarlightEntities = (function () {
             ? `hsl(${Math.floor((state.time * 240) % 360)}, 95%, 65%)`
             : shopVisWalk.cape.sparkle || shopVisWalk.cape.color;
           spawnSparkles(state, h.x - h.facing * 0.014, h.y - 0.012, trailCol, 1, 0.03);
+        }
+        if (shopVisWalk && shopVisWalk.wing && shopVisWalk.wing.style && shopVisWalk.wing.style !== 'none') {
+          const wingCol = shopVisWalk.wing.rainbow
+            ? `hsl(${Math.floor((state.time * 260 + 90) % 360)}, 95%, 72%)`
+            : shopVisWalk.wing.sparkle || shopVisWalk.wing.primary || '#fff2a6';
+          spawnSparkles(state, h.x - h.facing * 0.018, h.y - 0.026, wingCol, 1, 0.032);
         }
       }
 
@@ -2418,6 +2424,47 @@ window.StarlightEntities = (function () {
       ctx.quadraticCurveTo(-facing * 26 * scale, -7 * scale + wave1 * 0.6, -facing * 12 * scale, -15 * scale);
       ctx.stroke();
     }
+
+    // Distinct cape cloth pattern (stars, snow, royal chevron)
+    if (capeVis.pattern === 'stars') {
+      const tw = 0.65 + 0.35 * Math.sin(time * 5.2);
+      ctx.fillStyle = capeVis.trim || '#fff080';
+      ctx.globalAlpha = tw;
+      [
+        { px: -facing * 24 * scale, py: -28 * scale + wave1 * 0.5, r: 3.1 * scale },
+        { px: -facing * 32 * scale, py: -18 * scale + wave2 * 0.6, r: 2.3 * scale },
+      ].forEach((s) => {
+        ctx.beginPath();
+        ctx.moveTo(s.px, s.py - s.r);
+        ctx.lineTo(s.px + s.r * 0.38, s.py);
+        ctx.lineTo(s.px, s.py + s.r);
+        ctx.lineTo(s.px - s.r * 0.38, s.py);
+        ctx.closePath();
+        ctx.fill();
+      });
+    } else if (capeVis.pattern === 'snow') {
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 1.2 * scale;
+      ctx.globalAlpha = 0.85;
+      const sx = -facing * 27 * scale;
+      const sy = -24 * scale + wave1 * 0.55;
+      const r = 3.2 * scale;
+      ctx.beginPath();
+      ctx.moveTo(sx - r, sy); ctx.lineTo(sx + r, sy);
+      ctx.moveTo(sx, sy - r); ctx.lineTo(sx, sy + r);
+      ctx.moveTo(sx - r * 0.7, sy - r * 0.7); ctx.lineTo(sx + r * 0.7, sy + r * 0.7);
+      ctx.moveTo(sx + r * 0.7, sy - r * 0.7); ctx.lineTo(sx - r * 0.7, sy + r * 0.7);
+      ctx.stroke();
+    } else if (capeVis.pattern === 'royal') {
+      ctx.strokeStyle = capeVis.trim || '#ffe97a';
+      ctx.lineWidth = 1.8 * scale;
+      ctx.globalAlpha = 0.9;
+      ctx.beginPath();
+      ctx.moveTo(-facing * 17 * scale, -34 * scale + wave1 * 0.35);
+      ctx.lineTo(-facing * 26 * scale, -25 * scale + wave1 * 0.55);
+      ctx.lineTo(-facing * 35 * scale, -20 * scale + wave2 * 0.65);
+      ctx.stroke();
+    }
     ctx.restore();
   }
 
@@ -2446,13 +2493,16 @@ window.StarlightEntities = (function () {
 
   function drawSwordOverlay(ctx, x, y, size, scale, facing, rot, time, swordVis) {
     if (!swordVis || !swordVis.bladeColor) return;
-    const pulse = 0.5 + 0.5 * Math.sin(time * 7.5);
-    const bladeGlow = swordVis.rainbow
-      ? `hsl(${Math.floor((time * 220) % 360)}, 95%, 64%)`
-      : swordVis.bladeColor;
-    const edgeFill = swordVis.edgeColor || '#ffffff';
+    const pulse = 0.5 + 0.5 * Math.sin(time * 7.0);
+    const hue = Math.floor((time * 200) % 360);
+    const bladeMain = swordVis.rainbow ? `hsl(${hue}, 92%, 60%)` : swordVis.bladeColor;
+    const bladeTip = swordVis.rainbow ? `hsl(${(hue + 110) % 360}, 94%, 64%)` : swordVis.edgeColor || '#ffffff';
+    const guardCol = swordVis.guardColor || '#ffd859';
+    const gemCol = swordVis.gemColor || '#ffffff';
+    const el = swordVis.element || 'classic';
 
-    // Enchant the actual hand-painted silver blade with luminous additive energy + animated elemental wisps!
+    // Paint a vivid, opaque storybook elemental blade directly over the Hero's silver sword
+    // (avoiding 'lighter' additive washout so every sword color looks unmistakably distinct!)
     ctx.save();
     ctx.translate(x, y);
     if (rot) ctx.rotate(rot);
@@ -2463,46 +2513,103 @@ window.StarlightEntities = (function () {
     ctx.translate(hx, hy);
     ctx.rotate(-0.78);
 
-    const bladeLen = size * 0.46;
-    const bladeW = size * 0.11;
+    const bladeLen = size * (el === 'fire' || el === 'rainbow' ? 0.50 : 0.46);
+    const bladeW = size * (el === 'fire' ? 0.13 : 0.115);
 
+    // Subtle colored elemental glow behind the blade
     ctx.save();
-    ctx.globalCompositeOperation = 'lighter';
-    const auraGrad = ctx.createLinearGradient(0, 0, bladeLen * 1.05, 0);
-    auraGrad.addColorStop(0, 'rgba(255,255,255,0)');
-    auraGrad.addColorStop(0.3, bladeGlow);
-    auraGrad.addColorStop(0.85, edgeFill);
-    auraGrad.addColorStop(1, 'rgba(255,255,255,0)');
-
-    ctx.globalAlpha = 0.16 + pulse * 0.1;
-    ctx.fillStyle = auraGrad;
+    ctx.globalAlpha = 0.28 + pulse * 0.14;
+    ctx.fillStyle = bladeMain;
     ctx.beginPath();
-    ctx.ellipse(bladeLen * 0.54, 0, bladeLen * 0.5, bladeW * 0.54, 0, 0, Math.PI * 2);
+    ctx.ellipse(bladeLen * 0.54, 0, bladeLen * 0.54, bladeW * 0.85, 0, 0, Math.PI * 2);
     ctx.fill();
+    ctx.restore();
 
-    // Sleek luminous edge shimmer tracing the real painted sword blade
-    ctx.globalAlpha = 0.48;
-    ctx.strokeStyle = bladeGlow;
-    ctx.lineWidth = Math.max(1.8, 2.6 * scale);
+    // Opaque vibrant blade gradient + crisp dark storybook outline
+    const bladeGrad = ctx.createLinearGradient(0, -bladeW * 0.5, bladeLen, bladeW * 0.5);
+    if (swordVis.rainbow) {
+      bladeGrad.addColorStop(0, `hsl(${hue}, 92%, 58%)`);
+      bladeGrad.addColorStop(0.5, `hsl(${(hue + 90) % 360}, 95%, 62%)`);
+      bladeGrad.addColorStop(1, `hsl(${(hue + 190) % 360}, 95%, 65%)`);
+    } else {
+      bladeGrad.addColorStop(0, bladeMain);
+      bladeGrad.addColorStop(0.68, bladeMain);
+      bladeGrad.addColorStop(1, bladeTip);
+    }
+
+    ctx.fillStyle = bladeGrad;
+    ctx.strokeStyle = '#4c2b1a';
+    ctx.lineWidth = Math.max(1.5, 1.9 * scale);
     ctx.lineJoin = 'round';
     ctx.beginPath();
-    ctx.moveTo(bladeLen * 0.08, -bladeW * 0.38);
-    ctx.lineTo(bladeLen * 0.78, -bladeW * 0.42);
-    ctx.lineTo(bladeLen * 1.0, 0);
-    ctx.lineTo(bladeLen * 0.78, bladeW * 0.42);
-    ctx.lineTo(bladeLen * 0.08, bladeW * 0.38);
+    if (el === 'fire') {
+      // Blazing flame-waved greatsword silhouette
+      ctx.moveTo(bladeLen * 0.04, -bladeW * 0.42);
+      ctx.lineTo(bladeLen * 0.34, -bladeW * 0.62);
+      ctx.lineTo(bladeLen * 0.54, -bladeW * 0.36);
+      ctx.lineTo(bladeLen * 0.78, -bladeW * 0.58);
+      ctx.lineTo(bladeLen * 1.04, 0);
+      ctx.lineTo(bladeLen * 0.78, bladeW * 0.58);
+      ctx.lineTo(bladeLen * 0.54, bladeW * 0.36);
+      ctx.lineTo(bladeLen * 0.34, bladeW * 0.62);
+      ctx.lineTo(bladeLen * 0.04, bladeW * 0.42);
+    } else if (el === 'frost' || el === 'crystal') {
+      // Faceted crystal shard blade silhouette
+      ctx.moveTo(bladeLen * 0.04, -bladeW * 0.4);
+      ctx.lineTo(bladeLen * 0.48, -bladeW * 0.54);
+      ctx.lineTo(bladeLen * 0.80, -bladeW * 0.38);
+      ctx.lineTo(bladeLen * 1.04, 0);
+      ctx.lineTo(bladeLen * 0.80, bladeW * 0.38);
+      ctx.lineTo(bladeLen * 0.48, bladeW * 0.54);
+      ctx.lineTo(bladeLen * 0.04, bladeW * 0.4);
+    } else {
+      // Classic hero broadblade silhouette (Meadow Star / Rainbow Starblade)
+      ctx.moveTo(bladeLen * 0.04, -bladeW * 0.42);
+      ctx.lineTo(bladeLen * 0.78, -bladeW * 0.46);
+      ctx.lineTo(bladeLen * 1.02, 0);
+      ctx.lineTo(bladeLen * 0.78, bladeW * 0.46);
+      ctx.lineTo(bladeLen * 0.04, bladeW * 0.42);
+    }
+    ctx.closePath();
+    ctx.fill();
     ctx.stroke();
 
-    // Animated elemental flame / frost / crystal wisps dancing off the edge
-    ctx.globalAlpha = 0.88;
+    // Bright center fuller highlight ridge
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.82)';
+    ctx.lineWidth = Math.max(1.2, 1.8 * scale);
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(bladeLen * 0.14, 0);
+    ctx.lineTo(bladeLen * 0.82, 0);
+    ctx.stroke();
+
+    // Colored elemental crossguard bar
+    ctx.fillStyle = guardCol;
+    ctx.strokeStyle = '#4c2b1a';
+    ctx.lineWidth = Math.max(1.3, 1.6 * scale);
+    ctx.beginPath();
+    ctx.roundRect(-bladeW * 0.24, -bladeW * 0.92, bladeW * 0.42, bladeW * 1.84, 2.5 * scale);
+    ctx.fill();
+    ctx.stroke();
+
+    // Glowing rune gem at crossguard
+    ctx.fillStyle = gemCol;
+    ctx.beginPath();
+    ctx.arc(-bladeW * 0.03, 0, bladeW * 0.3, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Animated elemental sparks dancing off the blade
+    ctx.save();
+    ctx.globalAlpha = 0.92;
     for (let k = 0; k < 4; k++) {
-      const t = (time * 2.0 + k * 0.25) % 1;
-      const px = bladeLen * (0.16 + t * 0.82);
-      const py = Math.sin(time * 9.5 + k * 2.2) * bladeW * (0.55 + t * 0.45);
-      const r = (2.6 * (1 - t * 0.5) + pulse * 0.9) * scale;
-      ctx.fillStyle = k % 2 === 0 ? edgeFill : bladeGlow;
+      const t = (time * 2.1 + k * 0.25) % 1;
+      const px = bladeLen * (0.18 + t * 0.82);
+      const py = Math.sin(time * 9.0 + k * 2.2) * bladeW * (0.65 + t * 0.45);
+      const r = (2.4 * (1 - t * 0.45) + pulse * 0.8) * scale;
+      ctx.fillStyle = k % 2 === 0 ? bladeTip : bladeMain;
       ctx.beginPath();
-      if (swordVis.element === 'fire') {
+      if (el === 'fire') {
         ctx.arc(px, py, r * 1.05, 0, Math.PI * 2);
       } else {
         ctx.moveTo(px, py - r * 1.3);
@@ -2514,15 +2621,6 @@ window.StarlightEntities = (function () {
       ctx.fill();
     }
     ctx.restore();
-
-    // Glowing rune gem at crossguard
-    ctx.fillStyle = swordVis.gemColor || edgeFill;
-    ctx.strokeStyle = '#4c2b1a';
-    ctx.lineWidth = 1.4 * scale;
-    ctx.beginPath();
-    ctx.arc(-bladeW * 0.04, 0, bladeW * 0.28, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
 
     ctx.restore();
   }
@@ -2757,26 +2855,38 @@ window.StarlightEntities = (function () {
     if (rot) ctx.rotate(rot);
     ctx.scale(facing === -1 ? -1 : 1, 1);
 
+    ctx.strokeStyle = '#4c2b1a';
+    ctx.lineWidth = Math.max(1.2, 1.5 * scale);
+
+    // Matching tiered shoulder pauldron armor plate (snugly over hero's left shoulder, below chin)
+    ctx.fillStyle = col;
+    ctx.beginPath();
+    ctx.ellipse(-size * 0.13, -size * 0.37, 5.2 * scale, 4.0 * scale, -0.25, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = 'rgba(255,255,255,0.45)';
+    ctx.beginPath();
+    ctx.ellipse(-size * 0.14, -size * 0.385, 2.4 * scale, 1.3 * scale, -0.25, 0, Math.PI * 2);
+    ctx.fill();
+
     // Snug tunic chest emblem matching equipped armour tier (well below chin/collar)
     const cx = -size * 0.01;
     const cy = -size * 0.31;
     ctx.fillStyle = col;
-    ctx.strokeStyle = '#4c2b1a';
-    ctx.lineWidth = Math.max(1.2, 1.5 * scale);
     ctx.beginPath();
-    ctx.moveTo(cx, cy - 5.2 * scale);
-    ctx.lineTo(cx + 5.4 * scale, cy - 2.2 * scale);
-    ctx.lineTo(cx + 4.4 * scale, cy + 3.8 * scale);
-    ctx.lineTo(cx, cy + 6.4 * scale);
-    ctx.lineTo(cx - 4.4 * scale, cy + 3.8 * scale);
-    ctx.lineTo(cx - 5.4 * scale, cy - 2.2 * scale);
+    ctx.moveTo(cx, cy - 5.4 * scale);
+    ctx.lineTo(cx + 5.6 * scale, cy - 2.2 * scale);
+    ctx.lineTo(cx + 4.6 * scale, cy + 4.0 * scale);
+    ctx.lineTo(cx, cy + 6.6 * scale);
+    ctx.lineTo(cx - 4.6 * scale, cy + 4.0 * scale);
+    ctx.lineTo(cx - 5.6 * scale, cy - 2.2 * scale);
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
 
     ctx.fillStyle = `rgba(255, 255, 255, ${(0.55 + shimmer * 0.35).toFixed(2)})`;
     ctx.beginPath();
-    ctx.arc(cx, cy + 0.3 * scale, 1.9 * scale, 0, Math.PI * 2);
+    ctx.arc(cx, cy + 0.3 * scale, 2.0 * scale, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
   }
@@ -2784,6 +2894,7 @@ window.StarlightEntities = (function () {
   function drawHeroShieldOverlay(ctx, x, y, size, scale, facing, rot, time, shieldVis) {
     if (!shieldVis || !shieldVis.id || shieldVis.id === 'default') return;
     const col = shieldVis.color || '#63d8f2';
+    const tier = shieldVis.tier || 1;
     const bob = Math.sin(time * 4.0) * 0.9 * scale;
     ctx.save();
     ctx.translate(x, y + bob);
@@ -2796,38 +2907,76 @@ window.StarlightEntities = (function () {
     ctx.translate(sx, sy);
     ctx.rotate(-0.18);
 
-    ctx.fillStyle = '#ffe999';
+    ctx.fillStyle = tier >= 5 ? '#ffd447' : tier >= 4 ? '#f2d9ff' : '#ffe999';
     ctx.strokeStyle = '#4c2b1a';
     ctx.lineWidth = Math.max(1.4, 1.7 * scale);
     ctx.lineJoin = 'round';
     ctx.beginPath();
-    ctx.moveTo(0, -8.5 * scale);
-    ctx.quadraticCurveTo(7.8 * scale, -7.2 * scale, 7.4 * scale, -0.5 * scale);
-    ctx.quadraticCurveTo(6.6 * scale, 6.8 * scale, 0, 10 * scale);
-    ctx.quadraticCurveTo(-6.6 * scale, 6.8 * scale, -7.4 * scale, -0.5 * scale);
-    ctx.quadraticCurveTo(-7.8 * scale, -7.2 * scale, 0, -8.5 * scale);
+    ctx.moveTo(0, -8.8 * scale);
+    ctx.quadraticCurveTo(8.0 * scale, -7.4 * scale, 7.6 * scale, -0.5 * scale);
+    ctx.quadraticCurveTo(6.8 * scale, 7.0 * scale, 0, 10.4 * scale);
+    ctx.quadraticCurveTo(-6.8 * scale, 7.0 * scale, -7.6 * scale, -0.5 * scale);
+    ctx.quadraticCurveTo(-8.0 * scale, -7.4 * scale, 0, -8.8 * scale);
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
 
     ctx.fillStyle = col;
     ctx.beginPath();
-    ctx.moveTo(0, -6.2 * scale);
-    ctx.quadraticCurveTo(5.6 * scale, -5.2 * scale, 5.3 * scale, -0.3 * scale);
-    ctx.quadraticCurveTo(4.7 * scale, 5.0 * scale, 0, 7.4 * scale);
-    ctx.quadraticCurveTo(-4.7 * scale, 5.0 * scale, -5.3 * scale, -0.3 * scale);
-    ctx.quadraticCurveTo(-5.6 * scale, -5.2 * scale, 0, -6.2 * scale);
+    ctx.moveTo(0, -6.4 * scale);
+    ctx.quadraticCurveTo(5.8 * scale, -5.4 * scale, 5.5 * scale, -0.3 * scale);
+    ctx.quadraticCurveTo(4.9 * scale, 5.2 * scale, 0, 7.6 * scale);
+    ctx.quadraticCurveTo(-4.9 * scale, 5.2 * scale, -5.5 * scale, -0.3 * scale);
+    ctx.quadraticCurveTo(-5.8 * scale, -5.4 * scale, 0, -6.4 * scale);
     ctx.closePath();
     ctx.fill();
 
+    // Tier-distinct center emblem
     ctx.fillStyle = '#ffffff';
-    ctx.beginPath();
-    ctx.moveTo(0, -3.2 * scale);
-    ctx.lineTo(2.3 * scale, 0);
-    ctx.lineTo(0, 3.2 * scale);
-    ctx.lineTo(-2.3 * scale, 0);
-    ctx.closePath();
-    ctx.fill();
+    if (tier === 1) {
+      // Meadow leaf emblem
+      ctx.beginPath();
+      ctx.ellipse(0, 0.2 * scale, 2.2 * scale, 3.6 * scale, 0.35, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (tier === 2) {
+      // Arctic snowflake cross
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 1.4 * scale;
+      ctx.beginPath();
+      ctx.moveTo(-3.2 * scale, 0); ctx.lineTo(3.2 * scale, 0);
+      ctx.moveTo(0, -3.2 * scale); ctx.lineTo(0, 3.2 * scale);
+      ctx.stroke();
+    } else if (tier === 3) {
+      // Firefly mushroom cap emblem
+      ctx.beginPath();
+      ctx.arc(0, -0.6 * scale, 3.2 * scale, Math.PI, 0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillRect(-1.1 * scale, -0.6 * scale, 2.2 * scale, 3.0 * scale);
+    } else if (tier >= 5) {
+      // Royal dragon star crest
+      ctx.fillStyle = '#fff4a8';
+      ctx.beginPath();
+      ctx.moveTo(0, -4.2 * scale);
+      ctx.lineTo(1.5 * scale, -1.2 * scale);
+      ctx.lineTo(4.2 * scale, 0);
+      ctx.lineTo(1.5 * scale, 1.2 * scale);
+      ctx.lineTo(0, 4.2 * scale);
+      ctx.lineTo(-1.5 * scale, 1.2 * scale);
+      ctx.lineTo(-4.2 * scale, 0);
+      ctx.lineTo(-1.5 * scale, -1.2 * scale);
+      ctx.closePath();
+      ctx.fill();
+    } else {
+      // Prism crystal diamond
+      ctx.beginPath();
+      ctx.moveTo(0, -3.6 * scale);
+      ctx.lineTo(2.6 * scale, 0);
+      ctx.lineTo(0, 3.6 * scale);
+      ctx.lineTo(-2.6 * scale, 0);
+      ctx.closePath();
+      ctx.fill();
+    }
     ctx.restore();
   }
 
@@ -2872,7 +3021,7 @@ window.StarlightEntities = (function () {
     ctx.restore();
   }
 
-  function drawShopPreview(ctx, width, height, time, testSwingTimer) {
+  function drawShopPreview(ctx, width, height, time, testSwingTimer, equipBurst) {
     if (!ctx) return;
     ctx.clearRect(0, 0, width, height);
 
@@ -3000,6 +3149,47 @@ window.StarlightEntities = (function () {
         shopVis.sparky,
         shopVis.equipped.sparky
       );
+    }
+
+    // Celebratory sparkle ring & pet cheer bubble when equipping an item in the Shop!
+    if (equipBurst && equipBurst.timer > 0) {
+      const bu = Math.max(0, Math.min(1, 1 - equipBurst.timer / 0.55));
+      const bx = equipBurst.target === 'pet' ? petX : heroX;
+      const by = equipBurst.target === 'pet' ? petY - 32 : heroY - 46;
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, 1 - bu);
+      ctx.strokeStyle = equipBurst.color || '#ffe866';
+      ctx.lineWidth = 4 * (1 - bu * 0.5);
+      ctx.beginPath();
+      ctx.arc(bx, by, 18 + bu * 46, 0, Math.PI * 2);
+      ctx.stroke();
+      for (let k = 0; k < 8; k++) {
+        const a = (k / 8) * Math.PI * 2 + bu * 0.8;
+        const r = 14 + bu * 42;
+        const px = bx + Math.cos(a) * r;
+        const py = by + Math.sin(a) * r;
+        ctx.fillStyle = k % 2 === 0 ? '#ffffff' : equipBurst.color || '#ffe866';
+        ctx.beginPath();
+        ctx.arc(px, py, 3.5 * (1 - bu * 0.4), 0, Math.PI * 2);
+        ctx.fill();
+      }
+      if (equipBurst.cheer) {
+        ctx.globalAlpha = Math.min(1, equipBurst.timer * 3);
+        ctx.font = '900 12px "Fredoka", sans-serif';
+        const tw = ctx.measureText(equipBurst.cheer).width + 14;
+        ctx.fillStyle = '#fff9df';
+        ctx.strokeStyle = '#5c2b0c';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.roundRect(bx - tw * 0.5, by - 50 - bu * 10, tw, 22, 10);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#532208';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(equipBurst.cheer, bx, by - 39 - bu * 10);
+      }
+      ctx.restore();
     }
 
     // Twinkling ambient sparkles in preview
