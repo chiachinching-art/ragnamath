@@ -9,6 +9,8 @@
   <meta name="theme-color" content="#6b3e1f" />
   <title>Starlight Meadows — Windmill Meadow</title>
   <link rel="manifest" href="manifest.json" />
+  <link rel="apple-touch-icon" sizes="192x192" href="./assets/icon-192.png" />
+  <link rel="icon" type="image/png" sizes="192x192" href="./assets/icon-192.png" />
   <link rel="icon" type="image/webp" href="./assets/hero_swordsman.webp" />
   <link rel="stylesheet" href="css/style.css" />
 </head>
@@ -532,10 +534,10 @@
       <div class="wood-panel parent-shell">
         <button id="closeParentBtn" class="modal-close-btn" type="button" aria-label="Close Parent Report">✕</button>
 
-        <!-- Step 1: 4-Digit PIN Gate -->
-        <div id="parentPinGate" class="parent-pin-gate">
+        <!-- Step 1A: Existing Parent 4-Digit PIN Entry -->
+        <div id="parentPinGate" class="parent-pin-gate hidden">
           <h2 class="sessions-title">👨‍👩‍👧 Parent Corner</h2>
-          <p class="sessions-subtitle">Enter your 4-digit Parent PIN to view accuracy, weak facts, study time, and table mastery.</p>
+          <p class="sessions-subtitle">Enter your private 4-digit Parent PIN to view accuracy, weak facts, study time, and table mastery.</p>
           <div class="parent-pin-box">
             <input
               id="parentPinInput"
@@ -548,8 +550,39 @@
             />
             <button id="parentPinUnlockBtn" class="glossy-btn btn-green btn-small" type="button">Unlock ▶</button>
           </div>
-          <p id="parentPinHint" class="parent-pin-hint">Default PIN: <strong>1234</strong> (you can change it inside).</p>
+          <button id="parentForgotPinBtn" class="parent-link-btn" type="button">Forgot PIN? Reset with Adult Check</button>
           <p id="parentPinError" class="save-status-text is-error"></p>
+        </div>
+
+        <!-- Step 1B: First-Time Setup / PIN Reset via Adult Math Gate -->
+        <div id="parentSetupGate" class="parent-pin-gate hidden">
+          <h2 class="sessions-title">👨‍👩‍👧 Parent Setup</h2>
+          <p class="sessions-subtitle">Solve this quick adult check and choose your private 4-digit Parent PIN.</p>
+          <div id="parentAdultPrompt" class="parent-adult-prompt">Adult Check: What is 14 × 6?</div>
+          <div class="parent-setup-inputs">
+            <input
+              id="parentAdultAnswerInput"
+              class="parent-pin-input small"
+              type="text"
+              inputmode="numeric"
+              maxlength="4"
+              placeholder="Answer"
+              autocomplete="off"
+            />
+            <input
+              id="parentSetupPinInput"
+              class="parent-pin-input small"
+              type="password"
+              inputmode="numeric"
+              maxlength="4"
+              placeholder="New 4-digit PIN"
+              autocomplete="off"
+            />
+          </div>
+          <div>
+            <button id="parentSetupUnlockBtn" class="glossy-btn btn-green btn-small" type="button">Set PIN &amp; Open ▶</button>
+          </div>
+          <p id="parentSetupError" class="save-status-text is-error"></p>
         </div>
 
         <!-- Step 2: Unlocked Parent Dashboard -->

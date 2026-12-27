@@ -1974,9 +1974,15 @@ body {
   transition: transform 0.1s ease, border-color 0.15s ease;
 }
 
-.biome-pill-btn:hover {
+.biome-pill-btn:hover:not(:disabled) {
   transform: translateY(-2px);
   border-color: #ef9118;
+}
+
+.biome-pill-btn.locked {
+  opacity: 0.62;
+  filter: grayscale(0.5);
+  cursor: not-allowed;
 }
 
 .biome-pill-btn.active {
@@ -2781,9 +2787,9 @@ body {
 }
 
 .parent-pin-input.small {
-  width: 150px;
+  width: 178px;
   font-size: 14px;
-  letter-spacing: 2px;
+  letter-spacing: 1px;
 }
 
 .parent-pin-hint {
@@ -2791,6 +2797,34 @@ body {
   font-size: 12px;
   font-weight: 700;
   color: #6e4a2e;
+}
+
+.parent-adult-prompt {
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: #fff3d1;
+  border: 2px solid #d49635;
+  font-size: 15px;
+  font-weight: 900;
+  color: #4f2208;
+}
+
+.parent-setup-inputs {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.parent-link-btn {
+  background: transparent;
+  border: none;
+  color: #1f6bc9;
+  font-family: var(--font-display);
+  font-size: 12px;
+  font-weight: 800;
+  text-decoration: underline;
+  cursor: pointer;
 }
 
 .parent-dashboard {

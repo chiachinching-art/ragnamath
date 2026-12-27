@@ -375,6 +375,7 @@ window.StarlightBiomes = (function () {
       shortLabel: 'Meadow',
       icon: '🌻',
       recommendedMultiplier: 1,
+      requiredSession: 1,
       subtitle: 'Sunny clearings, bounce mushrooms & friendly critters!',
       unlockedByDefault: true,
       palette: {
@@ -509,8 +510,9 @@ window.StarlightBiomes = (function () {
       shortLabel: 'Arctic',
       icon: '❄️',
       recommendedMultiplier: 2,
+      requiredSession: 2,
       subtitle: 'Penguin pairs, ×2 doubles & Aurora Ice Slide!',
-      unlockedByDefault: true,
+      unlockedByDefault: false,
       palette: {
         fallbackBg: '#7bc4e8',
         minimapBg: '#4c88b0',
@@ -640,8 +642,9 @@ window.StarlightBiomes = (function () {
       shortLabel: 'Forest',
       icon: '🍄',
       recommendedMultiplier: 3,
+      requiredSession: 3,
       subtitle: 'Glowing fireflies, bouncy frogs & giant toadstool caps!',
-      unlockedByDefault: true,
+      unlockedByDefault: false,
       palette: {
         fallbackBg: '#3d6e4c',
         minimapBg: '#2b5237',
@@ -769,8 +772,9 @@ window.StarlightBiomes = (function () {
       shortLabel: 'Cave',
       icon: '💎',
       recommendedMultiplier: 4,
+      requiredSession: 4,
       subtitle: 'Sparkling geodes, bats, moles & array-building caverns!',
-      unlockedByDefault: true,
+      unlockedByDefault: false,
       palette: {
         fallbackBg: '#39326b',
         minimapBg: '#27214d',
@@ -898,8 +902,9 @@ window.StarlightBiomes = (function () {
       shortLabel: 'Castle',
       icon: '🏰',
       recommendedMultiplier: 5,
+      requiredSession: 5,
       subtitle: 'Knight slimes, baby wyverns & Grand Dragon Ignis!',
-      unlockedByDefault: true,
+      unlockedByDefault: false,
       palette: {
         fallbackBg: '#5e3c4c',
         minimapBg: '#422835',

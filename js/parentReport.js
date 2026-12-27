@@ -1,6 +1,7 @@
 /* ============================================================================
    js/parentReport.js — Local Parent PIN Dashboard
-   PIN Gate, Active Playtime Tracking, Per-Table Stars, Accuracy & Weak Facts
+   Adult Gate First-Time PIN Setup, Private PIN Verification (No Leaked Default),
+   Active Playtime Tracking, Per-Table Stars, Accuracy & Weak Facts
    ============================================================================ */
 window.StarlightParent = (function () {
   'use strict';
@@ -24,19 +25,39 @@ window.StarlightParent = (function () {
   function getParentState() {
     const store = getStorage();
     if (!store) {
-      return { pin: '1234', totalPlaySeconds: 0, lastPlayedAt: null, sessionsCompleted: 0 };
+      return { pin: null, pinConfigured: false, totalPlaySeconds: 0, lastPlayedAt: null, sessionsCompleted: 0 };
     }
     const save = store.getSave();
     return Object.assign(
-      { pin: '1234', totalPlaySeconds: 0, lastPlayedAt: null, sessionsCompleted: 0 },
+      { pin: null, pinConfigured: false, totalPlaySeconds: 0, lastPlayedAt: null, sessionsCompleted: 0 },
       save.parent || {}
     );
   }
 
+  function hasCustomPin() {
+    const st = getParentState();
+    return !!(st.pinConfigured && typeof st.pin === 'string' && /^\d{4}$/.test(st.pin));
+  }
+
+  function generateAdultChallenge() {
+    const a = 13 + Math.floor(Math.random() * 7); // 13..19
+    const b = 6 + Math.floor(Math.random() * 4);  // 6..9
+    return {
+      prompt: `Adult Check: What is ${a} × ${b}?`,
+      answer: a * b,
+    };
+  }
+
+  function verifyAdultAnswer(challenge, userInput) {
+    if (!challenge || typeof challenge.answer !== 'number') return false;
+    const n = Number(String(userInput || '').trim());
+    return Number.isFinite(n) && n === challenge.answer;
+  }
+
   function verifyPin(inputPin) {
+    if (!hasCustomPin()) return false;
     const clean = String(inputPin || '').trim();
-    const expected = getParentState().pin || '1234';
-    return clean.length === 4 && clean === expected;
+    return clean.length === 4 && clean === getParentState().pin;
   }
 
   function setPin(newPin) {
@@ -48,6 +69,7 @@ window.StarlightParent = (function () {
     if (!store) return { ok: false, error: 'Storage unavailable.' };
     store.updateSection('parent', (draft) => {
       draft.pin = clean;
+      draft.pinConfigured = true;
     });
     return { ok: true, pin: clean };
   }
@@ -96,7 +118,6 @@ window.StarlightParent = (function () {
     const factStats = math && math.getFactStats ? math.getFactStats() : {};
     const weakFacts = math && math.getWeakFacts ? math.getWeakFacts() : [];
 
-    // Compute per-table rows for ×1..×10
     let totalCorrect = 0;
     let totalMisses = 0;
     const factValues = Object.values(factStats);
@@ -122,7 +143,6 @@ window.StarlightParent = (function () {
       const sessionStars = (sessProg.starsBySession && sessProg.starsBySession[m]) || 0;
       const bestStars = Math.max(sessionStars, rStat.stars || 0);
 
-      // Per-table fact accuracy from factStats if available
       let tCorrect = 0;
       let tMisses = 0;
       factValues.forEach((f) => {
@@ -184,6 +204,9 @@ window.StarlightParent = (function () {
 
   return {
     getParentState,
+    hasCustomPin,
+    generateAdultChallenge,
+    verifyAdultAnswer,
     verifyPin,
     setPin,
     addPlaySeconds,

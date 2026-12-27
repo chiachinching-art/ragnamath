@@ -1166,7 +1166,7 @@ test('Dragon Castle (Map 5): Walkable zones, drawbridge, Slime/Wyvern/Guardian/G
 });
 
 // ---------------- Phase 4: Parent PIN Report ----------------
-test('Parent PIN Report: Default/custom PIN verification, playtime tracking, per-table stars, accuracy & weak facts', () => {
+test('Parent PIN Report: Adult-gate setup (no leaked 1234), custom PIN verification, playtime, per-table stars & weak facts', () => {
   const sb = createSandbox();
   loadScript(sb, 'js/biomes.js');
   loadScript(sb, 'js/storage.js');
@@ -1178,13 +1178,25 @@ test('Parent PIN Report: Default/custom PIN verification, playtime tracking, per
   const P = sb.StarlightParent;
   const M = sb.StarlightMath;
 
-  // 1. Default PIN 1234 works; wrong PIN fails; custom 4-digit PIN validates strictly
-  assert.strictEqual(P.verifyPin('1234'), true);
-  assert.strictEqual(P.verifyPin('0000'), false);
+  // 1. Fresh save has NO default PIN configured; 1234 is never printed in index.html or js/ui.js
+  assert.strictEqual(P.hasCustomPin(), false, 'Fresh save must require adult-gate PIN setup');
+  assert.strictEqual(P.verifyPin('1234'), false, 'Default 1234 must not unlock before setup');
+  const htmlSrc = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+  const uiSrc = fs.readFileSync(path.join(root, 'js', 'ui.js'), 'utf8');
+  assert.strictEqual(htmlSrc.includes('1234'), false, 'index.html must not leak default PIN 1234');
+  assert.strictEqual(uiSrc.includes('1234'), false, 'js/ui.js must not leak default PIN 1234');
+
+  // Adult math check validates properly
+  const ch = P.generateAdultChallenge();
+  assert.strictEqual(P.verifyAdultAnswer(ch, String(ch.answer)), true);
+  assert.strictEqual(P.verifyAdultAnswer(ch, String(ch.answer + 1)), false);
+
+  // Setting a custom 4-digit PIN validates strictly
   assert.strictEqual(P.setPin('12').ok, false);
   assert.strictEqual(P.setPin('abcd').ok, false);
   assert.strictEqual(P.setPin('2580').ok, true);
-  assert.strictEqual(P.verifyPin('1234'), false);
+  assert.strictEqual(P.hasCustomPin(), true);
+  assert.strictEqual(P.verifyPin('0000'), false);
   assert.strictEqual(P.verifyPin('2580'), true);
 
   // 2. Playtime accumulation & formatting
@@ -1309,20 +1321,28 @@ test('Printable Certificate & Complete Sticker Album: 10-sticker set completion,
 });
 
 // ---------------- Phase 5: PWA Offline Service Worker & Install Prompt ----------------
-test('PWA Offline & Install Prompt: valid manifest, verified sw.js precache paths & graceful install lifecycle', () => {
-  // 1. manifest.json is valid and references existing icon
+test('PWA Offline & Install Prompt: PNG 192/512 manifest icons, sw.js v2 stale-while-revalidate & install lifecycle', () => {
+  // 1. manifest.json has valid 192x192 & 512x512 PNG icons that exist on disk
   const manifest = JSON.parse(fs.readFileSync(path.join(root, 'manifest.json'), 'utf8'));
   assert.strictEqual(manifest.start_url, './index.html');
-  assert.ok(Array.isArray(manifest.icons) && manifest.icons.length >= 1);
-  const iconRel = manifest.icons[0].src.replace(/^\.\//, '');
-  assert.ok(fs.existsSync(path.join(root, iconRel)), `Manifest icon missing: ${iconRel}`);
+  assert.ok(Array.isArray(manifest.icons) && manifest.icons.length >= 2);
+  const png192 = manifest.icons.find((i) => i.type === 'image/png' && i.sizes === '192x192');
+  const png512 = manifest.icons.find((i) => i.type === 'image/png' && i.sizes === '512x512');
+  assert.ok(png192, 'manifest.json must include a 192x192 image/png icon');
+  assert.ok(png512, 'manifest.json must include a 512x512 image/png icon');
+  manifest.icons.forEach((ic) => {
+    const iconRel = ic.src.replace(/^\.\//, '');
+    assert.ok(fs.existsSync(path.join(root, iconRel)), `Manifest icon missing: ${iconRel}`);
+  });
 
-  // 2. sw.js precaches only existing local files and stays under 2MB total initial budget
+  // 2. sw.js uses v2 cache, stale-while-revalidate for images, and stays under 2MB initial budget
   const swSrc = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
+  assert.ok(swSrc.includes("CACHE_NAME = 'starlight-meadows-v2'"), 'sw.js cache version must be bumped to v2');
+  assert.ok(swSrc.includes('event.waitUntil(networkRefresh)'), 'sw.js must revalidate cached images in background');
   const precacheMatch = swSrc.match(/const CORE_PRECACHE = \[([\s\S]*?)\];/);
   assert.ok(precacheMatch, 'sw.js must define CORE_PRECACHE');
   const entries = Array.from(precacheMatch[1].matchAll(/'([^']+)'/g)).map((m) => m[1]);
-  assert.ok(entries.length >= 20, `Expected full app shell in CORE_PRECACHE, got ${entries.length}`);
+  assert.ok(entries.length >= 22, `Expected full app shell + PNG icons in CORE_PRECACHE, got ${entries.length}`);
   let totalBytes = 0;
   entries.forEach((rel) => {
     if (rel === './') return;
@@ -1332,17 +1352,16 @@ test('PWA Offline & Install Prompt: valid manifest, verified sw.js precache path
   });
   assert.ok(totalBytes < 2 * 1024 * 1024, `Initial precache ${totalBytes}B must stay < 2MB`);
 
-  // 3. StarlightPWA handles beforeinstallprompt -> triggerInstall -> installed cleanly
+  // 3. StarlightPWA handles beforeinstallprompt -> installed cleanly
   const sb = createSandbox();
   loadScript(sb, 'js/pwa.js');
   const PWA = sb.StarlightPWA;
   assert.strictEqual(PWA.getStatus().canInstall, false);
 
-  let prompted = false;
   let prevented = false;
   PWA.handleBeforeInstallPrompt({
     preventDefault() { prevented = true; },
-    prompt() { prompted = true; return Promise.resolve(); },
+    prompt() { return Promise.resolve(); },
     userChoice: Promise.resolve({ outcome: 'accepted' }),
   });
   assert.strictEqual(prevented, true);
@@ -1350,6 +1369,34 @@ test('PWA Offline & Install Prompt: valid manifest, verified sw.js precache path
   PWA.handleAppInstalled();
   assert.strictEqual(PWA.getStatus().installed, true);
   assert.strictEqual(PWA.getStatus().canInstall, false);
+});
+
+// ---------------- Audit Hardening: Biome Unlock Progression ----------------
+test('Biome Unlock Progression: Map 1 unlocked; Map 2 unlocks after clearing ×1; Maps 3–5 unlock after ×2–×4 (or Unlock All)', () => {
+  const sb = createSandbox();
+  loadScript(sb, 'js/biomes.js');
+  loadScript(sb, 'js/storage.js');
+  loadScript(sb, 'js/mathEngine.js');
+
+  const M = sb.StarlightMath;
+
+  assert.strictEqual(M.isBiomeUnlocked('windmill_meadow'), true, 'Map 1 must be unlocked by default');
+  assert.strictEqual(M.isBiomeUnlocked('arctic_pairs'), false, 'Map 2 must be locked before clearing ×1');
+  assert.strictEqual(M.isBiomeUnlocked('mushroom_forest'), false, 'Map 3 must be locked before clearing ×2');
+  assert.strictEqual(M.isBiomeUnlocked('crystal_cave'), false, 'Map 4 must be locked before clearing ×3');
+  assert.strictEqual(M.isBiomeUnlocked('dragon_castle'), false, 'Map 5 must be locked before clearing ×4');
+
+  M.completeSession(1, 0);
+  assert.strictEqual(M.isBiomeUnlocked('arctic_pairs'), true, 'Map 2 must unlock after clearing ×1');
+  assert.strictEqual(M.isBiomeUnlocked('mushroom_forest'), false, 'Map 3 still locked until ×2 cleared');
+
+  M.completeSession(2, 1);
+  assert.strictEqual(M.isBiomeUnlocked('mushroom_forest'), true, 'Map 3 unlocks after clearing ×2');
+  assert.strictEqual(M.isBiomeUnlocked('crystal_cave'), false);
+
+  M.setUnlockAll(true);
+  assert.strictEqual(M.isBiomeUnlocked('crystal_cave'), true, 'Unlock All unlocks Map 4');
+  assert.strictEqual(M.isBiomeUnlocked('dragon_castle'), true, 'Unlock All unlocks Map 5');
 });
 
 console.log(`SUMMARY: ${passed} passed, ${failed} failed`);
