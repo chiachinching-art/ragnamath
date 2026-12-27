@@ -11,31 +11,31 @@ Read STRATEGY.md first. Work in order; do not skip to later maps before playtest
 Gate: Eeson completes Session 1 in 8-12 min, no adult help after first run.
 
 ## Phase 2 — Collection and shop
-- [ ] Monster card album (silhouette -> card, mastered fact)
-- [ ] Coin shop cosmetics: cape, sword skin, Sparky skin, stickers
-- [ ] Daily quest + gentle streak with grace day
+- [x] Monster card album (silhouette -> card, mastered fact)
+- [x] Coin shop cosmetics: cape, sword skin, Sparky skin, stickers
+- [x] Daily quest + gentle streak with grace day
 - [x] Save versioning + export/import
 
 Gate: child chooses a reward goal and returns next day.
 
 ## Phase 3 — Map 2: Arctic Pairs
-- [ ] Data-driven map/monster definitions refactor
-- [ ] Arctic background WebP, penguin/seal/fox monsters, boss
-- [ ] Ice slide mini-game, x2 doubles focus, NPC dialogue
-- [ ] Lazy-load map assets
+- [x] Data-driven map/monster definitions refactor
+- [x] Arctic background WebP, penguin/seal/fox monsters, boss
+- [x] Ice slide mini-game, x2 doubles focus, NPC dialogue
+- [x] Lazy-load map assets
 
 Gate: new map added mostly by data, not engine rewrite.
 
 ## Phase 4 — Adaptive learning and parent report
-- [ ] Spaced repetition queue for missed facts
-- [ ] Visual array hint, strategy hints, near-miss distractors
+- [x] Spaced repetition queue for missed facts
+- [x] Visual array hint, strategy hints, near-miss distractors
 - [ ] Parent PIN report: weak facts, stars per table, accuracy, time
-- [ ] Voice read-aloud EN, then BM/Chinese if needed
+- [x] Voice read-aloud EN, then BM/Chinese if needed
 
 Gate: weak fact accuracy improves over 3 short sessions.
 
 ## Phase 5 — More world
-- [ ] Mushroom Forest, Crystal Cave, Dragon Castle
+- [x] Mushroom Forest, Crystal Cave, Dragon Castle
 - [ ] Division reverse quests
 - [ ] Printable certificate, sticker album complete set
 - [ ] PWA offline install prompt

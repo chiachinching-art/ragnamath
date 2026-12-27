@@ -40,8 +40,11 @@ window.StarlightStorage = (function () {
       },
       math: {
         mastery: {},
+        factStats: {},
+        totalAnswered: 0,
         sessions: {
           activeSession: 1,
+          activeBiome: 'windmill_meadow',
           unlockedMax: 1,
           unlockAll: false,
           starsBySession: {},
@@ -58,6 +61,9 @@ window.StarlightStorage = (function () {
           sword: 'default',
           sparky: 'default',
         },
+        consumables: {
+          fiftyFifty: 0,
+        },
       },
       daily: {
         streak: 0,
@@ -66,6 +72,7 @@ window.StarlightStorage = (function () {
         questDate: null,
         questProgress: 0,
         questClaimed: false,
+        rewardChoice: 'coins',
       },
     };
   }
@@ -80,6 +87,27 @@ window.StarlightStorage = (function () {
         correct: clampInt(entry.correct, 0, null, 0),
         misses: clampInt(entry.misses, 0, null, 0),
         stars: clampInt(entry.stars, 0, 3, 0),
+      };
+    });
+    return out;
+  }
+
+  function sanitizeFactStats(raw) {
+    const out = {};
+    if (!isPlainObject(raw)) return out;
+    Object.keys(raw).forEach((key) => {
+      if (!/^(?:[1-9]|10)x(?:[1-9]|10)$/.test(key)) return;
+      const entry = raw[key];
+      if (!isPlainObject(entry)) return;
+      const parts = key.split('x').map(Number);
+      out[key] = {
+        a: Math.min(parts[0], parts[1]),
+        b: Math.max(parts[0], parts[1]),
+        correct: clampInt(entry.correct, 0, null, 0),
+        misses: clampInt(entry.misses, 0, null, 0),
+        streak: clampInt(entry.streak, 0, null, 0),
+        box: clampInt(entry.box, 0, 4, 0),
+        dueAfter: clampInt(entry.dueAfter, 0, null, 0),
       };
     });
     return out;
@@ -116,8 +144,14 @@ window.StarlightStorage = (function () {
 
     if (isPlainObject(raw.math)) {
       base.math.mastery = sanitizeMastery(raw.math.mastery);
+      base.math.factStats = sanitizeFactStats(raw.math.factStats);
+      base.math.totalAnswered = clampInt(raw.math.totalAnswered, 0, null, 0);
       if (isPlainObject(raw.math.sessions)) {
         base.math.sessions.activeSession = clampInt(raw.math.sessions.activeSession, 1, 10, 1);
+        base.math.sessions.activeBiome =
+          typeof raw.math.sessions.activeBiome === 'string' && raw.math.sessions.activeBiome.trim()
+            ? raw.math.sessions.activeBiome.trim()
+            : 'windmill_meadow';
         base.math.sessions.unlockedMax = clampInt(raw.math.sessions.unlockedMax, 1, 10, 1);
         base.math.sessions.unlockAll = !!raw.math.sessions.unlockAll;
         base.math.sessions.starsBySession = sanitizeStarsBySession(raw.math.sessions.starsBySession);
@@ -165,6 +199,9 @@ window.StarlightStorage = (function () {
             ? raw.shop.equipped.sparky
             : 'default';
       }
+      if (isPlainObject(raw.shop.consumables)) {
+        base.shop.consumables.fiftyFifty = clampInt(raw.shop.consumables.fiftyFifty, 0, 99, 0);
+      }
     }
 
     if (isPlainObject(raw.daily)) {
@@ -176,6 +213,9 @@ window.StarlightStorage = (function () {
       base.daily.questDate = typeof raw.daily.questDate === 'string' ? raw.daily.questDate : null;
       base.daily.questProgress = clampInt(raw.daily.questProgress, 0, null, 0);
       base.daily.questClaimed = !!raw.daily.questClaimed;
+      base.daily.rewardChoice = ['coins', 'wands', 'stars'].includes(raw.daily.rewardChoice)
+        ? raw.daily.rewardChoice
+        : 'coins';
     }
 
     return base;
@@ -327,6 +367,9 @@ window.StarlightStorage = (function () {
     if (isPlainObject(patch)) {
       const nextMath = {
         mastery: isPlainObject(patch.mastery) ? patch.mastery : save.math.mastery,
+        factStats: isPlainObject(patch.factStats) ? patch.factStats : save.math.factStats,
+        totalAnswered:
+          patch.totalAnswered != null ? patch.totalAnswered : save.math.totalAnswered || 0,
         sessions: isPlainObject(patch.sessions)
           ? Object.assign({}, save.math.sessions, patch.sessions)
           : save.math.sessions,

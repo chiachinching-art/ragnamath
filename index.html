@@ -68,14 +68,23 @@
           </div>
         </div>
         <div class="currency-row">
-          <div class="currency-pill wood-pill" title="Gold Coins">
+          <button id="shopBtn" class="currency-pill wood-pill hud-pill-btn" type="button" title="Coin Shop — Capes, Swords, Sparky &amp; Stickers (P)">
             <span class="currency-icon">🪙</span>
             <span id="hudCoins">0</span>
-          </div>
+            <span class="pill-shop-tag">🛍️</span>
+          </button>
           <div class="currency-pill wood-pill" title="Star Cards Collected">
             <span class="currency-icon">⭐</span>
             <span id="hudStars">0</span>
           </div>
+          <button id="albumBtn" class="currency-pill wood-pill hud-pill-btn" type="button" title="Monster Card Album (C)">
+            <span class="currency-icon">🃏</span>
+            <span id="hudAlbumCount">0/8</span>
+          </button>
+          <button id="dailyBtn" class="currency-pill wood-pill hud-pill-btn daily-pill-btn" type="button" title="Daily Quest &amp; Gentle Streak (Q)">
+            <span class="currency-icon">🎯</span>
+            <span id="hudDailyCount">0/6</span>
+          </button>
         </div>
       </div>
 
@@ -134,9 +143,9 @@
           <button id="muteBtn" class="wood-icon-btn" type="button" title="Toggle Sound">🔊</button>
           <button id="fullscreenBtn" class="wood-icon-btn" type="button" title="Toggle Fullscreen">⛶</button>
         </div>
-        <div class="minimap-frame" title="Numbered Meadow Map">
+        <div class="minimap-frame" title="Numbered World Map">
           <canvas id="minimapCanvas" width="136" height="136"></canvas>
-          <span class="minimap-label">Meadow</span>
+          <span id="minimapLabel" class="minimap-label">Meadow</span>
         </div>
       </div>
 
@@ -195,6 +204,13 @@
             <div id="mathSkillBadge" class="math-skill-badge badge-strike">✦ STAR STRIKE</div>
             <div class="math-prompt-wrap">
               <div id="mathPromptText" class="math-prompt-text">1 × 4 = ?</div>
+              <button id="voiceSpeakBtn" class="voice-speak-btn" type="button" title="Read question aloud (V)">
+                🗣️
+              </button>
+              <button id="fiftyFiftyBtn" class="wand-5050-btn hidden" type="button" title="Use 50/50 Star Wand to hide 1 wrong choice">
+                <span>🪄</span>
+                <span id="fiftyFiftyCount">0</span>
+              </button>
               <button id="hintToggleBtn" class="hint-bulb-btn" type="button" title="Show Visual Hint (H)">
                 <span>💡</span>
                 <span>HINT</span>
@@ -245,6 +261,7 @@
             <span>🔓 Unlock All</span>
           </label>
         </div>
+        <div id="biomeSelectorRow" class="biome-selector-row" aria-label="Choose World Biome"></div>
         <div id="sessionsGrid" class="sessions-grid"></div>
       </div>
     </div>
@@ -285,6 +302,14 @@
           </button>
         </div>
 
+        <div id="weakFactsBanner" class="weak-facts-banner hidden">
+          <div class="wf-left">
+            <span class="wf-title">🌟 Practice Boost — Tricky Facts Queue:</span>
+            <div id="weakFactsChips" class="wf-chips"></div>
+          </div>
+          <button id="practiceWeakBtn" class="glossy-btn btn-green btn-small" type="button">Practice These! ▶</button>
+        </div>
+
         <div class="spellbook-tabs">
           <button class="book-tab active" data-tab="quick" type="button">⚡ Quick Facts (×0,1,2,3,5,10)</button>
           <button class="book-tab" data-tab="master" type="button">👑 Master Tables (×4,6–9, +/−)</button>
@@ -305,6 +330,7 @@
           <div id="practiceQuestionCard" class="practice-question-card">
             <div class="practice-prompt-row">
               <span id="practicePromptText" class="practice-prompt-text">1 × 4 = ?</span>
+              <button id="practiceVoiceBtn" class="voice-speak-btn" type="button" title="Read question aloud">🗣️</button>
               <button id="practiceHintBtn" class="hint-bulb-btn" type="button">💡 HINT</button>
             </div>
             <div id="practiceHintBox" class="practice-hint-box hidden">
@@ -333,6 +359,75 @@
       </div>
     </div>
 
+    <!-- Monster Card Album Modal -->
+    <div id="albumModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Monster Card Album">
+      <div class="wood-panel album-shell">
+        <button id="closeAlbumBtn" class="modal-close-btn" type="button" aria-label="Close Album">✕</button>
+        <div class="album-header">
+          <div>
+            <h2 class="sessions-title">🃏 Monster Card Album</h2>
+            <p class="sessions-subtitle">Defeat monsters to unlock their coloured cards &amp; mastered math facts. Earn 3 stars to unlock Shiny cards!</p>
+          </div>
+          <div id="albumSummaryPill" class="album-summary-pill">0 / 8 Cards · ✨ 0 Shiny</div>
+        </div>
+        <div id="albumFilterTabs" class="album-filter-tabs"></div>
+        <div id="albumGrid" class="album-grid"></div>
+      </div>
+    </div>
+
+    <!-- Coin Shop Modal -->
+    <div id="shopModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Starlight Coin Shop">
+      <div class="wood-panel shop-shell">
+        <button id="closeShopBtn" class="modal-close-btn" type="button" aria-label="Close Shop">✕</button>
+        <div class="album-header">
+          <div>
+            <h2 class="sessions-title">🛍️ Starlight Coin Shop</h2>
+            <p class="sessions-subtitle">Spend earned gold coins on capes, sword trails, Sparky styles, stickers &amp; 50/50 helper wands!</p>
+          </div>
+          <div id="shopBalancePill" class="album-summary-pill">🪙 0 Gold · 🪄 0 Wands</div>
+        </div>
+        <div id="shopCategoryTabs" class="album-filter-tabs">
+          <button class="album-tab-btn active" data-shop-cat="cape" type="button">🧥 Capes</button>
+          <button class="album-tab-btn" data-shop-cat="sword" type="button">⚔️ Swords</button>
+          <button class="album-tab-btn" data-shop-cat="sparky" type="button">🐉 Sparky</button>
+          <button class="album-tab-btn" data-shop-cat="sticker" type="button">⭐ Stickers</button>
+          <button class="album-tab-btn" data-shop-cat="consumable" type="button">🪄 Helpers</button>
+        </div>
+        <div id="shopGrid" class="shop-grid"></div>
+        <div id="shopStickersTray" class="shop-stickers-tray hidden"></div>
+      </div>
+    </div>
+
+    <!-- Daily Quest & Gentle Streak Modal -->
+    <div id="dailyModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Daily Quest">
+      <div class="wood-panel daily-shell">
+        <button id="closeDailyBtn" class="modal-close-btn" type="button" aria-label="Close Daily Quest">✕</button>
+        <div class="album-header">
+          <div>
+            <h2 id="dailyQuestTitle" class="sessions-title">🎯 Daily Quest</h2>
+            <p id="dailyQuestDesc" class="sessions-subtitle">Solve 6 math spells anywhere in the world!</p>
+          </div>
+          <div id="dailyStreakPill" class="album-summary-pill">🔥 0-Day Streak · 🛡️ Grace Day</div>
+        </div>
+        <div class="daily-progress-card">
+          <div class="daily-progress-top">
+            <span id="dailyProgressLabel" class="daily-progress-label">Today's Progress: 0 / 6 spells</span>
+            <span id="dailyGraceHint" class="daily-grace-hint">🛡️ Missing 1 day never breaks your streak!</span>
+          </div>
+          <div class="daily-bar-track">
+            <div id="dailyBarFill" class="daily-bar-fill" style="width: 0%"></div>
+          </div>
+        </div>
+        <div class="daily-reward-section">
+          <h3 class="settings-heading">🎁 Choose Your Reward Goal:</h3>
+          <div id="dailyRewardsGrid" class="daily-rewards-grid"></div>
+        </div>
+        <div class="daily-footer">
+          <button id="claimDailyBtn" class="glossy-btn btn-green" type="button" disabled>Solve 6 Spells to Claim!</button>
+        </div>
+      </div>
+    </div>
+
     <!-- Settings Modal -->
     <div id="settingsModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Adventure Settings">
       <div class="wood-panel settings-shell">
@@ -343,6 +438,10 @@
           <label class="toggle-row">
             <span>🔊 Sound Effects</span>
             <input type="checkbox" id="settingsSoundToggle" checked />
+          </label>
+          <label class="toggle-row" id="settingsVoiceRow">
+            <span id="settingsVoiceLabel">🗣️ Voice Read-Aloud (EN)</span>
+            <input type="checkbox" id="settingsVoiceToggle" />
           </label>
           <label class="toggle-row">
             <span>🗺️ Calibration Debug Overlay (Key: D)</span>
@@ -384,9 +483,14 @@
   </div>
 
   <!-- Modular Game Scripts (no build step required) -->
+  <script src="js/biomes.js"></script>
   <script src="js/assets.js"></script>
   <script src="js/audio.js"></script>
+  <script src="js/voice.js"></script>
   <script src="js/storage.js"></script>
+  <script src="js/collection.js"></script>
+  <script src="js/shop.js"></script>
+  <script src="js/daily.js"></script>
   <script src="js/mathEngine.js"></script>
   <script src="js/world.js"></script>
   <script src="js/missions.js"></script>

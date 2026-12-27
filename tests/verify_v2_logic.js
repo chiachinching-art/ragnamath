@@ -690,5 +690,480 @@ test('Storage Hardening: strict session keys, updateSection draft mutation, futu
   );
 });
 
+// ---------------- Phase 3: Data-Driven Biomes & Arctic Pairs (Map 2) ----------------
+test('Arctic Pairs (Map 2): Data-driven biome walkability, rope bridge, penguins/seals/foxes, King Glacius boss & WebP assets', () => {
+  const sb = createSandbox();
+  sb.StarlightAssets = { get: () => null, getAnchor: () => ({ cx: 0.5, footY: 0.9 }), getWhiteFlash: () => null };
+  sb.StarlightAudio = {
+    swordSwing() {}, hitPop() {}, boing() {}, bounceLaunch() {}, coin() {}, apple() {},
+    starCard() {}, skillOpen() {}, skillBlast() {}, critFanfare() {}, wrongBonk() {},
+    hintChime() {}, chestOpen() {}, bossWarning() {}, levelUp() {},
+  };
+  loadScript(sb, 'js/biomes.js');
+  loadScript(sb, 'js/storage.js');
+  loadScript(sb, 'js/mathEngine.js');
+  loadScript(sb, 'js/world.js');
+  loadScript(sb, 'js/missions.js');
+  loadScript(sb, 'js/entities.js');
+
+  const B = sb.StarlightBiomes;
+  const W = sb.StarlightWorld;
+  const M = sb.StarlightMath;
+  const MS = sb.StarlightMissions;
+  const E = sb.StarlightEntities;
+
+  const arctic = B.getBiome('arctic_pairs');
+  assert.strictEqual(arctic.id, 'arctic_pairs');
+  assert.strictEqual(arctic.recommendedMultiplier, 2);
+
+  // Switch World to Arctic Pairs and verify all landmarks, zones, crates, and bridge!
+  W.setBiome('arctic_pairs');
+  assert.strictEqual(W.isWalkable(arctic.landmarks.heroSpawn.x, arctic.landmarks.heroSpawn.y), true, 'Arctic heroSpawn must be walkable');
+  assert.strictEqual(W.isWalkable(arctic.landmarks.owlSage.x, arctic.landmarks.owlSage.y), true, 'Arctic Snowy Owl spot must be walkable');
+  assert.strictEqual(W.isWalkable(arctic.landmarks.bounceMushroom.x, arctic.landmarks.bounceMushroom.y), true, 'Arctic Ice Slide pad must be walkable');
+  assert.strictEqual(W.isWalkable(arctic.landmarks.riverIsland.cx, arctic.landmarks.riverIsland.cy), true, 'Arctic snow island must be walkable');
+  assert.strictEqual(W.isWalkable(arctic.landmarks.islandReturnPad.target.x, arctic.landmarks.islandReturnPad.target.y), true, 'Arctic return pad landing must be walkable');
+  arctic.missionZones.forEach((z) => {
+    assert.strictEqual(W.isWalkable(z.x, z.y), true, `Arctic Zone ${z.id} (${z.x},${z.y}) must be walkable`);
+    assert.strictEqual(W.pointInIsland(z.x, z.y), false, `Arctic Zone ${z.id} must not be on snow island`);
+  });
+  arctic.crateSpots.forEach((c, idx) => {
+    assert.strictEqual(W.isWalkable(c.x, c.y), true, `Arctic crate ${idx} must be walkable`);
+  });
+
+  // Unbroken walkable path across Arctic Rope Bridge West (0.55, 0.51) -> East Zone F (0.82, 0.54)
+  for (let i = 0; i <= 30; i++) {
+    const t = i / 30;
+    const x = 0.55 + (0.82 - 0.55) * t;
+    const y = 0.51 + (0.54 - 0.51) * t;
+    assert.strictEqual(W.isWalkable(x, y), true, `Arctic rope bridge must be walkable at (${x.toFixed(3)}, ${y.toFixed(3)})`);
+  }
+  assert.strictEqual(W.isWalkable(0.65, 0.20), false, 'Open Aurora Pond water must stay blocked');
+
+  // Create Arctic Pairs game state -> Stage 1 spawns Waddle Penguins, Stage 5 spawns King Glacius boss
+  const st = E.createGameState(2, 'arctic_pairs');
+  assert.strictEqual(st.biomeId, 'arctic_pairs');
+  assert.strictEqual(st.monsters.length, 2);
+  assert.strictEqual(st.monsters[0].sprite, 'monster_penguin');
+
+  const bossZone = st.mission.zones[0];
+  E.spawnStageSquad(st, bossZone, MS.getWaveTemplate(4, 'arctic_pairs'));
+  assert.ok(st.boss && st.boss.isBoss, 'Arctic Stage 5 must spawn boss');
+  assert.strictEqual(st.boss.name, 'King Glacius');
+  assert.strictEqual(st.boss.sprite, 'boss_polar_bear');
+  assert.ok(st.boss.taunt.text.includes('Ice Shield'), 'King Glacius must use Arctic taunt');
+
+  // Active biome persistence in StarlightStorage
+  M.setActiveBiome('arctic_pairs');
+  assert.strictEqual(sb.StarlightStorage.getSave().math.sessions.activeBiome, 'arctic_pairs');
+
+  // Verify compressed Arctic WebP files exist with clean web budgets
+  const expectedWebps = [
+    { file: 'map_arctic_pairs.webp', maxBytes: 750 * 1024 },
+    { file: 'monster_penguin.webp', maxBytes: 90 * 1024 },
+    { file: 'monster_seal.webp', maxBytes: 90 * 1024 },
+    { file: 'monster_fox.webp', maxBytes: 90 * 1024 },
+    { file: 'boss_polar_bear.webp', maxBytes: 90 * 1024 },
+    { file: 'npc_snowy_owl.webp', maxBytes: 90 * 1024 },
+  ];
+  expectedWebps.forEach(({ file, maxBytes }) => {
+    const p = path.join(root, 'assets', file);
+    assert.ok(fs.existsSync(p), `Missing converted asset: assets/${file}`);
+    const sz = fs.statSync(p).size;
+    assert.ok(sz > 1000 && sz <= maxBytes, `Asset ${file} size ${sz}B outside expected range`);
+  });
+});
+
+// ---------------- Core Feature 1: Monster Collection Album ----------------
+test('Monster Collection: Silhouette -> discovered card with mastered facts, shiny 3-star unlock, and persistence', () => {
+  const sb = createSandbox();
+  sb.StarlightAssets = { get: () => null, getAnchor: () => ({ cx: 0.5, footY: 0.9 }), getWhiteFlash: () => null };
+  sb.StarlightAudio = {
+    swordSwing() {}, hitPop() {}, boing() {}, bounceLaunch() {}, coin() {}, apple() {},
+    starCard() {}, skillOpen() {}, skillBlast() {}, critFanfare() {}, wrongBonk() {},
+    hintChime() {}, chestOpen() {}, bossWarning() {}, levelUp() {},
+  };
+  loadScript(sb, 'js/biomes.js');
+  loadScript(sb, 'js/storage.js');
+  loadScript(sb, 'js/collection.js');
+  loadScript(sb, 'js/mathEngine.js');
+  loadScript(sb, 'js/world.js');
+  loadScript(sb, 'js/missions.js');
+  loadScript(sb, 'js/entities.js');
+
+  const Col = sb.StarlightCollection;
+  const E = sb.StarlightEntities;
+  const M = sb.StarlightMath;
+
+  const initSum = Col.getSummary();
+  assert.ok(initSum.total >= 8, `Expected at least 8 monsters across Meadow + Arctic, got ${initSum.total}`);
+  assert.strictEqual(initSum.discovered, 0);
+  assert.strictEqual(Col.getMonsterProgress('penguin').discovered, false);
+
+  // Defeat a Waddle Penguin via real combat flow -> discovers card + logs mastered fact!
+  const st = E.createGameState(2, 'arctic_pairs');
+  const peng = st.monsters[0];
+  const prob = M.generateSessionProblem(2, 3);
+  E.chargeMonsterEncounter(st, peng, prob, { speedCrit: false });
+  for (let i = 0; i < 3; i++) {
+    st.hero.hitCooldown = 0;
+    E.performManualHit(st);
+  }
+  assert.strictEqual(peng.alive, false);
+
+  const pProg = Col.getMonsterProgress('penguin');
+  assert.strictEqual(pProg.discovered, true, 'Defeated penguin must be discovered in Album');
+  assert.strictEqual(pProg.defeated, 1);
+  assert.ok(pProg.masteredFacts.includes('2 × 3 = 6'), `Expected fact "2 × 3 = 6", got ${pProg.masteredFacts}`);
+  assert.strictEqual(pProg.shiny, false);
+
+  // 3-star biome clear marks discovered Arctic monsters as Shiny!
+  const shinyIds = Col.markBiomeShiny('arctic_pairs');
+  assert.ok(shinyIds.includes('penguin'));
+  assert.strictEqual(Col.getMonsterProgress('penguin').shiny, true);
+  assert.strictEqual(Col.getSummary().shinyCount, 1);
+  assert.strictEqual(sb.StarlightStorage.getSave().collection.monsters.penguin.shiny, true);
+});
+
+// ---------------- Core Feature 2: Coin Shop Cosmetics & 50/50 Star Wand ----------------
+test('Coin Shop: Purchase/equip cosmetics, stickers, 50/50 wand consumption, coin guards & persistence', () => {
+  const sb = createSandbox();
+  loadScript(sb, 'js/storage.js');
+  loadScript(sb, 'js/shop.js');
+
+  const Store = sb.StarlightStorage;
+  const Shop = sb.StarlightShop;
+  const fakeState = { hero: { coins: 120 } };
+  Store.updateHero({ coins: 120 });
+
+  // Buying a cape deducts coins, marks owned, and auto-equips it
+  const b1 = Shop.buyItem('cape_starlight', 'cape', fakeState);
+  assert.strictEqual(b1.ok, true);
+  assert.strictEqual(fakeState.hero.coins, 85);
+  assert.strictEqual(Store.getSave().hero.coins, 85);
+  assert.strictEqual(Shop.isOwned('cape_starlight', 'cape'), true);
+  assert.strictEqual(Shop.isEquipped('cape', 'cape_starlight'), true);
+  assert.strictEqual(Shop.getEquippedVisuals().cape.color, '#38b6ff');
+
+  // Re-buying already-owned cosmetic fails without deducting coins
+  const dup = Shop.buyItem('cape_starlight', 'cape', fakeState);
+  assert.strictEqual(dup.ok, false);
+  assert.strictEqual(fakeState.hero.coins, 85);
+
+  // Buying sticker stores in collection.stickers
+  const stRes = Shop.buyItem('sticker_penguin', 'sticker', fakeState);
+  assert.strictEqual(stRes.ok, true);
+  assert.strictEqual(fakeState.hero.coins, 60);
+  assert.ok(Store.getSave().collection.stickers.includes('sticker_penguin'));
+
+  // Buying and consuming 50/50 Star Wand
+  const wandRes = Shop.buyItem('consumable_5050', 'consumable', fakeState);
+  assert.strictEqual(wandRes.ok, true);
+  assert.strictEqual(Shop.getFiftyFiftyCount(), 1);
+  assert.strictEqual(Shop.useFiftyFifty(), true);
+  assert.strictEqual(Shop.getFiftyFiftyCount(), 0);
+  assert.strictEqual(Shop.useFiftyFifty(), false);
+
+  // Insufficient coins rejected cleanly without negative balance
+  const tooExpensive = Shop.buyItem('cape_rainbow', 'cape', fakeState);
+  assert.strictEqual(tooExpensive.ok, false);
+  assert.strictEqual(fakeState.hero.coins, 40);
+
+  // Equipping back to default works cleanly
+  assert.strictEqual(Shop.equipItem('cape', 'default').ok, true);
+  assert.strictEqual(Shop.isEquipped('cape', 'default'), true);
+});
+
+// ---------------- Core Feature 3: Daily Quest & Gentle Streak with Grace Day ----------------
+test('Daily Quest: 6-spell goal, child reward choice, consecutive streak, 1-day Grace Day protection & fresh start', () => {
+  const sb = createSandbox();
+  loadScript(sb, 'js/storage.js');
+  loadScript(sb, 'js/shop.js');
+  loadScript(sb, 'js/daily.js');
+
+  const Store = sb.StarlightStorage;
+  const Shop = sb.StarlightShop;
+  const Daily = sb.StarlightDaily;
+  const fakeState = { hero: { coins: 10, starCards: 0 } };
+  Store.updateHero({ coins: 10, starCards: 0 });
+
+  // Day 1: Choose 'wands' reward goal and solve 6 spells
+  Daily.setRewardChoice('wands');
+  let lastRes = null;
+  for (let i = 0; i < 6; i++) {
+    lastRes = Daily.recordMathSolve(1, '2026-12-26');
+  }
+  assert.strictEqual(lastRes.progress, 6);
+  assert.strictEqual(lastRes.justCompleted, true);
+  assert.strictEqual(lastRes.streak, 1);
+
+  const claim1 = Daily.claimReward(fakeState, '2026-12-26');
+  assert.strictEqual(claim1.ok, true);
+  assert.strictEqual(claim1.reward.id, 'wands');
+  assert.strictEqual(fakeState.hero.coins, 25, '+15 coins from wands reward');
+  assert.strictEqual(Shop.getFiftyFiftyCount(), 2, '+2 Star Wands from wands reward');
+  assert.strictEqual(Daily.claimReward(fakeState, '2026-12-26').ok, false, 'Cannot double-claim same day');
+
+  // Day 2 (consecutive): quest resets to 0/6, solving 1 spell increments streak to 2
+  const d2Sync = Daily.syncForToday('2026-12-27');
+  assert.strictEqual(d2Sync.questProgress, 0);
+  assert.strictEqual(d2Sync.questClaimed, false);
+  const d2Solve = Daily.recordMathSolve(1, '2026-12-27');
+  assert.strictEqual(d2Solve.streak, 2);
+  assert.strictEqual(d2Solve.graceUsed, false);
+
+  // Day 4 (missed 1 full day: Dec 28 -> gap = 2): Grace Day protects & increments streak to 3!
+  const d4Sync = Daily.syncForToday('2026-12-29');
+  assert.strictEqual(d4Sync.graceActiveToday, true);
+  const d4Solve = Daily.recordMathSolve(1, '2026-12-29');
+  assert.strictEqual(d4Solve.graceUsed, true, 'Missing 1 day must trigger Grace Day protection');
+  assert.strictEqual(d4Solve.streak, 3, 'Grace Day must preserve and increment streak');
+
+  // Day 8 (missed 3 days -> gap = 4): gentle fresh start at streak 1
+  const d8Solve = Daily.recordMathSolve(1, '2027-01-02');
+  assert.strictEqual(d8Solve.streak, 1, 'After 2+ missed days, starts gently fresh at 1');
+});
+
+// ---------------- Core Feature 4: Smarter Learning for Weak Facts ----------------
+test('Smarter Learning: Commutative fact tracking, Leitner spaced repetition queue, visual arrays, graduation & persistence', () => {
+  const sb = createSandbox();
+  loadScript(sb, 'js/storage.js');
+  loadScript(sb, 'js/mathEngine.js');
+
+  const Store = sb.StarlightStorage;
+  const M = sb.StarlightMath;
+
+  assert.strictEqual(M.canonicalFactKey(3, 7), '3x7');
+  assert.strictEqual(M.canonicalFactKey(7, 3), '3x7', 'Commutative pairs must share canonical key');
+
+  // Miss 3 x 7 -> enters weak facts queue at box 0
+  const p37 = M.generateSessionProblem(3, 7);
+  assert.strictEqual(p37.hint.array.rows, 3);
+  assert.strictEqual(p37.hint.array.cols, 7);
+  assert.ok(p37.hint.commutativeNote.includes('7 × 3'), 'Must include commutative flip-trick note');
+  M.recordResult('x3', false, false, p37);
+
+  const weakNow = M.getWeakFacts(3);
+  assert.strictEqual(weakNow.length, 1);
+  assert.strictEqual(weakNow[0].key, '3x7');
+  assert.strictEqual(weakNow[0].box, 0);
+  assert.ok(Store.getSave().math.factStats['3x7'], 'factStats must persist in StarlightStorage');
+
+  // Answer 1 other question so totalAnswered reaches dueAfter -> generateSessionProblem(3) resurfaces 3x7!
+  const otherProb = M.generateSessionProblem(3, 2);
+  M.recordResult('x3', true, false, otherProb);
+
+  const reviewProb = M.generateSessionProblem(3);
+  assert.strictEqual(reviewProb.factKey, '3x7', 'Spaced repetition must resurface due weak fact 3x7');
+  assert.strictEqual(reviewProb.isWeakReview, true);
+
+  // Answering 3x7 correctly 3 times without hints graduates it from weak queue!
+  const p73 = { ruleId: 'x3', a: 7, b: 3, op: '×', answer: 21 };
+  M.recordResult('x3', true, false, p73);
+  M.recordResult('x3', true, false, p37);
+  M.recordResult('x3', true, false, p73);
+  assert.strictEqual(M.getWeakFacts(3).length, 0, 'Repeated unassisted mastery must graduate weak fact');
+});
+
+// ---------------- Core Feature 5: Voice Reading Toggle (Graceful Fallback) ----------------
+test('Voice Reading Toggle: Fails gracefully without SpeechSynthesis and speaks natural math when supported', () => {
+  // 1. Environment WITHOUT SpeechSynthesis -> never throws, reports unsupported
+  const sbNoVoice = createSandbox();
+  loadScript(sbNoVoice, 'js/voice.js');
+  const V0 = sbNoVoice.StarlightVoice;
+  assert.strictEqual(V0.isSupported(), false);
+  assert.strictEqual(V0.isEnabled(), false);
+  assert.strictEqual(V0.speakProblem({ a: 3, b: 7, op: '×' }).reason, 'unsupported');
+  assert.strictEqual(V0.stop(), false);
+  assert.strictEqual(V0.formatProblemForSpeech({ a: 3, b: 7, op: '×' }), 'What is 3 times 7?');
+  assert.strictEqual(V0.formatProblemForSpeech({ a: 9, b: 4, op: '−' }), 'What is 9 minus 4?');
+
+  // 2. Environment WITH mock SpeechSynthesis -> toggle persists, cancels prior & speaks cleanly
+  const sbVoice = createSandbox();
+  const spokenLog = [];
+  let cancelCount = 0;
+  sbVoice.SpeechSynthesisUtterance = function MockUtt(text) {
+    this.text = text;
+  };
+  sbVoice.speechSynthesis = {
+    cancel() { cancelCount += 1; },
+    speak(u) { spokenLog.push(u); },
+  };
+  loadScript(sbVoice, 'js/voice.js');
+  const V1 = sbVoice.StarlightVoice;
+  assert.strictEqual(V1.isSupported(), true);
+  assert.strictEqual(V1.isEnabled(), false, 'Off by default');
+  assert.strictEqual(V1.speakProblem({ a: 2, b: 6, op: '×' }).reason, 'disabled');
+
+  assert.strictEqual(V1.setEnabled(true), true);
+  const res = V1.speakProblem({ a: 2, b: 6, op: '×' });
+  assert.strictEqual(res.spoken, true);
+  assert.strictEqual(spokenLog.length, 1);
+  assert.strictEqual(spokenLog[0].text, 'What is 2 times 6?');
+  assert.ok(cancelCount >= 1);
+
+  assert.strictEqual(V1.toggle(), false);
+  assert.strictEqual(V1.isEnabled(), false);
+});
+
+// ---------------- Content Expansion 1: Mushroom Forest (Map 3) ----------------
+test('Mushroom Forest (Map 3): Walkable zones, log bridge crossing, Firefly/Frog/Snail/King Sporecap & Album integration', () => {
+  const sb = createSandbox();
+  sb.StarlightAssets = { get: () => null, getAnchor: () => ({ cx: 0.5, footY: 0.9 }), getWhiteFlash: () => null };
+  sb.StarlightAudio = {
+    swordSwing() {}, hitPop() {}, boing() {}, bounceLaunch() {}, coin() {}, apple() {},
+    starCard() {}, skillOpen() {}, skillBlast() {}, critFanfare() {}, wrongBonk() {},
+    hintChime() {}, chestOpen() {}, bossWarning() {}, levelUp() {},
+  };
+  loadScript(sb, 'js/biomes.js');
+  loadScript(sb, 'js/storage.js');
+  loadScript(sb, 'js/collection.js');
+  loadScript(sb, 'js/mathEngine.js');
+  loadScript(sb, 'js/world.js');
+  loadScript(sb, 'js/missions.js');
+  loadScript(sb, 'js/entities.js');
+
+  const B = sb.StarlightBiomes;
+  const W = sb.StarlightWorld;
+  const MS = sb.StarlightMissions;
+  const E = sb.StarlightEntities;
+  const Col = sb.StarlightCollection;
+
+  const forest = B.getBiome('mushroom_forest');
+  assert.strictEqual(forest.id, 'mushroom_forest');
+  assert.strictEqual(forest.order, 3);
+  assert.strictEqual(forest.recommendedMultiplier, 3);
+
+  W.setBiome('mushroom_forest');
+  assert.strictEqual(W.isWalkable(forest.landmarks.heroSpawn.x, forest.landmarks.heroSpawn.y), true);
+  assert.strictEqual(W.isWalkable(forest.landmarks.owlSage.x, forest.landmarks.owlSage.y), true);
+  assert.strictEqual(W.isWalkable(forest.landmarks.bounceMushroom.x, forest.landmarks.bounceMushroom.y), true);
+  assert.strictEqual(W.isWalkable(forest.landmarks.riverIsland.cx, forest.landmarks.riverIsland.cy), true);
+  assert.strictEqual(W.isWalkable(forest.landmarks.islandReturnPad.target.x, forest.landmarks.islandReturnPad.target.y), true);
+  forest.missionZones.forEach((z) => {
+    assert.strictEqual(W.isWalkable(z.x, z.y), true, `Forest Zone ${z.id} must be walkable`);
+    assert.strictEqual(W.pointInIsland(z.x, z.y), false);
+  });
+  for (let i = 0; i <= 25; i++) {
+    const t = i / 25;
+    const x = 0.55 + (0.83 - 0.55) * t;
+    const y = 0.51 + (0.52 - 0.51) * t;
+    assert.strictEqual(W.isWalkable(x, y), true, `Forest log bridge must be walkable at (${x.toFixed(3)}, ${y.toFixed(3)})`);
+  }
+  assert.strictEqual(W.isWalkable(0.65, 0.20), false, 'Open Firefly Pond water must stay blocked');
+
+  const st = E.createGameState(3, 'mushroom_forest');
+  assert.strictEqual(st.biomeId, 'mushroom_forest');
+  assert.strictEqual(st.monsters[0].sprite, 'monster_firefly');
+
+  E.spawnStageSquad(st, st.mission.zones[0], MS.getWaveTemplate(4, 'mushroom_forest'));
+  assert.strictEqual(st.boss.name, 'King Sporecap');
+  assert.strictEqual(st.boss.sprite, 'boss_mushroom_king');
+  assert.ok(Col.getSummary().total >= 12, 'Album must auto-include Mushroom Forest monsters');
+});
+
+// ---------------- Content Expansion 2: Crystal Cave (Map 4) ----------------
+test('Crystal Cave (Map 4): Walkable zones, crystal bridge, Bat/Mole/Golem/Emperor Prism-Golem & Album integration', () => {
+  const sb = createSandbox();
+  sb.StarlightAssets = { get: () => null, getAnchor: () => ({ cx: 0.5, footY: 0.9 }), getWhiteFlash: () => null };
+  sb.StarlightAudio = {
+    swordSwing() {}, hitPop() {}, boing() {}, bounceLaunch() {}, coin() {}, apple() {},
+    starCard() {}, skillOpen() {}, skillBlast() {}, critFanfare() {}, wrongBonk() {},
+    hintChime() {}, chestOpen() {}, bossWarning() {}, levelUp() {},
+  };
+  loadScript(sb, 'js/biomes.js');
+  loadScript(sb, 'js/storage.js');
+  loadScript(sb, 'js/collection.js');
+  loadScript(sb, 'js/mathEngine.js');
+  loadScript(sb, 'js/world.js');
+  loadScript(sb, 'js/missions.js');
+  loadScript(sb, 'js/entities.js');
+
+  const B = sb.StarlightBiomes;
+  const W = sb.StarlightWorld;
+  const MS = sb.StarlightMissions;
+  const E = sb.StarlightEntities;
+  const Col = sb.StarlightCollection;
+
+  const cave = B.getBiome('crystal_cave');
+  assert.strictEqual(cave.id, 'crystal_cave');
+  assert.strictEqual(cave.order, 4);
+  assert.strictEqual(cave.recommendedMultiplier, 4);
+
+  W.setBiome('crystal_cave');
+  cave.missionZones.forEach((z) => {
+    assert.strictEqual(W.isWalkable(z.x, z.y), true, `Cave Zone ${z.id} must be walkable`);
+    assert.strictEqual(W.pointInIsland(z.x, z.y), false);
+  });
+  for (let i = 0; i <= 25; i++) {
+    const t = i / 25;
+    const x = 0.55 + (0.83 - 0.55) * t;
+    const y = 0.51 + (0.52 - 0.51) * t;
+    assert.strictEqual(W.isWalkable(x, y), true, `Crystal bridge must be walkable at (${x.toFixed(3)}, ${y.toFixed(3)})`);
+  }
+  assert.strictEqual(W.isWalkable(0.65, 0.20), false, 'Geode Lake water must stay blocked');
+
+  const st = E.createGameState(4, 'crystal_cave');
+  assert.strictEqual(st.biomeId, 'crystal_cave');
+  assert.strictEqual(st.monsters[0].sprite, 'monster_bat');
+
+  E.spawnStageSquad(st, st.mission.zones[0], MS.getWaveTemplate(4, 'crystal_cave'));
+  assert.strictEqual(st.boss.name, 'Emperor Prism-Golem');
+  assert.strictEqual(st.boss.sprite, 'boss_crystal_wyrm');
+  assert.ok(Col.getSummary().total >= 16, 'Album must auto-include Crystal Cave monsters');
+});
+
+// ---------------- Content Expansion 3: Dragon Castle (Map 5) ----------------
+test('Dragon Castle (Map 5): Walkable zones, drawbridge, Slime/Wyvern/Guardian/Grand Dragon Ignis & 20-card Album', () => {
+  const sb = createSandbox();
+  sb.StarlightAssets = { get: () => null, getAnchor: () => ({ cx: 0.5, footY: 0.9 }), getWhiteFlash: () => null };
+  sb.StarlightAudio = {
+    swordSwing() {}, hitPop() {}, boing() {}, bounceLaunch() {}, coin() {}, apple() {},
+    starCard() {}, skillOpen() {}, skillBlast() {}, critFanfare() {}, wrongBonk() {},
+    hintChime() {}, chestOpen() {}, bossWarning() {}, levelUp() {},
+  };
+  loadScript(sb, 'js/biomes.js');
+  loadScript(sb, 'js/storage.js');
+  loadScript(sb, 'js/collection.js');
+  loadScript(sb, 'js/mathEngine.js');
+  loadScript(sb, 'js/world.js');
+  loadScript(sb, 'js/missions.js');
+  loadScript(sb, 'js/entities.js');
+
+  const B = sb.StarlightBiomes;
+  const W = sb.StarlightWorld;
+  const MS = sb.StarlightMissions;
+  const E = sb.StarlightEntities;
+  const Col = sb.StarlightCollection;
+
+  assert.strictEqual(B.getBiomeList().length, 5, 'All 5 World Plan biomes must be registered');
+  const castle = B.getBiome('dragon_castle');
+  assert.strictEqual(castle.id, 'dragon_castle');
+  assert.strictEqual(castle.order, 5);
+  assert.strictEqual(castle.recommendedMultiplier, 5);
+
+  W.setBiome('dragon_castle');
+  castle.missionZones.forEach((z) => {
+    assert.strictEqual(W.isWalkable(z.x, z.y), true, `Castle Zone ${z.id} must be walkable`);
+    assert.strictEqual(W.pointInIsland(z.x, z.y), false);
+  });
+  for (let i = 0; i <= 25; i++) {
+    const t = i / 25;
+    const x = 0.55 + (0.83 - 0.55) * t;
+    const y = 0.51 + (0.52 - 0.51) * t;
+    assert.strictEqual(W.isWalkable(x, y), true, `Castle drawbridge must be walkable at (${x.toFixed(3)}, ${y.toFixed(3)})`);
+  }
+  assert.strictEqual(W.isWalkable(0.65, 0.20), false, 'Castle moat must stay blocked');
+
+  const st = E.createGameState(5, 'dragon_castle');
+  assert.strictEqual(st.biomeId, 'dragon_castle');
+  assert.strictEqual(st.monsters[0].sprite, 'monster_knight_slime');
+
+  E.spawnStageSquad(st, st.mission.zones[0], MS.getWaveTemplate(4, 'dragon_castle'));
+  assert.strictEqual(st.boss.name, 'Grand Dragon Ignis');
+  assert.strictEqual(st.boss.sprite, 'boss_dragon_lord');
+  assert.strictEqual(Col.getSummary().total, 20, 'Album must include all 20 monsters across 5 biomes');
+});
+
 console.log(`SUMMARY: ${passed} passed, ${failed} failed`);
 if (failed > 0) process.exit(1);

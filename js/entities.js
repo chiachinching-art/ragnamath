@@ -30,14 +30,20 @@ window.StarlightEntities = (function () {
     return Math.hypot(bx - ax, by - ay);
   }
 
-  function createGameState(multiplier) {
+  function createGameState(multiplier, biomeId) {
     const m = multiplier != null ? multiplier : MathEngine.getActiveSession();
+    const resolvedBiomeId =
+      biomeId ||
+      (MathEngine.getActiveBiome ? MathEngine.getActiveBiome() : 'windmill_meadow');
+    const activeBiome = World.setBiome ? World.setBiome(resolvedBiomeId) : null;
     const spawn = World.LANDMARKS.heroSpawn;
-    const mission = Missions.createMissionState(m);
+    const mission = Missions.createMissionState(m, resolvedBiomeId);
 
     const state = {
       time: 0,
       hitStopTimer: 0,
+      biomeId: activeBiome ? activeBiome.id : resolvedBiomeId,
+      biome: activeBiome,
       mission,
       engagedMonsterId: null,
       finisherIndex: 0,
@@ -131,7 +137,7 @@ window.StarlightEntities = (function () {
 
     const firstZone = Missions.getActiveZone(mission);
     if (firstZone) {
-      spawnStageSquad(state, firstZone, Missions.getWaveTemplate(0));
+      spawnStageSquad(state, firstZone, Missions.getWaveTemplate(0, state.biomeId));
     }
 
     applySavedHero(state);
@@ -171,8 +177,9 @@ window.StarlightEntities = (function () {
   }
 
   function createMonster(type, x, y, isBoss = false) {
-    const configs = {
+    const fallbackConfigs = {
       acorn: {
+        id: 'acorn',
         sprite: 'monster_acorn',
         name: 'Acorn Rascal',
         hp: 52,
@@ -181,8 +188,10 @@ window.StarlightEntities = (function () {
         atk: 4,
         xp: 24,
         coins: 4,
+        behavior: 'hop',
       },
       turnip: {
+        id: 'turnip',
         sprite: 'monster_turnip',
         name: 'Grumpy Turnip',
         hp: 68,
@@ -191,8 +200,10 @@ window.StarlightEntities = (function () {
         atk: 6,
         xp: 30,
         coins: 5,
+        behavior: 'wobble',
       },
       tortoise: {
+        id: isBoss ? 'elder_tortoise' : 'tortoise',
         sprite: 'monster_tortoise',
         name: isBoss ? 'Elder Pebble-Shell' : 'Crystal Pebble-Shell',
         hp: isBoss ? 290 : 96,
@@ -201,15 +212,25 @@ window.StarlightEntities = (function () {
         atk: isBoss ? 10 : 7,
         xp: isBoss ? 150 : 42,
         coins: isBoss ? 26 : 8,
+        behavior: 'charge',
+        taunts: BOSS_TAUNTS,
       },
     };
-    const cfg = configs[type] || configs.acorn;
+    const cfg =
+      typeof window !== 'undefined' && window.StarlightBiomes
+        ? window.StarlightBiomes.getMonsterConfig(type, isBoss)
+        : fallbackConfigs[type] || fallbackConfigs.acorn;
+    const bossFlag = !!(isBoss || cfg.isBoss);
+    const taunts = cfg.taunts || BOSS_TAUNTS;
     return {
       id: nextId++,
+      monsterId: cfg.id || type,
       type,
-      isBoss,
+      behavior: cfg.behavior || (type === 'tortoise' ? 'charge' : type === 'turnip' ? 'wobble' : 'hop'),
+      isBoss: bossFlag,
       sprite: cfg.sprite,
       name: cfg.name,
+      taunts,
       homeX: x,
       homeY: y,
       x,
@@ -240,9 +261,9 @@ window.StarlightEntities = (function () {
       chargeDirX: 1,
       chargeDirY: 0,
       stunTimer: 0,
-      shieldActive: isBoss,
-      bossPhase: isBoss ? 1 : 0,
-      taunt: isBoss ? { text: BOSS_TAUNTS.intro, timer: 5.5 } : null,
+      shieldActive: bossFlag,
+      bossPhase: bossFlag ? 1 : 0,
+      taunt: bossFlag ? { text: taunts.intro, timer: 5.5 } : null,
       emote: null,
       wanderTarget: { x, y },
       wanderTimer: 2.0,
@@ -285,7 +306,7 @@ window.StarlightEntities = (function () {
 
     if (state.boss) {
       Audio.bossWarning();
-      state.pendingToast = `👑 Final Zone #${zone.number}! Phase 1: Break Elder Pebble-Shell's Crystal Shield!`;
+      state.pendingToast = `👑 Final Zone #${zone.number}! Phase 1: Break ${state.boss.name}'s Shield!`;
     }
   }
 
@@ -409,7 +430,8 @@ window.StarlightEntities = (function () {
           // Phase 1 drains 100% -> 55%; Phase 2 drains 50% -> 8%
           const hpFrac = m.bossPhase === 1 ? 0.55 + remainFrac * 0.45 : remainFrac * 0.5;
           m.hp = Math.max(1, Math.round(m.maxHp * hpFrac));
-          const pool = m.bossPhase === 1 ? BOSS_TAUNTS.phase1Hits : BOSS_TAUNTS.phase2Hits;
+          const tSet = m.taunts || BOSS_TAUNTS;
+          const pool = m.bossPhase === 1 ? tSet.phase1Hits : tSet.phase2Hits;
           m.taunt = { text: pool[(m.hitsDone - 1) % pool.length], timer: 2.6 };
         } else {
           m.hp = Math.max(1, Math.round(m.maxHp * remainFrac));
@@ -417,7 +439,7 @@ window.StarlightEntities = (function () {
         m.hitFlash = 0.16;
         m.knockX = Math.cos(ang) * 0.032;
         m.knockY = Math.sin(ang) * 0.032;
-        m.emote = { text: m.type === 'acorn' ? '💧' : '!', timer: 0.75, color: m.type === 'acorn' ? '#61d0ff' : '#ff5252' };
+        m.emote = { text: m.behavior === 'hop' ? '💧' : '!', timer: 0.75, color: m.behavior === 'hop' ? '#61d0ff' : '#ff5252' };
 
         addSlash(state, h.x, h.y, ang, 0.078, h.feverTimer > 0, false);
         spawnDustPuff(state, h.x, h.y, 3, 0.012);
@@ -453,7 +475,8 @@ window.StarlightEntities = (function () {
         m.hitFlash = 0.25;
         m.stunTimer = 2.0;
         m.engageCooldown = 2.2;
-        m.taunt = { text: BOSS_TAUNTS.phase2Start, timer: 4.5 };
+        const tSet = m.taunts || BOSS_TAUNTS;
+        m.taunt = { text: tSet.phase2Start, timer: 4.5 };
         state.engagedMonsterId = null;
         state.hitStopTimer = 0.07;
 
@@ -764,6 +787,20 @@ window.StarlightEntities = (function () {
     spawnSparkles(state, m.x, m.y, '#ffe866', m.isBoss ? 30 : 14, 0.1);
     Audio.boing();
 
+    if (typeof window !== 'undefined' && window.StarlightCollection) {
+      const colRes = window.StarlightCollection.recordDefeat(
+        m.monsterId || m.type,
+        m.questionLabel,
+        { shiny: !!(m.isBoss && m.speedCritCharged) }
+      );
+      if (colRes.isNewDiscovery) {
+        addPopup(state, m.x, m.y - 0.11, `🃏 NEW CARD: ${m.name}!`, '#ffe878', 1.35);
+        state.pendingToast = `🃏 Monster Card Unlocked: ${m.name}! Check your Album!`;
+      } else if (colRes.becameShiny) {
+        addPopup(state, m.x, m.y - 0.11, `✨ SHINY CARD: ${m.name}!`, '#ff9ef0', 1.35);
+      }
+    }
+
     if (m.isBoss) state.boss = null;
   }
 
@@ -941,25 +978,25 @@ window.StarlightEntities = (function () {
         }
       }
 
-      // Giant Bounce Mushroom -> River Island
-      if (h.bounceCooldown <= 0) {
+      // Giant Bounce Mushroom / Ice Slide Ramp -> Island
+      if (h.bounceCooldown <= 0 && World.LANDMARKS.bounceMushroom) {
         const mb = World.LANDMARKS.bounceMushroom;
         if (dist(h.x, h.y, mb.x, mb.y) <= mb.radius) {
           Audio.bounceLaunch();
           addBurst(state, mb.x, mb.y, 'bounce', 0.08);
-          addPopup(state, mb.x, mb.y - 0.045, 'BOING!! 🍄✨', '#ffef6b', 1.35);
-          startBounceArc(h, mb.target.x, mb.target.y, 0.22, 1.25, () => {
-            state.pendingToast = '🏝️ Landed on River Island! Unlock the Bonus Math Chest!';
+          addPopup(state, mb.x, mb.y - 0.045, mb.popup || 'BOING!! 🍄✨', '#ffef6b', 1.35);
+          startBounceArc(h, mb.target.x, mb.target.y, mb.peakZ || 0.22, mb.duration || 1.25, () => {
+            state.pendingToast = mb.landToast || '🏝️ Landed on River Island! Unlock the Bonus Math Chest!';
           });
         }
       }
 
-      // River Island Return Pad
-      if (!h.bounceArc && h.bounceCooldown <= 0) {
+      // Island Return Pad
+      if (!h.bounceArc && h.bounceCooldown <= 0 && World.LANDMARKS.islandReturnPad) {
         const rp = World.LANDMARKS.islandReturnPad;
         if (dist(h.x, h.y, rp.x, rp.y) <= rp.radius) {
           Audio.bounceLaunch();
-          addPopup(state, rp.x, rp.y - 0.04, 'HOP BACK! ✨', '#8cf6ff', 1.2);
+          addPopup(state, rp.x, rp.y - 0.04, rp.popup || 'HOP BACK! ✨', '#8cf6ff', 1.2);
           startBounceArc(h, rp.target.x, rp.target.y, 0.12, 0.85);
         }
       }
@@ -1012,6 +1049,14 @@ window.StarlightEntities = (function () {
           state.pendingToast = `🧭 Squad Cleared! Find Zone ${res.clue.prompt}`;
           if (callbacks.onClueRevealed) callbacks.onClueRevealed(res);
         } else if (res.phase === 'victory') {
+          if (
+            res.completion &&
+            res.completion.starsEarned >= 3 &&
+            typeof window !== 'undefined' &&
+            window.StarlightCollection
+          ) {
+            window.StarlightCollection.markBiomeShiny(state.biomeId);
+          }
           Audio.levelUp();
           spawnSparkles(state, h.x, h.y, '#ffeb5c', 36, 0.13);
           if (callbacks.onMissionVictory) callbacks.onMissionVictory(res);
@@ -1088,12 +1133,17 @@ window.StarlightEntities = (function () {
     p.sparkleTimer -= simDt;
     if (p.sparkleTimer <= 0) {
       p.sparkleTimer = 0.18;
+      const shopVis =
+        typeof window !== 'undefined' && window.StarlightShop
+          ? window.StarlightShop.getEquippedVisuals()
+          : null;
+      const sparkCol = (shopVis && shopVis.sparky && shopVis.sparky.sparkleColor) || '#8cf2ff';
       state.particles.push({
         x: p.x - p.facing * 0.012,
         y: p.y - p.zHeight * 0.5,
         vx: (Math.random() - 0.5) * 0.01,
         vy: -0.011,
-        color: '#8cf2ff',
+        color: sparkCol,
         size: 2.8,
         life: 0.48,
         maxLife: 0.48,
@@ -1156,7 +1206,7 @@ window.StarlightEntities = (function () {
       const dHero = dist(m.x, m.y, h.x, h.y);
       const heroReachable = !h.bounceArc && !World.pointInIsland(h.x, h.y);
 
-      if (m.type === 'tortoise') {
+      if (m.behavior === 'charge') {
         if (m.chargeState === 'telegraph') {
           m.chargeTimer -= simDt;
           if (m.chargeTimer <= 0) {
@@ -1245,8 +1295,8 @@ window.StarlightEntities = (function () {
             m.turnSquish = 0.65;
           }
         }
-        m.animPhase += simDt * (m.type === 'acorn' ? 7.2 : m.type === 'turnip' ? 6.8 : 4.5);
-        m.zHeight = m.type === 'acorn' ? Math.abs(Math.sin(m.animPhase)) * 0.018 : 0;
+        m.animPhase += simDt * (m.behavior === 'hop' ? 7.2 : m.behavior === 'wobble' ? 6.8 : 4.5);
+        m.zHeight = m.behavior === 'hop' ? Math.abs(Math.sin(m.animPhase)) * 0.018 : 0;
       } else {
         m.zHeight *= 0.85;
       }
@@ -1604,12 +1654,15 @@ window.StarlightEntities = (function () {
 
     const renderList = [];
 
-    // Permanent Owl Sage NPC
+    const npcKey = (state.biome && state.biome.assets && state.biome.assets.npcKey) || 'npc_owl';
+    const npcName = (state.biome && state.biome.assets && state.biome.assets.npcName) || '📖 Owl Sage';
+
+    // Permanent Biome Sage NPC
     renderList.push({
       y: state.owlNpc.y,
       draw: () => {
         const bob = Math.sin(state.owlNpc.bobPhase) * 0.004;
-        const info = drawAnimatedSprite(ctx, 'npc_owl', state.owlNpc.x, state.owlNpc.y, 72, {
+        const info = drawAnimatedSprite(ctx, npcKey, state.owlNpc.x, state.owlNpc.y, 72, {
           facing: 1,
           zHeight: Math.max(0, bob),
           scaleX: 1 - bob * 4,
@@ -1622,21 +1675,21 @@ window.StarlightEntities = (function () {
           ctx.lineWidth = 3.5;
           ctx.strokeStyle = '#4c2711';
           ctx.fillStyle = '#ffe97d';
-          ctx.strokeText('📖 Owl Sage', info.pos.x, info.pos.y - info.size * 0.96);
-          ctx.fillText('📖 Owl Sage', info.pos.x, info.pos.y - info.size * 0.96);
+          ctx.strokeText(npcName, info.pos.x, info.pos.y - info.size * 0.96);
+          ctx.fillText(npcName, info.pos.x, info.pos.y - info.size * 0.96);
           ctx.restore();
         }
       },
     });
 
-    // Swooping Owl Sage Gatekeeper
+    // Swooping Owl Gatekeeper
     if (state.owlSwoop) {
       renderList.push({
         y: state.owlSwoop.y + 0.02,
         draw: () => {
           const swoop = state.owlSwoop;
           const flap = Math.abs(Math.sin(state.time * 9)) * 0.011;
-          const info = drawAnimatedSprite(ctx, 'npc_owl', swoop.x, swoop.y, 74, {
+          const info = drawAnimatedSprite(ctx, npcKey, swoop.x, swoop.y, 74, {
             facing: state.hero.x < swoop.x ? -1 : 1,
             zHeight: 0.015 + flap,
             rotation: Math.sin(state.time * 8) * 0.09,
@@ -1714,13 +1767,13 @@ window.StarlightEntities = (function () {
           }
 
           let sx = 1, sy = 1, rot = 0;
-          if (m.type === 'acorn') {
+          if (m.behavior === 'hop') {
             const hop = Math.abs(Math.sin(m.animPhase));
             sx = 1 + (0.5 - hop) * 0.14;
             sy = 1 + (hop - 0.5) * 0.16;
-          } else if (m.type === 'turnip') {
+          } else if (m.behavior === 'wobble') {
             rot = Math.sin(m.animPhase) * 0.13;
-          } else if (m.type === 'tortoise') {
+          } else if (m.behavior === 'charge') {
             const stomp = Math.sin(m.animPhase);
             sx = 1 + stomp * 0.05;
             sy = 1 - stomp * 0.05;
@@ -1908,6 +1961,46 @@ window.StarlightEntities = (function () {
         }
 
         const lungeX = h.attackLunge > 0 ? h.facing * 0.013 * (h.attackLunge / 0.24) : 0;
+        const shopVis =
+          typeof window !== 'undefined' && window.StarlightShop
+            ? window.StarlightShop.getEquippedVisuals()
+            : null;
+
+        // Draw equipped fluttering Hero Cape behind sprite
+        if (shopVis && shopVis.cape && (shopVis.cape.color || shopVis.cape.rainbow)) {
+          const pos = World.worldToScreen(h.x + lungeX, h.y);
+          const zPx = (h.zHeight || 0) * World.camera.mapH;
+          const flutter = Math.sin(state.time * (moving ? 14 : 4.5)) * 7 * scale;
+          const capeFill = shopVis.cape.rainbow
+            ? `hsl(${Math.floor((state.time * 160) % 360)}, 92%, 62%)`
+            : shopVis.cape.color;
+          ctx.save();
+          ctx.translate(pos.x, pos.y - zPx);
+          ctx.fillStyle = capeFill;
+          ctx.strokeStyle = '#3f1e09';
+          ctx.lineWidth = 2.4 * scale;
+          ctx.beginPath();
+          ctx.moveTo(-h.facing * 6 * scale, -44 * scale);
+          ctx.quadraticCurveTo(
+            -h.facing * 26 * scale,
+            -26 * scale + flutter * 0.4,
+            -h.facing * 32 * scale,
+            -8 * scale + flutter
+          );
+          ctx.lineTo(-h.facing * 8 * scale, -12 * scale + flutter * 0.4);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+          if (shopVis.cape.trim) {
+            ctx.strokeStyle = shopVis.cape.trim;
+            ctx.lineWidth = 2 * scale;
+            ctx.beginPath();
+            ctx.moveTo(-h.facing * 30 * scale, -10 * scale + flutter);
+            ctx.lineTo(-h.facing * 10 * scale, -13 * scale + flutter * 0.4);
+            ctx.stroke();
+          }
+          ctx.restore();
+        }
 
         const info = drawAnimatedSprite(ctx, 'hero_swordsman', h.x + lungeX, h.y, 78, {
           facing: h.facing,
@@ -1946,6 +2039,30 @@ window.StarlightEntities = (function () {
           scaleY: 1 + p.turnSquish * 0.08,
           shadowWidth: 0.28,
         });
+        const shopVis =
+          typeof window !== 'undefined' && window.StarlightShop
+            ? window.StarlightShop.getEquippedVisuals()
+            : null;
+        const sparkySkin = shopVis && shopVis.sparky ? shopVis.sparky : null;
+
+        if (info && sparkySkin && sparkySkin.auraColor) {
+          const cx = info.pos.x;
+          const cy = info.pos.y - info.size * 0.42 - info.zPx;
+          const pulse = 1 + Math.sin(state.time * 5) * 0.06;
+          ctx.save();
+          ctx.strokeStyle = sparkySkin.auraColor;
+          ctx.lineWidth = 2.6 * scale;
+          ctx.beginPath();
+          ctx.arc(cx, cy, info.size * 0.46 * pulse, 0, Math.PI * 2);
+          ctx.stroke();
+          if (sparkySkin.badge) {
+            ctx.font = `${Math.max(10, Math.round(13 * scale))}px sans-serif`;
+            ctx.textAlign = 'center';
+            ctx.fillText(sparkySkin.badge, cx + info.size * 0.34, cy - info.size * 0.28);
+          }
+          ctx.restore();
+        }
+
         if (info && evolution.stage > 0) {
           const cx = info.pos.x;
           const cy = info.pos.y - info.size * 0.42 - info.zPx;
@@ -2000,7 +2117,11 @@ window.StarlightEntities = (function () {
       ctx.restore();
     });
 
-    // Crescent Sword Slash Arcs
+    // Crescent Sword Slash Arcs (styled by equipped Sword Skin!)
+    const swordVis =
+      typeof window !== 'undefined' && window.StarlightShop
+        ? window.StarlightShop.getEquippedVisuals().sword
+        : null;
     state.slashes.forEach((s) => {
       const p = World.worldToScreen(s.x, s.y - 0.02);
       const u = 1 - s.life / s.maxLife;
@@ -2013,12 +2134,12 @@ window.StarlightEntities = (function () {
       ctx.lineCap = 'round';
       ctx.strokeStyle = s.isRainbow
         ? `hsl(${Math.floor((state.time * 360) % 360)}, 96%, 64%)`
-        : '#fff8c7';
+        : (swordVis && swordVis.slashColor) || '#fff8c7';
       ctx.beginPath();
       ctx.arc(0, 0, r, -1.1 + u * 0.35, 1.1 + u * 0.35);
       ctx.stroke();
       ctx.lineWidth = (s.isBig ? 7 : 4) * scale;
-      ctx.strokeStyle = '#ffffff';
+      ctx.strokeStyle = (swordVis && swordVis.coreColor) || '#ffffff';
       ctx.beginPath();
       ctx.arc(0, 0, r * 0.94, -0.95 + u * 0.35, 0.95 + u * 0.35);
       ctx.stroke();

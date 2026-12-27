@@ -15,6 +15,8 @@ window.StarlightUI = (function () {
   let els = {};
   let activeMath = null;
   let activeSpellTab = 'quick';
+  let activeAlbumFilter = 'all';
+  let activeShopCategory = 'cape';
   let practiceState = null;
   let toastTimer = null;
   let resetConfirmTimer = null;
@@ -41,6 +43,38 @@ window.StarlightUI = (function () {
       xpBarFill: document.getElementById('xpBarFill'),
       hudCoins: document.getElementById('hudCoins'),
       hudStars: document.getElementById('hudStars'),
+      shopBtn: document.getElementById('shopBtn'),
+      shopModal: document.getElementById('shopModal'),
+      closeShopBtn: document.getElementById('closeShopBtn'),
+      shopBalancePill: document.getElementById('shopBalancePill'),
+      shopCategoryTabs: document.getElementById('shopCategoryTabs'),
+      shopGrid: document.getElementById('shopGrid'),
+      shopStickersTray: document.getElementById('shopStickersTray'),
+      fiftyFiftyBtn: document.getElementById('fiftyFiftyBtn'),
+      fiftyFiftyCount: document.getElementById('fiftyFiftyCount'),
+      voiceSpeakBtn: document.getElementById('voiceSpeakBtn'),
+      practiceVoiceBtn: document.getElementById('practiceVoiceBtn'),
+      settingsVoiceToggle: document.getElementById('settingsVoiceToggle'),
+      settingsVoiceLabel: document.getElementById('settingsVoiceLabel'),
+      albumBtn: document.getElementById('albumBtn'),
+      hudAlbumCount: document.getElementById('hudAlbumCount'),
+      albumModal: document.getElementById('albumModal'),
+      closeAlbumBtn: document.getElementById('closeAlbumBtn'),
+      albumSummaryPill: document.getElementById('albumSummaryPill'),
+      albumFilterTabs: document.getElementById('albumFilterTabs'),
+      albumGrid: document.getElementById('albumGrid'),
+      dailyBtn: document.getElementById('dailyBtn'),
+      hudDailyCount: document.getElementById('hudDailyCount'),
+      dailyModal: document.getElementById('dailyModal'),
+      closeDailyBtn: document.getElementById('closeDailyBtn'),
+      dailyQuestTitle: document.getElementById('dailyQuestTitle'),
+      dailyQuestDesc: document.getElementById('dailyQuestDesc'),
+      dailyStreakPill: document.getElementById('dailyStreakPill'),
+      dailyProgressLabel: document.getElementById('dailyProgressLabel'),
+      dailyGraceHint: document.getElementById('dailyGraceHint'),
+      dailyBarFill: document.getElementById('dailyBarFill'),
+      dailyRewardsGrid: document.getElementById('dailyRewardsGrid'),
+      claimDailyBtn: document.getElementById('claimDailyBtn'),
 
       missionSessionTitle: document.getElementById('missionSessionTitle'),
       missionStagePips: document.getElementById('missionStagePips'),
@@ -59,6 +93,8 @@ window.StarlightUI = (function () {
       bossHpText: document.getElementById('bossHpText'),
 
       minimapCanvas: document.getElementById('minimapCanvas'),
+      minimapLabel: document.getElementById('minimapLabel'),
+      biomeSelectorRow: document.getElementById('biomeSelectorRow'),
       sessionsBtn: document.getElementById('sessionsBtn'),
       bookBtn: document.getElementById('bookBtn'),
       settingsBtn: document.getElementById('settingsBtn'),
@@ -114,6 +150,9 @@ window.StarlightUI = (function () {
       closeSpellbookBtn: document.getElementById('closeSpellbookBtn'),
       spellbookGrid: document.getElementById('spellbookGrid'),
       spellbookPracticeAllBtn: document.getElementById('spellbookPracticeAllBtn'),
+      weakFactsBanner: document.getElementById('weakFactsBanner'),
+      weakFactsChips: document.getElementById('weakFactsChips'),
+      practiceWeakBtn: document.getElementById('practiceWeakBtn'),
 
       practicePanel: document.getElementById('practicePanel'),
       practiceBackBtn: document.getElementById('practiceBackBtn'),
@@ -153,7 +192,31 @@ window.StarlightUI = (function () {
     };
   }
 
-  /* ---------- Visual Hint Diagram Renderer ---------- */
+  /* ---------- Visual Hint Diagram Renderer (Strategy + Visual Array + Flip Trick) ---------- */
+  function appendArrayAndCommutative(container, hint) {
+    if (!hint) return;
+    if (hint.array && hint.array.rows >= 2 && hint.array.rows <= 6 && hint.array.cols >= 2 && hint.array.cols <= 9) {
+      const wrap = document.createElement('div');
+      wrap.className = 'hv-array-wrap';
+      let rowsHtml = '';
+      for (let r = 0; r < hint.array.rows; r++) {
+        let dots = '';
+        for (let c = 0; c < hint.array.cols; c++) {
+          dots += '<span class="hv-array-dot"></span>';
+        }
+        rowsHtml += `<div class="hv-array-row">${dots}<span class="hv-array-cum">${(r + 1) * hint.array.cols}</span></div>`;
+      }
+      wrap.innerHTML = `<div class="hv-array-label">${hint.array.rows} rows × ${hint.array.cols}:</div><div class="hv-array-grid">${rowsHtml}</div>`;
+      container.appendChild(wrap);
+    }
+    if (hint.commutativeNote) {
+      const note = document.createElement('div');
+      note.className = 'hv-commutative-pill';
+      note.textContent = hint.commutativeNote;
+      container.appendChild(note);
+    }
+  }
+
   function renderHintVisual(container, hint) {
     container.innerHTML = '';
     if (!hint) return;
@@ -175,6 +238,7 @@ window.StarlightUI = (function () {
           <span class="hv-tile" style="background:#fff6be">${hint.n}</span>
         </div>
       `;
+      appendArrayAndCommutative(container, hint);
       return;
     }
 
@@ -187,6 +251,7 @@ window.StarlightUI = (function () {
         <strong style="font-size:20px">=</strong>
         <div class="hv-tile" style="background:#ffe787">${hint.answer}</div>
       `;
+      appendArrayAndCommutative(container, hint);
       return;
     }
 
@@ -201,6 +266,7 @@ window.StarlightUI = (function () {
         <strong>=</strong>
         <div class="hv-tile" style="background:#ffe787">${hint.answer}</div>
       `;
+      appendArrayAndCommutative(container, hint);
       return;
     }
 
@@ -210,6 +276,7 @@ window.StarlightUI = (function () {
         html += `<div class="hv-hand"><span class="hv-hand-emoji">🖐️</span><span class="hv-hand-count">${val}</span></div>`;
       });
       container.innerHTML = html || '<div class="hv-tile">0</div>';
+      appendArrayAndCommutative(container, hint);
       return;
     }
 
@@ -221,6 +288,7 @@ window.StarlightUI = (function () {
         <strong style="font-size:18px">→</strong>
         <div class="hv-tile" style="background:#d9f7cb">${hint.answer}</div>
       `;
+      appendArrayAndCommutative(container, hint);
       return;
     }
 
@@ -232,6 +300,7 @@ window.StarlightUI = (function () {
         <span class="hv-jump-pill">×2 again!</span>
         <div class="hv-tile" style="background:#ffe787">${hint.answer}</div>
       `;
+      appendArrayAndCommutative(container, hint);
       return;
     }
 
@@ -245,6 +314,7 @@ window.StarlightUI = (function () {
           <div class="hv-tile" style="background:#ffe787">${hint.answer}</div>
         </div>
       `;
+      appendArrayAndCommutative(container, hint);
       return;
     }
 
@@ -344,7 +414,12 @@ window.StarlightUI = (function () {
     els.mathSkillBadge.className = `math-skill-badge ${b.cls}`;
     els.mathPromptText.textContent = problem.prompt;
     if (opts.subHintText) {
-      els.mathSubHintLine.textContent = opts.subHintText;
+      els.mathSubHintLine.textContent = problem.isWeakReview
+        ? `🌟 Practice Boost! ${opts.subHintText}`
+        : opts.subHintText;
+      els.mathSubHintLine.classList.remove('hidden');
+    } else if (problem.isWeakReview) {
+      els.mathSubHintLine.textContent = '🌟 Practice Boost! You saw this fact earlier — you’ve got this!';
       els.mathSubHintLine.classList.remove('hidden');
     } else {
       els.mathSubHintLine.classList.add('hidden');
@@ -363,9 +438,45 @@ window.StarlightUI = (function () {
     });
 
     updateSpeedCritBar();
+    updateFiftyFiftyButton();
+    if (els.voiceSpeakBtn && window.StarlightVoice) {
+      els.voiceSpeakBtn.classList.toggle('hidden', !window.StarlightVoice.isSupported());
+      els.voiceSpeakBtn.classList.toggle('voice-on', window.StarlightVoice.isEnabled());
+    }
     els.hudLayer.classList.add('math-active');
     els.mathOverlayStack.classList.remove('hidden');
     Audio.skillOpen();
+    if (window.StarlightVoice && window.StarlightVoice.isEnabled()) {
+      window.StarlightVoice.speakProblem(problem);
+    }
+  }
+
+  function updateFiftyFiftyButton() {
+    if (!els.fiftyFiftyBtn || !window.StarlightShop) return;
+    const count = window.StarlightShop.getFiftyFiftyCount();
+    if (els.fiftyFiftyCount) els.fiftyFiftyCount.textContent = String(count);
+    const usedHere = !!(activeMath && activeMath.usedFiftyFifty);
+    els.fiftyFiftyBtn.classList.toggle('hidden', count <= 0 && !usedHere);
+    els.fiftyFiftyBtn.disabled = count <= 0 || usedHere;
+  }
+
+  function triggerFiftyFifty() {
+    if (!activeMath || activeMath.usedFiftyFifty || !window.StarlightShop) return;
+    const buttons = Array.from(els.mathAnswersRow.querySelectorAll('.answer-btn'));
+    const wrongCandidates = buttons.filter((btn, i) => {
+      return !btn.disabled && activeMath.problem.choices[i] !== activeMath.problem.answer;
+    });
+    if (wrongCandidates.length === 0) return;
+    if (!window.StarlightShop.useFiftyFifty()) return;
+
+    activeMath.usedFiftyFifty = true;
+    const pick = wrongCandidates[Math.floor(Math.random() * wrongCandidates.length)];
+    pick.classList.add('wrong-picked');
+    pick.disabled = true;
+    els.mathFeedbackLine.textContent = '🪄 50/50 Star Wand hid one wrong choice!';
+    els.mathFeedbackLine.classList.remove('hidden');
+    Audio.hintChime();
+    updateFiftyFiftyButton();
   }
 
   function closeMathChallenge(cancelled = false) {
@@ -379,6 +490,7 @@ window.StarlightUI = (function () {
     els.mathBar.classList.add('hidden');
     els.hintCard.classList.add('hidden');
     els.mathOverlayStack.classList.add('hidden');
+    if (window.StarlightVoice) window.StarlightVoice.stop();
     if (cancelled && cb) cb();
   }
 
@@ -421,7 +533,15 @@ window.StarlightUI = (function () {
 
     if (picked === problem.answer) {
       const speedCrit = !activeMath.usedHint && activeMath.critTimer > 0;
-      MathEngine.recordResult(problem.ruleId, true, activeMath.usedHint);
+      MathEngine.recordResult(problem.ruleId, true, activeMath.usedHint, problem);
+      if (window.StarlightDaily) {
+        const dRes = window.StarlightDaily.recordMathSolve(1);
+        if (dRes.justCompleted) {
+          showToast('🎁 Daily Quest Complete! Tap 🎯 to claim your chosen reward!');
+        } else if (dRes.graceUsed) {
+          showToast(`🛡️ Grace Day kept your ${dRes.streak}-day streak alive!`);
+        }
+      }
       const cb = activeMath.onSuccess;
       const skillType = activeMath.skillType;
       activeMath = null;
@@ -431,7 +551,7 @@ window.StarlightUI = (function () {
       els.mathOverlayStack.classList.add('hidden');
       if (cb) cb({ speedCrit, skillType, problem });
     } else {
-      MathEngine.recordResult(problem.ruleId, false, activeMath.usedHint);
+      MathEngine.recordResult(problem.ruleId, false, activeMath.usedHint, problem);
       if (activeMath.onWrong) activeMath.onWrong();
       Audio.wrongBonk();
       if (buttons[idx]) {
@@ -485,6 +605,34 @@ window.StarlightUI = (function () {
     const prog = MathEngine.getSessionProgress();
     els.unlockAllToggle.checked = !!prog.unlockAll;
     els.settingsUnlockAllToggle.checked = !!prog.unlockAll;
+
+    // Render World Biomes selector bar
+    if (els.biomeSelectorRow && window.StarlightBiomes) {
+      const activeBiomeId = prog.activeBiome || 'windmill_meadow';
+      els.biomeSelectorRow.innerHTML = '';
+      window.StarlightBiomes.getBiomeList().forEach((b) => {
+        const isCurrent = b.id === activeBiomeId;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `biome-pill-btn${isCurrent ? ' active' : ''}`;
+        btn.dataset.biomeId = b.id;
+        btn.innerHTML = `
+          <span class="biome-pill-icon">${b.icon}</span>
+          <span class="biome-pill-info">
+            <span class="biome-pill-name">${b.name}</span>
+            <span class="biome-pill-sub">Map ${b.order} · ×${b.recommendedMultiplier} Focus</span>
+          </span>
+          <span class="biome-pill-tag">${isCurrent ? 'HERE' : 'GO ▶'}</span>
+        `;
+        btn.addEventListener('click', () => {
+          closeSessionsModal();
+          const targetMult = b.recommendedMultiplier || prog.activeSession;
+          if (onSwitchSessionCb) onSwitchSessionCb(targetMult, b.id);
+        });
+        els.biomeSelectorRow.appendChild(btn);
+      });
+    }
+
     els.sessionsGrid.innerHTML = '';
 
     MathEngine.SESSIONS.forEach((sess) => {
@@ -588,6 +736,19 @@ window.StarlightUI = (function () {
     const rules = MathEngine.SPELL_RULES.filter((r) => r.tab === activeSpellTab);
     els.spellbookGrid.innerHTML = '';
 
+    if (els.weakFactsBanner && els.weakFactsChips && MathEngine.getWeakFacts) {
+      const weakList = MathEngine.getWeakFacts();
+      if (weakList.length > 0) {
+        els.weakFactsChips.innerHTML = weakList
+          .slice(0, 6)
+          .map((f) => `<span class="wf-chip">${f.a} × ${f.b}</span>`)
+          .join('');
+        els.weakFactsBanner.classList.remove('hidden');
+      } else {
+        els.weakFactsBanner.classList.add('hidden');
+      }
+    }
+
     rules.forEach((rule) => {
       const m = mastery[rule.id] || { stars: 0 };
       let starsHtml = '';
@@ -610,11 +771,17 @@ window.StarlightUI = (function () {
     });
   }
 
-  function startPractice(ruleId, gameState) {
-    const rule = ruleId ? MathEngine.getRule(ruleId) : null;
+  function startPractice(ruleId, gameState, mode) {
+    const isWeakMode = mode === 'weak';
+    const rule = !isWeakMode && ruleId ? MathEngine.getRule(ruleId) : null;
     practiceState = {
-      ruleId: ruleId || null,
-      label: rule ? rule.title : `Session ×${MathEngine.getActiveSession()} Mix`,
+      ruleId: isWeakMode ? null : ruleId || null,
+      mode: isWeakMode ? 'weak' : 'rule',
+      label: isWeakMode
+        ? '🌟 Tricky Facts Boost'
+        : rule
+        ? rule.title
+        : `Session ×${MathEngine.getActiveSession()} Mix`,
       step: 0,
       total: 5,
       score: 0,
@@ -638,9 +805,12 @@ window.StarlightUI = (function () {
       finishPractice();
       return;
     }
-    const prob = practiceState.ruleId
-      ? MathEngine.generateForRule(practiceState.ruleId)
-      : MathEngine.generateSessionProblem(MathEngine.getActiveSession());
+    const prob =
+      practiceState.mode === 'weak' && MathEngine.generateWeakFactProblem
+        ? MathEngine.generateWeakFactProblem()
+        : practiceState.ruleId
+        ? MathEngine.generateForRule(practiceState.ruleId)
+        : MathEngine.generateSessionProblem(MathEngine.getActiveSession());
     practiceState.currentProblem = prob;
     practiceState.usedHint = false;
 
@@ -654,6 +824,14 @@ window.StarlightUI = (function () {
       btn.classList.remove('wrong-picked');
       btn.querySelector('.ans-val').textContent = prob.choices[idx];
     });
+
+    if (els.practiceVoiceBtn && window.StarlightVoice) {
+      els.practiceVoiceBtn.classList.toggle('hidden', !window.StarlightVoice.isSupported());
+      els.practiceVoiceBtn.classList.toggle('voice-on', window.StarlightVoice.isEnabled());
+      if (window.StarlightVoice.isEnabled()) {
+        window.StarlightVoice.speakProblem(prob);
+      }
+    }
   }
 
   function showPracticeHint() {
@@ -683,7 +861,10 @@ window.StarlightUI = (function () {
           window.StarlightEntities.syncHeroToStorage(practiceState.gameState);
         }
       }
-      MathEngine.recordResult(prob.ruleId, true, practiceState.usedHint);
+      MathEngine.recordResult(prob.ruleId, true, practiceState.usedHint, prob);
+      if (window.StarlightDaily) {
+        window.StarlightDaily.recordMathSolve(1);
+      }
       els.practiceCoinsEarned.textContent = String(practiceState.coinsEarned);
       els.practiceFeedback.textContent = `✨ Awesome! ${prob.a} ${prob.op} ${prob.b} = ${prob.answer}! (+${reward} 🪙)`;
       els.practiceFeedback.style.color = '#1e8537';
@@ -692,6 +873,7 @@ window.StarlightUI = (function () {
       practiceState.step += 1;
       setTimeout(() => nextPracticeQuestion(), 620);
     } else {
+      MathEngine.recordResult(prob.ruleId, false, practiceState.usedHint, prob);
       Audio.wrongBonk();
       if (btns[idx]) {
         btns[idx].classList.add('wrong-picked');
@@ -741,6 +923,16 @@ window.StarlightUI = (function () {
     closeAllOverlays();
     els.settingsModal.classList.remove('hidden');
     els.settingsSoundToggle.checked = !Audio.isMuted();
+    if (els.settingsVoiceToggle && window.StarlightVoice) {
+      const supported = window.StarlightVoice.isSupported();
+      els.settingsVoiceToggle.disabled = !supported;
+      els.settingsVoiceToggle.checked = supported && window.StarlightVoice.isEnabled();
+      if (els.settingsVoiceLabel) {
+        els.settingsVoiceLabel.textContent = supported
+          ? '🗣️ Voice Read-Aloud (EN)'
+          : '🗣️ Voice Read-Aloud (Unavailable in this browser)';
+      }
+    }
     els.settingsDebugToggle.checked = !!isDebugOn;
     els.settingsUnlockAllToggle.checked = !!MathEngine.getSessionProgress().unlockAll;
     if (els.saveCodeInput) els.saveCodeInput.value = '';
@@ -753,11 +945,293 @@ window.StarlightUI = (function () {
     els.settingsModal.classList.add('hidden');
   }
 
+  /* ---------- Monster Card Album Modal ---------- */
+  function openAlbumModal() {
+    closeAllOverlays();
+    renderAlbumModal();
+    if (els.albumModal) els.albumModal.classList.remove('hidden');
+    Audio.hintChime();
+  }
+
+  function closeAlbumModal() {
+    if (els.albumModal) els.albumModal.classList.add('hidden');
+  }
+
+  function renderAlbumModal() {
+    const Col = window.StarlightCollection;
+    const Biomes = window.StarlightBiomes;
+    if (!Col || !els.albumGrid) return;
+
+    const summary = Col.getSummary();
+    if (els.albumSummaryPill) {
+      els.albumSummaryPill.textContent = `${summary.discovered} / ${summary.total} Cards · ✨ ${summary.shinyCount} Shiny`;
+    }
+
+    if (els.albumFilterTabs && Biomes) {
+      els.albumFilterTabs.innerHTML = '';
+      const tabs = [{ id: 'all', label: `🌟 All (${summary.discovered}/${summary.total})` }];
+      Biomes.getBiomeList().forEach((b) => {
+        const sub = summary.byBiome[b.id] || { discovered: 0, total: 0 };
+        tabs.push({ id: b.id, label: `${b.icon} ${b.shortLabel} (${sub.discovered}/${sub.total})` });
+      });
+      tabs.forEach((t) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `album-tab-btn${activeAlbumFilter === t.id ? ' active' : ''}`;
+        btn.textContent = t.label;
+        btn.addEventListener('click', () => {
+          activeAlbumFilter = t.id;
+          renderAlbumModal();
+        });
+        els.albumFilterTabs.appendChild(btn);
+      });
+    }
+
+    const catalog = Col.getCatalog().filter(
+      (m) => activeAlbumFilter === 'all' || m.biomeId === activeAlbumFilter
+    );
+    els.albumGrid.innerHTML = '';
+
+    catalog.forEach((m) => {
+      const prog = Col.getMonsterProgress(m.id);
+      const biome = Biomes ? Biomes.getBiome(m.biomeId) : null;
+      const spriteUrl = Assets.getSpritePreviewUrl
+        ? Assets.getSpritePreviewUrl(m.sprite)
+        : `./assets/${m.sprite}.webp`;
+
+      const card = document.createElement('div');
+      card.className = `monster-card${prog.discovered ? ' discovered' : ' locked'}${prog.shiny ? ' shiny' : ''}`;
+      card.dataset.monsterId = m.id;
+
+      const factsHtml =
+        prog.discovered && prog.masteredFacts.length > 0
+          ? prog.masteredFacts
+              .slice(-3)
+              .map((f) => `<span class="mc-fact-chip">${f}</span>`)
+              .join('')
+          : `<span class="mc-fact-empty">${prog.discovered ? 'Battle more to log facts!' : `Explore ${biome ? biome.name : 'the world'}!`}</span>`;
+
+      card.innerHTML = `
+        <div class="mc-top-row">
+          <span class="mc-biome-tag">${biome ? `${biome.icon} ${biome.shortLabel}` : 'Meadow'}</span>
+          ${prog.shiny ? '<span class="mc-shiny-tag">✨ SHINY</span>' : m.isBoss ? '<span class="mc-boss-tag">👑 BOSS</span>' : ''}
+        </div>
+        <div class="mc-art-wrap">
+          <img class="mc-sprite" src="${spriteUrl}" alt="${prog.discovered ? m.name : 'Mystery Monster'}" loading="lazy" />
+        </div>
+        <div class="mc-name">${prog.discovered ? m.name : '???'}</div>
+        <div class="mc-bio">${prog.discovered ? m.bio : 'Meet & defeat this critter to reveal its card!'}</div>
+        <div class="mc-facts-row">${factsHtml}</div>
+        <div class="mc-footer">${prog.discovered ? `Defeated ×${prog.defeated}` : '🔒 Silhouette'}</div>
+      `;
+      els.albumGrid.appendChild(card);
+    });
+  }
+
+  /* ---------- Coin Shop Modal ---------- */
+  function openShopModal() {
+    closeAllOverlays();
+    renderShopModal();
+    if (els.shopModal) els.shopModal.classList.remove('hidden');
+    Audio.hintChime();
+  }
+
+  function closeShopModal() {
+    if (els.shopModal) els.shopModal.classList.add('hidden');
+  }
+
+  function renderShopModal() {
+    const Shop = window.StarlightShop;
+    if (!Shop || !els.shopGrid) return;
+    const gs = getGameStateCb ? getGameStateCb() : null;
+    const st = Shop.getShopState(gs);
+
+    if (els.shopBalancePill) {
+      els.shopBalancePill.textContent = `🪙 ${st.coins} Gold · 🪄 ${st.consumables.fiftyFifty || 0} Wands`;
+    }
+
+    if (els.shopCategoryTabs) {
+      els.shopCategoryTabs.querySelectorAll('.album-tab-btn').forEach((btn) => {
+        btn.classList.toggle('active', btn.dataset.shopCat === activeShopCategory);
+      });
+    }
+
+    const items = Shop.getCatalog(activeShopCategory);
+    els.shopGrid.innerHTML = '';
+
+    items.forEach((it) => {
+      const owned = Shop.isOwned(it.id, it.category);
+      const equipped = Shop.isEquipped(it.category, it.id);
+      const canAfford = st.coins >= it.price;
+
+      const card = document.createElement('div');
+      card.className = `shop-item-card${equipped ? ' equipped' : owned ? ' owned' : ''}`;
+      card.dataset.itemId = it.id;
+
+      let btnLabel = `Buy 🪙 ${it.price}`;
+      let btnCls = canAfford ? 'btn-green' : 'btn-blue';
+      let disabled = false;
+
+      if (it.category === 'consumable') {
+        btnLabel = `Buy 1 (🪙 ${it.price})`;
+        disabled = !canAfford;
+      } else if (equipped) {
+        btnLabel = '✓ Equipped';
+        btnCls = 'btn-blue';
+        disabled = true;
+      } else if (owned && it.category === 'sticker') {
+        btnLabel = '★ Collected';
+        btnCls = 'btn-blue';
+        disabled = true;
+      } else if (owned) {
+        btnLabel = 'Equip ▶';
+        btnCls = 'btn-orange';
+      } else {
+        disabled = !canAfford;
+      }
+
+      const swatchStyle =
+        it.visual && (it.visual.color || it.visual.slashColor || it.visual.auraColor)
+          ? `style="background:${it.visual.rainbow ? 'linear-gradient(135deg,#ff6b9d,#ffe052,#5ee7ff)' : it.visual.color || it.visual.slashColor || it.visual.auraColor}"`
+          : '';
+
+      card.innerHTML = `
+        <div class="shop-item-icon" ${swatchStyle}>${it.icon}</div>
+        <div class="shop-item-name">${it.name}</div>
+        <div class="shop-item-desc">${it.desc}</div>
+        <button type="button" class="glossy-btn ${btnCls} btn-small shop-action-btn" ${disabled ? 'disabled' : ''}>${btnLabel}</button>
+      `;
+
+      const actionBtn = card.querySelector('.shop-action-btn');
+      actionBtn.addEventListener('click', () => {
+        if (owned && it.category !== 'consumable' && it.category !== 'sticker') {
+          const res = Shop.equipItem(it.category, it.id);
+          if (res.ok) {
+            Audio.hintChime();
+            showToast(`✨ Equipped ${it.name}!`);
+            renderShopModal();
+          }
+        } else {
+          const res = Shop.buyItem(it.id, it.category, gs);
+          if (res.ok) {
+            Audio.chestOpen();
+            showToast(
+              it.category === 'consumable'
+                ? `🪄 Bought 1 ${it.name}! Use it during any math question!`
+                : `🎉 Unlocked ${it.name}!`
+            );
+            renderShopModal();
+          } else {
+            Audio.wrongBonk();
+            showToast(`🪙 ${res.error}`);
+          }
+        }
+      });
+
+      els.shopGrid.appendChild(card);
+    });
+
+    if (els.shopStickersTray) {
+      if (st.stickers.length > 0) {
+        const allStickers = Shop.getCatalog('sticker');
+        const icons = st.stickers
+          .map((sid) => {
+            const s = allStickers.find((x) => x.id === sid);
+            return s ? `<span class="sticker-badge" title="${s.name}">${s.icon} ${s.name.replace(' Sticker', '')}</span>` : '';
+          })
+          .join('');
+        els.shopStickersTray.innerHTML = `<span class="sticker-tray-label">My Stickers (${st.stickers.length}/${allStickers.length}):</span> ${icons}`;
+        els.shopStickersTray.classList.remove('hidden');
+      } else {
+        els.shopStickersTray.classList.add('hidden');
+      }
+    }
+  }
+
+  /* ---------- Daily Quest & Gentle Streak Modal ---------- */
+  function openDailyModal() {
+    closeAllOverlays();
+    renderDailyModal();
+    if (els.dailyModal) els.dailyModal.classList.remove('hidden');
+    Audio.hintChime();
+  }
+
+  function closeDailyModal() {
+    if (els.dailyModal) els.dailyModal.classList.add('hidden');
+  }
+
+  function renderDailyModal() {
+    const Daily = window.StarlightDaily;
+    if (!Daily || !els.dailyRewardsGrid) return;
+    const st = Daily.syncForToday();
+
+    if (els.dailyQuestTitle) els.dailyQuestTitle.textContent = `${st.theme.icon} ${st.theme.title}`;
+    if (els.dailyQuestDesc) els.dailyQuestDesc.textContent = st.theme.desc;
+    if (els.dailyStreakPill) {
+      els.dailyStreakPill.textContent = `🔥 ${st.streak}-Day Streak · 🛡️ Grace Day`;
+    }
+    if (els.dailyProgressLabel) {
+      els.dailyProgressLabel.textContent = st.questClaimed
+        ? `🎉 All ${st.questTarget} / ${st.questTarget} spells complete — Reward Claimed!`
+        : `Today's Progress: ${st.questProgress} / ${st.questTarget} spells`;
+    }
+    if (els.dailyGraceHint) {
+      els.dailyGraceHint.textContent = st.graceActiveToday
+        ? '🛡️ Grace Day ready! Solve 1 spell today to keep your streak glowing!'
+        : '🛡️ Missing 1 day never breaks your streak!';
+    }
+    if (els.dailyBarFill) {
+      const pct = Math.min(100, Math.round((st.questProgress / Math.max(1, st.questTarget)) * 100));
+      els.dailyBarFill.style.width = `${pct}%`;
+    }
+
+    els.dailyRewardsGrid.innerHTML = '';
+    Daily.REWARD_OPTIONS.forEach((opt) => {
+      const selected = st.rewardChoice === opt.id;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `daily-reward-card${selected ? ' selected' : ''}`;
+      btn.dataset.rewardId = opt.id;
+      btn.disabled = st.questClaimed;
+      btn.innerHTML = `
+        <span class="dr-icon">${opt.icon}</span>
+        <span class="dr-title">${opt.title}</span>
+        <span class="dr-label">${opt.label}</span>
+        <span class="dr-desc">${opt.desc}</span>
+        <span class="dr-tag">${selected ? '✓ My Goal' : 'Choose'}</span>
+      `;
+      btn.addEventListener('click', () => {
+        Daily.setRewardChoice(opt.id);
+        Audio.hintChime();
+        renderDailyModal();
+      });
+      els.dailyRewardsGrid.appendChild(btn);
+    });
+
+    if (els.claimDailyBtn) {
+      if (st.questClaimed) {
+        els.claimDailyBtn.disabled = true;
+        els.claimDailyBtn.textContent = '✓ Reward Claimed — See You Tomorrow!';
+      } else if (st.canClaim) {
+        const chosen = Daily.REWARD_OPTIONS.find((o) => o.id === st.rewardChoice) || Daily.REWARD_OPTIONS[0];
+        els.claimDailyBtn.disabled = false;
+        els.claimDailyBtn.textContent = `🎁 Claim ${chosen.icon} ${chosen.label}!`;
+      } else {
+        const left = st.questTarget - st.questProgress;
+        els.claimDailyBtn.disabled = true;
+        els.claimDailyBtn.textContent = `Solve ${left} More Spell${left === 1 ? '' : 's'} to Claim!`;
+      }
+    }
+  }
+
   function closeAllOverlays() {
     closeMathChallenge(true);
     closeSessionsModal();
     closeVictoryModal();
     closeSpellbook();
+    closeAlbumModal();
+    closeShopModal();
+    closeDailyModal();
     closeSettings();
   }
 
@@ -775,9 +1249,27 @@ window.StarlightUI = (function () {
     els.xpBarFill.style.width = `${Math.min(100, (h.xp / h.xpNext) * 100)}%`;
     els.hudCoins.textContent = String(h.coins);
     els.hudStars.textContent = String(h.starCards);
+    if (els.hudAlbumCount && window.StarlightCollection) {
+      const colSum = window.StarlightCollection.getSummary();
+      els.hudAlbumCount.textContent = `${colSum.discovered}/${colSum.total}`;
+    }
+    if (els.hudDailyCount && els.dailyBtn && window.StarlightDaily) {
+      const dSt = window.StarlightDaily.syncForToday();
+      els.dailyBtn.classList.toggle('daily-ready', !!dSt.canClaim);
+      els.hudDailyCount.textContent = dSt.canClaim
+        ? 'CLAIM!'
+        : dSt.questClaimed
+        ? `✓ ${dSt.streak}🔥`
+        : `${dSt.questProgress}/${dSt.questTarget}`;
+    }
 
     // Top-Center Mission Plaque
-    els.missionSessionTitle.textContent = `${mission.sessionInfo.icon} ${mission.sessionInfo.title}`;
+    const activeBiome = state.biome || (World.getBiome ? World.getBiome() : null);
+    if (activeBiome && activeBiome.id !== 'windmill_meadow') {
+      els.missionSessionTitle.textContent = `${activeBiome.icon} ${activeBiome.name} · ×${mission.multiplier}`;
+    } else {
+      els.missionSessionTitle.textContent = `${mission.sessionInfo.icon} ${mission.sessionInfo.title}`;
+    }
     const pips = els.missionStagePips.querySelectorAll('.stage-pip');
     pips.forEach((pip, idx) => {
       pip.classList.toggle('done', idx < mission.stageIndex || mission.phase === 'victory');
@@ -818,8 +1310,8 @@ window.StarlightUI = (function () {
     if (state.boss && state.boss.alive) {
       els.bossHud.classList.remove('hidden');
       const phase = state.boss.bossPhase || 1;
-      els.bossName.textContent =
-        phase === 2 ? 'Elder Pebble-Shell · Phase 2/2' : 'Elder Pebble-Shell · Phase 1/2';
+      const bName = state.boss.name || 'Elder Pebble-Shell';
+      els.bossName.textContent = `${bName} · Phase ${phase}/2`;
       els.bossHpFill.style.width = `${(state.boss.hp / state.boss.maxHp) * 100}%`;
       els.bossHpText.textContent = `${Math.round(state.boss.hp)} / ${state.boss.maxHp}`;
       els.bossShieldTag.classList.remove('hidden');
@@ -893,11 +1385,16 @@ window.StarlightUI = (function () {
     const h = c.height;
     ctx.clearRect(0, 0, w, h);
 
-    const mapImg = Assets.get('map_windmill_meadow');
+    const activeBiome = state.biome || (World.getBiome ? World.getBiome() : null);
+    const mapKey = (activeBiome && activeBiome.assets && activeBiome.assets.mapKey) || 'map_windmill_meadow';
+    const mapImg = Assets.get(mapKey);
     if (mapImg) ctx.drawImage(mapImg, 0, 0, w, h);
     else {
-      ctx.fillStyle = '#538c45';
+      ctx.fillStyle = (activeBiome && activeBiome.palette && activeBiome.palette.minimapBg) || '#538c45';
       ctx.fillRect(0, 0, w, h);
+    }
+    if (els.minimapLabel && activeBiome) {
+      els.minimapLabel.textContent = activeBiome.shortLabel || 'Meadow';
     }
 
     ctx.fillStyle = 'rgba(18, 30, 14, 0.16)';
@@ -997,6 +1494,23 @@ window.StarlightUI = (function () {
     });
 
     // Math Bar & Hint Card controls
+    if (els.voiceSpeakBtn) {
+      els.voiceSpeakBtn.addEventListener('click', () => {
+        if (!window.StarlightVoice || !activeMath) return;
+        if (!window.StarlightVoice.isSupported()) {
+          showToast('🗣️ Voice read-aloud is not supported in this browser.');
+          return;
+        }
+        window.StarlightVoice.speakProblem(activeMath.problem, { force: true });
+      });
+    }
+    if (els.practiceVoiceBtn) {
+      els.practiceVoiceBtn.addEventListener('click', () => {
+        if (!window.StarlightVoice || !practiceState || !practiceState.currentProblem) return;
+        window.StarlightVoice.speakProblem(practiceState.currentProblem, { force: true });
+      });
+    }
+    if (els.fiftyFiftyBtn) els.fiftyFiftyBtn.addEventListener('click', triggerFiftyFifty);
     els.hintToggleBtn.addEventListener('click', toggleMathHint);
     els.closeHintBtn.addEventListener('click', () => {
       if (activeMath) els.hintCard.classList.add('hidden');
@@ -1059,6 +1573,9 @@ window.StarlightUI = (function () {
     // Spellbook Modal
     els.closeSpellbookBtn.addEventListener('click', closeSpellbook);
     els.spellbookPracticeAllBtn.addEventListener('click', () => startPractice(null, callbacks.getGameState()));
+    if (els.practiceWeakBtn) {
+      els.practiceWeakBtn.addEventListener('click', () => startPractice(null, callbacks.getGameState(), 'weak'));
+    }
     document.querySelectorAll('.book-tab').forEach((tab) => {
       tab.addEventListener('click', () => {
         activeSpellTab = tab.dataset.tab;
@@ -1078,9 +1595,39 @@ window.StarlightUI = (function () {
       btn.addEventListener('click', () => handlePracticeAnswer(Number(btn.dataset.pidx)));
     });
     els.practiceAgainBtn.addEventListener('click', () => {
-      if (practiceState) startPractice(practiceState.ruleId, callbacks.getGameState());
+      if (practiceState) startPractice(practiceState.ruleId, callbacks.getGameState(), practiceState.mode);
     });
     els.practiceDoneBtn.addEventListener('click', closeSpellbook);
+
+    // Monster Card Album & Coin Shop
+    if (els.albumBtn) els.albumBtn.addEventListener('click', openAlbumModal);
+    if (els.closeAlbumBtn) els.closeAlbumBtn.addEventListener('click', closeAlbumModal);
+    if (els.shopBtn) els.shopBtn.addEventListener('click', openShopModal);
+    if (els.closeShopBtn) els.closeShopBtn.addEventListener('click', closeShopModal);
+    if (els.shopCategoryTabs) {
+      els.shopCategoryTabs.querySelectorAll('.album-tab-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          activeShopCategory = btn.dataset.shopCat || 'cape';
+          renderShopModal();
+        });
+      });
+    }
+
+    // Daily Quest Modal
+    if (els.dailyBtn) els.dailyBtn.addEventListener('click', openDailyModal);
+    if (els.closeDailyBtn) els.closeDailyBtn.addEventListener('click', closeDailyModal);
+    if (els.claimDailyBtn) {
+      els.claimDailyBtn.addEventListener('click', () => {
+        if (!window.StarlightDaily) return;
+        const gs = getGameStateCb ? getGameStateCb() : null;
+        const res = window.StarlightDaily.claimReward(gs);
+        if (res.ok) {
+          Audio.levelUp();
+          showToast(`🎉 Daily Quest Reward Claimed: ${res.reward.icon} ${res.reward.label}!`);
+          renderDailyModal();
+        }
+      });
+    }
 
     // Settings Modal
     els.closeSettingsBtn.addEventListener('click', closeSettings);
@@ -1090,6 +1637,18 @@ window.StarlightUI = (function () {
       Audio.setMuted(muted);
       els.muteBtn.textContent = muted ? '🔇' : '🔊';
     });
+    if (els.settingsVoiceToggle) {
+      els.settingsVoiceToggle.addEventListener('change', () => {
+        if (!window.StarlightVoice) return;
+        const on = window.StarlightVoice.setEnabled(els.settingsVoiceToggle.checked);
+        if (on) {
+          window.StarlightVoice.speak('Voice reading is on! Ready for math adventure!', { force: true });
+          showToast('🗣️ Voice Read-Aloud ON');
+        } else {
+          showToast('🗣️ Voice Read-Aloud OFF');
+        }
+      });
+    }
     els.settingsDebugToggle.addEventListener('change', () => {
       if (onDebugToggledCb) onDebugToggledCb(els.settingsDebugToggle.checked);
     });
@@ -1225,6 +1784,12 @@ window.StarlightUI = (function () {
     tickMathTimer,
     openSessionsModal,
     closeSessionsModal,
+    openAlbumModal,
+    closeAlbumModal,
+    openShopModal,
+    closeShopModal,
+    openDailyModal,
+    closeDailyModal,
     openVictoryModal,
     closeVictoryModal,
     openSpellbook,
@@ -1240,7 +1805,10 @@ window.StarlightUI = (function () {
         !els.spellbookModal.classList.contains('hidden') ||
         !els.settingsModal.classList.contains('hidden') ||
         !els.sessionsModal.classList.contains('hidden') ||
-        !els.victoryModal.classList.contains('hidden')
+        !els.victoryModal.classList.contains('hidden') ||
+        (els.albumModal && !els.albumModal.classList.contains('hidden')) ||
+        (els.shopModal && !els.shopModal.classList.contains('hidden')) ||
+        (els.dailyModal && !els.dailyModal.classList.contains('hidden'))
       );
     },
   };

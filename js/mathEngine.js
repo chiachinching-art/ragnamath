@@ -42,14 +42,27 @@ window.StarlightMath = (function () {
     { id: 'addsub', tab: 'master', icon: '➕', title: '+ / − Meadow Mix', trick: 'Make 10 or jump on the line!', example: '8 + 7 = 8 + 2 + 5 = 15', factor: null },
   ];
 
+  const LEITNER_INTERVALS = [1, 2, 4, 8, 16];
+
   let mastery = {};
+  let factStats = {};
+  let totalAnswered = 0;
+  let lastServedFactKey = null;
   let sessionProgress = {
     activeSession: 1,
+    activeBiome: 'windmill_meadow',
     unlockedMax: 1,
     unlockAll: false,
     starsBySession: {},
   };
   let recentPromptKeys = [];
+
+  function canonicalFactKey(a, b) {
+    const x = Math.round(Number(a));
+    const y = Math.round(Number(b));
+    if (!Number.isFinite(x) || !Number.isFinite(y) || x < 1 || y < 1 || x > 10 || y > 10) return null;
+    return `${Math.min(x, y)}x${Math.max(x, y)}`;
+  }
 
   function loadState() {
     const store = getStorage();
@@ -61,9 +74,17 @@ window.StarlightMath = (function () {
           mastery[k] = Object.assign({}, savedMath.mastery[k]);
         });
       }
+      factStats = {};
+      if (savedMath.factStats && typeof savedMath.factStats === 'object') {
+        Object.keys(savedMath.factStats).forEach((k) => {
+          factStats[k] = Object.assign({}, savedMath.factStats[k]);
+        });
+      }
+      totalAnswered = Number(savedMath.totalAnswered) || 0;
       const s = savedMath.sessions || {};
       sessionProgress = {
         activeSession: clampSession(s.activeSession || 1),
+        activeBiome: typeof s.activeBiome === 'string' && s.activeBiome ? s.activeBiome : 'windmill_meadow',
         unlockedMax: clampSession(s.unlockedMax || 1),
         unlockAll: !!s.unlockAll,
         starsBySession: Object.assign({}, s.starsBySession || {}),
@@ -75,8 +96,11 @@ window.StarlightMath = (function () {
       } catch (_) {
         mastery = {};
       }
+      factStats = {};
+      totalAnswered = 0;
       sessionProgress = {
         activeSession: 1,
+        activeBiome: 'windmill_meadow',
         unlockedMax: 1,
         unlockAll: false,
         starsBySession: {},
@@ -100,13 +124,14 @@ window.StarlightMath = (function () {
 
   function reloadFromStorage() {
     recentPromptKeys = [];
+    lastServedFactKey = null;
     loadState();
   }
 
   function saveState() {
     const store = getStorage();
     if (store) {
-      store.updateMath({ mastery, sessions: sessionProgress });
+      store.updateMath({ mastery, factStats, totalAnswered, sessions: sessionProgress });
       return;
     }
     try {
@@ -148,7 +173,7 @@ window.StarlightMath = (function () {
     return 0;
   }
 
-  function recordResult(ruleId, wasCorrect, usedHint) {
+  function recordResult(ruleId, wasCorrect, usedHint, problem) {
     if (!mastery[ruleId]) mastery[ruleId] = { correct: 0, misses: 0, stars: 0 };
     const m = mastery[ruleId];
     if (wasCorrect) {
@@ -157,8 +182,61 @@ window.StarlightMath = (function () {
     } else {
       m.misses += 1;
     }
+
+    if (problem && problem.op === '×') {
+      const fKey = canonicalFactKey(problem.a, problem.b);
+      if (fKey) {
+        totalAnswered += 1;
+        const lo = Math.min(problem.a, problem.b);
+        const hi = Math.max(problem.a, problem.b);
+        const f = factStats[fKey] || { a: lo, b: hi, correct: 0, misses: 0, streak: 0, box: 0, dueAfter: 0 };
+        if (wasCorrect) {
+          f.correct += 1;
+          if (!usedHint) {
+            f.streak += 1;
+            f.box = Math.min(4, f.box + 1);
+          } else {
+            f.box = Math.min(2, Math.max(1, f.box));
+          }
+          f.dueAfter = totalAnswered + LEITNER_INTERVALS[f.box];
+        } else {
+          f.misses += 1;
+          f.streak = 0;
+          f.box = 0;
+          f.dueAfter = totalAnswered + 1;
+        }
+        factStats[fKey] = f;
+      }
+    }
+
     saveState();
     return m;
+  }
+
+  function getWeakFacts(filterMultiplier) {
+    return Object.keys(factStats)
+      .map((key) => Object.assign({ key }, factStats[key]))
+      .filter((f) => {
+        if (f.misses <= 0) return false;
+        if (f.box >= 3 && f.streak >= 2) return false;
+        if (filterMultiplier != null && f.a !== filterMultiplier && f.b !== filterMultiplier) return false;
+        return true;
+      })
+      .sort((x, y) => {
+        if (x.box !== y.box) return x.box - y.box;
+        if (x.misses !== y.misses) return y.misses - x.misses;
+        return x.dueAfter - y.dueAfter;
+      });
+  }
+
+  function pickDueWeakFact(filterMultiplier) {
+    const list = getWeakFacts(filterMultiplier);
+    if (list.length === 0) return null;
+    const due = list.filter((f) => totalAnswered >= f.dueAfter && f.key !== lastServedFactKey);
+    if (due.length > 0) return due[0];
+    const anyDue = list.filter((f) => totalAnswered >= f.dueAfter);
+    if (anyDue.length > 0) return anyDue[0];
+    return null;
   }
 
   function boostPracticeMastery(ruleId, score) {
@@ -225,11 +303,15 @@ window.StarlightMath = (function () {
 
   function resetMastery() {
     mastery = {};
+    factStats = {};
+    totalAnswered = 0;
+    lastServedFactKey = null;
     SPELL_RULES.forEach((r) => {
       mastery[r.id] = { correct: 0, misses: 0, stars: 0 };
     });
     sessionProgress = {
       activeSession: 1,
+      activeBiome: 'windmill_meadow',
       unlockedMax: 1,
       unlockAll: false,
       starsBySession: {},
@@ -259,12 +341,21 @@ window.StarlightMath = (function () {
         if (answer + d >= 0 && answer + d !== answer) candidates.add(answer + d);
       });
     } else {
-      const step = Math.max(2, Math.min(a, b));
-      [answer + step, answer - step, answer + Math.max(a, b), answer - Math.max(a, b), answer + 2, answer - 2, a + b].forEach(
-        (v) => {
-          if (v >= 0 && v !== answer) candidates.add(v);
-        }
-      );
+      // Pedagogical near-miss distractors: off-by-one group (±a, ±b), addition confusion (a+b), close ±1/±2
+      const nearMisses = [
+        answer + a,
+        answer - a,
+        answer + b,
+        answer - b,
+        a + b,
+        answer + 2,
+        answer - 2,
+        answer + 1,
+        answer - 1,
+      ];
+      nearMisses.forEach((v) => {
+        if (v > 0 && v !== answer) candidates.add(v);
+      });
     }
 
     const pool = shuffle(Array.from(candidates).filter((v) => Number.isFinite(v) && v >= 0 && v !== answer));
@@ -319,10 +410,14 @@ window.StarlightMath = (function () {
 
     const f = rule.factor;
     const n = a === f ? b : b === f ? a : b;
+    const arrayRows = Math.min(a, b);
+    const arrayCols = Math.max(a, b);
+    const commutativeNote = a !== b && a > 0 && b > 0 ? `🔄 Flip trick: ${a} × ${b} = ${b} × ${a}` : '';
 
+    let payload;
     switch (ruleId) {
       case 'x0':
-        return {
+        payload = {
           type: 'x0',
           title: '💨 ×0 Vanish!',
           subtitle: 'Anything times 0 disappears into 0!',
@@ -330,8 +425,9 @@ window.StarlightMath = (function () {
           answer: 0,
           footer: `${a} × ${b} = 0 (Zero groups means 0!)`,
         };
+        break;
       case 'x1':
-        return {
+        payload = {
           type: 'x1',
           title: '🪞 ×1 Mirror!',
           subtitle: 'Times 1 keeps the exact same number!',
@@ -339,8 +435,9 @@ window.StarlightMath = (function () {
           answer: n,
           footer: `${n} looks in the mirror → still ${n}!`,
         };
+        break;
       case 'x2':
-        return {
+        payload = {
           type: 'x2',
           title: '🍎 ×2 Twin Slash!',
           subtitle: 'Double it! Two matching baskets.',
@@ -348,8 +445,9 @@ window.StarlightMath = (function () {
           answer: n * 2,
           footer: `${n} + ${n} = ${n * 2}`,
         };
+        break;
       case 'x3':
-        return {
+        payload = {
           type: 'x3',
           title: '⭐ ×3 Triple Star!',
           subtitle: 'Add the same group 3 times!',
@@ -357,10 +455,11 @@ window.StarlightMath = (function () {
           answer: n * 3,
           footer: `${n} + ${n} + ${n} = ${n * 3}`,
         };
+        break;
       case 'x5': {
         const steps = [];
         for (let i = 1; i <= n; i++) steps.push(i * 5);
-        return {
+        payload = {
           type: 'x5',
           title: '🖐️ ×5 High-Five!',
           subtitle: `Count ${n} high-fives in 5s!`,
@@ -369,9 +468,10 @@ window.StarlightMath = (function () {
           answer: n * 5,
           footer: steps.length ? `${steps.join(', ')} → ${n * 5}!` : '0!',
         };
+        break;
       }
       case 'x10':
-        return {
+        payload = {
           type: 'x10',
           title: '🚀 ×10 Zero Boost!',
           subtitle: 'Snap a golden 0 onto the end!',
@@ -379,8 +479,9 @@ window.StarlightMath = (function () {
           answer: n * 10,
           footer: `[${n}] + [0] = ${n * 10}`,
         };
+        break;
       case 'x4':
-        return {
+        payload = {
           type: 'x4',
           title: '⚡ ×4 Double-Double!',
           subtitle: 'Double the number twice!',
@@ -389,8 +490,9 @@ window.StarlightMath = (function () {
           answer: n * 4,
           footer: `${n} → double to ${n * 2} → double again to ${n * 4}!`,
         };
+        break;
       case 'x6':
-        return {
+        payload = {
           type: 'split',
           title: '🧩 ×6 = ×5 + 1 group!',
           subtitle: `Find 5 × ${n}, then add one more ${n}.`,
@@ -400,8 +502,9 @@ window.StarlightMath = (function () {
           answer: 6 * n,
           footer: `${5 * n} + ${n} = ${6 * n}`,
         };
+        break;
       case 'x7':
-        return {
+        payload = {
           type: 'split',
           title: '🌈 ×7 = ×5 + ×2!',
           subtitle: 'Break 7 into easy 5 and 2!',
@@ -411,8 +514,9 @@ window.StarlightMath = (function () {
           answer: 7 * n,
           footer: `${5 * n} + ${2 * n} = ${7 * n}`,
         };
+        break;
       case 'x8':
-        return {
+        payload = {
           type: 'split',
           title: '🐙 ×8 = ×4 + ×4!',
           subtitle: `Find 4 × ${n}, then double it!`,
@@ -422,8 +526,9 @@ window.StarlightMath = (function () {
           answer: 8 * n,
           footer: `${4 * n} + ${4 * n} = ${8 * n}`,
         };
+        break;
       case 'x9':
-        return {
+        payload = {
           type: 'split',
           title: '🧙 ×9 = ×10 − 1 group!',
           subtitle: `Do 10 × ${n}, then take away one ${n}!`,
@@ -433,8 +538,9 @@ window.StarlightMath = (function () {
           answer: 9 * n,
           footer: `${10 * n} − ${n} = ${9 * n}`,
         };
+        break;
       default:
-        return {
+        payload = {
           type: 'split',
           title: '⭐ Repeat & Add!',
           subtitle: `${a} groups of ${b}`,
@@ -445,24 +551,47 @@ window.StarlightMath = (function () {
           footer: `${a} × ${b} = ${answer}`,
         };
     }
+
+    if (arrayRows >= 1 && arrayRows <= 10 && arrayCols >= 1 && arrayCols <= 10) {
+      payload.array = { rows: arrayRows, cols: arrayCols };
+    }
+    if (commutativeNote) {
+      payload.commutativeNote = commutativeNote;
+    }
+    return payload;
   }
 
   function generateSessionProblem(multiplier, forcedOtherFactor) {
     const m = clampSession(multiplier);
     const ruleId = `x${m}`;
     let a, b;
+    let isWeakReview = false;
 
     if (forcedOtherFactor != null) {
       a = m;
       b = forcedOtherFactor;
     } else {
-      const other = randInt(1, 9);
-      if (Math.random() < 0.65) {
-        a = m;
-        b = other;
+      const dueWeak = pickDueWeakFact(m);
+      if (dueWeak) {
+        const other = dueWeak.a === m ? dueWeak.b : dueWeak.a;
+        isWeakReview = true;
+        // Alternate commutative order (m × other vs other × m) to teach flip-trick!
+        if (Math.random() < 0.5) {
+          a = m;
+          b = other;
+        } else {
+          a = other;
+          b = m;
+        }
       } else {
-        a = other;
-        b = m;
+        const other = randInt(1, 9);
+        if (Math.random() < 0.65) {
+          a = m;
+          b = other;
+        } else {
+          a = other;
+          b = m;
+        }
       }
     }
 
@@ -471,8 +600,39 @@ window.StarlightMath = (function () {
     const prompt = `${a} ${op} ${b} = ?`;
     const choices = buildChoices(answer, ruleId, a, b);
     const hint = buildHintPayload(ruleId, a, b, op, answer);
+    const factKey = canonicalFactKey(a, b);
+    if (factKey) lastServedFactKey = factKey;
 
-    return { ruleId, multiplier: m, a, b, op, answer, prompt, choices, hint };
+    return { ruleId, multiplier: m, a, b, op, answer, prompt, choices, hint, factKey, isWeakReview };
+  }
+
+  function generateWeakFactProblem() {
+    const list = getWeakFacts();
+    if (list.length === 0) return generateSessionProblem(sessionProgress.activeSession);
+    const pick = pickDueWeakFact() || list[0];
+    const flip = Math.random() < 0.5;
+    const a = flip ? pick.b : pick.a;
+    const b = flip ? pick.a : pick.b;
+    const ruleId = `x${clampSession(pick.b <= 10 ? pick.b : pick.a)}`;
+    const op = '×';
+    const answer = a * b;
+    const prompt = `${a} ${op} ${b} = ?`;
+    const choices = buildChoices(answer, ruleId, a, b);
+    const hint = buildHintPayload(ruleId, a, b, op, answer);
+    lastServedFactKey = pick.key;
+    return {
+      ruleId,
+      multiplier: pick.a,
+      a,
+      b,
+      op,
+      answer,
+      prompt,
+      choices,
+      hint,
+      factKey: pick.key,
+      isWeakReview: true,
+    };
   }
 
   function generateForRule(ruleId, options = {}) {
@@ -541,6 +701,15 @@ window.StarlightMath = (function () {
     getActiveSession() {
       return sessionProgress.activeSession;
     },
+    getActiveBiome() {
+      return sessionProgress.activeBiome || 'windmill_meadow';
+    },
+    setActiveBiome(biomeId) {
+      const next = typeof biomeId === 'string' && biomeId ? biomeId : 'windmill_meadow';
+      sessionProgress.activeBiome = next;
+      saveState();
+      return sessionProgress.activeBiome;
+    },
     getSessionInfo,
     setActiveSession(m) {
       sessionProgress.activeSession = clampSession(m);
@@ -551,6 +720,7 @@ window.StarlightMath = (function () {
     getSessionProgress() {
       return {
         activeSession: sessionProgress.activeSession,
+        activeBiome: sessionProgress.activeBiome || 'windmill_meadow',
         unlockedMax: sessionProgress.unlockedMax,
         unlockAll: sessionProgress.unlockAll,
         starsBySession: Object.assign({}, sessionProgress.starsBySession),
@@ -578,6 +748,12 @@ window.StarlightMath = (function () {
     boostPracticeMastery,
     resetMastery,
     reloadFromStorage,
+    canonicalFactKey,
+    getWeakFacts,
+    getFactStats() {
+      return Object.assign({}, factStats);
+    },
+    generateWeakFactProblem,
     generateSessionProblem,
     generateProblem,
     generateForRule,
