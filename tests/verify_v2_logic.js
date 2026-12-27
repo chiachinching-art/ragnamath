@@ -1749,5 +1749,56 @@ test('Save v2 migration: v1 save gains equipment slots and keeps progress', () =
   assert.strictEqual(JSON.parse(sb.localStorage.getItem('starlight_save_v1')).schemaVersion, 2, 'Migrated save persisted');
 });
 
+test('Asset & PWA budget guard: compressed WebP sprites (<80KB), no stray PNGs, CORE_PRECACHE <2MB', () => {
+  const assetsDir = path.join(root, 'assets');
+  const allowedPngs = new Set(['icon-192.png', 'icon-512.png']);
+  const files = fs.readdirSync(assetsDir).filter((f) => fs.statSync(path.join(assetsDir, f)).isFile());
+  assert.ok(files.length > 0, 'assets/ must contain game assets');
+
+  const webpFiles = [];
+  files.forEach((file) => {
+    const ext = path.extname(file).toLowerCase();
+    const size = fs.statSync(path.join(assetsDir, file)).size;
+    if (ext === '.png') {
+      assert.ok(allowedPngs.has(file), `Stray raw PNG sprite left in assets/: ${file} (convert to WebP and remove)`);
+    } else if (ext === '.jpg' || ext === '.jpeg') {
+      assert.fail(`Uncompressed/non-WebP image in assets/: ${file}`);
+    } else if (ext === '.webp') {
+      webpFiles.push(file);
+      const isBiomeMap = file.startsWith('map_');
+      const limitBytes = isBiomeMap ? 600 * 1024 : 80 * 1024;
+      assert.ok(
+        size > 1000 && size < limitBytes,
+        `assets/${file} size ${(size / 1024).toFixed(1)} KB exceeds ${limitBytes / 1024} KB budget`
+      );
+    }
+  });
+  assert.ok(webpFiles.length >= 30, `Expected full WebP asset set, found ${webpFiles.length}`);
+
+  // Verify every CORE_PRECACHE file in sw.js exists and total initial app-shell stays < 2 MB
+  const swCode = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
+  const precacheMatch = swCode.match(/const\s+CORE_PRECACHE\s*=\s*\[([\s\S]*?)\];/);
+  assert.ok(precacheMatch, 'sw.js must define CORE_PRECACHE');
+  const entries = Array.from(precacheMatch[1].matchAll(/['"]([^'"]+)['"]/g), (m) => m[1]);
+  assert.ok(entries.length >= 10, 'CORE_PRECACHE must list core app-shell files');
+
+  const seenPaths = new Set();
+  let totalPrecacheBytes = 0;
+  entries.forEach((entry) => {
+    const rel = entry === './' ? 'index.html' : entry.replace(/^\.\//, '');
+    const fullPath = path.join(root, rel);
+    assert.ok(fs.existsSync(fullPath), `CORE_PRECACHE entry missing on disk: ${entry}`);
+    if (!seenPaths.has(rel)) {
+      seenPaths.add(rel);
+      totalPrecacheBytes += fs.statSync(fullPath).size;
+    }
+  });
+  const maxShellBytes = 2 * 1024 * 1024;
+  assert.ok(
+    totalPrecacheBytes < maxShellBytes,
+    `CORE_PRECACHE total ${(totalPrecacheBytes / (1024 * 1024)).toFixed(2)} MB exceeds 2.00 MB budget`
+  );
+});
+
 console.log(`SUMMARY: ${passed} passed, ${failed} failed`);
 if (failed > 0) process.exit(1);

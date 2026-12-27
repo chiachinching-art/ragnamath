@@ -2,7 +2,7 @@
 
 Current Branch: `main` (Phases 2–5 + Audit Hardening + Playtest UX Polish merged & verified)
 Live Public URL: `https://chiachinching-art.github.io/ragnamath/` (GitHub repo set to Public + GitHub Pages deployed from `main`)
-Tests: `34 passed, 0 failed` (`node tests/verify_v2_logic.js`), `0` console/network errors on desktop (`1280×720`) & mobile landscape (`844×390`).
+Tests: `35 passed, 0 failed` (`node tests/verify_v2_logic.js`), `0` console/network errors on desktop (`1280×720`) & mobile landscape (`844×390`).
 
 ## Completed & Merged on `main`
 - **Phase 2 — Core Progression & Retention:**
@@ -52,3 +52,4 @@ See [`AGENTS.md`](AGENTS.md) for the full always-on game development & session h
   - Replaced additive `'lighter'` sword washout with opaque, distinct elemental blades + silhouettes (Meadow, Frost, Fire, Amethyst, Rainbow); rendered cape cloth patterns (`stars`, `snow`, `royal`), wing motion sparkles, armour shoulder pauldrons + chest crests, tiered shield emblems, custom SVG shop cards for Shields/Boots/Armour, celebratory equip bursts, and clean Z-order (both wings behind Hero, clasp/crest off face, Frosty Pet Aura snowflakes).
   - Converted and wired transparent WebP world props (`prop_chest.webp`, `prop_chest_open.webp`, `prop_crate.webp`, cached in `sw.js` `starlight-meadows-v8`) so crates render as hand-painted wooden crates and opened River Island chests display the overflowing treasure sprite.
   - Added always-on project development rules in `AGENTS.md` enforcing session-start `HANDOFF.md` reading, mandatory per-commit `HANDOFF.md` updates, WebP/PWA hygiene, storybook visual clarity, math/parent privacy, map walkability parity, desktop + mobile landscape browser verification, and clean line endings.
+  - Added automated **Asset & PWA Budget Guard** in `tests/verify_v2_logic.js` (`35 passed, 0 failed`) asserting all non-map WebP sprites/props stay `< 80 KB`, biome maps stay `< 600 KB`, no stray raw `.png`/`.jpg` sprites remain in `assets/` (outside `icon-192.png` and `icon-512.png`), and every `CORE_PRECACHE` entry in `sw.js` exists on disk with total initial shell `< 2 MB`.
