@@ -639,14 +639,15 @@ body {
   transition: width 0.2s ease;
 }
 
-/* Top-Right: Utility Buttons + Circular Minimap */
+/* Top-Right: Utility Buttons stacked cleanly above 16:9 Minimap */
 .hud-top-right {
   position: absolute;
   top: max(10px, env(safe-area-inset-top));
   right: max(12px, env(safe-area-inset-right));
   display: flex;
-  align-items: flex-start;
-  gap: 8px;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
 }
 
 .utility-buttons {
@@ -699,15 +700,23 @@ body {
 
 .minimap-frame {
   position: relative;
-  width: 98px;
-  height: 98px;
-  border-radius: 50%;
-  border: 5px solid var(--wood-mid);
+  width: 192px;
+  height: 112px;
+  padding: 0;
+  border-radius: 16px;
+  border: 4px solid var(--wood-mid);
   outline: 3px solid var(--wood-dark);
   background: #3a6b37;
   box-shadow: var(--shadow-cartoon);
   overflow: hidden;
   flex-shrink: 0;
+  cursor: pointer;
+  transition: transform 0.1s ease, filter 0.12s ease;
+}
+
+.minimap-frame:hover {
+  transform: scale(1.03);
+  filter: brightness(1.06);
 }
 
 #minimapCanvas {
@@ -721,12 +730,14 @@ body {
   bottom: 3px;
   left: 50%;
   transform: translateX(-50%);
-  padding: 1px 7px;
+  padding: 1px 8px;
   border-radius: 999px;
-  background: rgba(65, 32, 12, 0.85);
+  background: rgba(54, 24, 9, 0.88);
   color: #ffe9a8;
-  font-size: 9px;
-  font-weight: 800;
+  font-family: var(--font-display);
+  font-size: 10px;
+  font-weight: 900;
+  white-space: nowrap;
   pointer-events: none;
 }
 
@@ -2827,6 +2838,80 @@ body {
   cursor: pointer;
 }
 
+/* ---------- Expanded Full World Map, Shop Loadout Bar & Gentle Hint Pulse ---------- */
+.big-map-shell {
+  position: relative;
+  width: min(860px, 95vw);
+  max-height: 92vh;
+  padding: 14px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  overflow: hidden;
+}
+
+.big-map-header {
+  padding-right: 40px;
+}
+
+.big-map-canvas-wrap {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  max-height: 66vh;
+  border-radius: 16px;
+  border: 4px solid var(--wood-mid);
+  outline: 2.5px solid var(--wood-dark);
+  overflow: hidden;
+  background: #2f5b31;
+  margin: 0 auto;
+}
+
+#bigMapCanvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.big-map-legend {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+  font-size: 12px;
+  font-weight: 900;
+  color: #54280b;
+}
+
+.shop-loadout-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 10px;
+  padding: 7px 10px;
+  border-radius: 12px;
+  background: rgba(255, 250, 234, 0.92);
+  border: 2px solid #d4a65a;
+}
+
+.loadout-chip {
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: #fff;
+  border: 1.5px solid #c99a50;
+  font-size: 11.5px;
+  font-weight: 900;
+  color: #4f2208;
+}
+
+.hint-pulse {
+  animation: hintGlowPulse 0.55s ease-in-out 3;
+}
+
+@keyframes hintGlowPulse {
+  0%, 100% { transform: scale(1); box-shadow: 0 2px 0 #6b3806; }
+  50% { transform: scale(1.14); box-shadow: 0 0 14px #ffe45c, 0 2px 0 #6b3806; }
+}
+
 .parent-dashboard {
   display: flex;
   flex-direction: column;
@@ -3291,7 +3376,7 @@ body {
 @media (max-height: 520px), (max-width: 900px) {
   .hero-portrait-wrap { width: 42px; height: 42px; }
   .hero-bars { min-width: 112px; }
-  .minimap-frame { width: 76px; height: 76px; border-width: 3.5px; }
+  .minimap-frame { width: 144px; height: 84px; border-width: 3px; border-radius: 13px; }
   .hud-top-right { gap: 6px; }
   .utility-buttons { gap: 4px; }
   .wood-icon-btn { width: 32px; height: 32px; font-size: 14px; border-radius: 10px; }
@@ -3353,8 +3438,8 @@ body {
   .clue-hint-btn { padding: 2px 7px; font-size: 10px; }
 
   .hud-top-right { top: 6px; right: 8px; gap: 5px; }
-  .minimap-frame { width: 66px; height: 66px; border-width: 3px; }
-  .minimap-label { font-size: 7.5px; bottom: 1px; }
+  .minimap-frame { width: 128px; height: 74px; border-width: 3px; border-radius: 12px; }
+  .minimap-label { font-size: 8px; bottom: 2px; padding: 1px 6px; }
   .wood-icon-btn { width: 30px; height: 30px; font-size: 13px; }
   .wood-action-btn { padding: 2px 6px 2px 4px; }
   .btn-owl-mini { width: 18px; height: 18px; }

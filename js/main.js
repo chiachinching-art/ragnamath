@@ -343,6 +343,16 @@
         return;
       }
 
+      if (key === 'm') {
+        const bigMapEl = document.getElementById('bigMapModal');
+        if (bigMapEl && bigMapEl.classList.contains('hidden')) {
+          UI.openBigMapModal();
+        } else {
+          UI.closeBigMapModal();
+        }
+        return;
+      }
+
       if (key === 'q') {
         const dailyEl = document.getElementById('dailyModal');
         if (dailyEl && dailyEl.classList.contains('hidden')) {
@@ -453,7 +463,14 @@
           onOpenChestLock: () => triggerChestLock(),
           onMonsterEncounter: (monster) => openMonsterEncounter(monster),
           onOwlWrongZone: (evt) => {
-            UI.showStandaloneHint(evt.clue, evt.message);
+            // Never auto-pop Owl Sage's hint card! Show a gentle toast & pulse 💡 HINT so kids choose when to tap it.
+            if (UI.onWrongZoneGentle) {
+              UI.onWrongZoneGentle(evt);
+            } else {
+              UI.showToast(
+                `🦉 This is Zone ${evt.zone.number}! Solve ${evt.clue.prompt} — tap 💡 HINT if you want help!`
+              );
+            }
           },
           onZoneUnlocked: () => {
             UI.hideStandaloneHint();

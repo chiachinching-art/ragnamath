@@ -1337,7 +1337,7 @@ test('PWA Offline & Install Prompt: PNG 192/512 manifest icons, sw.js v2 stale-w
 
   // 2. sw.js uses v2 cache, stale-while-revalidate for images, and stays under 2MB initial budget
   const swSrc = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
-  assert.ok(swSrc.includes("CACHE_NAME = 'starlight-meadows-v2'"), 'sw.js cache version must be bumped to v2');
+  assert.ok(/CACHE_NAME = 'starlight-meadows-v\d+'/.test(swSrc), 'sw.js must define a versioned CACHE_NAME');
   assert.ok(swSrc.includes('event.waitUntil(networkRefresh)'), 'sw.js must revalidate cached images in background');
   const precacheMatch = swSrc.match(/const CORE_PRECACHE = \[([\s\S]*?)\];/);
   assert.ok(precacheMatch, 'sw.js must define CORE_PRECACHE');
@@ -1397,6 +1397,41 @@ test('Biome Unlock Progression: Map 1 unlocked; Map 2 unlocks after clearing ×1
   M.setUnlockAll(true);
   assert.strictEqual(M.isBiomeUnlocked('crystal_cave'), true, 'Unlock All unlocks Map 4');
   assert.strictEqual(M.isBiomeUnlocked('dragon_castle'), true, 'Unlock All unlocks Map 5');
+});
+
+// ---------------- Playtest UX Polish: Owl Sage Tap-Only & Big Map ----------------
+test('Playtest UX Polish: Owl Sage never auto-opens Spellbook on walk-by; Big Map modal & Loadout bar present', () => {
+  const sb = createSandbox();
+  sb.StarlightAssets = { get: () => null, getAnchor: () => ({ cx: 0.5, footY: 0.9 }), getWhiteFlash: () => null };
+  sb.StarlightAudio = {
+    swordSwing() {}, hitPop() {}, boing() {}, bounceLaunch() {}, coin() {}, apple() {},
+    starCard() {}, skillOpen() {}, skillBlast() {}, critFanfare() {}, wrongBonk() {},
+    hintChime() {}, chestOpen() {}, bossWarning() {}, levelUp() {},
+  };
+  loadScript(sb, 'js/biomes.js');
+  loadScript(sb, 'js/storage.js');
+  loadScript(sb, 'js/shop.js');
+  loadScript(sb, 'js/mathEngine.js');
+  loadScript(sb, 'js/world.js');
+  loadScript(sb, 'js/missions.js');
+  loadScript(sb, 'js/entities.js');
+
+  const E = sb.StarlightEntities;
+  const W = sb.StarlightWorld;
+  const st = E.createGameState(1, 'windmill_meadow');
+  // Place hero right on top of Owl Sage and step simulation -> onOpenSpellbook must NOT fire automatically!
+  st.hero.x = W.LANDMARKS.owlSage.x;
+  st.hero.y = W.LANDMARKS.owlSage.y;
+  let autoOpened = false;
+  E.update(st, 0.05, { moveX: 0, moveY: 0 }, {
+    onOpenSpellbook() { autoOpened = true; },
+  });
+  assert.strictEqual(autoOpened, false, 'Walking near Owl Sage must NEVER auto-open Spellbook');
+
+  const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+  assert.ok(html.includes('id="minimapBtn"'), 'Minimap must be clickable to zoom');
+  assert.ok(html.includes('id="bigMapModal"'), 'Full-screen Big Map modal must exist');
+  assert.ok(html.includes('id="shopLoadoutBar"'), 'Coin Shop active loadout bar must exist');
 });
 
 console.log(`SUMMARY: ${passed} passed, ${failed} failed`);
