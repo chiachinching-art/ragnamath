@@ -142,12 +142,17 @@
             <span>BOOK</span>
           </button>
           <button id="settingsBtn" class="wood-icon-btn" type="button" title="Settings">⚙️</button>
-          <button id="muteBtn" class="wood-icon-btn" type="button" title="Toggle Sound">🔊</button>
+          <button id="bgmBtn" class="wood-icon-btn" type="button" title="Toggle Background Music">🎵</button>
+          <button id="muteBtn" class="wood-icon-btn" type="button" title="Toggle All Sound">🔊</button>
           <button id="fullscreenBtn" class="wood-icon-btn" type="button" title="Toggle Fullscreen">⛶</button>
         </div>
         <button id="minimapBtn" class="minimap-frame" type="button" title="Tap to Expand World Map (M)">
           <canvas id="minimapCanvas" width="376" height="212"></canvas>
           <span id="minimapLabel" class="minimap-label">🗺️ Meadow · 🔍</span>
+        </button>
+        <button id="devToolsBtn" class="wood-action-btn dev-hud-btn hidden" type="button" title="Developer &amp; Test Lab (F9)">
+          <span>🛠️</span>
+          <span>DEV LAB (F9)</span>
         </button>
       </div>
 
@@ -161,24 +166,60 @@
         </div>
       </div>
       <div class="controls-hint" id="controlsHint">
-        Joystick / WASD · Space / HIT! to attack · 2 Heal · H Hint · B Book · D Debug
+        Joystick / WASD · Space / HIT! · 2 Heal · 3–6 Map Skills · P Shop · B Book · F9 Dev
       </div>
 
-      <!-- Bottom-Right: Giant Manual HIT / FANCY FINISHER Button + Friendly HEAL Button -->
+      <!-- Bottom-Right: Map-Unlocked Action Skills + Friendly HEAL + Giant Manual HIT / FINISHER -->
       <div class="skills-cluster" id="skillsCluster">
-        <button id="skillHealBtn" class="skill-orb skill-heal" type="button" data-skill="heal">
-          <span class="skill-key">2</span>
-          <span class="skill-emoji">✚</span>
-          <span class="skill-name">HEAL</span>
-          <span class="skill-sub">+40%</span>
-          <div class="skill-cd-mask" id="cdHeal"></div>
-        </button>
-        <button id="hitActionBtn" class="skill-orb skill-hit-main" type="button">
-          <span class="skill-key" id="hitBtnBadge">SPACE</span>
-          <span class="skill-emoji" id="hitBtnEmoji">⚔️</span>
-          <span class="skill-name" id="hitBtnLabel">HIT!</span>
-          <span class="skill-sub" id="hitBtnSub">Meet Critter</span>
-        </button>
+        <div class="action-skills-rack" id="actionSkillsRack" aria-label="Map-Unlocked Action Skills">
+          <button id="skillFrostBtn" class="skill-orb skill-action skill-frost locked" type="button" data-action-skill="frost_dash" title="Frost Dash (Key: 3) — Unlocks at Map 2">
+            <span class="skill-key">3</span>
+            <span class="skill-emoji">❄️</span>
+            <span class="skill-name">FROST</span>
+            <span class="skill-sub">Map 2</span>
+            <div class="skill-cd-mask" id="cdFrost"></div>
+            <div class="skill-lock-mask">🔒 M2</div>
+          </button>
+          <button id="skillSpinBtn" class="skill-orb skill-action skill-spin locked" type="button" data-action-skill="star_whirlwind" title="Star Whirlwind (Key: 4) — Unlocks at Map 3">
+            <span class="skill-key">4</span>
+            <span class="skill-emoji">🌪️</span>
+            <span class="skill-name">SPIN</span>
+            <span class="skill-sub">Map 3</span>
+            <div class="skill-cd-mask" id="cdSpin"></div>
+            <div class="skill-lock-mask">🔒 M3</div>
+          </button>
+          <button id="skillBeamBtn" class="skill-orb skill-action skill-beam locked" type="button" data-action-skill="prism_beam" title="Prism Beam (Key: 5) — Unlocks at Map 4">
+            <span class="skill-key">5</span>
+            <span class="skill-emoji">💎</span>
+            <span class="skill-name">BEAM</span>
+            <span class="skill-sub">Map 4</span>
+            <div class="skill-cd-mask" id="cdBeam"></div>
+            <div class="skill-lock-mask">🔒 M4</div>
+          </button>
+          <button id="skillMeteorBtn" class="skill-orb skill-action skill-meteor locked" type="button" data-action-skill="dragon_meteor" title="Dragon Meteor (Key: 6) — Unlocks at Map 5">
+            <span class="skill-key">6</span>
+            <span class="skill-emoji">☄️</span>
+            <span class="skill-name">METEOR</span>
+            <span class="skill-sub">Map 5</span>
+            <div class="skill-cd-mask" id="cdMeteor"></div>
+            <div class="skill-lock-mask">🔒 M5</div>
+          </button>
+        </div>
+        <div class="core-skills-row">
+          <button id="skillHealBtn" class="skill-orb skill-heal" type="button" data-skill="heal">
+            <span class="skill-key">2</span>
+            <span class="skill-emoji">✚</span>
+            <span class="skill-name">HEAL</span>
+            <span class="skill-sub">+40%</span>
+            <div class="skill-cd-mask" id="cdHeal"></div>
+          </button>
+          <button id="hitActionBtn" class="skill-orb skill-hit-main" type="button">
+            <span class="skill-key" id="hitBtnBadge">SPACE</span>
+            <span class="skill-emoji" id="hitBtnEmoji">⚔️</span>
+            <span class="skill-name" id="hitBtnLabel">HIT!</span>
+            <span class="skill-sub" id="hitBtnSub">Meet Critter</span>
+          </button>
+        </div>
       </div>
 
       <!-- Bottom-Center: Floating Visual Hint Card (works standalone for Owl Sage clues OR above Math Bar!) -->
@@ -325,11 +366,16 @@
             <div class="practice-progress-wrap">
               <span id="practiceRuleBadge" class="practice-rule-badge">×1 Mirror</span>
               <span id="practiceStepText" class="practice-step-text">Question 1 / 5</span>
+              <div id="practiceStarsTrack" class="practice-stars-track" aria-label="Practice progress stars">☆☆☆☆☆</div>
             </div>
-            <div class="practice-reward-pill">🪙 +<span id="practiceCoinsEarned">0</span></div>
+            <div class="practice-reward-pill">🪙 <span id="practiceCoinsEarned">0</span>/5</div>
           </div>
 
           <div id="practiceQuestionCard" class="practice-question-card">
+            <div class="practice-owl-row">
+              <img id="practiceOwlMascot" class="practice-owl-mascot" src="./assets/npc_owl.webp" alt="Owl Sage" />
+              <div id="practiceOwlCheer" class="practice-owl-cheer">🦉 Solve 5 spells to win +5 🪙 coins &amp; fireworks!</div>
+            </div>
             <div class="practice-prompt-row">
               <span id="practicePromptText" class="practice-prompt-text">1 × 4 = ?</span>
               <button id="practiceVoiceBtn" class="voice-speak-btn" type="button" title="Read question aloud">🗣️</button>
@@ -353,12 +399,15 @@
           </div>
 
           <div id="practiceSummary" class="practice-summary hidden">
-            <div class="summary-stars" id="summaryStars">★★★</div>
-            <h3 id="summaryHeadline">Spell Mastered!</h3>
-            <p id="summaryDetail">You earned 30 gold coins and powered up your spellbook!</p>
-            <div class="summary-actions">
-              <button id="practiceAgainBtn" class="glossy-btn btn-green" type="button">Practice Again ▶</button>
-              <button id="practiceDoneBtn" class="glossy-btn btn-blue" type="button">Back to Meadow</button>
+            <canvas id="practiceFireworksCanvas" class="practice-fireworks-canvas" width="560" height="230"></canvas>
+            <div class="practice-summary-content">
+              <div class="summary-stars" id="summaryStars">★★★★★</div>
+              <h3 id="summaryHeadline">🎆 5/5 Practice Complete!</h3>
+              <p id="summaryDetail">You solved all 5 spells and earned +5 gold coins!</p>
+              <div class="summary-actions">
+                <button id="practiceAgainBtn" class="glossy-btn btn-green" type="button">Practice 5 More ▶</button>
+                <button id="practiceDoneBtn" class="glossy-btn btn-blue" type="button">Back to Adventure</button>
+              </div>
             </div>
           </div>
         </div>
@@ -423,15 +472,24 @@
         <div class="album-header">
           <div>
             <h2 class="sessions-title">🛍️ Starlight Coin Shop</h2>
-            <p class="sessions-subtitle">Spend earned gold coins on capes, sword trails, Sparky styles, stickers &amp; 50/50 helper wands!</p>
+            <p class="sessions-subtitle">Dress up your Hero with capes, glowing blades, crowns, adorable pets &amp; pet auras!</p>
           </div>
           <div id="shopBalancePill" class="album-summary-pill">🪙 0 Gold · 🪄 0 Wands</div>
         </div>
-        <div id="shopLoadoutBar" class="shop-loadout-bar"></div>
+        <div class="shop-preview-banner">
+          <div class="shop-preview-stage">
+            <canvas id="shopPreviewCanvas" width="320" height="148"></canvas>
+            <button id="shopTestSwingBtn" class="glossy-btn btn-orange btn-tiny shop-swing-btn" type="button">⚔️ Test Swing!</button>
+          </div>
+          <div id="shopLoadoutBar" class="shop-loadout-bar"></div>
+        </div>
         <div id="shopCategoryTabs" class="album-filter-tabs">
           <button class="album-tab-btn active" data-shop-cat="cape" type="button">🧥 Capes</button>
+          <button class="album-tab-btn" data-shop-cat="wing" type="button">🪽 Wings</button>
           <button class="album-tab-btn" data-shop-cat="sword" type="button">⚔️ Swords</button>
-          <button class="album-tab-btn" data-shop-cat="sparky" type="button">🐉 Sparky</button>
+          <button class="album-tab-btn" data-shop-cat="hat" type="button">👑 Hats</button>
+          <button class="album-tab-btn" data-shop-cat="pet" type="button">🐾 Pets</button>
+          <button class="album-tab-btn" data-shop-cat="sparky" type="button">✨ Pet Auras</button>
           <button class="album-tab-btn" data-shop-cat="sticker" type="button">⭐ Stickers</button>
           <button class="album-tab-btn" data-shop-cat="consumable" type="button">🪄 Helpers</button>
         </div>
@@ -476,7 +534,7 @@
         <button id="closeBigMapBtn" class="modal-close-btn" type="button" aria-label="Close World Map">✕</button>
         <div class="big-map-header">
           <h2 id="bigMapTitle" class="sessions-title">🗺️ Windmill Meadow — World Map</h2>
-          <p id="bigMapClueLine" class="sessions-subtitle">Look for the numbered signposts! Blue = Active · Green ✓ = Cleared · Brown = Locked</p>
+          <p id="bigMapClueLine" class="sessions-subtitle">🧭 Tap ANY spot or signpost on the map to auto-walk there! Blue = Active · Green ✓ = Cleared</p>
         </div>
         <div class="big-map-canvas-wrap">
           <canvas id="bigMapCanvas" width="960" height="540"></canvas>
@@ -503,6 +561,10 @@
             <span>🔊 Sound Effects</span>
             <input type="checkbox" id="settingsSoundToggle" checked />
           </label>
+          <label class="toggle-row">
+            <span>🎵 Cozy Biome Music (BGM)</span>
+            <input type="checkbox" id="settingsBgmToggle" checked />
+          </label>
           <label class="toggle-row" id="settingsVoiceRow">
             <span id="settingsVoiceLabel">🗣️ Voice Read-Aloud (EN)</span>
             <input type="checkbox" id="settingsVoiceToggle" />
@@ -515,6 +577,13 @@
             <span>🔓 Unlock All Multiplier Sessions (×1–×10)</span>
             <input type="checkbox" id="settingsUnlockAllToggle" />
           </label>
+          <label class="toggle-row dev-toggle-row">
+            <span>🛠️ Developer &amp; Test Mode (HUD Button &amp; Key: F9)</span>
+            <input type="checkbox" id="settingsDevModeToggle" />
+          </label>
+          <div id="settingsDevOpenWrap" class="backup-btn-row hidden" style="margin-top:6px">
+            <button id="openDevPanelFromSettingsBtn" class="glossy-btn btn-orange btn-small" type="button">🛠️ Open Developer &amp; Test Lab</button>
+          </div>
         </div>
 
         <div class="settings-section settings-backup">
@@ -552,6 +621,76 @@
           <button id="openParentReportBtn" class="glossy-btn btn-blue btn-small" type="button">👨‍👩‍👧 Parent Report (PIN)</button>
           <button id="resetProgressBtn" class="glossy-btn btn-orange btn-small" type="button">Reset Progress &amp; Stars</button>
           <button id="closeSettingsDoneBtn" class="glossy-btn btn-green" type="button">Back to Adventure!</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Developer & Test Lab Modal (F9 or HUD 🛠️ DEV when Developer Mode is ON) -->
+    <div id="devModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Developer &amp; Test Lab">
+      <div class="wood-panel dev-shell">
+        <button id="closeDevBtn" class="modal-close-btn" type="button" aria-label="Close Developer Lab">✕</button>
+        <div class="album-header">
+          <div>
+            <h2 class="sessions-title">🛠️ Developer &amp; Test Lab</h2>
+            <p class="sessions-subtitle">Instant sandbox controls to test the Coin Shop, Pets, Action Skills, all 5 Maps, Bosses &amp; Album!</p>
+          </div>
+          <div id="devStatusPill" class="album-summary-pill">🪙 0 Gold · Skills: 0/4</div>
+        </div>
+
+        <div class="dev-sections-grid">
+          <div class="dev-card">
+            <h3 class="settings-heading">🛍️ Coin Shop &amp; Economy</h3>
+            <div class="dev-btn-grid">
+              <button id="devAdd100CoinsBtn" class="glossy-btn btn-orange btn-small" type="button">+100 🪙 Gold</button>
+              <button id="devAdd500CoinsBtn" class="glossy-btn btn-orange btn-small" type="button">+500 🪙 Gold</button>
+              <button id="devAddWandsBtn" class="glossy-btn btn-blue btn-small" type="button">+5 🪄 Wands</button>
+              <button id="devOpenShopBtn" class="glossy-btn btn-green btn-small" type="button">🛍️ Open Shop</button>
+              <button id="devUnlockAllShopBtn" class="glossy-btn btn-green btn-small" type="button">🎁 Unlock All Shop &amp; Pets</button>
+              <button id="devResetShopBtn" class="glossy-btn btn-blue btn-small" type="button">🧹 Reset Shop Items</button>
+            </div>
+          </div>
+
+          <div class="dev-card">
+            <h3 class="settings-heading">⚡ Action Skills &amp; Combat</h3>
+            <label class="toggle-row" style="margin-bottom:8px">
+              <span>⚡ Unlock All 4 Map Skills (3–6)</span>
+              <input type="checkbox" id="devUnlockSkillsToggle" />
+            </label>
+            <div class="dev-btn-grid">
+              <button id="devResetCdsBtn" class="glossy-btn btn-blue btn-small" type="button">🔄 Reset Cooldowns</button>
+              <button id="devFeverBtn" class="glossy-btn btn-orange btn-small" type="button">🌟 Rainbow Fever</button>
+              <button id="devFullHealBtn" class="glossy-btn btn-green btn-small" type="button">❤️ Full Heal + Shield</button>
+              <button id="devSpawnBossBtn" class="glossy-btn btn-orange btn-small" type="button">👑 Spawn Stage 5 Boss</button>
+              <button id="devClearStageBtn" class="glossy-btn btn-green btn-small" type="button">✅ Clear Current Squad</button>
+              <button id="devLevelUpBtn" class="glossy-btn btn-blue btn-small" type="button">⬆️ Hero +1 Level</button>
+            </div>
+          </div>
+
+          <div class="dev-card">
+            <h3 class="settings-heading">🗺️ Warp to Any Map (All 5 Biomes)</h3>
+            <div class="dev-btn-grid">
+              <button class="glossy-btn btn-green btn-small dev-warp-btn" data-dev-biome="windmill_meadow" data-dev-mult="1" type="button">🌻 Map 1 Meadow</button>
+              <button class="glossy-btn btn-blue btn-small dev-warp-btn" data-dev-biome="arctic_pairs" data-dev-mult="2" type="button">❄️ Map 2 Arctic</button>
+              <button class="glossy-btn btn-green btn-small dev-warp-btn" data-dev-biome="mushroom_forest" data-dev-mult="3" type="button">🍄 Map 3 Forest</button>
+              <button class="glossy-btn btn-blue btn-small dev-warp-btn" data-dev-biome="crystal_cave" data-dev-mult="4" type="button">💎 Map 4 Cave</button>
+              <button class="glossy-btn btn-orange btn-small dev-warp-btn" data-dev-biome="dragon_castle" data-dev-mult="5" type="button">🏰 Map 5 Castle</button>
+              <button id="devUnlockAllMapsBtn" class="glossy-btn btn-orange btn-small" type="button">🔓 Unlock All Maps &amp; ×1–×10</button>
+            </div>
+          </div>
+
+          <div class="dev-card">
+            <h3 class="settings-heading">🃏 Album, Daily &amp; Overlay</h3>
+            <div class="dev-btn-grid">
+              <button id="devUnlockAlbumBtn" class="glossy-btn btn-orange btn-small" type="button">✨ Unlock 20 Shiny Cards</button>
+              <button id="devCompleteDailyBtn" class="glossy-btn btn-green btn-small" type="button">🎯 Complete Daily Quest</button>
+              <button id="devToggleDebugBtn" class="glossy-btn btn-blue btn-small" type="button">🗺️ Toggle Collision Debug</button>
+              <button id="devGiveStarsBtn" class="glossy-btn btn-orange btn-small" type="button">⭐ Max Pet Evolution</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="settings-footer" style="margin-top:10px">
+          <button id="closeDevDoneBtn" class="glossy-btn btn-green" type="button">Back to Testing!</button>
         </div>
       </div>
     </div>

@@ -61,6 +61,9 @@ window.StarlightStorage = (function () {
         equipped: {
           cape: 'default',
           sword: 'default',
+          hat: 'default',
+          wing: 'default',
+          pet: 'pet_dragon',
           sparky: 'default',
         },
         consumables: {
@@ -209,6 +212,18 @@ window.StarlightStorage = (function () {
           typeof raw.shop.equipped.sword === 'string' && raw.shop.equipped.sword
             ? raw.shop.equipped.sword
             : 'default';
+        base.shop.equipped.hat =
+          typeof raw.shop.equipped.hat === 'string' && raw.shop.equipped.hat
+            ? raw.shop.equipped.hat
+            : 'default';
+        base.shop.equipped.wing =
+          typeof raw.shop.equipped.wing === 'string' && raw.shop.equipped.wing
+            ? raw.shop.equipped.wing
+            : 'default';
+        base.shop.equipped.pet =
+          typeof raw.shop.equipped.pet === 'string' && raw.shop.equipped.pet
+            ? raw.shop.equipped.pet
+            : 'pet_dragon';
         base.shop.equipped.sparky =
           typeof raw.shop.equipped.sparky === 'string' && raw.shop.equipped.sparky
             ? raw.shop.equipped.sparky

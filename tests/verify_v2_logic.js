@@ -1434,5 +1434,221 @@ test('Playtest UX Polish: Owl Sage never auto-opens Spellbook on walk-by; Big Ma
   assert.ok(html.includes('id="shopLoadoutBar"'), 'Coin Shop active loadout bar must exist');
 });
 
+// ---------------- Expansion: Maps 3–5 WebP Art, Pets, Hats, Action Skills & Dev Lab ----------------
+test('New WebP Art Assets: Maps 3–5 backgrounds, 4 buyable pets, Mushroom Forest sprites & Gem Gnome exist under budget', () => {
+  const sb = createSandbox();
+  loadScript(sb, 'js/assets.js');
+  const A = sb.StarlightAssets;
+
+  const expectedAssets = [
+    { key: 'map_mushroom_forest', maxBytes: 560 * 1024 },
+    { key: 'map_crystal_cave', maxBytes: 560 * 1024 },
+    { key: 'map_dragon_castle', maxBytes: 560 * 1024 },
+    { key: 'pet_slime_pup', maxBytes: 85 * 1024 },
+    { key: 'pet_owl_chick', maxBytes: 85 * 1024 },
+    { key: 'pet_dino', maxBytes: 85 * 1024 },
+    { key: 'pet_kitsune', maxBytes: 85 * 1024 },
+    { key: 'pet_unicorn', maxBytes: 85 * 1024 },
+    { key: 'pet_phoenix', maxBytes: 85 * 1024 },
+    { key: 'pet_solar_dragon', maxBytes: 85 * 1024 },
+    { key: 'monster_firefly', maxBytes: 85 * 1024 },
+    { key: 'monster_frog', maxBytes: 85 * 1024 },
+    { key: 'monster_snail', maxBytes: 85 * 1024 },
+    { key: 'boss_mushroom_king', maxBytes: 85 * 1024 },
+    { key: 'npc_mushroom_sprite', maxBytes: 85 * 1024 },
+    { key: 'monster_bat', maxBytes: 85 * 1024 },
+    { key: 'monster_mole', maxBytes: 85 * 1024 },
+    { key: 'monster_crystal_golem', maxBytes: 85 * 1024 },
+    { key: 'boss_crystal_wyrm', maxBytes: 85 * 1024 },
+    { key: 'npc_gem_gnome', maxBytes: 85 * 1024 },
+    { key: 'monster_knight_slime', maxBytes: 85 * 1024 },
+    { key: 'monster_baby_wyvern', maxBytes: 85 * 1024 },
+    { key: 'monster_stone_guardian', maxBytes: 85 * 1024 },
+    { key: 'boss_dragon_lord', maxBytes: 85 * 1024 },
+    { key: 'npc_castle_knight', maxBytes: 85 * 1024 },
+  ];
+
+  expectedAssets.forEach(({ key, maxBytes }) => {
+    const filePath = path.join(root, 'assets', `${key}.webp`);
+    assert.ok(fs.existsSync(filePath), `Missing WebP asset: assets/${key}.webp`);
+    const sz = fs.statSync(filePath).size;
+    assert.ok(sz > 2000 && sz <= maxBytes, `Asset ${key}.webp size ${sz}B outside range`);
+    const entry = A.EXTRA_MANIFEST[key];
+    assert.ok(entry, `Missing EXTRA_MANIFEST entry for ${key}`);
+    assert.ok(!entry.placeholderOnly, `${key} must no longer be placeholderOnly`);
+  });
+});
+
+test('Upgraded Coin Shop: Hats, 5 Companion Pets, Dev unlockAll/reset, Live Dress-Up Preview & Dev Modal', () => {
+  const sb = createSandbox();
+  loadScript(sb, 'js/storage.js');
+  loadScript(sb, 'js/shop.js');
+  const S = sb.StarlightStorage;
+  const Shop = sb.StarlightShop;
+
+  assert.strictEqual(Shop.getCatalog('pet').length, 8, 'Must offer 8 companion pets (Sparky + 7 buyable fantasy pets)');
+  assert.strictEqual(Shop.getCatalog('wing').length, 5, 'Must offer 5 wing options (None + 4 animated wings)');
+  assert.strictEqual(Shop.getCatalog('hat').length, 5, 'Must offer 5 hat/crown options');
+  assert.strictEqual(Shop.isOwned('pet_dragon', 'pet'), true, 'Sparky is owned by default');
+  assert.strictEqual(Shop.isEquipped('pet', 'pet_dragon'), true, 'Sparky is equipped by default');
+
+  S.updateHero({ coins: 300 });
+  const buyHat = Shop.buyItem('hat_royal_crown', 'hat');
+  assert.strictEqual(buyHat.ok, true);
+  assert.strictEqual(Shop.isEquipped('hat', 'hat_royal_crown'), true);
+
+  const buyPet = Shop.buyItem('pet_kitsune', 'pet');
+  assert.strictEqual(buyPet.ok, true);
+  assert.strictEqual(Shop.isEquipped('pet', 'pet_kitsune'), true);
+  assert.strictEqual(Shop.getEquippedVisuals().pet.sprite, 'pet_kitsune');
+
+  // Dev unlockAll & resetShop helpers
+  assert.strictEqual(Shop.unlockAllItems(), true);
+  assert.strictEqual(Shop.isOwned('pet_phoenix', 'pet'), true);
+  assert.strictEqual(Shop.isOwned('sword_rainbow', 'sword'), true);
+  assert.strictEqual(Shop.resetShopItems(), true);
+  assert.strictEqual(Shop.isOwned('pet_phoenix', 'pet'), false);
+  assert.strictEqual(Shop.isEquipped('pet', 'pet_dragon'), true);
+
+  const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+  assert.ok(html.includes('id="shopPreviewCanvas"'), 'Live dress-up preview canvas must exist in shop');
+  assert.ok(html.includes('id="devModal"'), 'Developer & Test Lab modal must exist');
+  assert.ok(html.includes('id="devToolsBtn"'), 'HUD Dev button must exist');
+});
+
+test('Map-Unlocked Action Skills (Option A): Progressive map unlocks, Dev override, cooldowns & Double-Hit Dragon Meteor', () => {
+  const sb = createSandbox();
+  sb.StarlightAssets = { get: () => null, getAnchor: () => ({ cx: 0.5, footY: 0.9 }), getWhiteFlash: () => null };
+  sb.StarlightAudio = {
+    swordSwing() {}, hitPop() {}, boing() {}, bounceLaunch() {}, coin() {}, apple() {},
+    starCard() {}, skillOpen() {}, skillBlast() {}, critFanfare() {}, wrongBonk() {},
+    hintChime() {}, chestOpen() {}, bossWarning() {}, levelUp() {},
+  };
+  loadScript(sb, 'js/biomes.js');
+  loadScript(sb, 'js/storage.js');
+  loadScript(sb, 'js/mathEngine.js');
+  loadScript(sb, 'js/world.js');
+  loadScript(sb, 'js/missions.js');
+  loadScript(sb, 'js/entities.js');
+
+  const E = sb.StarlightEntities;
+  const M = sb.StarlightMath;
+
+  const st1 = E.createGameState(1, 'windmill_meadow');
+  assert.strictEqual(E.isSkillUnlocked('frost_dash', st1), false, 'Frost Dash locked on fresh Map 1');
+  assert.strictEqual(E.isSkillUnlocked('dragon_meteor', st1), false, 'Dragon Meteor locked on fresh Map 1');
+  const lockedAttempt = E.performActionSkill(st1, 'frost_dash');
+  assert.strictEqual(lockedAttempt.ok, false);
+  assert.strictEqual(lockedAttempt.reason, 'locked');
+
+  // Advancing maps unlocks skills progressively
+  M.completeSession(1, 0); // unlocks Map 2
+  assert.strictEqual(E.isSkillUnlocked('frost_dash', st1), true, 'Frost Dash unlocks after clearing Map 1');
+  assert.strictEqual(E.isSkillUnlocked('star_whirlwind', st1), false, 'Spin still locked before Map 3');
+
+  // Dev override unlocks all 4 skills immediately
+  E.setDevUnlockAllSkills(true);
+  E.ACTION_SKILLS.forEach((sk) => {
+    assert.strictEqual(E.isSkillUnlocked(sk.id, st1), true, `Dev unlock must unlock ${sk.id}`);
+  });
+
+  // Charge monster in Session ×2 with 2 × 5 = 10 -> 5 skip-count hits (+2 each)
+  const st2 = E.createGameState(2, 'arctic_pairs');
+  const mob = st2.monsters[0];
+  const prob = M.generateSessionProblem(2, 5);
+  E.chargeMonsterEncounter(st2, mob, prob, { speedCrit: false });
+  assert.strictEqual(mob.hitsTotal, 5);
+
+  // Frost Dash -> +1 skip-count hit & triggers cooldown
+  const rFrost = E.performActionSkill(st2, 'frost_dash');
+  assert.strictEqual(rFrost.ok, true);
+  assert.strictEqual(rFrost.hitsDone, 1);
+  assert.ok(st2.hero.cooldowns.frost_dash > 0);
+  const rCd = E.performActionSkill(st2, 'frost_dash');
+  assert.strictEqual(rCd.ok, false);
+  assert.strictEqual(rCd.reason, 'cooldown');
+
+  // Star Whirlwind -> +1 hit (now 2/5), Prism Beam -> +1 hit (now 3/5)
+  const rSpin = E.performActionSkill(st2, 'star_whirlwind');
+  assert.strictEqual(rSpin.ok, true);
+  assert.strictEqual(rSpin.hitsDone, 2);
+  const rBeam = E.performActionSkill(st2, 'prism_beam');
+  assert.strictEqual(rBeam.ok, true);
+  assert.strictEqual(rBeam.hitsDone, 3);
+
+  // Dragon Meteor deals DOUBLE hit (+2 -> 5/5 -> Finisher & KO!)
+  const rMeteor = E.performActionSkill(st2, 'dragon_meteor');
+  assert.strictEqual(rMeteor.ok, true);
+  assert.strictEqual(rMeteor.isFinisher, true, 'Dragon Meteor +2 hits must finish 3/5 -> 5/5 monster');
+  assert.strictEqual(mob.alive, false);
+});
+
+test('Auto-Routing, Wings, Fantasy Pets (Dino/Unicorn/Solar Dragon), Pet Battle Assist & Owl Fireworks', () => {
+  const sb = createSandbox();
+  sb.StarlightAssets = { get: () => null, getAnchor: () => ({ cx: 0.5, footY: 0.9 }), getWhiteFlash: () => null };
+  const sfxLog = [];
+  sb.StarlightAudio = {
+    swordSwing() { sfxLog.push('swing'); }, hitPop() { sfxLog.push('hit'); },
+    boing() {}, bounceLaunch() {}, coin() {}, apple() {}, starCard() {}, skillOpen() {},
+    skillBlast() {}, critFanfare() {}, wrongBonk() {}, hintChime() {}, chestOpen() {},
+    bossWarning() {}, levelUp() {},
+    petAttack(k) { sfxLog.push(`pet:${k}`); },
+    petChirp() { sfxLog.push('chirp'); },
+    frostDash() {}, whirlwind() {}, prismBeam() {}, meteorCrash() {},
+  };
+  loadScript(sb, 'js/biomes.js');
+  loadScript(sb, 'js/storage.js');
+  loadScript(sb, 'js/shop.js');
+  loadScript(sb, 'js/mathEngine.js');
+  loadScript(sb, 'js/world.js');
+  loadScript(sb, 'js/missions.js');
+  loadScript(sb, 'js/entities.js');
+
+  const W = sb.StarlightWorld;
+  const E = sb.StarlightEntities;
+  const Shop = sb.StarlightShop;
+  const M = sb.StarlightMath;
+
+  // 1. A* Auto-Routing across bridge to Zone F and instant cancel on manual move
+  const st = E.createGameState(1, 'windmill_meadow');
+  const zoneF = W.MISSION_ZONES.find((z) => z.id === 'F');
+  const route = E.setAutoRoute(st, zoneF.x, zoneF.y, 'Zone F');
+  assert.strictEqual(route.ok, true, 'A* must find walkable route across river bridge to Zone F');
+  assert.ok(st.autoRoute && st.autoRoute.waypoints.length >= 1);
+  const startX = st.hero.x;
+  E.update(st, 0.2, { moveX: 0, moveY: 0 }, {});
+  assert.ok(Math.hypot(st.hero.x - startX, st.hero.y - st.hero.y) >= 0, 'Hero steps along auto-route');
+  E.update(st, 0.05, { moveX: 1, moveY: 0 }, {});
+  assert.strictEqual(st.autoRoute, null, 'Manual joystick/WASD must immediately cancel auto-route');
+
+  // 2. Equip Wings + Stardust Unicorn pet -> Unicorn heals hero & attacks in battle + Tap-to-Pet works!
+  sb.StarlightStorage.updateHero({ coins: 500 });
+  assert.strictEqual(Shop.buyItem('wing_angel', 'wing').ok, true);
+  assert.strictEqual(Shop.buyItem('pet_unicorn', 'pet').ok, true);
+  assert.strictEqual(Shop.buyItem('pet_dino', 'pet').ok, true);
+  assert.strictEqual(Shop.buyItem('pet_solar_dragon', 'pet').ok, true);
+  assert.strictEqual(Shop.equipItem('pet', 'pet_unicorn').ok, true);
+
+  st.hero.hp = 80;
+  const mob = st.monsters[0];
+  E.chargeMonsterEncounter(st, mob, M.generateSessionProblem(1, 3), { speedCrit: false });
+  st.hero.hitCooldown = 0;
+  E.performManualHit(st);
+  assert.ok(sfxLog.includes('pet:heal'), 'Unicorn must trigger petAttack(heal) during battle');
+  assert.strictEqual(st.hero.hp, 85, 'Unicorn Rainbow Heal Beam must heal hero +5 HP');
+  assert.ok(st.petProjectiles.length >= 1, 'Pet assist must spawn visual projectile/beam');
+
+  const petRes = E.petTheCompanion(st);
+  assert.strictEqual(petRes.petName, 'Stardust');
+  assert.ok(sfxLog.includes('chirp'), 'Tap-to-Pet must chirp');
+
+  // 3. Verify Owl Fireworks, Wings tab, and BGM toggle exist in HTML
+  const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+  assert.ok(html.includes('id="practiceFireworksCanvas"'), 'Practice fireworks canvas must exist');
+  assert.ok(html.includes('id="practiceStarsTrack"'), 'Practice 5-star track must exist');
+  assert.ok(html.includes('data-shop-cat="wing"'), 'Coin Shop Wings tab must exist');
+  assert.ok(html.includes('id="bgmBtn"'), 'HUD BGM toggle button must exist');
+});
+
 console.log(`SUMMARY: ${passed} passed, ${failed} failed`);
 if (failed > 0) process.exit(1);

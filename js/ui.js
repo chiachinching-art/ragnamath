@@ -24,7 +24,33 @@ window.StarlightUI = (function () {
   let activeAdultChallenge = null;
   let onSwitchSessionCb = null;
   let onDebugToggledCb = null;
+  let onActionSkillCb = null;
   let getGameStateCb = null;
+  let shopPreviewRaf = 0;
+  let shopTestSwingTimer = 0;
+  let shopPreviewLastTs = 0;
+  let practiceFwRaf = 0;
+  let practiceFwTimers = [];
+  let devModeEnabled = false;
+  const DEV_MODE_KEY = 'starlight_dev_mode_v1';
+
+  function loadDevModeFlag() {
+    try {
+      return localStorage.getItem(DEV_MODE_KEY) === '1';
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function saveDevModeFlag(val) {
+    devModeEnabled = !!val;
+    try {
+      localStorage.setItem(DEV_MODE_KEY, devModeEnabled ? '1' : '0');
+    } catch (_) {}
+    if (els.devToolsBtn) els.devToolsBtn.classList.toggle('hidden', !devModeEnabled);
+    if (els.settingsDevModeToggle) els.settingsDevModeToggle.checked = devModeEnabled;
+    if (els.settingsDevOpenWrap) els.settingsDevOpenWrap.classList.toggle('hidden', !devModeEnabled);
+  }
 
   function cacheElements() {
     els = {
@@ -49,6 +75,8 @@ window.StarlightUI = (function () {
       shopModal: document.getElementById('shopModal'),
       closeShopBtn: document.getElementById('closeShopBtn'),
       shopBalancePill: document.getElementById('shopBalancePill'),
+      shopPreviewCanvas: document.getElementById('shopPreviewCanvas'),
+      shopTestSwingBtn: document.getElementById('shopTestSwingBtn'),
       shopCategoryTabs: document.getElementById('shopCategoryTabs'),
       shopGrid: document.getElementById('shopGrid'),
       shopStickersTray: document.getElementById('shopStickersTray'),
@@ -117,9 +145,11 @@ window.StarlightUI = (function () {
       practiceFiftyFiftyBtn: document.getElementById('practiceFiftyFiftyBtn'),
       practiceFiftyFiftyCount: document.getElementById('practiceFiftyFiftyCount'),
       biomeSelectorRow: document.getElementById('biomeSelectorRow'),
+      devToolsBtn: document.getElementById('devToolsBtn'),
       sessionsBtn: document.getElementById('sessionsBtn'),
       bookBtn: document.getElementById('bookBtn'),
       settingsBtn: document.getElementById('settingsBtn'),
+      bgmBtn: document.getElementById('bgmBtn'),
       muteBtn: document.getElementById('muteBtn'),
       fullscreenBtn: document.getElementById('fullscreenBtn'),
       toastBanner: document.getElementById('toastBanner'),
@@ -131,6 +161,14 @@ window.StarlightUI = (function () {
       hitBtnSub: document.getElementById('hitBtnSub'),
       skillHealBtn: document.getElementById('skillHealBtn'),
       cdHeal: document.getElementById('cdHeal'),
+      skillFrostBtn: document.getElementById('skillFrostBtn'),
+      skillSpinBtn: document.getElementById('skillSpinBtn'),
+      skillBeamBtn: document.getElementById('skillBeamBtn'),
+      skillMeteorBtn: document.getElementById('skillMeteorBtn'),
+      cdFrost: document.getElementById('cdFrost'),
+      cdSpin: document.getElementById('cdSpin'),
+      cdBeam: document.getElementById('cdBeam'),
+      cdMeteor: document.getElementById('cdMeteor'),
 
       mathOverlayStack: document.getElementById('mathOverlayStack'),
       hintCard: document.getElementById('hintCard'),
@@ -180,6 +218,10 @@ window.StarlightUI = (function () {
       practiceBackBtn: document.getElementById('practiceBackBtn'),
       practiceRuleBadge: document.getElementById('practiceRuleBadge'),
       practiceStepText: document.getElementById('practiceStepText'),
+      practiceStarsTrack: document.getElementById('practiceStarsTrack'),
+      practiceOwlMascot: document.getElementById('practiceOwlMascot'),
+      practiceOwlCheer: document.getElementById('practiceOwlCheer'),
+      practiceFireworksCanvas: document.getElementById('practiceFireworksCanvas'),
       practiceCoinsEarned: document.getElementById('practiceCoinsEarned'),
       practiceQuestionCard: document.getElementById('practiceQuestionCard'),
       practicePromptText: document.getElementById('practicePromptText'),
@@ -201,8 +243,34 @@ window.StarlightUI = (function () {
       closeSettingsBtn: document.getElementById('closeSettingsBtn'),
       closeSettingsDoneBtn: document.getElementById('closeSettingsDoneBtn'),
       settingsSoundToggle: document.getElementById('settingsSoundToggle'),
+      settingsBgmToggle: document.getElementById('settingsBgmToggle'),
       settingsDebugToggle: document.getElementById('settingsDebugToggle'),
       settingsUnlockAllToggle: document.getElementById('settingsUnlockAllToggle'),
+      settingsDevModeToggle: document.getElementById('settingsDevModeToggle'),
+      settingsDevOpenWrap: document.getElementById('settingsDevOpenWrap'),
+      openDevPanelFromSettingsBtn: document.getElementById('openDevPanelFromSettingsBtn'),
+      devModal: document.getElementById('devModal'),
+      closeDevBtn: document.getElementById('closeDevBtn'),
+      closeDevDoneBtn: document.getElementById('closeDevDoneBtn'),
+      devStatusPill: document.getElementById('devStatusPill'),
+      devAdd100CoinsBtn: document.getElementById('devAdd100CoinsBtn'),
+      devAdd500CoinsBtn: document.getElementById('devAdd500CoinsBtn'),
+      devAddWandsBtn: document.getElementById('devAddWandsBtn'),
+      devOpenShopBtn: document.getElementById('devOpenShopBtn'),
+      devUnlockAllShopBtn: document.getElementById('devUnlockAllShopBtn'),
+      devResetShopBtn: document.getElementById('devResetShopBtn'),
+      devUnlockSkillsToggle: document.getElementById('devUnlockSkillsToggle'),
+      devResetCdsBtn: document.getElementById('devResetCdsBtn'),
+      devFeverBtn: document.getElementById('devFeverBtn'),
+      devFullHealBtn: document.getElementById('devFullHealBtn'),
+      devSpawnBossBtn: document.getElementById('devSpawnBossBtn'),
+      devClearStageBtn: document.getElementById('devClearStageBtn'),
+      devLevelUpBtn: document.getElementById('devLevelUpBtn'),
+      devUnlockAllMapsBtn: document.getElementById('devUnlockAllMapsBtn'),
+      devUnlockAlbumBtn: document.getElementById('devUnlockAlbumBtn'),
+      devCompleteDailyBtn: document.getElementById('devCompleteDailyBtn'),
+      devToggleDebugBtn: document.getElementById('devToggleDebugBtn'),
+      devGiveStarsBtn: document.getElementById('devGiveStarsBtn'),
       exportSaveFileBtn: document.getElementById('exportSaveFileBtn'),
       importSaveFileBtn: document.getElementById('importSaveFileBtn'),
       importSaveFileInput: document.getElementById('importSaveFileInput'),
@@ -595,6 +663,8 @@ window.StarlightUI = (function () {
 
     if (picked === problem.answer) {
       const speedCrit = !activeMath.usedHint && activeMath.critTimer > 0;
+      if (Audio.answerCorrect) Audio.answerCorrect();
+      else Audio.coin();
       MathEngine.recordResult(problem.ruleId, true, activeMath.usedHint, problem);
       if (window.StarlightDaily) {
         const dRes = window.StarlightDaily.recordMathSolve(1);
@@ -813,6 +883,7 @@ window.StarlightUI = (function () {
   }
 
   function closeSpellbook() {
+    stopPracticeFireworks();
     els.spellbookModal.classList.add('hidden');
     practiceState = null;
   }
@@ -857,7 +928,112 @@ window.StarlightUI = (function () {
     });
   }
 
+  const OWL_CORRECT_QUOTES = [
+    '🦉 Hoo-hoo! Brilliant math magic!',
+    '🦉 Woohoo! You nailed that spell!',
+    '🦉 Starlight genius! Keep shining!',
+    '🦉 Awesome skip-counting hero!',
+    '🦉 Super sharp! One step closer to fireworks!',
+  ];
+
+  function stopPracticeFireworks() {
+    if (practiceFwRaf) {
+      cancelAnimationFrame(practiceFwRaf);
+      practiceFwRaf = 0;
+    }
+    practiceFwTimers.forEach((t) => clearTimeout(t));
+    practiceFwTimers = [];
+  }
+
+  function startPracticeFireworks() {
+    stopPracticeFireworks();
+    const canvas = els.practiceFireworksCanvas;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    const particles = [];
+    const palette = ['#ff5e9c', '#ffe44d', '#5ee7ff', '#7cff88', '#c68aff', '#ff9442'];
+
+    function spawnBurst(bx, by) {
+      if (Audio.fireworkBurst) Audio.fireworkBurst();
+      const baseCol = palette[Math.floor(Math.random() * palette.length)];
+      for (let i = 0; i < 34; i++) {
+        const ang = (i / 34) * Math.PI * 2 + (Math.random() - 0.5) * 0.2;
+        const spd = 45 + Math.random() * 110;
+        particles.push({
+          x: bx,
+          y: by,
+          vx: Math.cos(ang) * spd,
+          vy: Math.sin(ang) * spd - 22,
+          color: i % 3 === 0 ? '#ffffff' : i % 2 === 0 ? baseCol : palette[(i + 2) % palette.length],
+          size: 2.8 + Math.random() * 2.8,
+          life: 0.95 + Math.random() * 0.45,
+          maxLife: 1.4,
+        });
+      }
+    }
+
+    const w = canvas.width;
+    const h = canvas.height;
+    spawnBurst(w * 0.24, h * 0.34);
+    practiceFwTimers.push(setTimeout(() => spawnBurst(w * 0.76, h * 0.3), 260));
+    practiceFwTimers.push(setTimeout(() => spawnBurst(w * 0.5, h * 0.22), 540));
+    practiceFwTimers.push(setTimeout(() => spawnBurst(w * 0.34, h * 0.42), 900));
+    practiceFwTimers.push(setTimeout(() => spawnBurst(w * 0.68, h * 0.4), 1180));
+
+    let last = performance.now();
+    const loopFw = (now) => {
+      if (!els.practiceSummary || els.practiceSummary.classList.contains('hidden')) {
+        practiceFwRaf = 0;
+        return;
+      }
+      const dt = Math.min(0.05, Math.max(0.001, (now - last) / 1000));
+      last = now;
+      ctx.clearRect(0, 0, w, h);
+      for (let i = particles.length - 1; i >= 0; i--) {
+        const p = particles[i];
+        p.life -= dt;
+        if (p.life <= 0) {
+          particles.splice(i, 1);
+          continue;
+        }
+        p.vy += 115 * dt;
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
+        ctx.fillStyle = p.color;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+      if (particles.length > 0 || practiceFwTimers.length > 0) {
+        practiceFwRaf = requestAnimationFrame(loopFw);
+      } else {
+        practiceFwRaf = 0;
+      }
+    };
+    practiceFwRaf = requestAnimationFrame(loopFw);
+  }
+
+  function updatePracticeStars() {
+    if (!els.practiceStarsTrack || !practiceState) return;
+    const done = Math.min(practiceState.total, practiceState.score);
+    els.practiceStarsTrack.textContent = '★'.repeat(done) + '☆'.repeat(Math.max(0, practiceState.total - done));
+  }
+
+  function triggerOwlReaction(kind, text) {
+    if (els.practiceOwlCheer && text) els.practiceOwlCheer.textContent = text;
+    if (els.practiceOwlMascot) {
+      els.practiceOwlMascot.classList.remove('owl-cheer', 'owl-wiggle');
+      void els.practiceOwlMascot.offsetWidth;
+      els.practiceOwlMascot.classList.add(kind === 'wrong' ? 'owl-wiggle' : 'owl-cheer');
+    }
+  }
+
   function startPractice(ruleId, gameState, mode) {
+    stopPracticeFireworks();
     const isWeakMode = mode === 'weak';
     const rule = !isWeakMode && ruleId ? MathEngine.getRule(ruleId) : null;
     practiceState = {
@@ -882,6 +1058,8 @@ window.StarlightUI = (function () {
     els.practiceSummary.classList.add('hidden');
     els.practiceRuleBadge.textContent = practiceState.label;
     els.practiceCoinsEarned.textContent = '0';
+    updatePracticeStars();
+    triggerOwlReaction('cheer', '🦉 Solve 5 fun spells to earn +5 🪙 coins & fireworks!');
     nextPracticeQuestion();
   }
 
@@ -967,34 +1145,33 @@ window.StarlightUI = (function () {
     const btns = els.practiceAnswers.querySelectorAll('.answer-btn');
 
     if (picked === prob.answer) {
-      const reward = 6;
       practiceState.score += 1;
-      practiceState.coinsEarned += reward;
-      if (practiceState.gameState) {
-        practiceState.gameState.hero.coins += reward;
-        if (window.StarlightEntities && window.StarlightEntities.syncHeroToStorage) {
-          window.StarlightEntities.syncHeroToStorage(practiceState.gameState);
-        }
-      }
+      practiceState.coinsEarned = practiceState.score;
       MathEngine.recordResult(prob.ruleId, true, practiceState.usedHint, prob);
       if (window.StarlightDaily) {
         window.StarlightDaily.recordMathSolve(1);
       }
       els.practiceCoinsEarned.textContent = String(practiceState.coinsEarned);
-      els.practiceFeedback.textContent = `✨ Awesome! ${prob.a} ${prob.op} ${prob.b} = ${prob.answer}! (+${reward} 🪙)`;
+      updatePracticeStars();
+      const quote = OWL_CORRECT_QUOTES[(practiceState.score - 1) % OWL_CORRECT_QUOTES.length];
+      triggerOwlReaction('cheer', quote);
+      els.practiceFeedback.textContent = `✨ Awesome! ${prob.a} ${prob.op} ${prob.b} = ${prob.answer}! (${practiceState.score}/5 ⭐)`;
       els.practiceFeedback.style.color = '#1e8537';
-      Audio.coin();
+      if (Audio.answerCorrect) Audio.answerCorrect();
+      else Audio.coin();
       btns.forEach((b) => (b.disabled = true));
       practiceState.step += 1;
-      setTimeout(() => nextPracticeQuestion(), 620);
+      setTimeout(() => nextPracticeQuestion(), 650);
     } else {
       MathEngine.recordResult(prob.ruleId, false, practiceState.usedHint, prob);
-      Audio.wrongBonk();
+      if (Audio.wrongDeiDei) Audio.wrongDeiDei();
+      else Audio.wrongBonk();
       if (btns[idx]) {
         btns[idx].classList.add('wrong-picked');
         btns[idx].disabled = true;
       }
-      els.practiceFeedback.textContent = 'Almost! Try another button, or tap 💡 HINT for Owl Sage!';
+      triggerOwlReaction('wrong', '🦉 Dei-dei! Almost—try another button or tap 💡 HINT!');
+      els.practiceFeedback.textContent = 'Dei-dei! Try another button, or tap 💡 HINT for Owl Sage!';
       els.practiceFeedback.style.color = '#b85310';
       if (els.practiceHintBtn) {
         els.practiceHintBtn.classList.remove('hint-pulse');
@@ -1006,14 +1183,27 @@ window.StarlightUI = (function () {
 
   function finishPractice() {
     if (!practiceState) return;
+    const rewardCoins = 5;
+    practiceState.coinsEarned = rewardCoins;
+    if (practiceState.gameState && practiceState.gameState.hero) {
+      practiceState.gameState.hero.coins += rewardCoins;
+      if (window.StarlightEntities && window.StarlightEntities.syncHeroToStorage) {
+        window.StarlightEntities.syncHeroToStorage(practiceState.gameState);
+      }
+    } else if (window.StarlightStorage) {
+      const cur = window.StarlightStorage.getSave().hero.coins || 0;
+      window.StarlightStorage.updateHero({ coins: cur + rewardCoins });
+    }
     const targetRule = practiceState.ruleId || `x${MathEngine.getActiveSession()}`;
-    const m = MathEngine.boostPracticeMastery(targetRule, practiceState.score);
+    MathEngine.boostPracticeMastery(targetRule, practiceState.score);
+    els.practiceCoinsEarned.textContent = String(rewardCoins);
     els.practiceQuestionCard.classList.add('hidden');
     els.practiceSummary.classList.remove('hidden');
-    els.summaryStars.textContent = '★'.repeat(Math.max(1, m.stars)) + '☆'.repeat(3 - Math.max(1, m.stars));
-    els.summaryHeadline.textContent = `${practiceState.label} Warm-Up Complete!`;
-    els.summaryDetail.textContent = `You solved all ${practiceState.total} spells and earned +${practiceState.coinsEarned} gold coins!`;
+    els.summaryStars.textContent = '★★★★★';
+    els.summaryHeadline.textContent = `🎆 ${practiceState.label} Complete!`;
+    els.summaryDetail.textContent = `Woohoo! You solved all ${practiceState.total} spells and earned +${rewardCoins} 🪙 gold coins!`;
     Audio.levelUp();
+    startPracticeFireworks();
   }
 
   /* ---------- Settings Modal ---------- */
@@ -1063,6 +1253,9 @@ window.StarlightUI = (function () {
     closeAllOverlays();
     els.settingsModal.classList.remove('hidden');
     els.settingsSoundToggle.checked = !Audio.isMuted();
+    if (els.settingsBgmToggle && Audio.isBgmMuted) {
+      els.settingsBgmToggle.checked = !Audio.isBgmMuted();
+    }
     if (els.settingsVoiceToggle && window.StarlightVoice) {
       const supported = window.StarlightVoice.isSupported();
       els.settingsVoiceToggle.disabled = !supported;
@@ -1075,6 +1268,8 @@ window.StarlightUI = (function () {
     }
     els.settingsDebugToggle.checked = !!isDebugOn;
     els.settingsUnlockAllToggle.checked = !!MathEngine.getSessionProgress().unlockAll;
+    if (els.settingsDevModeToggle) els.settingsDevModeToggle.checked = devModeEnabled;
+    if (els.settingsDevOpenWrap) els.settingsDevOpenWrap.classList.toggle('hidden', !devModeEnabled);
     if (els.saveCodeInput) els.saveCodeInput.value = '';
     setSaveStatus('');
     updatePwaStatusUi();
@@ -1201,15 +1396,125 @@ window.StarlightUI = (function () {
     });
   }
 
-  /* ---------- Coin Shop Modal ---------- */
+  /* ---------- Coin Shop Modal + Live Dress-Up Preview ---------- */
+  function buildShopItemVisualHtml(it) {
+    if (it.category === 'pet' && it.sprite) {
+      const url = Assets && Assets.getSpritePreviewUrl ? Assets.getSpritePreviewUrl(it.sprite) : `./assets/${it.sprite}.webp`;
+      return `<div class="shop-item-icon has-pet-img"><img src="${url}" alt="${it.name}" loading="lazy" /></div>`;
+    }
+    if (it.category === 'cape' && it.visual) {
+      const col = it.visual.rainbow ? 'url(#capeRb)' : it.visual.color || '#3b82d6';
+      const trim = it.visual.trim || '#ffe880';
+      const svg = `<svg viewBox="0 0 64 64" aria-hidden="true">
+        <defs><linearGradient id="capeRb" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stop-color="#ff5e9c"/><stop offset="50%" stop-color="#ffe04d"/><stop offset="100%" stop-color="#45d8ff"/>
+        </linearGradient></defs>
+        <path d="M22 12 L42 12 L54 54 Q32 60 10 54 Z" fill="${col}" stroke="#3b1907" stroke-width="4" stroke-linejoin="round"/>
+        <path d="M12 50 Q32 56 52 50" fill="none" stroke="${trim}" stroke-width="4.5" stroke-linecap="round"/>
+        <circle cx="32" cy="14" r="5.5" fill="${it.visual.clasp || '#ffd84d'}" stroke="#3b1907" stroke-width="2.5"/>
+        <polygon points="32,26 35,32 41,33 36,37 38,43 32,40 26,43 28,37 23,33 29,32" fill="${trim}" opacity="0.9"/>
+      </svg>`;
+      return `<div class="shop-item-icon">${svg}</div>`;
+    }
+    if (it.category === 'sword' && it.visual) {
+      const blade = it.visual.rainbow ? 'url(#swRb)' : it.visual.bladeColor || '#cfdce8';
+      const edge = it.visual.edgeColor || '#ffffff';
+      const guard = it.visual.guardColor || '#ffd859';
+      const gem = it.visual.gemColor || '#6ee8ff';
+      const svg = `<svg viewBox="0 0 64 64" aria-hidden="true">
+        <defs><linearGradient id="swRb" x1="0" y1="1" x2="1" y2="0">
+          <stop offset="0%" stop-color="#ff6ec7"/><stop offset="50%" stop-color="#ffe45c"/><stop offset="100%" stop-color="#5ce6ff"/>
+        </linearGradient></defs>
+        <g transform="rotate(45 32 32)">
+          <path d="M26 42 L26 14 L32 4 L38 14 L38 42 Z" fill="${blade}" stroke="#3b1907" stroke-width="3.2" stroke-linejoin="round"/>
+          <path d="M30 40 L30 14 L32 8 L34 14 L34 40 Z" fill="${edge}" opacity="0.85"/>
+          <rect x="19" y="40" width="26" height="7" rx="3" fill="${guard}" stroke="#3b1907" stroke-width="3"/>
+          <rect x="29" y="47" width="6" height="11" rx="2" fill="#8f5324" stroke="#3b1907" stroke-width="2.5"/>
+          <circle cx="32" cy="43.5" r="3" fill="${gem}"/>
+        </g>
+      </svg>`;
+      return `<div class="shop-item-icon">${svg}</div>`;
+    }
+    if (it.category === 'wing' && it.visual && it.visual.style && it.visual.style !== 'none') {
+      const p1 = it.visual.rainbow ? 'url(#wgRb)' : it.visual.primary || '#fffdf5';
+      const p2 = it.visual.secondary || '#ffe699';
+      const ol = it.visual.outline || '#593622';
+      const inner =
+        it.visual.style === 'fairy'
+          ? `<path d="M32 34 C22 10 4 14 8 34 C14 38 24 38 32 34 Z M32 34 C42 10 60 14 56 34 C50 38 40 38 32 34 Z M32 36 C20 38 12 52 22 54 C28 52 30 44 32 36 Z M32 36 C44 38 52 52 42 54 C36 52 34 44 32 36 Z" fill="${p1}" stroke="${ol}" stroke-width="3" stroke-linejoin="round"/>`
+          : it.visual.style === 'dragon'
+          ? `<path d="M32 36 C22 16 8 14 6 28 C14 28 14 38 10 44 C18 40 24 46 32 42 Z M32 36 C42 16 56 14 58 28 C50 28 50 38 54 44 C46 40 40 46 32 42 Z" fill="${p1}" stroke="${ol}" stroke-width="3" stroke-linejoin="round"/>`
+          : `<path d="M32 38 C20 14 6 16 6 28 C14 30 10 38 14 44 C20 44 24 46 32 42 Z M32 38 C44 14 58 16 58 28 C50 30 54 38 50 44 C44 44 40 46 32 42 Z" fill="${p1}" stroke="${ol}" stroke-width="3" stroke-linejoin="round"/><path d="M12 28 Q22 24 30 36 M52 28 Q42 24 34 36" stroke="${p2}" stroke-width="2.5" fill="none"/>`;
+      return `<div class="shop-item-icon"><svg viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="wgRb" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#ff85c0"/><stop offset="50%" stop-color="#ffe066"/><stop offset="100%" stop-color="#70e4ff"/></linearGradient></defs>${inner}</svg></div>`;
+    }
+    if (it.category === 'hat' && it.visual && it.visual.style && it.visual.style !== 'none') {
+      let inner = '';
+      if (it.visual.style === 'crown') {
+        inner = `<path d="M12 46 L8 22 L22 32 L32 14 L42 32 L56 22 L52 46 Z" fill="#ffd53d" stroke="#3b1907" stroke-width="3.5" stroke-linejoin="round"/><circle cx="32" cy="36" r="5" fill="#ff4268"/><circle cx="20" cy="38" r="3.5" fill="#5ce6ff"/><circle cx="44" cy="38" r="3.5" fill="#5ce6ff"/>`;
+      } else if (it.visual.style === 'wizard') {
+        inner = `<ellipse cx="32" cy="48" rx="24" ry="7" fill="#3949ab" stroke="#3b1907" stroke-width="3.2"/><path d="M16 47 Q24 22 42 10 Q48 18 46 47 Z" fill="#3949ab" stroke="#3b1907" stroke-width="3.2" stroke-linejoin="round"/><rect x="18" y="40" width="28" height="6" fill="#ffd84d"/><polygon points="32,22 35,28 41,29 36,33 38,39 32,35 26,39 28,33 23,29 29,28" fill="#ffe86b"/>`;
+      } else if (it.visual.style === 'tiara') {
+        inner = `<path d="M10 46 L16 26 L25 36 L32 12 L39 36 L48 26 L54 46 Z" fill="#5ce6ff" stroke="#3b1907" stroke-width="3.5" stroke-linejoin="round"/><polygon points="32,20 37,33 32,42 27,33" fill="#ffffff"/>`;
+      } else if (it.visual.style === 'dragon') {
+        inner = `<path d="M22 42 Q8 26 14 12 Q24 22 28 38 Z" fill="#ffe066" stroke="#3b1907" stroke-width="3.2"/><path d="M42 42 Q56 26 50 12 Q40 22 36 38 Z" fill="#ffe066" stroke="#3b1907" stroke-width="3.2"/><polygon points="32,16 42,38 32,48 22,38" fill="#ff5d38" stroke="#3b1907" stroke-width="3.2"/>`;
+      }
+      return `<div class="shop-item-icon"><svg viewBox="0 0 64 64" aria-hidden="true">${inner}</svg></div>`;
+    }
+
+    const swatchStyle =
+      it.visual && (it.visual.color || it.visual.slashColor || it.visual.auraColor)
+        ? `style="background:${it.visual.rainbow ? 'linear-gradient(135deg,#ff6b9d,#ffe052,#5ee7ff)' : it.visual.color || it.visual.slashColor || it.visual.auraColor}"`
+        : '';
+    return `<div class="shop-item-icon" ${swatchStyle}>${it.icon}</div>`;
+  }
+
+  function startShopPreviewLoop() {
+    stopShopPreviewLoop();
+    if (!els.shopPreviewCanvas) return;
+    if (window.StarlightShop && window.StarlightShop.preloadAllPets) {
+      window.StarlightShop.preloadAllPets();
+    }
+    shopPreviewLastTs = performance.now();
+    const tick = (now) => {
+      if (!els.shopModal || els.shopModal.classList.contains('hidden')) {
+        shopPreviewRaf = 0;
+        return;
+      }
+      const dt = Math.min(0.05, Math.max(0.001, (now - shopPreviewLastTs) / 1000));
+      shopPreviewLastTs = now;
+      if (shopTestSwingTimer > 0) shopTestSwingTimer = Math.max(0, shopTestSwingTimer - dt);
+      const pctx = els.shopPreviewCanvas.getContext('2d');
+      if (pctx && window.StarlightEntities && window.StarlightEntities.drawShopPreview) {
+        window.StarlightEntities.drawShopPreview(
+          pctx,
+          els.shopPreviewCanvas.width,
+          els.shopPreviewCanvas.height,
+          now / 1000,
+          shopTestSwingTimer
+        );
+      }
+      shopPreviewRaf = requestAnimationFrame(tick);
+    };
+    shopPreviewRaf = requestAnimationFrame(tick);
+  }
+
+  function stopShopPreviewLoop() {
+    if (shopPreviewRaf) {
+      cancelAnimationFrame(shopPreviewRaf);
+      shopPreviewRaf = 0;
+    }
+  }
+
   function openShopModal() {
     closeAllOverlays();
     renderShopModal();
     if (els.shopModal) els.shopModal.classList.remove('hidden');
+    startShopPreviewLoop();
     Audio.hintChime();
   }
 
   function closeShopModal() {
+    stopShopPreviewLoop();
     if (els.shopModal) els.shopModal.classList.add('hidden');
   }
 
@@ -1225,12 +1530,18 @@ window.StarlightUI = (function () {
 
     if (els.shopLoadoutBar) {
       const eqCape = Shop.getItem('cape', st.equipped.cape) || Shop.getItem('cape', 'default');
+      const eqWing = Shop.getItem('wing', st.equipped.wing) || Shop.getItem('wing', 'default');
       const eqSword = Shop.getItem('sword', st.equipped.sword) || Shop.getItem('sword', 'default');
+      const eqHat = Shop.getItem('hat', st.equipped.hat) || Shop.getItem('hat', 'default');
+      const eqPet = Shop.getItem('pet', st.equipped.pet) || Shop.getItem('pet', 'pet_dragon');
       const eqSparky = Shop.getItem('sparky', st.equipped.sparky) || Shop.getItem('sparky', 'default');
       els.shopLoadoutBar.innerHTML = `
         <span class="loadout-chip">🧥 ${eqCape ? eqCape.name : 'Classic'}</span>
+        <span class="loadout-chip">🪽 ${eqWing ? eqWing.name : 'None'}</span>
         <span class="loadout-chip">⚔️ ${eqSword ? eqSword.name : 'Classic'}</span>
-        <span class="loadout-chip">🐉 ${eqSparky ? eqSparky.name : 'Classic'}</span>
+        <span class="loadout-chip">👑 ${eqHat ? eqHat.name : 'Headband'}</span>
+        <span class="loadout-chip">🐾 ${eqPet ? eqPet.name : 'Sparky'}</span>
+        <span class="loadout-chip">✨ ${eqSparky ? eqSparky.name : 'Natural'}</span>
         <span class="loadout-chip">🪄 ${st.consumables.fiftyFifty || 0} Wands</span>
       `;
     }
@@ -1275,13 +1586,8 @@ window.StarlightUI = (function () {
         disabled = !canAfford;
       }
 
-      const swatchStyle =
-        it.visual && (it.visual.color || it.visual.slashColor || it.visual.auraColor)
-          ? `style="background:${it.visual.rainbow ? 'linear-gradient(135deg,#ff6b9d,#ffe052,#5ee7ff)' : it.visual.color || it.visual.slashColor || it.visual.auraColor}"`
-          : '';
-
       card.innerHTML = `
-        <div class="shop-item-icon" ${swatchStyle}>${it.icon}</div>
+        ${buildShopItemVisualHtml(it)}
         <div class="shop-item-name">${it.name}</div>
         <div class="shop-item-desc">${it.desc}</div>
         <button type="button" class="glossy-btn ${btnCls} btn-small shop-action-btn" ${disabled ? 'disabled' : ''}>${btnLabel}</button>
@@ -1293,22 +1599,24 @@ window.StarlightUI = (function () {
           const res = Shop.equipItem(it.category, it.id);
           if (res.ok) {
             Audio.hintChime();
+            if (it.category === 'sword') shopTestSwingTimer = 0.36;
             if (gs && window.StarlightEntities && window.StarlightEntities.spawnSparkles) {
-              const target = it.category === 'sparky' ? gs.pet : gs.hero;
-              const col = (it.visual && (it.visual.sparkle || it.visual.sparkleColor || it.visual.color || it.visual.slashColor)) || '#ffe866';
-              window.StarlightEntities.spawnSparkles(gs, target.x, target.y, col, 20, 0.11);
+              const target = it.category === 'sparky' || it.category === 'pet' ? gs.pet : gs.hero;
+              const col = (it.visual && (it.visual.sparkle || it.visual.sparkleColor || it.visual.trailColor || it.visual.color || it.visual.slashColor)) || '#ffe866';
+              window.StarlightEntities.spawnSparkles(gs, target.x, target.y, col, 22, 0.12);
             }
-            showToast(`✨ Equipped ${it.name}! Look at your hero & Sparky!`);
+            showToast(`✨ Equipped ${it.name}! Look at your Hero & Pet!`);
             renderShopModal();
           }
         } else {
           const res = Shop.buyItem(it.id, it.category, gs);
           if (res.ok) {
             Audio.chestOpen();
+            if (it.category === 'sword') shopTestSwingTimer = 0.36;
             if (gs && window.StarlightEntities && window.StarlightEntities.spawnSparkles && it.category !== 'consumable') {
-              const target = it.category === 'sparky' ? gs.pet : gs.hero;
-              const col = (it.visual && (it.visual.sparkle || it.visual.sparkleColor || it.visual.color || it.visual.slashColor)) || '#ffe866';
-              window.StarlightEntities.spawnSparkles(gs, target.x, target.y, col, 24, 0.12);
+              const target = it.category === 'sparky' || it.category === 'pet' ? gs.pet : gs.hero;
+              const col = (it.visual && (it.visual.sparkle || it.visual.sparkleColor || it.visual.trailColor || it.visual.color || it.visual.slashColor)) || '#ffe866';
+              window.StarlightEntities.spawnSparkles(gs, target.x, target.y, col, 26, 0.13);
             }
             showToast(
               it.category === 'consumable'
@@ -1342,6 +1650,35 @@ window.StarlightUI = (function () {
       } else {
         els.shopStickersTray.classList.add('hidden');
       }
+    }
+  }
+
+  /* ---------- Developer & Test Lab Modal ---------- */
+  function openDevModal() {
+    closeAllOverlays();
+    saveDevModeFlag(true);
+    renderDevModal();
+    if (els.devModal) els.devModal.classList.remove('hidden');
+    Audio.hintChime();
+  }
+
+  function closeDevModal() {
+    if (els.devModal) els.devModal.classList.add('hidden');
+  }
+
+  function renderDevModal() {
+    const gs = getGameStateCb ? getGameStateCb() : null;
+    const Entities = window.StarlightEntities;
+    if (els.devUnlockSkillsToggle && Entities && Entities.isDevUnlockAllSkills) {
+      els.devUnlockSkillsToggle.checked = Entities.isDevUnlockAllSkills();
+    }
+    if (els.devStatusPill) {
+      const coins = gs && gs.hero ? gs.hero.coins : 0;
+      const unlockedSkills =
+        Entities && Entities.ACTION_SKILLS
+          ? Entities.ACTION_SKILLS.filter((sk) => Entities.isSkillUnlocked(sk.id, gs)).length
+          : 0;
+      els.devStatusPill.textContent = `🪙 ${coins} Gold · ⚡ Skills: ${unlockedSkills}/4`;
     }
   }
 
@@ -1607,6 +1944,7 @@ window.StarlightUI = (function () {
     closeDailyModal();
     closeParentModal();
     closeBigMapModal();
+    closeDevModal();
     closeSettings();
   }
 
@@ -1721,6 +2059,7 @@ window.StarlightUI = (function () {
     }
 
     updateSkillButton(els.skillHealBtn, els.cdHeal, h.cooldowns.heal);
+    updateActionSkillButtons(state);
     updateHitActionButton(state);
 
     if (state.pendingToast) {
@@ -1765,6 +2104,7 @@ window.StarlightUI = (function () {
   }
 
   function updateSkillButton(btn, maskEl, cd) {
+    if (!btn || !maskEl) return;
     if (cd > 0.05) {
       btn.classList.add('on-cooldown');
       maskEl.textContent = `${Math.ceil(cd)}s`;
@@ -1772,6 +2112,26 @@ window.StarlightUI = (function () {
       btn.classList.remove('on-cooldown');
       maskEl.textContent = '';
     }
+  }
+
+  function updateActionSkillButtons(state) {
+    const Entities = window.StarlightEntities;
+    if (!Entities || !state || !state.hero) return;
+    const charged = Entities.getChargedMonster(state);
+    const map = [
+      { id: 'frost_dash', btn: els.skillFrostBtn, mask: els.cdFrost },
+      { id: 'star_whirlwind', btn: els.skillSpinBtn, mask: els.cdSpin },
+      { id: 'prism_beam', btn: els.skillBeamBtn, mask: els.cdBeam },
+      { id: 'dragon_meteor', btn: els.skillMeteorBtn, mask: els.cdMeteor },
+    ];
+    map.forEach((item) => {
+      if (!item.btn) return;
+      const unlocked = Entities.isSkillUnlocked(item.id, state);
+      item.btn.classList.toggle('locked', !unlocked);
+      const cd = state.hero.cooldowns[item.id] || 0;
+      updateSkillButton(item.btn, item.mask, unlocked ? cd : 0);
+      item.btn.classList.toggle('charged-ready', !!(unlocked && cd <= 0.05 && charged));
+    });
   }
 
   function drawMapToCanvas(c, state, isBig) {
@@ -1881,6 +2241,28 @@ window.StarlightUI = (function () {
       ctx.stroke();
     });
 
+    // Active Auto-Route Path on Minimap & Big Map!
+    if (state.autoRoute && Array.isArray(state.autoRoute.waypoints) && state.autoRoute.waypoints.length > 0) {
+      ctx.save();
+      ctx.strokeStyle = '#ffe966';
+      ctx.lineWidth = isBig ? 5 : 2.5;
+      ctx.setLineDash(isBig ? [10, 8] : [5, 4]);
+      ctx.beginPath();
+      ctx.moveTo(state.hero.x * w, state.hero.y * h);
+      state.autoRoute.waypoints.forEach((wp) => ctx.lineTo(wp.x * w, wp.y * h));
+      ctx.stroke();
+      ctx.setLineDash([]);
+      const lastWp = state.autoRoute.waypoints[state.autoRoute.waypoints.length - 1];
+      ctx.fillStyle = '#ffe966';
+      ctx.strokeStyle = '#5a2e10';
+      ctx.lineWidth = isBig ? 3 : 1.5;
+      ctx.beginPath();
+      ctx.arc(lastWp.x * w, lastWp.y * h, isBig ? 10 : 5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
+
     // Hero Beacon
     const hx = state.hero.x * w;
     const hy = state.hero.y * h;
@@ -1919,15 +2301,265 @@ window.StarlightUI = (function () {
     cacheElements();
     onSwitchSessionCb = callbacks.onSwitchSession;
     onDebugToggledCb = callbacks.onDebugToggled;
+    onActionSkillCb = callbacks.onActionSkill;
     getGameStateCb = callbacks.getGameState;
 
+    devModeEnabled = loadDevModeFlag();
+    saveDevModeFlag(devModeEnabled);
+
     els.muteBtn.textContent = Audio.isMuted() ? '🔇' : '🔊';
+    if (els.bgmBtn && Audio.isBgmMuted) {
+      els.bgmBtn.textContent = Audio.isBgmMuted() ? '🔇' : '🎵';
+      els.bgmBtn.addEventListener('click', () => {
+        Audio.unlock();
+        const isOff = Audio.toggleBgm();
+        els.bgmBtn.textContent = isOff ? '🔇' : '🎵';
+        if (els.settingsBgmToggle) els.settingsBgmToggle.checked = !isOff;
+        showToast(isOff ? '🎵 Cozy Music OFF' : '🎵 Cozy Biome Music ON!');
+      });
+    }
+    if (els.settingsBgmToggle && Audio.setBgmMuted) {
+      els.settingsBgmToggle.addEventListener('change', () => {
+        Audio.unlock();
+        Audio.setBgmMuted(!els.settingsBgmToggle.checked);
+        if (els.bgmBtn) els.bgmBtn.textContent = els.settingsBgmToggle.checked ? '🎵' : '🔇';
+      });
+    }
 
     els.dismissRotateBtn.addEventListener('click', () => els.rotateOverlay.classList.add('dismissed'));
 
-    // Manual HIT / Finisher + HEAL buttons
+    // Manual HIT / Finisher + HEAL + Map-Unlocked Action Skills buttons
     els.hitActionBtn.addEventListener('click', () => callbacks.onHitAction());
     els.skillHealBtn.addEventListener('click', () => callbacks.onHealTap());
+    [els.skillFrostBtn, els.skillSpinBtn, els.skillBeamBtn, els.skillMeteorBtn].forEach((btn) => {
+      if (!btn) return;
+      btn.addEventListener('click', () => {
+        if (onActionSkillCb) onActionSkillCb(btn.dataset.actionSkill);
+      });
+    });
+
+    if (els.shopTestSwingBtn) {
+      els.shopTestSwingBtn.addEventListener('click', () => {
+        shopTestSwingTimer = 0.36;
+        Audio.swordSwing();
+      });
+    }
+
+    // Developer & Test Mode wiring
+    if (els.devToolsBtn) els.devToolsBtn.addEventListener('click', openDevModal);
+    if (els.closeDevBtn) els.closeDevBtn.addEventListener('click', closeDevModal);
+    if (els.closeDevDoneBtn) els.closeDevDoneBtn.addEventListener('click', closeDevModal);
+    if (els.settingsDevModeToggle) {
+      els.settingsDevModeToggle.addEventListener('change', () => {
+        saveDevModeFlag(els.settingsDevModeToggle.checked);
+        showToast(devModeEnabled ? '🛠️ Developer Mode ON! Use 🛠️ DEV or F9 anytime.' : '🛠️ Developer Mode OFF');
+      });
+    }
+    if (els.openDevPanelFromSettingsBtn) {
+      els.openDevPanelFromSettingsBtn.addEventListener('click', openDevModal);
+    }
+
+    const addDevCoins = (amt) => {
+      const gs = getGameStateCb ? getGameStateCb() : null;
+      if (gs && gs.hero) {
+        gs.hero.coins += amt;
+        if (window.StarlightEntities && window.StarlightEntities.syncHeroToStorage) {
+          window.StarlightEntities.syncHeroToStorage(gs);
+        }
+      } else if (window.StarlightStorage) {
+        const cur = window.StarlightStorage.getSave().hero.coins || 0;
+        window.StarlightStorage.updateHero({ coins: cur + amt });
+      }
+      Audio.coin();
+      showToast(`🛠️ Added +${amt} 🪙 Gold!`);
+      renderDevModal();
+    };
+    if (els.devAdd100CoinsBtn) els.devAdd100CoinsBtn.addEventListener('click', () => addDevCoins(100));
+    if (els.devAdd500CoinsBtn) els.devAdd500CoinsBtn.addEventListener('click', () => addDevCoins(500));
+    if (els.devAddWandsBtn) {
+      els.devAddWandsBtn.addEventListener('click', () => {
+        if (window.StarlightStorage) {
+          window.StarlightStorage.updateSection('shop', (draft) => {
+            if (!draft.consumables) draft.consumables = { fiftyFifty: 0 };
+            draft.consumables.fiftyFifty = Math.min(99, (draft.consumables.fiftyFifty || 0) + 5);
+          });
+        }
+        Audio.hintChime();
+        showToast('🛠️ Added +5 🪄 50/50 Star Wands!');
+        renderDevModal();
+      });
+    }
+    if (els.devOpenShopBtn) els.devOpenShopBtn.addEventListener('click', openShopModal);
+    if (els.devUnlockAllShopBtn) {
+      els.devUnlockAllShopBtn.addEventListener('click', () => {
+        if (window.StarlightShop && window.StarlightShop.unlockAllItems) {
+          window.StarlightShop.unlockAllItems();
+        }
+        Audio.chestOpen();
+        showToast('🎁 Unlocked ALL Capes, Swords, Hats, Pets, Pet Auras & Stickers!');
+        renderDevModal();
+      });
+    }
+    if (els.devResetShopBtn) {
+      els.devResetShopBtn.addEventListener('click', () => {
+        if (window.StarlightShop && window.StarlightShop.resetShopItems) {
+          window.StarlightShop.resetShopItems();
+        }
+        Audio.hintChime();
+        showToast('🧹 Reset Coin Shop items & equipment to defaults.');
+        renderDevModal();
+      });
+    }
+    if (els.devUnlockSkillsToggle) {
+      els.devUnlockSkillsToggle.addEventListener('change', () => {
+        if (window.StarlightEntities && window.StarlightEntities.setDevUnlockAllSkills) {
+          window.StarlightEntities.setDevUnlockAllSkills(els.devUnlockSkillsToggle.checked);
+        }
+        Audio.hintChime();
+        showToast(
+          els.devUnlockSkillsToggle.checked
+            ? '⚡ All 4 Map Action Skills Unlocked (Keys 3–6)!'
+            : '🔒 Skills back to map-progression unlock.'
+        );
+        renderDevModal();
+      });
+    }
+    if (els.devResetCdsBtn) {
+      els.devResetCdsBtn.addEventListener('click', () => {
+        const gs = getGameStateCb ? getGameStateCb() : null;
+        if (gs && gs.hero && gs.hero.cooldowns) {
+          Object.keys(gs.hero.cooldowns).forEach((k) => { gs.hero.cooldowns[k] = 0; });
+        }
+        Audio.hintChime();
+        showToast('🔄 All skill cooldowns reset!');
+      });
+    }
+    if (els.devFeverBtn) {
+      els.devFeverBtn.addEventListener('click', () => {
+        const gs = getGameStateCb ? getGameStateCb() : null;
+        if (gs && gs.hero) {
+          gs.hero.feverTimer = gs.hero.feverDuration || 18;
+          gs.hero.comboCount = 3;
+        }
+        Audio.critFanfare();
+        closeDevModal();
+        showToast('🌟 Rainbow Fever activated!');
+      });
+    }
+    if (els.devFullHealBtn) {
+      els.devFullHealBtn.addEventListener('click', () => {
+        const gs = getGameStateCb ? getGameStateCb() : null;
+        if (gs && gs.hero) {
+          gs.hero.hp = gs.hero.maxHp;
+          gs.hero.mp = gs.hero.maxMp;
+          gs.hero.shieldTimer = 10;
+        }
+        Audio.skillBlast('heal');
+        showToast('❤️ Hero fully healed with a 10s Golden Shield!');
+      });
+    }
+    if (els.devSpawnBossBtn) {
+      els.devSpawnBossBtn.addEventListener('click', () => {
+        const gs = getGameStateCb ? getGameStateCb() : null;
+        if (gs && window.StarlightEntities && window.StarlightMissions) {
+          gs.monsters = [];
+          gs.engagedMonsterId = null;
+          gs.mission.stageIndex = 4;
+          gs.mission.phase = 'battle';
+          const z = window.StarlightMissions.getActiveZone(gs.mission) || gs.mission.zones[0];
+          const wave = window.StarlightMissions.getWaveTemplate(4, gs.biomeId);
+          window.StarlightEntities.spawnStageSquad(gs, z, wave);
+          gs.hero.x = Math.max(0.12, Math.min(0.88, z.x - 0.08));
+          gs.hero.y = z.y;
+        }
+        Audio.bossWarning();
+        closeDevModal();
+        showToast('👑 Stage 5 Boss spawned right ahead!');
+      });
+    }
+    if (els.devClearStageBtn) {
+      els.devClearStageBtn.addEventListener('click', () => {
+        const gs = getGameStateCb ? getGameStateCb() : null;
+        if (gs && gs.monsters) {
+          gs.monsters.forEach((m) => { m.alive = false; m.hp = 0; });
+          gs.engagedMonsterId = null;
+        }
+        Audio.critFanfare();
+        closeDevModal();
+        showToast('✅ Current squad cleared!');
+      });
+    }
+    if (els.devLevelUpBtn) {
+      els.devLevelUpBtn.addEventListener('click', () => {
+        const gs = getGameStateCb ? getGameStateCb() : null;
+        if (gs && gs.hero) {
+          gs.hero.level += 1;
+          gs.hero.maxHp = 120 + (gs.hero.level - 1) * 20;
+          gs.hero.hp = gs.hero.maxHp;
+          if (window.StarlightEntities && window.StarlightEntities.syncHeroToStorage) {
+            window.StarlightEntities.syncHeroToStorage(gs);
+          }
+        }
+        Audio.levelUp();
+        showToast('⬆️ Hero leveled up!');
+      });
+    }
+    document.querySelectorAll('.dev-warp-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const bId = btn.dataset.devBiome;
+        const mult = Number(btn.dataset.devMult) || 1;
+        MathEngine.setUnlockAll(true);
+        if (onSwitchSessionCb) onSwitchSessionCb(mult, bId, 'multiply');
+        closeDevModal();
+      });
+    });
+    if (els.devUnlockAllMapsBtn) {
+      els.devUnlockAllMapsBtn.addEventListener('click', () => {
+        MathEngine.setUnlockAll(true);
+        if (els.unlockAllToggle) els.unlockAllToggle.checked = true;
+        if (els.settingsUnlockAllToggle) els.settingsUnlockAllToggle.checked = true;
+        Audio.critFanfare();
+        showToast('🔓 All 5 Maps & Sessions ×1–×10 unlocked!');
+        renderDevModal();
+      });
+    }
+    if (els.devUnlockAlbumBtn) {
+      els.devUnlockAlbumBtn.addEventListener('click', () => {
+        if (window.StarlightCollection && window.StarlightBiomes) {
+          const allMobs = window.StarlightBiomes.getAllMonsters();
+          allMobs.forEach((m) => {
+            window.StarlightCollection.recordMonsterDefeat(m.id, `${m.factBadge} ★`, { shiny: true });
+          });
+        }
+        Audio.starCard();
+        showToast('✨ Unlocked all 20 Shiny Monster Cards in the Album!');
+      });
+    }
+    if (els.devCompleteDailyBtn) {
+      els.devCompleteDailyBtn.addEventListener('click', () => {
+        if (window.StarlightDaily) {
+          for (let i = 0; i < 6; i++) window.StarlightDaily.recordSpellSolved();
+        }
+        Audio.critFanfare();
+        showToast('🎯 Daily Quest filled to 6/6 — ready to claim!');
+      });
+    }
+    if (els.devToggleDebugBtn) {
+      els.devToggleDebugBtn.addEventListener('click', () => {
+        const next = !(els.settingsDebugToggle && els.settingsDebugToggle.checked);
+        if (els.settingsDebugToggle) els.settingsDebugToggle.checked = next;
+        if (onDebugToggledCb) onDebugToggledCb(next);
+        showToast(next ? '🗺️ Collision Debug Overlay ON' : '🗺️ Collision Debug Overlay OFF');
+      });
+    }
+    if (els.devGiveStarsBtn) {
+      els.devGiveStarsBtn.addEventListener('click', () => {
+        for (let s = 1; s <= 9; s++) MathEngine.completeSession(s, 0);
+        Audio.levelUp();
+        showToast('⭐ Max Pet Evolution unlocked (27 Stars)!');
+        renderDevModal();
+      });
+    }
 
     // Clue Plaque 💡 HINT button
     els.clueHintBtn.addEventListener('click', () => {
@@ -2040,6 +2672,51 @@ window.StarlightUI = (function () {
     }
     if (els.minimapBtn) els.minimapBtn.addEventListener('click', openBigMapModal);
     if (els.closeBigMapBtn) els.closeBigMapBtn.addEventListener('click', closeBigMapModal);
+    if (els.bigMapCanvas) {
+      els.bigMapCanvas.addEventListener('pointerdown', (e) => {
+        const gs = getGameStateCb ? getGameStateCb() : null;
+        if (!gs || !window.StarlightEntities || !window.StarlightEntities.setAutoRoute) return;
+        Audio.unlock();
+        const rect = els.bigMapCanvas.getBoundingClientRect();
+        const nx = Math.max(0.04, Math.min(0.96, (e.clientX - rect.left) / Math.max(1, rect.width)));
+        const ny = Math.max(0.06, Math.min(0.94, (e.clientY - rect.top) / Math.max(1, rect.height)));
+
+        // Bonus C: Snap cleanly to tapped Signpost, Owl Sage, or Bounce Pad!
+        let targetX = nx;
+        let targetY = ny;
+        let label = 'Destination';
+        if (gs.mission && Array.isArray(gs.mission.zones)) {
+          const hitZone = gs.mission.zones.find((z) => Math.hypot(z.x - nx, z.y - ny) < 0.065);
+          if (hitZone) {
+            targetX = hitZone.x;
+            targetY = hitZone.y;
+            label = `Zone #${hitZone.number}`;
+          }
+        }
+        if (label === 'Destination' && gs.owlNpc && Math.hypot(gs.owlNpc.x - nx, gs.owlNpc.y - ny) < 0.065) {
+          targetX = gs.owlNpc.x;
+          targetY = gs.owlNpc.y + 0.03;
+          label = 'Owl Sage';
+        }
+        const mb = World.LANDMARKS && World.LANDMARKS.bounceMushroom;
+        if (label === 'Destination' && mb && Math.hypot(mb.x - nx, mb.y - ny) < 0.065) {
+          targetX = mb.x;
+          targetY = mb.y;
+          label = mb.label || 'Bounce Pad';
+        }
+
+        const route = window.StarlightEntities.setAutoRoute(gs, targetX, targetY, label);
+        if (route && route.ok) {
+          Audio.hintChime();
+          closeBigMapModal();
+          showToast(`🧭 Auto-routing to ${label}! (Move joystick anytime to cancel)`);
+        } else {
+          if (Audio.wrongDeiDei) Audio.wrongDeiDei();
+          else Audio.wrongBonk();
+          showToast('🌊 Tap a walkable trail, signpost, or clearing on the map!');
+        }
+      });
+    }
     if (els.bigMapModal) {
       els.bigMapModal.addEventListener('click', (e) => {
         if (e.target === els.bigMapModal) closeBigMapModal();
@@ -2097,6 +2774,7 @@ window.StarlightUI = (function () {
       els.shopCategoryTabs.querySelectorAll('.album-tab-btn').forEach((btn) => {
         btn.addEventListener('click', () => {
           activeShopCategory = btn.dataset.shopCat || 'cape';
+          if (els.shopGrid) els.shopGrid.scrollTop = 0;
           renderShopModal();
         });
       });
@@ -2371,6 +3049,8 @@ window.StarlightUI = (function () {
     closeCertificateModal,
     openShopModal,
     closeShopModal,
+    openDevModal,
+    closeDevModal,
     openDailyModal,
     closeDailyModal,
     openParentModal,
@@ -2396,6 +3076,7 @@ window.StarlightUI = (function () {
         (els.shopModal && !els.shopModal.classList.contains('hidden')) ||
         (els.dailyModal && !els.dailyModal.classList.contains('hidden')) ||
         (els.parentModal && !els.parentModal.classList.contains('hidden')) ||
+        (els.devModal && !els.devModal.classList.contains('hidden')) ||
         (els.bigMapModal && !els.bigMapModal.classList.contains('hidden'))
       );
     },

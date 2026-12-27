@@ -801,6 +801,217 @@ window.StarlightWorld = (function () {
     ctx.restore();
   }
 
+  function clampVal(v, lo, hi) {
+    return Math.max(lo, Math.min(hi, v));
+  }
+
+  function hasWalkableLineOfSight(ax, ay, bx, by) {
+    const dist = Math.hypot(bx - ax, by - ay);
+    const steps = Math.max(2, Math.ceil(dist / 0.012));
+    for (let i = 1; i < steps; i++) {
+      const t = i / steps;
+      if (!isWalkable(ax + (bx - ax) * t, ay + (by - ay) * t)) return false;
+    }
+    return true;
+  }
+
+  function findNearestWalkable(tx, ty) {
+    const cx = clampVal(tx, 0.04, 0.96);
+    const cy = clampVal(ty, 0.06, 0.94);
+    if (isWalkable(cx, cy)) return { x: cx, y: cy };
+    for (let r = 0.015; r <= 0.18; r += 0.015) {
+      for (let k = 0; k < 16; k++) {
+        const a = (k * Math.PI * 2) / 16;
+        const px = clampVal(cx + Math.cos(a) * r, 0.04, 0.96);
+        const py = clampVal(cy + Math.sin(a) * r, 0.06, 0.94);
+        if (isWalkable(px, py)) return { x: px, y: py };
+      }
+    }
+    return null;
+  }
+
+  function findWalkablePath(sx, sy, tx, ty) {
+    const goal = findNearestWalkable(tx, ty);
+    if (!goal) return null;
+    if (hasWalkableLineOfSight(sx, sy, goal.x, goal.y)) {
+      return [{ x: goal.x, y: goal.y }];
+    }
+
+    // Fast 8-directional A* on 64x36 grid over World.isWalkable (handles rivers & bridges cleanly!)
+    const cols = 64;
+    const rows = 36;
+    const toCell = (x, y) => ({
+      c: clampVal(Math.floor(x * cols), 1, cols - 2),
+      r: clampVal(Math.floor(y * rows), 1, rows - 2),
+    });
+    const toWorld = (c, r) => ({
+      x: (c + 0.5) / cols,
+      y: (r + 0.5) / rows,
+    });
+
+    const startCell = toCell(sx, sy);
+    const goalCell = toCell(goal.x, goal.y);
+    const total = cols * rows;
+    const walkGrid = new Uint8Array(total);
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        const w = toWorld(c, r);
+        walkGrid[r * cols + c] = isWalkable(w.x, w.y) ? 1 : 0;
+      }
+    }
+    walkGrid[startCell.r * cols + startCell.c] = 1;
+    walkGrid[goalCell.r * cols + goalCell.c] = 1;
+
+    const gScore = new Float32Array(total);
+    const fScore = new Float32Array(total);
+    const cameFrom = new Int32Array(total);
+    const closed = new Uint8Array(total);
+    const inOpen = new Uint8Array(total);
+    gScore.fill(1e9);
+    fScore.fill(1e9);
+    cameFrom.fill(-1);
+
+    const startIdx = startCell.r * cols + startCell.c;
+    const goalIdx = goalCell.r * cols + goalCell.c;
+    gScore[startIdx] = 0;
+    fScore[startIdx] = Math.hypot(goalCell.c - startCell.c, goalCell.r - startCell.r);
+    const open = [startIdx];
+    inOpen[startIdx] = 1;
+
+    const dirs = [
+      [1, 0, 1],
+      [-1, 0, 1],
+      [0, 1, 1],
+      [0, -1, 1],
+      [1, 1, 1.414],
+      [1, -1, 1.414],
+      [-1, 1, 1.414],
+      [-1, -1, 1.414],
+    ];
+
+    let found = false;
+    while (open.length > 0) {
+      let bestI = 0;
+      for (let i = 1; i < open.length; i++) {
+        if (fScore[open[i]] < fScore[open[bestI]]) bestI = i;
+      }
+      const cur = open[bestI];
+      open.splice(bestI, 1);
+      inOpen[cur] = 0;
+      if (cur === goalIdx) {
+        found = true;
+        break;
+      }
+      closed[cur] = 1;
+      const cc = cur % cols;
+      const cr = (cur - cc) / cols;
+
+      for (let d = 0; d < dirs.length; d++) {
+        const nc = cc + dirs[d][0];
+        const nr = cr + dirs[d][1];
+        if (nc < 0 || nc >= cols || nr < 0 || nr >= rows) continue;
+        const nIdx = nr * cols + nc;
+        if (closed[nIdx] || !walkGrid[nIdx]) continue;
+        // Prevent diagonal corner cutting through blocked cells
+        if (dirs[d][0] !== 0 && dirs[d][1] !== 0) {
+          if (!walkGrid[cr * cols + nc] || !walkGrid[nr * cols + cc]) continue;
+        }
+        const tentativeG = gScore[cur] + dirs[d][2];
+        if (tentativeG < gScore[nIdx]) {
+          cameFrom[nIdx] = cur;
+          gScore[nIdx] = tentativeG;
+          fScore[nIdx] = tentativeG + Math.hypot(goalCell.c - nc, goalCell.r - nr);
+          if (!inOpen[nIdx]) {
+            open.push(nIdx);
+            inOpen[nIdx] = 1;
+          }
+        }
+      }
+    }
+
+    if (!found) return null;
+
+    const raw = [];
+    let p = goalIdx;
+    while (p !== -1 && p !== startIdx) {
+      const c = p % cols;
+      const r = (p - c) / cols;
+      raw.push(toWorld(c, r));
+      p = cameFrom[p];
+    }
+    raw.reverse();
+    if (raw.length > 0) raw[raw.length - 1] = { x: goal.x, y: goal.y };
+    else raw.push({ x: goal.x, y: goal.y });
+
+    // Smooth waypoints via line-of-sight pruning so walking feels natural
+    const smoothed = [];
+    let anchorX = sx;
+    let anchorY = sy;
+    let i = 0;
+    while (i < raw.length) {
+      let furthest = i;
+      for (let j = raw.length - 1; j > i; j--) {
+        if (hasWalkableLineOfSight(anchorX, anchorY, raw[j].x, raw[j].y)) {
+          furthest = j;
+          break;
+        }
+      }
+      smoothed.push(raw[furthest]);
+      anchorX = raw[furthest].x;
+      anchorY = raw[furthest].y;
+      i = furthest + 1;
+    }
+    return smoothed;
+  }
+
+  function drawAutoRoute(ctx, autoRoute, heroPos, time) {
+    if (!autoRoute || !Array.isArray(autoRoute.waypoints) || autoRoute.waypoints.length === 0) return;
+    const scale = getScale();
+    ctx.save();
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+
+    const pts = [];
+    if (heroPos) pts.push(worldToScreen(heroPos.x, heroPos.y));
+    autoRoute.waypoints.forEach((wp) => pts.push(worldToScreen(wp.x, wp.y)));
+
+    if (pts.length >= 2) {
+      ctx.strokeStyle = 'rgba(60, 26, 8, 0.5)';
+      ctx.lineWidth = 7 * scale;
+      ctx.setLineDash([10 * scale, 10 * scale]);
+      ctx.lineDashOffset = -(time * 42 * scale);
+      ctx.beginPath();
+      ctx.moveTo(pts[0].x, pts[0].y);
+      for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y);
+      ctx.stroke();
+
+      ctx.strokeStyle = '#ffe966';
+      ctx.lineWidth = 4 * scale;
+      ctx.beginPath();
+      ctx.moveTo(pts[0].x, pts[0].y);
+      for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+
+    // Animated golden destination pin
+    const dest = pts[pts.length - 1];
+    const pulse = 1 + Math.sin(time * 6) * 0.16;
+    ctx.strokeStyle = '#ffe966';
+    ctx.fillStyle = 'rgba(255, 233, 102, 0.28)';
+    ctx.lineWidth = 3 * scale;
+    ctx.beginPath();
+    ctx.ellipse(dest.x, dest.y, 16 * scale * pulse, 8 * scale * pulse, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    const bob = Math.sin(time * 5.5) * 4 * scale;
+    ctx.font = `900 ${Math.max(15, Math.round(18 * scale))}px sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.fillText('📍', dest.x, dest.y - 10 * scale + bob);
+    ctx.restore();
+  }
+
   return {
     get LANDMARKS() {
       return activeBiome.landmarks;
@@ -827,6 +1038,8 @@ window.StarlightWorld = (function () {
     pointInIsland,
     pointInBridge,
     resolveMovement,
+    findWalkablePath,
+    drawAutoRoute,
     triggerShake,
     snapCamera,
     updateCamera,

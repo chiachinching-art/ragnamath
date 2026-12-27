@@ -84,6 +84,9 @@
     if (biome && Assets.ensureBiomeLoaded) {
       await Assets.ensureBiomeLoaded(biome);
     }
+    if (Audio && Audio.setBiomeBgm && biome) {
+      Audio.setBiomeBgm(biome.id);
+    }
 
     gameState = Entities.createGameState(safeMultiplier, biome ? biome.id : 'windmill_meadow', targetMode);
 
@@ -99,6 +102,8 @@
   function openMonsterEncounter(monster) {
     if (!gameState || !monster || !monster.alive || UI.isMathActive() || UI.isModalOpen()) return;
     Audio.unlock();
+    if (Audio.battleStart) Audio.battleStart();
+    else Audio.skillOpen();
     const mult = gameState.mission.multiplier;
     const isDivide = gameState.mission.questMode === 'divide';
     const problem =
@@ -146,6 +151,21 @@
     const res = Entities.performManualHit(gameState);
     if (res && res.promptMonster) {
       openMonsterEncounter(res.promptMonster);
+    }
+  }
+
+  function handleActionSkill(skillId) {
+    if (!gameState || UI.isMathActive() || UI.isModalOpen()) return;
+    Audio.unlock();
+    if (!Entities.performActionSkill) return;
+    const res = Entities.performActionSkill(gameState, skillId);
+    if (res && !res.ok) {
+      if (res.reason === 'locked' && res.message) {
+        Audio.wrongBonk();
+        UI.showToast(res.message);
+      } else if (res.reason === 'cooldown' && res.skill) {
+        UI.showToast(`⏳ ${res.skill.emoji} ${res.skill.fullName} recharging (${Math.ceil(res.remaining)}s)!`);
+      }
     }
   }
 
@@ -252,6 +272,12 @@
       const rect = canvas.getBoundingClientRect();
       const wpt = World.screenToWorld(e.clientX - rect.left, e.clientY - rect.top);
       cursorWorld = wpt;
+
+      // 0. Tap Companion Pet -> Happy Flip, Hearts & Chirp!
+      if (gameState.pet && Math.hypot(wpt.x - gameState.pet.x, wpt.y - gameState.pet.y) < 0.058) {
+        if (Entities.petTheCompanion) Entities.petTheCompanion(gameState);
+        return;
+      }
 
       // 1. Tap Biome NPC when nearby -> Open Spellbook
       const owl = World.LANDMARKS.owlSage;
@@ -378,6 +404,17 @@
         return;
       }
 
+      if (key === 'f9') {
+        e.preventDefault();
+        const devEl = document.getElementById('devModal');
+        if (devEl && devEl.classList.contains('hidden')) {
+          UI.openDevModal();
+        } else {
+          UI.closeDevModal();
+        }
+        return;
+      }
+
       if (key === ' ' || key === 'enter') {
         if (!UI.isMathActive() && !UI.isModalOpen()) {
           handleHitAction();
@@ -392,7 +429,15 @@
         } else if (!UI.isModalOpen()) {
           if (key === '1') handleHitAction();
           else if (key === '2') triggerHeal();
+          else if (key === '3') handleActionSkill('frost_dash');
         }
+        return;
+      }
+
+      if (!UI.isMathActive() && !UI.isModalOpen()) {
+        if (key === '4') handleActionSkill('star_whirlwind');
+        else if (key === '5') handleActionSkill('prism_beam');
+        else if (key === '6') handleActionSkill('dragon_meteor');
       }
     });
 
@@ -506,6 +551,9 @@
       ctx.clearRect(0, 0, cssW, cssH);
       World.drawBackground(ctx);
       World.drawMissionZones(ctx, gameState.mission, gameState.time);
+      if (World.drawAutoRoute && gameState.autoRoute) {
+        World.drawAutoRoute(ctx, gameState.autoRoute, gameState.hero, gameState.time);
+      }
       Entities.drawAll(ctx, gameState);
       World.drawForegroundAmbient(ctx);
       World.drawSessionTint(ctx, gameState.mission.sessionInfo.tintColor);
@@ -543,6 +591,7 @@
     UI.init({
       onHitAction: handleHitAction,
       onHealTap: triggerHeal,
+      onActionSkill: handleActionSkill,
       onOpenSpellbook: () => UI.openSpellbook(gameState),
       onOpenSettings: () => UI.openSettings(debugMode),
       onSwitchSession: (m, biomeId, questMode) =>
@@ -565,6 +614,12 @@
 
     try {
       await Assets.loadAll((done, total, key) => UI.setLoadingProgress(done, total, key));
+      if (window.StarlightShop && window.StarlightShop.getEquippedVisuals) {
+        const eq = window.StarlightShop.getEquippedVisuals();
+        if (eq && eq.pet && eq.pet.sprite && eq.pet.sprite !== 'pet_dragon') {
+          await Assets.loadKeys([eq.pet.sprite]);
+        }
+      }
     } catch (err) {
       console.error('Asset loading issue:', err);
       UI.setLoadingProgress(1, 1, 'ready');
