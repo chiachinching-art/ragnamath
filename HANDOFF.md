@@ -34,7 +34,9 @@ Tests: `34 passed, 0 failed` (`node tests/verify_v2_logic.js`), `0` console/netw
 All 5 Biome map backgrounds, all 20 monsters/bosses, all 5 guide NPCs, all 8 companion pets (`pet_dragon`, `pet_slime_pup`, `pet_owl_chick`, `pet_dino`, `pet_kitsune`, `pet_unicorn`, `pet_phoenix`, `pet_solar_dragon`), and all world props (`prop_chest.webp` closed, `prop_chest_open.webp` open overflowing chest, `prop_crate.webp` wooden star crate) are now 100% hand-painted, transparent/compressed WebP assets — zero placeholder sprites remain!
 
 ## Rules
-- Keep vanilla HTML/CSS/JS, no build step, WebP assets, initial load `<2MB`.
+See [`AGENTS.md`](AGENTS.md) for the full always-on game development & session handoff rules (auto-loaded every session). Summary:
+- Always read `HANDOFF.md` at session start and update + commit `HANDOFF.md` with every progress commit.
+- Keep vanilla HTML/CSS/JS, no build step, transparent WebP assets, initial load `<2MB`.
 - Kid-friendly: wrong answer/zone never punishes or resets progress; no timer pressure by default; no ads/accounts/chat/IAP.
 - Never force-push `main`.
 
@@ -49,3 +51,4 @@ All 5 Biome map backgrounds, all 20 monsters/bosses, all 5 guide NPCs, all 8 com
   - Added live `#hudGearPill` boost badge on the HUD, average `gearTier` calculation across all 4 gear slots, and live `applyEquipment` sync on Dev Lab shop reset.
   - Replaced additive `'lighter'` sword washout with opaque, distinct elemental blades + silhouettes (Meadow, Frost, Fire, Amethyst, Rainbow); rendered cape cloth patterns (`stars`, `snow`, `royal`), wing motion sparkles, armour shoulder pauldrons + chest crests, tiered shield emblems, custom SVG shop cards for Shields/Boots/Armour, celebratory equip bursts, and clean Z-order (both wings behind Hero, clasp/crest off face, Frosty Pet Aura snowflakes).
   - Converted and wired transparent WebP world props (`prop_chest.webp`, `prop_chest_open.webp`, `prop_crate.webp`, cached in `sw.js` `starlight-meadows-v8`) so crates render as hand-painted wooden crates and opened River Island chests display the overflowing treasure sprite.
+  - Added always-on project development rules in `AGENTS.md` enforcing session-start `HANDOFF.md` reading, mandatory per-commit `HANDOFF.md` updates, WebP/PWA hygiene, storybook visual clarity, math/parent privacy, map walkability parity, desktop + mobile landscape browser verification, and clean line endings.
