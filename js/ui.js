@@ -106,6 +106,7 @@ window.StarlightUI = (function () {
       certDateDisplay: document.getElementById('certDateDisplay'),
       dailyBtn: document.getElementById('dailyBtn'),
       hudDailyCount: document.getElementById('hudDailyCount'),
+      hudGearPill: document.getElementById('hudGearPill'),
       dailyModal: document.getElementById('dailyModal'),
       closeDailyBtn: document.getElementById('closeDailyBtn'),
       dailyQuestTitle: document.getElementById('dailyQuestTitle'),
@@ -1623,7 +1624,13 @@ window.StarlightUI = (function () {
               window.StarlightEntities.spawnSparkles(gs, target.x, target.y, col, 22, 0.12);
             }
             if (gs && window.StarlightEntities && window.StarlightEntities.applyEquipment) window.StarlightEntities.applyEquipment(gs);
-            showToast(`✨ Equipped ${it.name}! Look at your Hero & Pet!`);
+            const boostNote =
+              it.category === 'boots' && it.stats && it.stats.speedPct ? ` (+${it.stats.speedPct}% Walk Speed!)`
+              : it.category === 'armour' && it.stats && it.stats.maxHpBonus ? ` (+${it.stats.maxHpBonus} Max HP!)`
+              : it.category === 'shield' && it.stats && it.stats.guard ? ` (-${Shop.getGearStats().damageReductionPct}% Damage!)`
+              : it.category === 'sword' && it.stats && it.stats.power ? ` (⚔️ Power ${it.stats.power}!)`
+              : '';
+            showToast(`✨ Equipped ${it.name}${boostNote}`);
             renderShopModal();
           }
         } else {
@@ -1636,14 +1643,20 @@ window.StarlightUI = (function () {
               const col = (it.visual && (it.visual.sparkle || it.visual.sparkleColor || it.visual.trailColor || it.visual.color || it.visual.slashColor)) || '#ffe866';
               window.StarlightEntities.spawnSparkles(gs, target.x, target.y, col, 26, 0.13);
             }
+            if (gs && window.StarlightEntities && window.StarlightEntities.applyEquipment) window.StarlightEntities.applyEquipment(gs);
+            const boostNote =
+              it.category === 'boots' && it.stats && it.stats.speedPct ? ` (+${it.stats.speedPct}% Walk Speed!)`
+              : it.category === 'armour' && it.stats && it.stats.maxHpBonus ? ` (+${it.stats.maxHpBonus} Max HP!)`
+              : it.category === 'shield' && it.stats && it.stats.guard ? ` (-${Shop.getGearStats().damageReductionPct}% Damage!)`
+              : it.category === 'sword' && it.stats && it.stats.power ? ` (⚔️ Power ${it.stats.power}!)`
+              : '';
             showToast(
               it.category === 'consumable'
                 ? `🪄 Bought 1 ${it.name}! Tap 🪄 50/50 during any math question!`
                 : it.category === 'sticker'
                 ? `⭐ Collected ${it.name}! View it in your Sticker Album!`
-                : `🎉 Unlocked & Equipped ${it.name}!`
+                : `🎉 Unlocked & Equipped ${it.name}${boostNote}`
             );
-            if (gs && window.StarlightEntities && window.StarlightEntities.applyEquipment) window.StarlightEntities.applyEquipment(gs);
             renderShopModal();
           } else {
             Audio.wrongBonk();
@@ -2009,6 +2022,21 @@ window.StarlightUI = (function () {
         : dSt.questClaimed
         ? `✓ ${dSt.streak}🔥`
         : `${dSt.questProgress}/${dSt.questTarget}`;
+    }
+
+    if (els.hudGearPill && window.StarlightShop && window.StarlightShop.getGearStats) {
+      const g = window.StarlightShop.getGearStats();
+      const parts = [];
+      if (g.swordPower > 0) parts.push(`⚔️+${g.swordPower}`);
+      if (g.damageReductionPct > 0) parts.push(`🛡️-${g.damageReductionPct}%`);
+      if (g.speedPct > 0) parts.push(`👟+${g.speedPct}%`);
+      if (g.maxHpBonus > 0) parts.push(`❤️+${g.maxHpBonus}`);
+      if (parts.length > 0) {
+        els.hudGearPill.textContent = parts.join(' ');
+        els.hudGearPill.classList.remove('hidden');
+      } else {
+        els.hudGearPill.classList.add('hidden');
+      }
     }
 
     // Top-Center Mission Plaque
@@ -2424,6 +2452,10 @@ window.StarlightUI = (function () {
         if (window.StarlightShop && window.StarlightShop.resetShopItems) {
           window.StarlightShop.resetShopItems();
         }
+        const gs = getGameStateCb ? getGameStateCb() : null;
+        if (gs && window.StarlightEntities && window.StarlightEntities.applyEquipment) {
+          window.StarlightEntities.applyEquipment(gs);
+        }
         Audio.hintChime();
         showToast('🧹 Reset Coin Shop items & equipment to defaults.');
         renderDevModal();
@@ -2788,6 +2820,7 @@ window.StarlightUI = (function () {
       });
     }
     if (els.shopBtn) els.shopBtn.addEventListener('click', openShopModal);
+    if (els.hudGearPill) els.hudGearPill.addEventListener('click', openShopModal);
     if (els.closeShopBtn) els.closeShopBtn.addEventListener('click', closeShopModal);
     if (els.shopCategoryTabs) {
       els.shopCategoryTabs.querySelectorAll('.album-tab-btn').forEach((btn) => {

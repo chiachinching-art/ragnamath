@@ -554,11 +554,11 @@ window.StarlightShop = (function () {
 
     // ---- Battle Gear: Boots (walk faster, explore more) ----
     { id:'default', category:'boots', name:'Comfy Shoes', icon:'👟', price:0, tier:0, stats:{speedPct:0}, desc:'Your comfy exploring shoes.', visual:{color:'#8a6a4a'} },
-    { id:'boots_meadow', category:'boots', name:'Meadow Bounce Boots', icon:'🌻', price:20, tier:1, mapId:'windmill_meadow', stats:{speedPct:6}, desc:'Walk 6% faster between monsters.', visual:{color:'#58b368'} },
-    { id:'boots_arctic', category:'boots', name:'Snow Slide Boots', icon:'⛸️', price:45, tier:2, mapId:'arctic_pairs', stats:{speedPct:10}, desc:'Walk 10% faster on every map.', visual:{color:'#63d8f2'} },
-    { id:'boots_forest', category:'boots', name:'Firefly Hop Boots', icon:'🍄', price:70, tier:3, mapId:'mushroom_forest', stats:{speedPct:14}, desc:'Walk 14% faster on every map.', visual:{color:'#9c5fd6'} },
-    { id:'boots_crystal', category:'boots', name:'Crystal Dash Boots', icon:'💎', price:95, tier:4, mapId:'crystal_cave', stats:{speedPct:18}, desc:'Walk 18% faster on every map.', visual:{color:'#b55cff'} },
-    { id:'boots_castle', category:'boots', name:'Dragon Wing Boots', icon:'🐉', price:120, tier:5, mapId:'dragon_castle', stats:{speedPct:22}, desc:'Walk 22% faster. Zoom, hero!', visual:{color:'#ff7a38'} },
+    { id:'boots_meadow', category:'boots', name:'Meadow Bounce Boots', icon:'🌻', price:20, tier:1, mapId:'windmill_meadow', stats:{speedPct:12}, desc:'Walk 12% faster between monsters!', visual:{color:'#58b368'} },
+    { id:'boots_arctic', category:'boots', name:'Snow Slide Boots', icon:'⛸️', price:45, tier:2, mapId:'arctic_pairs', stats:{speedPct:20}, desc:'Walk 20% faster on every map!', visual:{color:'#63d8f2'} },
+    { id:'boots_forest', category:'boots', name:'Firefly Hop Boots', icon:'🍄', price:70, tier:3, mapId:'mushroom_forest', stats:{speedPct:28}, desc:'Walk 28% faster on every map!', visual:{color:'#9c5fd6'} },
+    { id:'boots_crystal', category:'boots', name:'Crystal Dash Boots', icon:'💎', price:95, tier:4, mapId:'crystal_cave', stats:{speedPct:36}, desc:'Walk 36% faster on every map!', visual:{color:'#b55cff'} },
+    { id:'boots_castle', category:'boots', name:'Dragon Wing Boots', icon:'🐉', price:120, tier:5, mapId:'dragon_castle', stats:{speedPct:45}, desc:'Walk 45% faster. Zoom, hero!', visual:{color:'#ff7a38'} },
 
     // ---- Battle Gear: Armour (more hearts / HP) ----
     { id:'default', category:'armour', name:'Star Knight Tunic', icon:'🧥', price:0, tier:0, stats:{maxHpBonus:0}, desc:'Your classic brave tunic.', visual:{color:'#3b82d6'} },
@@ -748,6 +748,7 @@ window.StarlightShop = (function () {
     const pet = getEquippedItem('pet');
     const guard = (shield && shield.stats && shield.stats.guard) || 0;
     const tiers = [sword, shield, boots, armour].map((it) => (it && it.tier) || 0);
+    const tierSum = tiers.reduce((a, b) => a + b, 0);
     return {
       swordPower: (sword && sword.stats && sword.stats.power) || 0,
       guard,
@@ -755,7 +756,8 @@ window.StarlightShop = (function () {
       speedPct: (boots && boots.stats && boots.stats.speedPct) || 0,
       maxHpBonus: (armour && armour.stats && armour.stats.maxHpBonus) || 0,
       petPower: (pet && pet.stats && pet.stats.petPower) || 1,
-      gearTier: Math.min.apply(null, tiers),
+      gearTier: Math.floor(tierSum / tiers.length),
+      minTier: Math.min.apply(null, tiers),
       bestTier: Math.max.apply(null, tiers),
       tiers: { sword: tiers[0], shield: tiers[1], boots: tiers[2], armour: tiers[3] },
     };

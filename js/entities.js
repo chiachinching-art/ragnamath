@@ -155,6 +155,7 @@ window.StarlightEntities = (function () {
         spinTimer: 0,
         dashTimer: 0,
         hitFlash: 0,
+        guardFlash: 0,
         shieldTimer: 0,
         bounceCooldown: 0,
         owlCooldown: 0,
@@ -229,8 +230,8 @@ window.StarlightEntities = (function () {
         id: nextId++,
         x: c.x,
         y: c.y,
-        hp: 25,
-        maxHp: 25,
+        hp: 50,
+        maxHp: 50,
         alive: true,
         respawnTimer: 0,
         hitFlash: 0,
@@ -649,10 +650,10 @@ window.StarlightEntities = (function () {
       }
       m.hitFlash = 0.18;
       const swordPower = getGearStats().swordPower || 0;
-      const knock = opts.knockScale || 0.032 + swordPower * 0.006;
+      const knock = opts.knockScale || 0.032 + swordPower * 0.01;
       m.knockX = Math.cos(ang) * knock;
       m.knockY = Math.sin(ang) * knock;
-      m.stunTimer = Math.max(m.stunTimer || 0, opts.stunSec || swordPower * 0.12);
+      m.stunTimer = Math.max(m.stunTimer || 0, opts.stunSec || swordPower * 0.18);
       m.emote = {
         text: opts.emote || (m.behavior === 'hop' ? '💧' : '!'),
         timer: 0.75,
@@ -660,7 +661,7 @@ window.StarlightEntities = (function () {
       };
 
       if (!opts.skipDefaultSlash) {
-        addSlash(state, h.x, h.y, ang, 0.088, h.feverTimer > 0, false);
+        addSlash(state, h.x, h.y, ang, 0.088 + swordPower * 0.008, h.feverTimer > 0, false);
       }
       spawnDustPuff(state, h.x, h.y, 3, 0.012);
       const swordSpk =
@@ -671,7 +672,7 @@ window.StarlightEntities = (function () {
         opts.color ||
         (swordSpk && swordSpk.sparkle) ||
         (m.isBoss && m.shieldActive ? '#7be8ff' : '#fff099');
-      spawnSparkles(state, m.x, m.y, hitSpkColor, 16, 0.1);
+      spawnSparkles(state, m.x, m.y, hitSpkColor, 16 + swordPower * 3, 0.1 + swordPower * 0.006);
       Audio.swordSwing();
       Audio.hitPop();
       triggerPetBattleAssist(state, m, false);
@@ -780,7 +781,10 @@ window.StarlightEntities = (function () {
       spawnLoot(state, m.x, m.y, 'coin', 5);
     }
     const swordBonus = getGearStats().swordPower || 0;
-    if (swordBonus > 0) spawnLoot(state, m.x, m.y, 'coin', swordBonus);
+    if (swordBonus > 0) {
+      spawnLoot(state, m.x, m.y, 'coin', swordBonus);
+      addPopup(state, m.x, m.y - 0.12, `⚔️ +${swordBonus}🪙 Sword Bonus!`, '#ffe97d', 1.12);
+    }
 
     const wasBoss = !!m.isBoss;
     killMonster(state, m);
@@ -831,7 +835,7 @@ window.StarlightEntities = (function () {
       h.facing = crate.x >= h.x ? 1 : -1;
       addSlash(state, h.x, h.y, ang, 0.072, h.feverTimer > 0, false);
       Audio.swordSwing();
-      damageCrate(state, crate, 25 + (getGearStats().swordPower || 0) * 5);
+      damageCrate(state, crate, 25 + (getGearStats().swordPower || 0) * 10);
       return { hit: true, isFinisher: false, crateHit: true };
     }
 
@@ -1338,6 +1342,7 @@ window.StarlightEntities = (function () {
     });
     if (h.hitCooldown > 0) h.hitCooldown = Math.max(0, h.hitCooldown - simDt);
     if (h.hitFlash > 0) h.hitFlash = Math.max(0, h.hitFlash - simDt);
+    if (h.guardFlash > 0) h.guardFlash = Math.max(0, h.guardFlash - simDt);
     if (h.attackWindup > 0) h.attackWindup = Math.max(0, h.attackWindup - simDt);
     if (h.attackLunge > 0) h.attackLunge = Math.max(0, h.attackLunge - simDt);
     if (h.spinTimer > 0) h.spinTimer = Math.max(0, h.spinTimer - simDt);
@@ -1446,7 +1451,9 @@ window.StarlightEntities = (function () {
         }
 
         // Natural grounded human walk cycle (feet stay planted, zero bunny-hopping!)
-        const freq = h.feverTimer > 0 ? 10.5 : 8.4;
+        const bootSpeedPct = (h.gear && h.gear.speedPct) || 0;
+        const strideBoost = 1 + bootSpeedPct / 150;
+        const freq = (h.feverTimer > 0 ? 10.5 : 8.4) * strideBoost;
         h.walkPhase += simDt * freq;
         h.zHeight = 0;
 
@@ -1455,6 +1462,14 @@ window.StarlightEntities = (function () {
           h.lastStepBeat = curBeat;
           const stepSide = curBeat % 2 === 0 ? -0.006 : 0.006;
           spawnDustPuff(state, h.x - h.facing * 0.006 + stepSide, h.y + 0.003, 1, 0.008);
+          if (bootSpeedPct > 0) {
+            const bootsVis =
+              typeof window !== 'undefined' && window.StarlightShop
+                ? window.StarlightShop.getEquippedVisuals().boots
+                : null;
+            const bootCol = (bootsVis && bootsVis.color) || '#8ef5ff';
+            spawnSparkles(state, h.x - h.facing * 0.01, h.y + 0.004, bootCol, 2, 0.035);
+          }
           if (Audio.footstep) Audio.footstep(curBeat % 2);
         }
 
@@ -1870,14 +1885,24 @@ window.StarlightEntities = (function () {
   function hitHero(state, dmg) {
     const h = state.hero;
     if (h.bounceArc) return;
-    let finalDmg = Math.round(dmg);
+    const rawDmg = Math.max(1, Math.round(dmg));
+    let finalDmg = rawDmg;
     const gearReduction = (getGearStats().damageReductionPct || 0) / 100;
-    if (gearReduction > 0) finalDmg = Math.max(1, Math.round(finalDmg * (1 - gearReduction)));
+    let blocked = 0;
+    if (gearReduction > 0) {
+      finalDmg = Math.max(1, Math.round(finalDmg * (1 - gearReduction)));
+      blocked = Math.max(0, rawDmg - finalDmg);
+    }
     if (h.shieldTimer > 0) finalDmg = Math.max(1, Math.round(finalDmg * 0.35));
     h.hp = Math.max(1, h.hp - finalDmg);
     h.hitFlash = 0.16;
+    if (blocked > 0) {
+      h.guardFlash = 0.38;
+      spawnSparkles(state, h.x, h.y - 0.02, '#8ef5ff', 8, 0.06);
+    }
     Audio.hitPop();
-    addPopup(state, h.x, h.y - 0.048, `-${finalDmg}`, '#ff7878', 1.0);
+    const dmgLabel = blocked > 0 ? `🛡️ -${finalDmg} (-${blocked} Blocked)` : `-${finalDmg}`;
+    addPopup(state, h.x, h.y - 0.048, dmgLabel, blocked > 0 ? '#9be8ff' : '#ff7878', blocked > 0 ? 1.08 : 1.0);
 
     if (h.hp <= Math.round(h.maxHp * 0.18)) {
       const rescue = Math.round(h.maxHp * 0.45);
@@ -2225,16 +2250,16 @@ window.StarlightEntities = (function () {
     if (rot) ctx.rotate(rot);
     ctx.scale(facing === -1 ? -1 : 1, 1);
 
-    // Anchor at hero's upper shoulder blade; back wing reaches slightly up-right, front wing sweeps behind-left
-    const ax = layer === 'back' ? size * 0.04 : -size * 0.11;
-    const ay = -size * 0.49;
+    // Anchor behind hero's upper shoulder blades; both wings render behind hero so they never cover the body
+    const ax = layer === 'back' ? size * 0.05 : -size * 0.09;
+    const ay = -size * 0.50;
     ctx.translate(ax, ay);
     if (layer === 'back') {
-      ctx.scale(0.86, 0.9);
-      ctx.rotate(-0.22 - flapAngle * 0.9);
+      ctx.scale(0.84, 0.88);
+      ctx.rotate(-0.26 - flapAngle * 0.85);
     } else {
-      ctx.rotate(0.14 + flapAngle);
-      ctx.scale(foldScale, 1);
+      ctx.rotate(0.18 + flapAngle);
+      ctx.scale(foldScale * 0.94, 0.94);
     }
 
     ctx.strokeStyle = outline;
@@ -2336,61 +2361,61 @@ window.StarlightEntities = (function () {
     ctx.save();
     // Subtle soft ground aura glow
     ctx.strokeStyle = capeBot;
-    ctx.globalAlpha = 0.42;
-    ctx.lineWidth = 2.6 * scale;
+    ctx.globalAlpha = 0.22;
+    ctx.lineWidth = 2.0 * scale;
     ctx.beginPath();
-    ctx.ellipse(x, y + 2 * scale, 30 * scale, 12 * scale, 0, 0, Math.PI * 2);
+    ctx.ellipse(x, y + 2 * scale, 26 * scale, 10 * scale, 0, 0, Math.PI * 2);
     ctx.stroke();
     ctx.globalAlpha = 1;
 
     ctx.translate(x, y);
-    const grad = ctx.createLinearGradient(-facing * 8 * scale, -54 * scale, -facing * 52 * scale, -8 * scale);
+    const grad = ctx.createLinearGradient(-facing * 8 * scale, -50 * scale, -facing * 42 * scale, -10 * scale);
     grad.addColorStop(0, capeTop);
     grad.addColorStop(0.65, capeBot);
     grad.addColorStop(1, capeBot);
 
-    // Organic 3-point cloth wave with warm storybook brown ink outline
+    // Organic cloth wave tucked behind hero with warm storybook brown ink outline
     ctx.fillStyle = grad;
     ctx.strokeStyle = '#4c2b1a';
-    ctx.lineWidth = Math.max(1.8, 2.4 * scale);
+    ctx.lineWidth = Math.max(1.6, 2.0 * scale);
     ctx.lineJoin = 'round';
     ctx.beginPath();
-    ctx.moveTo(-facing * 6 * scale, -52 * scale);
+    ctx.moveTo(-facing * 8 * scale, -48 * scale);
     ctx.bezierCurveTo(
-      -facing * 24 * scale,
-      -46 * scale + wave1 * 0.4,
+      -facing * 20 * scale,
+      -42 * scale + wave1 * 0.35,
+      -facing * 34 * scale,
+      -28 * scale + wave1 * 0.85,
       -facing * 42 * scale,
-      -30 * scale + wave1,
-      -facing * 52 * scale,
-      -10 * scale + wave2
+      -12 * scale + wave2 * 0.85
     );
     ctx.quadraticCurveTo(
-      -facing * 32 * scale,
-      -2 * scale + wave1 * 0.7,
+      -facing * 26 * scale,
+      -5 * scale + wave1 * 0.6,
       -facing * 10 * scale,
-      -12 * scale
+      -14 * scale
     );
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
 
     // Soft painterly shading fold
-    ctx.fillStyle = 'rgba(40, 18, 8, 0.16)';
+    ctx.fillStyle = 'rgba(40, 18, 8, 0.14)';
     ctx.beginPath();
-    ctx.moveTo(-facing * 12 * scale, -44 * scale);
-    ctx.quadraticCurveTo(-facing * 28 * scale, -26 * scale + wave1 * 0.6, -facing * 36 * scale, -8 * scale + wave2 * 0.7);
-    ctx.quadraticCurveTo(-facing * 22 * scale, -12 * scale, -facing * 11 * scale, -18 * scale);
+    ctx.moveTo(-facing * 12 * scale, -42 * scale);
+    ctx.quadraticCurveTo(-facing * 24 * scale, -26 * scale + wave1 * 0.55, -facing * 31 * scale, -10 * scale + wave2 * 0.65);
+    ctx.quadraticCurveTo(-facing * 20 * scale, -13 * scale, -facing * 11 * scale, -18 * scale);
     ctx.closePath();
     ctx.fill();
 
     // Soft gold/crystal embroidered hem
     if (capeVis.trim) {
       ctx.strokeStyle = capeVis.trim;
-      ctx.lineWidth = 2.6 * scale;
+      ctx.lineWidth = 2.2 * scale;
       ctx.lineCap = 'round';
       ctx.beginPath();
-      ctx.moveTo(-facing * 50 * scale, -11 * scale + wave2);
-      ctx.quadraticCurveTo(-facing * 32 * scale, -4 * scale + wave1 * 0.7, -facing * 12 * scale, -13 * scale);
+      ctx.moveTo(-facing * 40 * scale, -13 * scale + wave2 * 0.85);
+      ctx.quadraticCurveTo(-facing * 26 * scale, -7 * scale + wave1 * 0.6, -facing * 12 * scale, -15 * scale);
       ctx.stroke();
     }
     ctx.restore();
@@ -2402,19 +2427,19 @@ window.StarlightEntities = (function () {
     ctx.translate(x, y);
     if (rot) ctx.rotate(rot);
     ctx.scale(facing === -1 ? -1 : 1, 1);
-    const cx = -size * 0.04;
-    const cy = -size * 0.50;
+    const cx = -size * 0.11;
+    const cy = -size * 0.38;
     ctx.fillStyle = capeVis.clasp || '#ffd859';
     ctx.strokeStyle = '#4c2b1a';
-    ctx.lineWidth = Math.max(1.5, 1.8 * scale);
+    ctx.lineWidth = Math.max(1.1, 1.4 * scale);
     ctx.beginPath();
-    ctx.arc(cx, cy, 4.2 * scale, 0, Math.PI * 2);
+    ctx.arc(cx, cy, 2.2 * scale, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
     ctx.fillStyle = '#ffffff';
     ctx.globalAlpha = 0.8;
     ctx.beginPath();
-    ctx.arc(cx - 1.2 * scale, cy - 1.2 * scale, 1.4 * scale, 0, Math.PI * 2);
+    ctx.arc(cx - 0.6 * scale, cy - 0.6 * scale, 0.7 * scale, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
   }
@@ -2449,14 +2474,14 @@ window.StarlightEntities = (function () {
     auraGrad.addColorStop(0.85, edgeFill);
     auraGrad.addColorStop(1, 'rgba(255,255,255,0)');
 
-    ctx.globalAlpha = 0.24 + pulse * 0.14;
+    ctx.globalAlpha = 0.16 + pulse * 0.1;
     ctx.fillStyle = auraGrad;
     ctx.beginPath();
-    ctx.ellipse(bladeLen * 0.54, 0, bladeLen * 0.56, bladeW * 0.78, 0, 0, Math.PI * 2);
+    ctx.ellipse(bladeLen * 0.54, 0, bladeLen * 0.5, bladeW * 0.54, 0, 0, Math.PI * 2);
     ctx.fill();
 
     // Sleek luminous edge shimmer tracing the real painted sword blade
-    ctx.globalAlpha = 0.58;
+    ctx.globalAlpha = 0.48;
     ctx.strokeStyle = bladeGlow;
     ctx.lineWidth = Math.max(1.8, 2.6 * scale);
     ctx.lineJoin = 'round';
@@ -2687,6 +2712,125 @@ window.StarlightEntities = (function () {
     ctx.restore();
   }
 
+  function drawHeroBootsOverlay(ctx, x, y, size, scale, facing, rot, time, bootsVis) {
+    if (!bootsVis || !bootsVis.id || bootsVis.id === 'default') return;
+    const col = bootsVis.color || '#63d8f2';
+    const pulse = 0.5 + 0.5 * Math.sin(time * 7.2);
+    ctx.save();
+    ctx.translate(x, y);
+    if (rot) ctx.rotate(rot * 0.4);
+    ctx.scale(facing === -1 ? -1 : 1, 1);
+
+    // Compact glowing boot cuff trims + mini speed winglets at ankles (never obstructs legs)
+    const ankles = [
+      { ax: -size * 0.14, ay: -size * 0.10 },
+      { ax: size * 0.08, ay: -size * 0.09 },
+    ];
+    ankles.forEach((a) => {
+      ctx.fillStyle = col;
+      ctx.strokeStyle = '#4c2b1a';
+      ctx.lineWidth = Math.max(1.1, 1.3 * scale);
+      ctx.beginPath();
+      ctx.roundRect(a.ax - 4.5 * scale, a.ay - 2.4 * scale, 9 * scale, 4 * scale, 2 * scale);
+      ctx.fill();
+      ctx.stroke();
+
+      // Tiny winged speed feather on heel
+      ctx.fillStyle = '#fff9d6';
+      ctx.beginPath();
+      ctx.moveTo(a.ax - 4.2 * scale, a.ay - 0.5 * scale);
+      ctx.lineTo(a.ax - (8.8 + pulse * 1.8) * scale, a.ay - 3.4 * scale);
+      ctx.lineTo(a.ax - (7.6 + pulse * 1.2) * scale, a.ay + 1.2 * scale);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    });
+    ctx.restore();
+  }
+
+  function drawHeroArmourOverlay(ctx, x, y, size, scale, facing, rot, time, armourVis) {
+    if (!armourVis || !armourVis.id || armourVis.id === 'default') return;
+    const col = armourVis.color || '#58b368';
+    const shimmer = 0.55 + 0.45 * Math.sin(time * 4.8);
+    ctx.save();
+    ctx.translate(x, y);
+    if (rot) ctx.rotate(rot);
+    ctx.scale(facing === -1 ? -1 : 1, 1);
+
+    // Snug tunic chest emblem matching equipped armour tier (well below chin/collar)
+    const cx = -size * 0.01;
+    const cy = -size * 0.31;
+    ctx.fillStyle = col;
+    ctx.strokeStyle = '#4c2b1a';
+    ctx.lineWidth = Math.max(1.2, 1.5 * scale);
+    ctx.beginPath();
+    ctx.moveTo(cx, cy - 5.2 * scale);
+    ctx.lineTo(cx + 5.4 * scale, cy - 2.2 * scale);
+    ctx.lineTo(cx + 4.4 * scale, cy + 3.8 * scale);
+    ctx.lineTo(cx, cy + 6.4 * scale);
+    ctx.lineTo(cx - 4.4 * scale, cy + 3.8 * scale);
+    ctx.lineTo(cx - 5.4 * scale, cy - 2.2 * scale);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = `rgba(255, 255, 255, ${(0.55 + shimmer * 0.35).toFixed(2)})`;
+    ctx.beginPath();
+    ctx.arc(cx, cy + 0.3 * scale, 1.9 * scale, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function drawHeroShieldOverlay(ctx, x, y, size, scale, facing, rot, time, shieldVis) {
+    if (!shieldVis || !shieldVis.id || shieldVis.id === 'default') return;
+    const col = shieldVis.color || '#63d8f2';
+    const bob = Math.sin(time * 4.0) * 0.9 * scale;
+    ctx.save();
+    ctx.translate(x, y + bob);
+    if (rot) ctx.rotate(rot);
+    ctx.scale(facing === -1 ? -1 : 1, 1);
+
+    // Compact storybook kite shield slung at hero's trailing hip/side (never covers face or torso)
+    const sx = -size * 0.25;
+    const sy = -size * 0.31;
+    ctx.translate(sx, sy);
+    ctx.rotate(-0.18);
+
+    ctx.fillStyle = '#ffe999';
+    ctx.strokeStyle = '#4c2b1a';
+    ctx.lineWidth = Math.max(1.4, 1.7 * scale);
+    ctx.lineJoin = 'round';
+    ctx.beginPath();
+    ctx.moveTo(0, -8.5 * scale);
+    ctx.quadraticCurveTo(7.8 * scale, -7.2 * scale, 7.4 * scale, -0.5 * scale);
+    ctx.quadraticCurveTo(6.6 * scale, 6.8 * scale, 0, 10 * scale);
+    ctx.quadraticCurveTo(-6.6 * scale, 6.8 * scale, -7.4 * scale, -0.5 * scale);
+    ctx.quadraticCurveTo(-7.8 * scale, -7.2 * scale, 0, -8.5 * scale);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = col;
+    ctx.beginPath();
+    ctx.moveTo(0, -6.2 * scale);
+    ctx.quadraticCurveTo(5.6 * scale, -5.2 * scale, 5.3 * scale, -0.3 * scale);
+    ctx.quadraticCurveTo(4.7 * scale, 5.0 * scale, 0, 7.4 * scale);
+    ctx.quadraticCurveTo(-4.7 * scale, 5.0 * scale, -5.3 * scale, -0.3 * scale);
+    ctx.quadraticCurveTo(-5.6 * scale, -5.2 * scale, 0, -6.2 * scale);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.moveTo(0, -3.2 * scale);
+    ctx.lineTo(2.3 * scale, 0);
+    ctx.lineTo(0, 3.2 * scale);
+    ctx.lineTo(-2.3 * scale, 0);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+
   function drawPetAuraOverlay(ctx, cx, cy, size, scale, time, sparkySkin, sparkySkinId) {
     if (!sparkySkin || !sparkySkin.auraColor || !sparkySkinId || sparkySkinId === 'default') return;
     const pulse = 1 + Math.sin(time * 5.2) * 0.08;
@@ -2705,16 +2849,12 @@ window.StarlightEntities = (function () {
 
     ctx.globalAlpha = 1;
     if (sparkySkinId === 'sparky_snow') {
-      ctx.fillStyle = '#38d0e8';
-      ctx.strokeStyle = '#144c6b';
-      ctx.lineWidth = 2 * scale;
-      ctx.beginPath();
-      ctx.roundRect(cx - 14 * scale, cy + 4 * scale, 28 * scale, 8 * scale, 4 * scale);
-      ctx.fill();
-      ctx.stroke();
-      ctx.font = `${Math.max(13, Math.round(17 * scale))}px sans-serif`;
+      // Soft icy snowflake accents around pet (never covers pet body)
+      ctx.font = `${Math.max(12, Math.round(16 * scale))}px sans-serif`;
       ctx.textAlign = 'center';
-      ctx.fillText('❄️', cx + size * 0.36, cy - size * 0.34);
+      ctx.fillText('❄️', cx + size * 0.38, cy - size * 0.34);
+      ctx.font = `${Math.max(10, Math.round(12 * scale))}px sans-serif`;
+      ctx.fillText('❄️', cx - size * 0.4, cy + size * 0.22);
     } else if (sparkySkinId === 'sparky_golden') {
       ctx.font = `${Math.max(15, Math.round(20 * scale))}px sans-serif`;
       ctx.textAlign = 'center';
@@ -2763,9 +2903,10 @@ window.StarlightEntities = (function () {
     const swingU = testSwingTimer > 0 ? Math.min(1, testSwingTimer / 0.36) : 0;
     const rot = swingU > 0 ? Math.sin(swingU * Math.PI) * 0.24 : Math.sin(time * 2.2) * 0.03;
 
-    // 1. Back Wing + Equipped Cape
+    // 1. Both Wings + Equipped Cape cleanly BEHIND Hero (never blocks Hero's body or face)
     if (shopVis && shopVis.wing) {
       drawWingLayer(ctx, heroX, heroY - bob, heroSize, scale, 1, rot, time, true, shopVis.wing, 'back');
+      drawWingLayer(ctx, heroX, heroY - bob, heroSize, scale, 1, rot, time, true, shopVis.wing, 'front');
     }
     if (shopVis && shopVis.cape) {
       drawCapeVisual(ctx, heroX, heroY - bob, scale, 1, time, true, shopVis.cape);
@@ -2782,15 +2923,21 @@ window.StarlightEntities = (function () {
       ctx.restore();
     }
 
-    // 2b. Front Wing + Cape Shoulder Clasp
-    if (shopVis && shopVis.wing) {
-      drawWingLayer(ctx, heroX, heroY - bob, heroSize, scale, 1, rot, time, true, shopVis.wing, 'front');
-    }
+    // 2b. Subtle Cape Shoulder Clasp
     if (shopVis && shopVis.cape) {
       drawCapeFrontClasp(ctx, heroX, heroY - bob, heroSize, scale, 1, rot, shopVis.cape);
     }
 
-    // 3. Equipped Sword Blade Overlay
+    // 3. Equipped Battle Gear (Armour, Boots, Shield, Sword)
+    if (shopVis && shopVis.armour) {
+      drawHeroArmourOverlay(ctx, heroX, heroY - bob, heroSize, scale, 1, rot, time, shopVis.armour);
+    }
+    if (shopVis && shopVis.boots) {
+      drawHeroBootsOverlay(ctx, heroX, heroY - bob, heroSize, scale, 1, rot, time, shopVis.boots);
+    }
+    if (shopVis && shopVis.shield) {
+      drawHeroShieldOverlay(ctx, heroX, heroY - bob, heroSize, scale, 1, rot, time, shopVis.shield);
+    }
     if (shopVis && shopVis.equipped && shopVis.equipped.sword !== 'default' && shopVis.sword) {
       drawSwordOverlay(ctx, heroX, heroY - bob, heroSize, scale, 1, rot, time, shopVis.sword);
     }
@@ -3291,7 +3438,7 @@ window.StarlightEntities = (function () {
           shopVis.sword
         );
 
-        // Split-Layer Z-Sorting: Back Wing & Flowing Cape behind Hero
+        // Split-Layer Z-Sorting: Both Wings & Flowing Cape cleanly BEHIND Hero (never obstructs Hero!)
         const heroPos = World.worldToScreen(h.x + lungeX, h.y);
         const heroZPx = (h.zHeight || 0) * World.camera.mapH;
         const heroDrawSize = 78 * scale;
@@ -3308,6 +3455,19 @@ window.StarlightEntities = (function () {
             moving || h.dashTimer > 0,
             shopVis.wing,
             'back'
+          );
+          drawWingLayer(
+            ctx,
+            heroPos.x,
+            heroPos.y - heroZPx,
+            heroDrawSize,
+            scale,
+            h.facing,
+            rot,
+            state.time,
+            moving || h.dashTimer > 0,
+            shopVis.wing,
+            'front'
           );
         }
         if (hasCustomCape) {
@@ -3333,24 +3493,20 @@ window.StarlightEntities = (function () {
               hitFlash: h.hitFlash,
             });
 
-        // Front Wing & Cape Shoulder Clasp (in front of back shoulder for 3D depth!)
-        if (info && shopVis && shopVis.wing && shopVis.wing.style !== 'none') {
-          drawWingLayer(
-            ctx,
-            info.pos.x,
-            info.pos.y - info.zPx,
-            info.size,
-            scale,
-            h.facing,
-            rot,
-            state.time,
-            moving || h.dashTimer > 0,
-            shopVis.wing,
-            'front'
-          );
-        }
+        // Subtle Cape Shoulder Clasp
         if (info && hasCustomCape) {
           drawCapeFrontClasp(ctx, info.pos.x, info.pos.y - info.zPx, info.size, scale, h.facing, rot, shopVis.cape);
+        }
+
+        // Draw Equipped Battle Gear (Armour, Boots when idle, Shield) cleanly on Hero!
+        if (info && shopVis && shopVis.armour) {
+          drawHeroArmourOverlay(ctx, info.pos.x, info.pos.y - info.zPx, info.size, scale, h.facing, rot, state.time, shopVis.armour);
+        }
+        if (info && !isArticulatedWalk && shopVis && shopVis.boots) {
+          drawHeroBootsOverlay(ctx, info.pos.x, info.pos.y - info.zPx, info.size, scale, h.facing, rot, state.time, shopVis.boots);
+        }
+        if (info && shopVis && shopVis.shield) {
+          drawHeroShieldOverlay(ctx, info.pos.x, info.pos.y - info.zPx, info.size, scale, h.facing, rot, state.time, shopVis.shield);
         }
 
         // Draw Full Custom Elemental Sword Blade Overlay right on Hero's Sword!
@@ -3396,6 +3552,18 @@ window.StarlightEntities = (function () {
           ctx.lineWidth = 2.8 * scale;
           ctx.beginPath();
           ctx.ellipse(info.pos.x, info.pos.y - 36 * scale - info.zPx, 42 * scale, 16 * scale, 0, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        if (info && h.guardFlash > 0) {
+          ctx.save();
+          ctx.strokeStyle = `rgba(124, 232, 255, ${Math.min(0.95, h.guardFlash * 2.5).toFixed(2)})`;
+          ctx.fillStyle = `rgba(124, 232, 255, ${(h.guardFlash * 0.45).toFixed(2)})`;
+          ctx.lineWidth = 3.5 * scale;
+          ctx.beginPath();
+          ctx.arc(info.pos.x, info.pos.y - info.size * 0.42 - info.zPx, info.size * 0.56, 0, Math.PI * 2);
+          ctx.fill();
           ctx.stroke();
           ctx.restore();
         }

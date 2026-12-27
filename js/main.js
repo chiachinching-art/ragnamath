@@ -27,8 +27,6 @@
   let playTimeBuffer = 0;
 
   const keys = {};
-  let dDownTime = 0;
-  let dHoldMoving = false;
 
   const joystick = {
     active: false,
@@ -329,9 +327,12 @@
       }
       keys[key] = true;
 
-      if (key === 'd' && !e.repeat) {
-        dDownTime = performance.now();
-        dHoldMoving = false;
+      if (key === 'f8') {
+        e.preventDefault();
+        debugMode = !debugMode;
+        const chk = document.getElementById('settingsDebugToggle');
+        if (chk) chk.checked = debugMode;
+        UI.showToast(debugMode ? '🗺️ Debug Calibration Overlay ON (F8)' : '🗺️ Debug Overlay OFF');
         return;
       }
 
@@ -444,20 +445,12 @@
     window.addEventListener('keyup', (e) => {
       const key = e.key.toLowerCase();
       keys[key] = false;
-      if (isTypingTarget(e.target)) {
-        if (key === 'd') dHoldMoving = false;
-        return;
-      }
-      if (key === 'd') {
-        const heldMs = performance.now() - dDownTime;
-        dHoldMoving = false;
-        if (heldMs < 240) {
-          debugMode = !debugMode;
-          const chk = document.getElementById('settingsDebugToggle');
-          if (chk) chk.checked = debugMode;
-          UI.showToast(debugMode ? '🗺️ Debug Calibration Overlay ON' : '🗺️ Debug Overlay OFF');
-        }
-      }
+    });
+
+    window.addEventListener('blur', () => {
+      Object.keys(keys).forEach((k) => {
+        keys[k] = false;
+      });
     });
   }
 
@@ -467,7 +460,7 @@
     if (keys['w'] || keys['arrowup']) my -= 1;
     if (keys['s'] || keys['arrowdown']) my += 1;
     if (keys['a'] || keys['arrowleft']) mx -= 1;
-    if (keys['arrowright'] || dHoldMoving) mx += 1;
+    if (keys['d'] || keys['arrowright']) mx += 1;
     if (joystick.active) {
       mx += joystick.dx;
       my += joystick.dy;
@@ -479,10 +472,6 @@
     if (!lastTs) lastTs = ts;
     const rawDt = Math.min(0.05, Math.max(0.001, (ts - lastTs) / 1000));
     lastTs = ts;
-
-    if (keys['d'] && !dHoldMoving && performance.now() - dDownTime >= 160) {
-      dHoldMoving = true;
-    }
 
     const modalPaused = UI.isModalOpen();
     const mathSlowMo = UI.isMathActive();

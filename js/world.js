@@ -768,7 +768,7 @@ window.StarlightWorld = (function () {
     ctx.font = 'bold 12px monospace';
     ctx.textAlign = 'left';
     ctx.fillStyle = '#79f2ff';
-    ctx.fillText(`DEBUG: ${activeBiome.id} (D to hide)`, panelX + 10, panelY + 20);
+    ctx.fillText(`DEBUG: ${activeBiome.id} (F8 to hide)`, panelX + 10, panelY + 20);
     if (cursorWorld) {
       ctx.fillStyle = '#fff59d';
       ctx.fillText(

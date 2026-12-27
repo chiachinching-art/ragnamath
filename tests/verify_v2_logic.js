@@ -1682,13 +1682,31 @@ test('Equipment progression: gear tiers affect gameplay, first upgrade affordabl
     assert.strictEqual(Shop.buyItem(id, cat).ok, true, id);
   });
   const gear = Shop.getGearStats();
-  assert.deepStrictEqual([gear.swordPower, gear.damageReductionPct, gear.speedPct, gear.maxHpBonus, gear.gearTier], [1, 10, 6, 20, 1]);
+  assert.deepStrictEqual([gear.swordPower, gear.damageReductionPct, gear.speedPct, gear.maxHpBonus, gear.gearTier], [1, 10, 12, 20, 1]);
   assert.strictEqual(Shop.getRecommendedGear('arctic_pairs').ready, true);
   const st = E.createGameState(1, 'windmill_meadow');
   assert.strictEqual(st.hero.maxHp, 140, 'Armour +20 max HP');
-  assert.ok(Math.abs(st.hero.speed - 0.105 * 1.06) < 1e-9, 'Boots +6% speed');
+  assert.ok(Math.abs(st.hero.speed - 0.105 * 1.12) < 1e-9, 'Boots +12% speed');
   st.hero.hp = 140; E.hitHero(st, 10);
   assert.strictEqual(st.hero.hp, 131, 'Shield reduces 10 dmg to 9');
+  assert.ok(st.hero.guardFlash > 0, 'Shield block triggers guardFlash visual');
+  assert.ok(st.popups.some(p => p.text.includes('Blocked')), 'Shield block shows clear Blocked popup');
+  // Partial high-tier gear shows non-zero average gearTier (not stuck at 0)
+  Shop.unlockAllItems();
+  Shop.equipItem('sword', 'sword_crystal');
+  Shop.equipItem('shield', 'shield_crystal');
+  Shop.equipItem('boots', 'boots_forest');
+  Shop.equipItem('armour', 'default');
+  assert.ok(Shop.getGearStats().gearTier >= 2, 'Partial Tier 4/4/3/0 loadout must not show Gear Tier 0');
+  E.applyEquipment(st);
+  assert.ok(Math.abs(st.hero.speed - 0.105 * 1.28) < 1e-9, 'Live applyEquipment updates boots speed to +28%');
+  // Resetting gear re-syncs live hero stats back to defaults
+  Shop.resetShopItems();
+  E.applyEquipment(st);
+  assert.strictEqual(st.hero.maxHp, 120, 'Resetting armour returns live maxHp to base 120');
+  assert.ok(Math.abs(st.hero.speed - 0.105) < 1e-9, 'Resetting boots returns live speed to base');
+  // Re-equip Tier 1 sword for remaining checks
+  Shop.buyItem('sword_meadow', 'sword');
   // Sword never skips skip-count taps
   const mob = st.monsters[0];
   const prob = M.generateSessionProblem(1, 4);
@@ -1696,9 +1714,14 @@ test('Equipment progression: gear tiers affect gameplay, first upgrade affordabl
   assert.strictEqual(mob.hitsTotal, prob.answer / mob.stepValue, 'Sword power must not reduce math taps');
   // Higher-tier gear locked until its map explored
   assert.strictEqual(Shop.buyItem('shield_castle', 'shield').ok, false, 'Castle gear locked before Dragon Castle');
-  // HTML gear tabs
+  // HTML gear tabs & WASD/F8 debug non-clash
   const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
   ['shield','boots','armour'].forEach(c => assert.ok(html.includes(`data-shop-cat="${c}"`), c + ' tab'));
+  assert.ok(html.includes('id="hudGearPill"'), 'Live HUD gear pill must exist');
+  assert.ok(html.includes('(Key: F8)'), 'Debug overlay shortcut must be F8, not D');
+  const mainJs = fs.readFileSync(path.join(root, 'js/main.js'), 'utf8');
+  assert.ok(!mainJs.includes('dHoldMoving'), 'D key must move right immediately without hold hack');
+  assert.ok(mainJs.includes("keys['d'] || keys['arrowright']"), 'D key must directly drive rightward WASD movement');
 });
 
 test('Save v2 migration: v1 save gains equipment slots and keeps progress', () => {
