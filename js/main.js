@@ -93,7 +93,7 @@
     const biomeLabel = biome ? `${biome.icon} ${biome.name}` : info.title;
     const modeTag = targetMode === 'divide' ? `🔄 ÷${safeMultiplier} Reverse Quest` : `×${safeMultiplier}`;
     if (!options.silentToast) {
-      UI.showToast(`${biomeLabel} (${modeTag}) — Clear Zone #${firstZone.number} to unlock the first clue!`);
+      UI.showToast(`${biomeLabel} (${modeTag}) — Clear Signpost #${firstZone.number} to get your first clue!`);
     }
   }
 
@@ -110,20 +110,23 @@
         : MathEngine.generateSessionProblem(mult);
     const isBossP1 = monster.isBoss && monster.bossPhase === 1;
     const isBossP2 = monster.isBoss && monster.bossPhase === 2;
+    const isBossP3 = monster.isBoss && monster.bossPhase >= 3;
     const stepText = isDivide
       ? `Reverse Quest: Think what × ${mult} makes ${problem.a}!`
       : isBossP1
-      ? `Phase 1: Solve & tap HIT (+${mult}) to shatter the Crystal Shield!`
+      ? 'Boss Round 1/3: Solve to shatter the Crystal Shield!'
       : isBossP2
-      ? `Phase 2 Final: Solve & tap HIT (+${mult}) for the Mega Finisher!`
-      : mult === 1
-      ? 'Solve to see how many hits! (+1 each tap)'
-      : `Solve to charge your sword! (Each tap counts +${mult})`;
+      ? 'Boss Round 2/3: Solve to crack the Royal Armor!'
+      : isBossP3
+      ? 'Boss Round 3/3: Solve for the Mega Crown Finisher!'
+      : 'Solve to charge a snappy 1–3 Hit Star Finisher!';
 
     const badgeText = isBossP1
-      ? '🛡️ BOSS PHASE 1'
+      ? '🛡️ BOSS ROUND 1/3'
       : isBossP2
-      ? '👑 BOSS PHASE 2'
+      ? '⚡ BOSS ROUND 2/3'
+      : isBossP3
+      ? '👑 BOSS FINAL 3/3'
       : `⚔️ ${monster.name.toUpperCase()}`;
 
     UI.openMathChallenge({
@@ -262,9 +265,9 @@
       cursorWorld = World.screenToWorld(e.clientX - rect.left, e.clientY - rect.top);
     });
 
-    // Movement is Joystick / Keyboard only — canvas taps only interact with nearby Owl Sage or Chest
+    // Tap-to-move anywhere on canvas (A* auto-walk across paths & bridges) plus direct entity taps
     canvas.addEventListener('pointerdown', (e) => {
-      if (!gameState || UI.isModalOpen()) return;
+      if (!gameState || UI.isModalOpen() || UI.isMathActive()) return;
       e.preventDefault();
       Audio.unlock();
       const rect = canvas.getBoundingClientRect();
@@ -277,31 +280,64 @@
         return;
       }
 
-      // 1. Tap Biome NPC when nearby -> Open Spellbook
+      // 1. Tap Biome NPC -> Open Spellbook if nearby, else auto-walk over to them!
       const owl = World.LANDMARKS.owlSage;
       if (Math.hypot(wpt.x - owl.x, wpt.y - owl.y) < 0.055) {
         if (Math.hypot(gameState.hero.x - owl.x, gameState.hero.y - owl.y) < 0.16) {
           UI.openSpellbook(gameState);
-        } else {
-          const hint = (gameState.biome && gameState.biome.assets && gameState.biome.assets.npcHint) ||
-            '🦉 Walk closer to Owl Sage with the joystick to open the Spellbook!';
-          UI.showToast(hint);
+        } else if (Entities.setAutoRoute) {
+          Entities.setAutoRoute(gameState, owl.x, owl.y + 0.03, 'Owl Sage');
+          if (Entities.addTapRipple) Entities.addTapRipple(gameState, owl.x, owl.y, '#9be8ff');
         }
         return;
       }
 
-      // 2. Tap Island Bonus Chest when nearby -> Open Chest Lock
+      // 2. Tap Island Bonus Chest -> Open if nearby, auto-walk if on island, else route to Bounce Pad!
       if (!gameState.chest.opened) {
         const ch = gameState.chest;
         if (Math.hypot(wpt.x - ch.x, wpt.y - ch.y) < 0.055) {
           if (Math.hypot(gameState.hero.x - ch.x, gameState.hero.y - ch.y) < 0.11) {
             triggerChestLock();
+          } else if (World.pointInIsland(gameState.hero.x, gameState.hero.y)) {
+            if (Entities.setAutoRoute) Entities.setAutoRoute(gameState, ch.x, ch.y, 'Bonus Chest');
           } else {
+            const mb = World.LANDMARKS.bounceMushroom;
+            if (mb && Entities.setAutoRoute) {
+              Entities.setAutoRoute(gameState, mb.x, mb.y, mb.label || 'Bounce Pad');
+              if (Entities.addTapRipple) Entities.addTapRipple(gameState, mb.x, mb.y, '#ffcf66');
+            }
             const padHint =
-              (World.LANDMARKS.bounceMushroom && World.LANDMARKS.bounceMushroom.hintToast) ||
-              '🍄 Use the Giant Bounce Mushroom on the left to reach the Island Chest!';
+              (mb && mb.hintToast) ||
+              '🍄 Heading to the Bounce Pad to reach the Island Chest!';
             UI.showToast(padHint);
           }
+          return;
+        }
+      }
+
+      // 3. Tap an alive monster -> HIT if already charged in reach, else auto-walk straight to battle!
+      const tappedMob = (gameState.monsters || []).find(
+        (m) => m.alive && Math.hypot(wpt.x - m.x, wpt.y - m.y) < (m.isBoss ? 0.075 : 0.058)
+      );
+      if (tappedMob) {
+        if (tappedMob.charged) {
+          handleHitAction();
+        } else if (Math.hypot(gameState.hero.x - tappedMob.x, gameState.hero.y - tappedMob.y) < 0.14) {
+          openMonsterEncounter(tappedMob);
+        } else if (Entities.setAutoRoute) {
+          Entities.setAutoRoute(gameState, tappedMob.x, tappedMob.y, tappedMob.name);
+          if (Entities.addTapRipple) Entities.addTapRipple(gameState, tappedMob.x, tappedMob.y, '#ff8e72');
+        }
+        return;
+      }
+
+      // 4. Tap anywhere else -> A* auto-walk to destination (snaps cleanly to nearest walkable spot)
+      if (Entities.setAutoRoute) {
+        const res = Entities.setAutoRoute(gameState, wpt.x, wpt.y, 'Destination');
+        if (res && res.ok) {
+          if (Entities.addTapRipple) Entities.addTapRipple(gameState, gameState.autoRoute.destX, gameState.autoRoute.destY, '#ffe966');
+        } else {
+          if (Entities.addTapRipple) Entities.addTapRipple(gameState, wpt.x, wpt.y, '#ff8a80');
         }
       }
     });
@@ -423,7 +459,7 @@
         return;
       }
 
-      if (key === '1' || key === '2' || key === '3') {
+      if (key === '1' || key === '2' || key === '3' || key === '4') {
         const idx = Number(key) - 1;
         if (UI.isMathActive()) {
           UI.handleAnswerPick(idx);
@@ -431,13 +467,13 @@
           if (key === '1') handleHitAction();
           else if (key === '2') triggerHeal();
           else if (key === '3') handleActionSkill('frost_dash');
+          else if (key === '4') handleActionSkill('star_whirlwind');
         }
         return;
       }
 
       if (!UI.isMathActive() && !UI.isModalOpen()) {
-        if (key === '4') handleActionSkill('star_whirlwind');
-        else if (key === '5') handleActionSkill('prism_beam');
+        if (key === '5') handleActionSkill('prism_beam');
         else if (key === '6') handleActionSkill('dragon_meteor');
       }
     });
@@ -502,7 +538,7 @@
               UI.onWrongZoneGentle(evt);
             } else {
               UI.showToast(
-                `🦉 This is Zone ${evt.zone.number}! Solve ${evt.clue.prompt} — tap 💡 HINT if you want help!`
+                `🦉 That's Signpost #${evt.zone.number}! Walk to the signpost for ${evt.clue.prompt} — tap 💡 HINT for help!`
               );
             }
           },
@@ -546,6 +582,9 @@
       Entities.drawAll(ctx, gameState);
       World.drawForegroundAmbient(ctx);
       World.drawSessionTint(ctx, gameState.mission.sessionInfo.tintColor);
+      if (World.drawQuestArrow && !mathSlowMo) {
+        World.drawQuestArrow(ctx, gameState.mission, gameState.hero, gameState.monsters, gameState.time);
+      }
 
       if (mathSlowMo) {
         const grad = ctx.createRadialGradient(
@@ -618,7 +657,7 @@
 
     if (Storage && Storage.subscribe) {
       Storage.subscribe((save, reason) => {
-        if (reason === 'import' || reason === 'reset') {
+        if (reason === 'import' || reason === 'reset' || reason === 'profile') {
           startSession(MathEngine.getActiveSession(), {
             biomeId: MathEngine.getActiveBiome ? MathEngine.getActiveBiome() : 'windmill_meadow',
             skipHeroSync: true,

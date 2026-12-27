@@ -6,13 +6,27 @@ window.StarlightStorage = (function () {
   'use strict';
 
   const STORAGE_KEY = 'starlight_save_v1';
+  const ACTIVE_PROFILE_KEY = 'starlight_active_profile_v1';
   const LEGACY_MASTERY_KEY = 'starlight_math_mastery_v1';
   const LEGACY_SESSION_KEY = 'starlight_session_progress_v2';
-  const SCHEMA_VERSION = 2;
+  const SCHEMA_VERSION = 3;
+  const PROFILE_IDS = [1, 2, 3];
 
   const listeners = new Set();
+  let activeProfileId = 1;
   let cachedSave = null;
   let writeLocked = false;
+
+  function getStorageKeyForProfile(id) {
+    const pid = PROFILE_IDS.includes(Number(id)) ? Number(id) : 1;
+    return pid === 1 ? STORAGE_KEY : `${STORAGE_KEY}_p${pid}`;
+  }
+
+  function loadActiveProfileId() {
+    const raw = safeGetItem(ACTIVE_PROFILE_KEY);
+    const parsed = Number(raw);
+    return PROFILE_IDS.includes(parsed) ? parsed : 1;
+  }
 
   function clampInt(val, min, max, fallback) {
     const n = Number(val);
@@ -88,6 +102,11 @@ window.StarlightStorage = (function () {
         totalPlaySeconds: 0,
         lastPlayedAt: null,
         sessionsCompleted: 0,
+      },
+      profile: {
+        avatar: '⚔️',
+        tutorialDone: false,
+        tutorialStep: 0,
       },
     };
   }
@@ -246,10 +265,19 @@ window.StarlightStorage = (function () {
       base.parent.sessionsCompleted = clampInt(raw.parent.sessionsCompleted, 0, null, 0);
     }
 
+    if (isPlainObject(raw.profile)) {
+      base.profile.avatar =
+        typeof raw.profile.avatar === 'string' && raw.profile.avatar.trim()
+          ? raw.profile.avatar.trim().slice(0, 8)
+          : '⚔️';
+      base.profile.tutorialDone = !!raw.profile.tutorialDone;
+      base.profile.tutorialStep = clampInt(raw.profile.tutorialStep, 0, 3, 0);
+    }
+
     return base;
   }
 
-  // Forward schema migrations (v0 legacy -> v1 -> v2 equipment slots)
+  // Forward schema migrations (v0 legacy -> v1 -> v2 equipment -> v3 profile & tutorial)
   const MIGRATIONS = {
     0: function migrateV0ToV1(raw) {
       const next = createDefaultSave();
@@ -273,6 +301,19 @@ window.StarlightStorage = (function () {
         }
       });
       next.schemaVersion = 2;
+      return next;
+    },
+    2: function migrateV2ToV3(raw) {
+      const next = JSON.parse(JSON.stringify(raw));
+      const hasProgress =
+        (isPlainObject(next.hero) && ((Number(next.hero.coins) || 0) > 0 || (Number(next.hero.level) || 1) > 1)) ||
+        (isPlainObject(next.math) && isPlainObject(next.math.sessions) && (Number(next.math.sessions.unlockedMax) || 1) > 1);
+      next.profile = {
+        avatar: '⚔️',
+        tutorialDone: !!hasProgress,
+        tutorialStep: hasProgress ? 3 : 0,
+      };
+      next.schemaVersion = 3;
       return next;
     },
   };
@@ -342,12 +383,14 @@ window.StarlightStorage = (function () {
     if (!cachedSave) cachedSave = createDefaultSave();
     cachedSave.schemaVersion = SCHEMA_VERSION;
     cachedSave.updatedAt = new Date().toISOString();
-    return safeSetItem(STORAGE_KEY, JSON.stringify(cachedSave));
+    return safeSetItem(getStorageKeyForProfile(activeProfileId), JSON.stringify(cachedSave));
   }
 
   function loadSave() {
     writeLocked = false;
-    const rawStr = safeGetItem(STORAGE_KEY);
+    activeProfileId = loadActiveProfileId();
+    const key = getStorageKeyForProfile(activeProfileId);
+    const rawStr = safeGetItem(key);
     if (rawStr) {
       try {
         const parsed = JSON.parse(rawStr);
@@ -367,11 +410,13 @@ window.StarlightStorage = (function () {
       }
     }
 
-    const migrated = tryMigrateFromLegacyKeys();
-    if (migrated) {
-      cachedSave = migrated;
-      saveNow();
-      return cachedSave;
+    if (activeProfileId === 1) {
+      const migrated = tryMigrateFromLegacyKeys();
+      if (migrated) {
+        cachedSave = migrated;
+        saveNow();
+        return cachedSave;
+      }
     }
 
     cachedSave = createDefaultSave();
@@ -422,7 +467,7 @@ window.StarlightStorage = (function () {
 
   // Object patches are shallow-merged; use an updater callback for nested fields like shop.equipped.
   function updateSection(sectionKey, patchOrUpdater) {
-    if (!['collection', 'shop', 'daily', 'parent'].includes(sectionKey)) {
+    if (!['collection', 'shop', 'daily', 'parent', 'profile'].includes(sectionKey)) {
       throw new Error(`Unsupported save section: ${sectionKey}`);
     }
     const save = getSave();
@@ -513,6 +558,51 @@ window.StarlightStorage = (function () {
     return cachedSave;
   }
 
+  function getActiveProfileId() {
+    return activeProfileId;
+  }
+
+  function listProfiles() {
+    return PROFILE_IDS.map((pid) => {
+      let data = null;
+      if (pid === activeProfileId && cachedSave) {
+        data = cachedSave;
+      } else {
+        const rawStr = safeGetItem(getStorageKeyForProfile(pid));
+        if (rawStr) {
+          try {
+            const parsed = JSON.parse(rawStr);
+            if (isPlainObject(parsed)) data = migrateSave(parsed);
+          } catch (_) {}
+        }
+      }
+      const starsMap = (data && data.math && data.math.sessions && data.math.sessions.starsBySession) || {};
+      const totalStars = Object.values(starsMap).reduce((s, v) => s + (Number(v) || 0), 0);
+      return {
+        id: pid,
+        exists: !!data,
+        active: pid === activeProfileId,
+        name: (data && data.hero && data.hero.name) || (pid === 1 ? 'Star Knight' : `Player ${pid}`),
+        avatar: (data && data.profile && data.profile.avatar) || '⚔️',
+        level: (data && data.hero && data.hero.level) || 1,
+        coins: (data && data.hero && data.hero.coins) || 0,
+        totalStars,
+      };
+    });
+  }
+
+  function switchProfile(profileId) {
+    const pid = PROFILE_IDS.includes(Number(profileId)) ? Number(profileId) : 1;
+    if (pid === activeProfileId) return { ok: true, id: pid, save: getSave() };
+    saveNow();
+    activeProfileId = pid;
+    safeSetItem(ACTIVE_PROFILE_KEY, String(pid));
+    loadSave();
+    saveNow();
+    notify('profile');
+    return { ok: true, id: pid, save: cachedSave };
+  }
+
   function subscribe(fn) {
     if (typeof fn !== 'function') return () => {};
     listeners.add(fn);
@@ -526,6 +616,7 @@ window.StarlightStorage = (function () {
     LEGACY_MASTERY_KEY,
     LEGACY_SESSION_KEY,
     SCHEMA_VERSION,
+    PROFILE_IDS,
     createDefaultSave,
     loadSave,
     getSave,
@@ -533,6 +624,9 @@ window.StarlightStorage = (function () {
     updateHero,
     updateMath,
     updateSection,
+    getActiveProfileId,
+    listProfiles,
+    switchProfile,
     exportSaveString,
     validateAndMigrateImport,
     importSaveString,

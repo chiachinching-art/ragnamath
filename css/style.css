@@ -700,8 +700,8 @@ body {
 
 .minimap-frame {
   position: relative;
-  width: 192px;
-  height: 112px;
+  width: 224px;
+  height: 126px;
   padding: 0;
   border-radius: 16px;
   border: 4px solid var(--wood-mid);
@@ -1369,8 +1369,8 @@ body {
 
 .math-answers-row {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 10px;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
 }
 
 .answer-btn {
@@ -1408,9 +1408,34 @@ body {
   transform: scale(0.95);
 }
 
+.answer-btn.think-pause {
+  opacity: 0.68;
+  filter: saturate(0.6);
+  pointer-events: none;
+}
+
 .ans-orange { background: linear-gradient(180deg, var(--orange-top) 0%, var(--orange-bot) 100%); }
 .ans-green { background: linear-gradient(180deg, var(--green-top) 0%, var(--green-bot) 100%); }
 .ans-blue { background: linear-gradient(180deg, var(--blue-top) 0%, var(--blue-bot) 100%); }
+.ans-purple { background: linear-gradient(180deg, #b57bff 0%, #7236c9 100%); }
+
+.hint-reveal-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: 8px;
+  padding: 2px 10px;
+  border-radius: 999px;
+  border: 2px solid #8a4b16;
+  background: linear-gradient(180deg, #fff4c2 0%, #f4c85b 100%);
+  color: #4f2308;
+  font-family: var(--font-display);
+  font-size: 11px;
+  font-weight: 900;
+  cursor: pointer;
+  vertical-align: middle;
+}
+.hint-reveal-btn:hover { filter: brightness(1.06); }
 
 .ans-key {
   position: absolute;
@@ -3376,7 +3401,7 @@ body {
 @media (max-height: 520px), (max-width: 900px) {
   .hero-portrait-wrap { width: 42px; height: 42px; }
   .hero-bars { min-width: 112px; }
-  .minimap-frame { width: 144px; height: 84px; border-width: 3px; border-radius: 13px; }
+  .minimap-frame { width: 164px; height: 94px; border-width: 3px; border-radius: 13px; }
   .hud-top-right { gap: 6px; }
   .utility-buttons { gap: 4px; }
   .wood-icon-btn { width: 32px; height: 32px; font-size: 14px; border-radius: 10px; }
@@ -3438,7 +3463,7 @@ body {
   .clue-hint-btn { padding: 2px 7px; font-size: 10px; }
 
   .hud-top-right { top: 6px; right: 8px; gap: 5px; }
-  .minimap-frame { width: 128px; height: 74px; border-width: 3px; border-radius: 12px; }
+  .minimap-frame { width: 146px; height: 84px; border-width: 3px; border-radius: 12px; }
   .minimap-label { font-size: 8px; bottom: 2px; padding: 1px 6px; }
   .wood-icon-btn { width: 30px; height: 30px; font-size: 13px; }
   .wood-action-btn { padding: 2px 6px 2px 4px; }
@@ -3487,6 +3512,176 @@ body {
   background: rgba(34, 18, 8, 0.42);
   border: 2px solid rgba(255, 224, 145, 0.35);
   backdrop-filter: blur(4px);
+}
+
+.action-skills-rack.hidden,
+.skill-action.locked {
+  display: none !important;
+}
+
+.shop-subfilter-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: -2px 0 8px;
+}
+
+.shop-subfilter-row.hidden {
+  display: none;
+}
+
+.shop-sub-pill {
+  padding: 4px 11px;
+  border-radius: 999px;
+  border: 2px solid rgba(76, 43, 26, 0.35);
+  background: rgba(255, 248, 226, 0.78);
+  color: #4f250b;
+  font-family: var(--font-display);
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+  transition: transform 0.08s ease, background 0.12s ease;
+}
+
+.shop-sub-pill.active {
+  background: linear-gradient(180deg, #ffd863 0%, #f09e24 100%);
+  border-color: var(--wood-dark);
+  color: #3f1904;
+}
+
+/* ---------- Hero Profile Button, Modal & First-Time 3-Step Coach ---------- */
+.hero-profile-btn {
+  background: none;
+  border: none;
+  padding: 0;
+  margin: 0;
+  cursor: pointer;
+  text-align: left;
+  transition: transform 0.08s ease, filter 0.12s ease;
+}
+.hero-profile-btn:hover {
+  filter: brightness(1.12);
+  transform: scale(1.03);
+}
+
+.tutorial-coach-banner {
+  position: absolute;
+  bottom: 42px;
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: min(560px, calc(100vw - 240px));
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 12px 7px 16px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #fff9e3 0%, #f6df9e 100%);
+  border: 3px solid var(--wood-dark);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.32);
+  color: #4a2107;
+  font-family: var(--font-display);
+  font-size: 13px;
+  font-weight: 800;
+  z-index: 28;
+  pointer-events: auto;
+}
+.tutorial-coach-banner.hidden,
+.hud-layer.math-active .tutorial-coach-banner,
+.hud-layer.hint-open .tutorial-coach-banner {
+  display: none !important;
+}
+.tutorial-coach-btn {
+  padding: 4px 11px;
+  border-radius: 999px;
+  border: 2px solid var(--wood-dark);
+  background: linear-gradient(180deg, #62de74 0%, #249b3b 100%);
+  color: #fff;
+  font-family: var(--font-display);
+  font-size: 12px;
+  font-weight: 900;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.profile-shell {
+  width: min(620px, 94vw);
+  max-height: 90vh;
+  overflow-y: auto;
+  padding: 18px 20px;
+}
+.profile-edit-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  border-radius: 14px;
+  background: rgba(255, 248, 224, 0.72);
+  border: 2px solid rgba(76, 43, 26, 0.28);
+}
+.profile-avatar-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.profile-avatar-btn {
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  border: 2px solid rgba(76, 43, 26, 0.35);
+  background: #fff9e6;
+  font-size: 20px;
+  cursor: pointer;
+  transition: transform 0.08s ease;
+}
+.profile-avatar-btn.active {
+  border: 3px solid var(--wood-dark);
+  background: linear-gradient(180deg, #ffe57a 0%, #f5a623 100%);
+  transform: scale(1.08);
+}
+.profile-slots-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+.profile-slot-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 10px 8px;
+  border-radius: 14px;
+  border: 3px solid rgba(76, 43, 26, 0.35);
+  background: rgba(255, 249, 232, 0.85);
+  color: #4f2308;
+  font-family: var(--font-display);
+  cursor: pointer;
+}
+.profile-slot-card.active {
+  border-color: #21963a;
+  background: linear-gradient(180deg, #e8ffe8 0%, #c8f5cf 100%);
+}
+.profile-slot-icon { font-size: 24px; }
+.profile-slot-name { font-size: 13px; font-weight: 900; text-align: center; }
+.profile-slot-meta { font-size: 11px; font-weight: 700; opacity: 0.82; }
+.profile-slot-tag {
+  margin-top: 2px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 900;
+  background: rgba(76, 43, 26, 0.14);
+}
+.profile-slot-card.active .profile-slot-tag {
+  background: #21963a;
+  color: #fff;
+}
+@media (max-height: 520px), (max-width: 900px) {
+  .tutorial-coach-banner {
+    bottom: 8px;
+    max-width: min(440px, calc(100vw - 230px));
+    font-size: 11px;
+    padding: 5px 10px;
+  }
 }
 
 .skill-action {
@@ -3722,14 +3917,15 @@ body {
     display: none;
   }
   .shop-preview-banner {
-    flex-direction: column;
+    flex-direction: row;
+    align-items: center;
     gap: 8px;
-    padding: 8px;
+    padding: 6px 8px;
   }
   .shop-preview-stage {
-    flex: none;
-    width: 100%;
-    height: 118px;
+    flex: 0 0 176px;
+    width: 176px;
+    height: 86px;
   }
 }
 

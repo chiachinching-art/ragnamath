@@ -209,7 +209,7 @@ test('Task 4: All 6 MISSION_ZONES are walkable & off River Island, and 2x look-a
   for (let i = 0; i < 40; i++) {
     W.updateCamera(1280, 720, 0.02, 0.02, 0.05, -1, -1);
   }
-  assert.ok(W.camera.zoom >= 1.85, `Desktop zoom should be >= 1.85x, got ${W.camera.zoom}`);
+  assert.ok(W.camera.zoom >= 1.50 && W.camera.zoom <= 1.75, `Desktop zoom should be balanced (1.50–1.75x), got ${W.camera.zoom}`);
   assert.ok(W.camera.viewX <= 0.001, `viewX must not expose left void, got ${W.camera.viewX}`);
   assert.ok(W.camera.viewY <= 0.001, `viewY must not expose top void, got ${W.camera.viewY}`);
 
@@ -225,10 +225,17 @@ test('Task 4: All 6 MISSION_ZONES are walkable & off River Island, and 2x look-a
     W.camera.viewY + W.camera.mapH >= 719.9,
     `Bottom edge must cover viewport, got ${W.camera.viewY + W.camera.mapH}`
   );
+
+  // Camera dead-zone regression: camera.cx stays clamped to halfVis bounds so reversing moves immediately
+  const halfVisX = (1280 * 0.5) / W.camera.mapW;
+  assert.ok(W.camera.cx <= 1 - halfVisX + 0.001, `camera.cx (${W.camera.cx}) must stay clamped to prevent reverse dead-zone lag`);
+  const prevViewX = W.camera.viewX;
+  W.updateCamera(1280, 720, 0.50, 0.50, 0.05, -1, 0);
+  assert.ok(W.camera.viewX > prevViewX, 'Camera must immediately pan left when reversing away from right edge');
 });
 
-// ---------------- v3: Manual HIT, Skip-Count Strikes & Fancy Finisher ----------------
-test('v3: Charging a monster sets exact skip-count hit steps (e.g. 2x4 = 4 taps of +2) and final tap triggers Fancy Finisher', () => {
+// ---------------- v3: Manual HIT, Snappy 1–3 Hit Cap & Fancy Finisher ----------------
+test('v3: Charging a monster caps hits at 1–3 snappy skip-count strikes and final tap triggers Fancy Finisher', () => {
   const sb = createSandbox();
   sb.StarlightAssets = { get: () => null, getAnchor: () => ({ cx: 0.5, footY: 0.9 }), getWhiteFlash: () => null };
   sb.StarlightAudio = {
@@ -247,22 +254,30 @@ test('v3: Charging a monster sets exact skip-count hit steps (e.g. 2x4 = 4 taps 
   const m = state.monsters[0];
   assert.ok(m && m.alive, 'Stage 1 must have a monster');
 
-  // Charge monster with 2 × 4 = 8 -> must require 4 taps of +2 each!
+  // Verify 4 unique choices with exact answer and non-spoiling scaffoldFooter
+  const pCheck = M.generateSessionProblem(3, 8);
+  assert.strictEqual(pCheck.choices.length, 4, 'Math problems must offer 4 choices');
+  assert.strictEqual(new Set(pCheck.choices).size, 4, 'All 4 choices must be unique');
+  assert.ok(pCheck.choices.includes(24), 'Exact answer must be present in choices');
+  assert.ok(pCheck.hint.scaffoldFooter && !pCheck.hint.scaffoldFooter.includes('24'), 'Step-1 scaffold hint must not reveal final answer');
+
+  // Charge monster with 2 × 4 = 8 -> capped at 3 snappy hits ([2, 4, 8])!
   const prob = M.generateSessionProblem(2, 4);
   E.chargeMonsterEncounter(state, m, prob, { speedCrit: true });
   assert.strictEqual(m.charged, true, 'Monster must be marked charged');
   assert.strictEqual(m.stepValue, 2, 'Session ×2 skip-count stepValue must be 2');
-  assert.strictEqual(m.hitsTotal, 4, '2 × 4 must take 4 taps');
+  assert.strictEqual(m.hitsTotal, 3, '2 × 4 must cap at 3 snappy hits');
   assert.strictEqual(m.hitsDone, 0);
   assert.strictEqual(m.targetValue, 8);
 
-  // First 3 manual HIT presses count 2, 4, 6 (not yet finisher)
-  for (let i = 1; i <= 3; i++) {
+  // First 2 manual HIT presses advance milestones [2, 4] (not yet finisher)
+  const expectedCounts = [2, 4];
+  for (let i = 0; i < 2; i++) {
     state.hero.hitCooldown = 0;
     const res = E.performManualHit(state);
     assert.strictEqual(res.hit, true);
-    assert.strictEqual(res.isFinisher, false, `Tap ${i} of 4 must NOT be finisher yet`);
-    assert.strictEqual(res.currentCount, i * 2);
+    assert.strictEqual(res.isFinisher, false, `Tap ${i + 1} of 3 must NOT be finisher yet`);
+    assert.strictEqual(res.currentCount, expectedCounts[i]);
     assert.strictEqual(m.alive, true);
   }
 
@@ -271,7 +286,7 @@ test('v3: Charging a monster sets exact skip-count hit steps (e.g. 2x4 = 4 taps 
   assert.strictEqual(cdRes.hit, false);
   assert.strictEqual(cdRes.reason, 'cooldown');
 
-  // 4th tap MUST trigger Fancy Skill Finisher and defeat the monster!
+  // 3rd tap MUST trigger Fancy Skill Finisher at exact product 8 and defeat the monster!
   state.hero.hitCooldown = 0;
   const fin = E.performManualHit(state);
   assert.strictEqual(fin.hit, true);
@@ -307,8 +322,8 @@ test('Sparky evolves at total session-star milestones and reports next goal', ()
   assert.strictEqual(replay.petEvolved, false);
 });
 
-// ---------------- Boss Phases: Taunts, Shield Break by Skip-Count HIT & Phase 2 ----------------
-test('Boss Phases: Phase 1 skip-count combo shatters shield -> Phase 2 taunt; Phase 2 combo defeats Boss', () => {
+// ---------------- Boss Phases: Solo 3-Round Boss Duel, Arena Placement & Leash ----------------
+test('Boss Phases: Solo 3-round boss duel (Shield -> Armor -> Crown KO), never on edge Zone F', () => {
   const sb = createSandbox();
   sb.StarlightAssets = { get: () => null, getAnchor: () => ({ cx: 0.5, footY: 0.9 }), getWhiteFlash: () => null };
   sb.StarlightAudio = {
@@ -324,58 +339,73 @@ test('Boss Phases: Phase 1 skip-count combo shatters shield -> Phase 2 taunt; Ph
   const E = sb.StarlightEntities;
   const M = sb.StarlightMath;
   const MS = sb.StarlightMissions;
+
+  // Stage 5 Boss zone must never land on edge Zone F across repeated shuffles
+  for (let trial = 0; trial < 20; trial++) {
+    const ms = MS.createMissionState(2);
+    const bossZ = ms.zones.find((z) => z.stageIndex === 4);
+    assert.ok(bossZ && bossZ.id !== 'F', `Stage 5 boss zone must avoid edge Zone F (got ${bossZ && bossZ.id})`);
+  }
+
   const state = E.createGameState(2); // Session ×2
 
-  // Spawn Stage 5 Boss squad
+  // Spawn Stage 5 Solo Boss Duel (1 boss, no distracting minions)
   const bossZone = state.mission.zones[0];
   E.spawnStageSquad(state, bossZone, MS.getWaveTemplate(4));
+  assert.strictEqual(state.monsters.length, 1, 'Stage 5 must be a clean solo boss duel');
   const boss = state.boss;
   assert.ok(boss && boss.isBoss && boss.alive, 'Stage 5 must spawn alive Boss');
-  assert.strictEqual(boss.bossPhase, 1, 'Boss must start in Phase 1');
-  assert.strictEqual(boss.shieldActive, true, 'Boss Phase 1 must start with Crystal Math Shield');
+  assert.strictEqual(boss.bossPhase, 1, 'Boss must start in Round 1');
+  assert.strictEqual(boss.bossMaxPhases, 3, 'Boss must have 3 rounds');
+  assert.strictEqual(boss.shieldActive, true, 'Boss Round 1 must start with Crystal Math Shield');
   assert.ok(boss.taunt && boss.taunt.text.length > 0, 'Boss must show an opening taunt');
 
-  // Phase 1 Encounter: 2 × 3 = 6 -> 3 skip-count taps (+2 each) to shatter shield!
-  const p1 = M.generateSessionProblem(2, 3);
-  E.chargeMonsterEncounter(state, boss, p1, { speedCrit: false });
+  // Round 1: 2 × 3 = 6 -> 3 snappy hits shatter Shield -> Round 2
+  E.chargeMonsterEncounter(state, boss, M.generateSessionProblem(2, 3), { speedCrit: false });
   assert.strictEqual(boss.hitsTotal, 3);
-
-  state.hero.hitCooldown = 0;
-  const h1 = E.performManualHit(state);
-  assert.strictEqual(h1.hit, true);
-  assert.strictEqual(h1.isFinisher, false);
-  assert.strictEqual(boss.shieldActive, true, 'Shield stays intact until final Phase 1 break hit');
-
-  state.hero.hitCooldown = 0;
-  E.performManualHit(state);
-
-  // 3rd tap shatters Crystal Shield and transitions Boss to Phase 2 (Boss stays alive at 50% HP!)
-  state.hero.hitCooldown = 0;
-  const brk = E.performManualHit(state);
-  assert.strictEqual(brk.hit, true);
-  assert.strictEqual(brk.isFinisher, true);
-  assert.strictEqual(brk.phaseTransition, true, 'Phase 1 finisher must trigger phaseTransition');
-  assert.strictEqual(brk.newPhase, 2);
-  assert.strictEqual(boss.bossPhase, 2);
-  assert.strictEqual(boss.shieldActive, false, 'Shield must be shattered in Phase 2');
-  assert.strictEqual(boss.alive, true, 'Boss must survive into Phase 2');
-  assert.strictEqual(boss.charged, false, 'Boss must reset charge for Phase 2 encounter');
-  assert.ok(boss.taunt && boss.taunt.text.length > 0, 'Boss must show a Phase 2 taunt');
-
-  // Phase 2 Encounter: 2 × 4 = 8 -> 4 skip-count taps (+2 each) defeats Boss!
-  const p2 = M.generateSessionProblem(2, 4);
-  E.chargeMonsterEncounter(state, boss, p2, { speedCrit: true });
-  for (let i = 0; i < 3; i++) {
+  for (let i = 0; i < 2; i++) {
     state.hero.hitCooldown = 0;
-    const step = E.performManualHit(state);
-    assert.strictEqual(step.isFinisher, false);
+    const h = E.performManualHit(state);
+    assert.strictEqual(h.isFinisher, false);
+    assert.strictEqual(boss.shieldActive, true);
+  }
+  state.hero.hitCooldown = 0;
+  const brk1 = E.performManualHit(state);
+  assert.strictEqual(brk1.isFinisher, true);
+  assert.strictEqual(brk1.phaseTransition, true);
+  assert.strictEqual(brk1.newPhase, 2);
+  assert.strictEqual(boss.bossPhase, 2);
+  assert.strictEqual(boss.shieldActive, false);
+  assert.strictEqual(boss.alive, true);
+
+  // Round 2: 2 × 4 = 8 -> 3 snappy hits crack Armor -> Round 3
+  E.chargeMonsterEncounter(state, boss, M.generateSessionProblem(2, 4), { speedCrit: false });
+  assert.strictEqual(boss.hitsTotal, 3);
+  for (let i = 0; i < 2; i++) {
+    state.hero.hitCooldown = 0;
+    assert.strictEqual(E.performManualHit(state).isFinisher, false);
+  }
+  state.hero.hitCooldown = 0;
+  const brk2 = E.performManualHit(state);
+  assert.strictEqual(brk2.isFinisher, true);
+  assert.strictEqual(brk2.phaseTransition, true);
+  assert.strictEqual(brk2.newPhase, 3);
+  assert.strictEqual(boss.bossPhase, 3);
+  assert.strictEqual(boss.alive, true);
+
+  // Round 3: 2 × 7 = 14 -> 3 snappy hits defeat Boss!
+  E.chargeMonsterEncounter(state, boss, M.generateSessionProblem(2, 7), { speedCrit: true });
+  assert.strictEqual(boss.hitsTotal, 3);
+  for (let i = 0; i < 2; i++) {
+    state.hero.hitCooldown = 0;
+    assert.strictEqual(E.performManualHit(state).isFinisher, false);
     assert.strictEqual(boss.alive, true);
   }
   state.hero.hitCooldown = 0;
   const ko = E.performManualHit(state);
   assert.strictEqual(ko.isFinisher, true);
-  assert.strictEqual(ko.bossDefeated, true, 'Phase 2 finisher must mark bossDefeated');
-  assert.strictEqual(boss.alive, false, 'Boss must be defeated after Phase 2 finisher');
+  assert.strictEqual(ko.bossDefeated, true, 'Round 3 finisher must mark bossDefeated');
+  assert.strictEqual(boss.alive, false, 'Boss must be defeated after Round 3 finisher');
 });
 
 // ---------------- Bridge Crossing & Diagonal Glide Regression ----------------
@@ -449,10 +479,10 @@ test('Storage Versioning: default v2 schema, legacy migration, export/import, sa
   loadScript(sb1, 'js/storage.js');
   const S1 = sb1.StarlightStorage;
   assert.strictEqual(S1.STORAGE_KEY, 'starlight_save_v1');
-  assert.strictEqual(S1.SCHEMA_VERSION, 2);
+  assert.strictEqual(S1.SCHEMA_VERSION, 3);
 
   const def = S1.getSave();
-  assert.strictEqual(def.schemaVersion, 2);
+  assert.strictEqual(def.schemaVersion, 3);
   assert.deepStrictEqual(
     JSON.parse(JSON.stringify(def.hero)),
     { name: 'Star Knight', level: 1, xp: 0, xpNext: 100, coins: 0, starCards: 0 }
@@ -477,7 +507,7 @@ test('Storage Versioning: default v2 schema, legacy migration, export/import, sa
   loadScript(sb2, 'js/storage.js');
   const S2 = sb2.StarlightStorage;
   const migrated = S2.getSave();
-  assert.strictEqual(migrated.schemaVersion, 2);
+  assert.strictEqual(migrated.schemaVersion, 3);
   assert.strictEqual(migrated.math.mastery.x2.correct, 8);
   assert.strictEqual(migrated.math.mastery.x2.stars, 2);
   assert.strictEqual(migrated.math.sessions.activeSession, 3);
@@ -675,12 +705,12 @@ test('Storage Hardening: strict session keys, updateSection draft mutation, futu
 
   // 4. Future-version save in localStorage must never be overwritten by loadSave() or saveNow()
   const sbFuture = createSandbox();
-  const futureRaw = JSON.stringify({ schemaVersion: 3, hero: { coins: 999 } });
+  const futureRaw = JSON.stringify({ schemaVersion: 4, hero: { coins: 999 } });
   sbFuture.localStorage.setItem('starlight_save_v1', futureRaw);
   sbFuture.localStorage.setItem('starlight_session_progress_v2', JSON.stringify({ activeSession: 4 }));
   loadScript(sbFuture, 'js/storage.js');
   const SF = sbFuture.StarlightStorage;
-  assert.strictEqual(SF.getSave().schemaVersion, 2, 'In-memory fallback should be safe v2');
+  assert.strictEqual(SF.getSave().schemaVersion, 3, 'In-memory fallback should be safe v3');
   SF.updateHero({ coins: 5 });
   assert.strictEqual(SF.saveNow(), false, 'Write lock must prevent overwriting newer schemaVersion in localStorage');
   assert.strictEqual(
@@ -1262,13 +1292,16 @@ test('Division Reverse Quests: Mastery-gated unlock, ÷M problem/hint generation
   assert.strictEqual(clueRes.clue.op, '÷');
   assert.strictEqual(clueRes.clue.answer, clueRes.targetZone.number);
 
-  // 4. Division combat charges exact quotient hits (step = 1, hitsTotal = 4)
+  // 4. Division combat charges capped 1–3 snappy hits (12 ÷ 3 = 4 -> 3 hits ending at 4)
   const st = E.createGameState(3, 'windmill_meadow', 'divide');
   const mon = st.monsters[0];
   E.chargeMonsterEncounter(st, mon, dp, { speedCrit: false });
   assert.strictEqual(mon.stepValue, 1);
-  assert.strictEqual(mon.hitsTotal, 4);
+  assert.strictEqual(mon.hitsTotal, 3);
+  assert.strictEqual(mon.targetValue, 4);
   assert.strictEqual(mon.questionLabel, '12 ÷ 3 = 4');
+  assert.strictEqual(dp.choices.length, 4, 'Division must offer 4 unique choices');
+  assert.strictEqual(new Set(dp.choices).size, 4);
 });
 
 // ---------------- Phase 5: Printable Certificate & Complete Sticker Album ----------------
@@ -1398,6 +1431,18 @@ test('Biome Unlock Progression: mastery stars unlock maps earlier (Map 4 at 6 st
   M.setUnlockAll(true);
   assert.strictEqual(M.isBiomeUnlocked('crystal_cave'), true, 'Unlock All unlocks Map 4');
   assert.strictEqual(M.isBiomeUnlocked('dragon_castle'), true, 'Unlock All unlocks Map 5');
+
+  // Next Map routing: clearing ×1 on Meadow advances straight into Map 2 (Arctic Pairs)
+  const d1 = M.getRecommendedNextDestination(1, 'windmill_meadow');
+  assert.strictEqual(d1.biomeId, 'arctic_pairs');
+  assert.strictEqual(d1.multiplier, 2);
+  assert.strictEqual(d1.isNewMap, true);
+
+  // Clearing ×5 on Dragon Castle stays in Dragon Castle for ×6 with isNewMap === false
+  const d5 = M.getRecommendedNextDestination(5, 'dragon_castle');
+  assert.strictEqual(d5.biomeId, 'dragon_castle');
+  assert.strictEqual(d5.multiplier, 6);
+  assert.strictEqual(d5.isNewMap, false);
 });
 
 // ---------------- Playtest UX Polish: Owl Sage Tap-Only & Big Map ----------------
@@ -1553,14 +1598,14 @@ test('Map-Unlocked Action Skills (Option A): Progressive map unlocks, Dev overri
     assert.strictEqual(E.isSkillUnlocked(sk.id, st1), true, `Dev unlock must unlock ${sk.id}`);
   });
 
-  // Charge monster in Session ×2 with 2 × 5 = 10 -> 5 skip-count hits (+2 each)
+  // Charge monster in Session ×2 with 2 × 5 = 10 -> capped at 3 snappy hits
   const st2 = E.createGameState(2, 'arctic_pairs');
   const mob = st2.monsters[0];
   const prob = M.generateSessionProblem(2, 5);
   E.chargeMonsterEncounter(st2, mob, prob, { speedCrit: false });
-  assert.strictEqual(mob.hitsTotal, 5);
+  assert.strictEqual(mob.hitsTotal, 3);
 
-  // Frost Dash -> +1 skip-count hit & triggers cooldown
+  // Frost Dash -> +1 hit (1/3) & triggers cooldown
   const rFrost = E.performActionSkill(st2, 'frost_dash');
   assert.strictEqual(rFrost.ok, true);
   assert.strictEqual(rFrost.hitsDone, 1);
@@ -1569,19 +1614,21 @@ test('Map-Unlocked Action Skills (Option A): Progressive map unlocks, Dev overri
   assert.strictEqual(rCd.ok, false);
   assert.strictEqual(rCd.reason, 'cooldown');
 
-  // Star Whirlwind -> +1 hit (now 2/5), Prism Beam -> +1 hit (now 3/5)
-  const rSpin = E.performActionSkill(st2, 'star_whirlwind');
-  assert.strictEqual(rSpin.ok, true);
-  assert.strictEqual(rSpin.hitsDone, 2);
-  const rBeam = E.performActionSkill(st2, 'prism_beam');
-  assert.strictEqual(rBeam.ok, true);
-  assert.strictEqual(rBeam.hitsDone, 3);
-
-  // Dragon Meteor deals DOUBLE hit (+2 -> 5/5 -> Finisher & KO!)
+  // Dragon Meteor deals DOUBLE hit (+2 -> 3/3 -> Finisher & KO!)
   const rMeteor = E.performActionSkill(st2, 'dragon_meteor');
   assert.strictEqual(rMeteor.ok, true);
-  assert.strictEqual(rMeteor.isFinisher, true, 'Dragon Meteor +2 hits must finish 3/5 -> 5/5 monster');
+  assert.strictEqual(rMeteor.isFinisher, true, 'Dragon Meteor +2 hits must finish 1/3 -> 3/3 monster');
   assert.strictEqual(mob.alive, false);
+
+  // Star Whirlwind & Prism Beam also land hits cleanly on the second monster
+  const mob2 = st2.monsters[1];
+  E.chargeMonsterEncounter(st2, mob2, M.generateSessionProblem(2, 3), { speedCrit: false });
+  const rSpin = E.performActionSkill(st2, 'star_whirlwind');
+  assert.strictEqual(rSpin.ok, true);
+  assert.strictEqual(rSpin.hitsDone, 1);
+  const rBeam = E.performActionSkill(st2, 'prism_beam');
+  assert.strictEqual(rBeam.ok, true);
+  assert.strictEqual(rBeam.hitsDone, 2);
 });
 
 test('Auto-Routing, Wings, Fantasy Pets (Dino/Unicorn/Solar Dragon), Pet Battle Assist & Owl Fireworks', () => {
@@ -1644,11 +1691,11 @@ test('Auto-Routing, Wings, Fantasy Pets (Dino/Unicorn/Solar Dragon), Pet Battle 
   assert.strictEqual(petRes.petName, 'Stardust');
   assert.ok(sfxLog.includes('chirp'), 'Tap-to-Pet must chirp');
 
-  // 3. Verify Owl Fireworks, Wings tab, and BGM toggle exist in HTML
+  // 3. Verify Owl Fireworks, consolidated 5-tab Coin Shop, and BGM toggle exist in HTML
   const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
   assert.ok(html.includes('id="practiceFireworksCanvas"'), 'Practice fireworks canvas must exist');
   assert.ok(html.includes('id="practiceStarsTrack"'), 'Practice 5-star track must exist');
-  assert.ok(html.includes('data-shop-cat="wing"'), 'Coin Shop Wings tab must exist');
+  assert.ok(html.includes('data-shop-group="style"'), 'Consolidated Hero Style shop tab must exist');
   assert.ok(html.includes('id="bgmBtn"'), 'HUD BGM toggle button must exist');
 });
 
@@ -1707,18 +1754,36 @@ test('Equipment progression: gear tiers affect gameplay, first upgrade affordabl
   assert.ok(Math.abs(st.hero.speed - 0.105) < 1e-9, 'Resetting boots returns live speed to base');
   // Re-equip Tier 1 sword for remaining checks
   Shop.buyItem('sword_meadow', 'sword');
-  // Sword never skips skip-count taps
+  // Sword never skips math hits (same hitsTotal with starter sword vs Tier 1 sword)
   const mob = st.monsters[0];
   const prob = M.generateSessionProblem(1, 4);
+  Shop.equipItem('sword', 'default');
   E.chargeMonsterEncounter(st, mob, prob, {});
-  assert.strictEqual(mob.hitsTotal, prob.answer / mob.stepValue, 'Sword power must not reduce math taps');
+  const starterHits = mob.hitsTotal;
+  Shop.equipItem('sword', 'sword_meadow');
+  E.chargeMonsterEncounter(st, mob, prob, {});
+  assert.strictEqual(mob.hitsTotal, starterHits, 'Sword power must not reduce math taps');
   // Higher-tier gear locked until its map explored
   assert.strictEqual(Shop.buyItem('shield_castle', 'shield').ok, false, 'Castle gear locked before Dragon Castle');
-  // HTML gear tabs & WASD/F8 debug non-clash
+  // HTML consolidated 5-tab shop, non-farmable chest, hidden F9 Dev hint, & WASD/F8 non-clash
   const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
-  ['shield','boots','armour'].forEach(c => assert.ok(html.includes(`data-shop-cat="${c}"`), c + ' tab'));
+  ['gear','style','pets','sticker','consumable'].forEach(g => assert.ok(html.includes(`data-shop-group="${g}"`), g + ' shop tab'));
+  assert.ok(!html.includes('F9 Dev'), 'Controls hint must not advertise F9 Dev to kids');
   assert.ok(html.includes('id="hudGearPill"'), 'Live HUD gear pill must exist');
   assert.ok(html.includes('(Key: F8)'), 'Debug overlay shortcut must be F8, not D');
+
+  // Island Bonus Chest is once-per-run (no 45s farmable respawn!)
+  E.openIslandChest(st, false);
+  assert.strictEqual(st.chest.opened, true);
+  assert.strictEqual(st.chest.respawnTimer, 0, 'Opened chest must not start a farmable respawn timer');
+  E.update(st, 60, { moveX: 0, moveY: 0 }, {});
+  assert.strictEqual(st.chest.opened, true, 'Chest must stay opened for the rest of the run');
+
+  // Gear summary immediately reflects single-slot upgrade (upgradedSlots & avgTier > 0)
+  Shop.resetShopItems();
+  Shop.buyItem('sword_meadow', 'sword');
+  assert.strictEqual(Shop.getGearStats().upgradedSlots, 1, 'Buying 1 sword must immediately report 1/4 upgraded slots');
+  assert.ok(Shop.getGearStats().avgTier > 0, 'Buying 1 sword must immediately increase avgTier > 0');
   const mainJs = fs.readFileSync(path.join(root, 'js/main.js'), 'utf8');
   assert.ok(!mainJs.includes('dHoldMoving'), 'D key must move right immediately without hold hack');
   assert.ok(mainJs.includes("keys['d'] || keys['arrowright']"), 'D key must directly drive rightward WASD movement');
@@ -1730,7 +1795,7 @@ test('Equipment progression: gear tiers affect gameplay, first upgrade affordabl
   });
 });
 
-test('Save v2 migration: v1 save gains equipment slots and keeps progress', () => {
+test('Save v3 migration & Local Kid Profiles: v1/v2 saves migrate cleanly, profiles isolate progress & tutorial defaults', () => {
   const sb = createSandbox();
   sb.localStorage.setItem('starlight_save_v1', JSON.stringify({
     schemaVersion: 1,
@@ -1739,14 +1804,37 @@ test('Save v2 migration: v1 save gains equipment slots and keeps progress', () =
     shop: { owned: ['sword_frost'], equipped: { sword: 'sword_frost', cape: 'default', hat: 'default', wing: 'default', pet: 'pet_dragon', sparky: 'default' }, consumables: { fiftyFifty: 1 } },
   }));
   loadScript(sb, 'js/storage.js');
-  const save = sb.StarlightStorage.getSave();
-  assert.strictEqual(save.schemaVersion, 2);
+  const S = sb.StarlightStorage;
+  const save = S.getSave();
+  assert.strictEqual(save.schemaVersion, 3);
   assert.strictEqual(save.hero.coins, 77);
   assert.strictEqual(save.shop.equipped.sword, 'sword_frost');
   assert.strictEqual(save.shop.equipped.shield, 'default');
   assert.strictEqual(save.shop.equipped.boots, 'default');
   assert.strictEqual(save.shop.equipped.armour, 'default');
-  assert.strictEqual(JSON.parse(sb.localStorage.getItem('starlight_save_v1')).schemaVersion, 2, 'Migrated save persisted');
+  assert.strictEqual(save.profile.tutorialDone, true, 'Returning players with progress skip beginner tutorial');
+  assert.strictEqual(JSON.parse(sb.localStorage.getItem('starlight_save_v1')).schemaVersion, 3, 'Migrated save persisted');
+
+  // Switch to Player 2 -> fresh isolated save with beginner tutorial enabled!
+  const sw2 = S.switchProfile(2);
+  assert.strictEqual(sw2.ok, true);
+  assert.strictEqual(S.getActiveProfileId(), 2);
+  assert.strictEqual(S.getSave().hero.coins, 0, 'Slot 2 starts fresh');
+  assert.strictEqual(S.getSave().profile.tutorialDone, false, 'New player slot shows 3-step tutorial');
+  S.updateHero({ name: 'Mia', coins: 35 });
+  S.updateSection('profile', { avatar: '🦄' });
+
+  // Switch back to Player 1 -> Eeson's progress intact!
+  S.switchProfile(1);
+  assert.strictEqual(S.getSave().hero.name, 'Eeson');
+  assert.strictEqual(S.getSave().hero.coins, 77);
+
+  const list = S.listProfiles();
+  assert.strictEqual(list.length, 3);
+  assert.strictEqual(list[0].name, 'Eeson');
+  assert.strictEqual(list[1].name, 'Mia');
+  assert.strictEqual(list[1].avatar, '🦄');
+  assert.strictEqual(list[1].coins, 35);
 });
 
 test('Asset & PWA budget guard: compressed WebP sprites (<80KB), no stray PNGs, CORE_PRECACHE <2MB', () => {

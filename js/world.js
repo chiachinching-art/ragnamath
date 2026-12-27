@@ -42,12 +42,12 @@ window.StarlightWorld = (function () {
         peakZ: 0.22,
         duration: 1.25,
       },
-      riverIsland: { cx: 0.59, cy: 0.20, rx: 0.068, ry: 0.058 },
+      riverIsland: { cx: 0.59, cy: 0.20, rx: 0.060, ry: 0.050 },
       islandReturnPad: {
         x: 0.63,
-        y: 0.23,
+        y: 0.22,
         radius: 0.032,
-        target: { x: 0.67, y: 0.37 },
+        target: { x: 0.65, y: 0.40 },
         label: 'HOP BACK ⤵',
         popup: 'HOP BACK! ✨',
       },
@@ -59,15 +59,15 @@ window.StarlightWorld = (function () {
       { id: 'C', name: 'Windmill Path', x: 0.35, y: 0.44, radius: 0.056 },
       { id: 'D', name: 'Flower Meadow', x: 0.23, y: 0.80, radius: 0.056 },
       { id: 'E', name: 'Stone Trail', x: 0.76, y: 0.77, radius: 0.056 },
-      { id: 'F', name: 'Bridge Overlook', x: 0.86, y: 0.19, radius: 0.056 },
+      { id: 'F', name: 'Bridge Overlook', x: 0.84, y: 0.21, radius: 0.056 },
     ],
     solidPolygons: [
       {
         label: 'WINDMILL SOLID',
         points: [
           { x: 0.09, y: 0.00 },
-          { x: 0.42, y: 0.00 },
-          { x: 0.42, y: 0.31 },
+          { x: 0.41, y: 0.00 },
+          { x: 0.41, y: 0.31 },
           { x: 0.34, y: 0.31 },
           { x: 0.33, y: 0.27 },
           { x: 0.26, y: 0.27 },
@@ -81,18 +81,22 @@ window.StarlightWorld = (function () {
       {
         label: 'RIVER WATER',
         points: [
-          { x: 0.28, y: 0.00 },
-          { x: 0.51, y: 0.00 },
-          { x: 0.69, y: 0.14 },
-          { x: 0.71, y: 0.22 },
-          { x: 0.80, y: 0.35 },
-          { x: 0.92, y: 0.41 },
+          { x: 0.30, y: 0.00 },
+          { x: 0.52, y: 0.00 },
+          { x: 0.65, y: 0.10 },
+          { x: 0.71, y: 0.17 },
+          { x: 0.74, y: 0.25 },
+          { x: 0.78, y: 0.32 },
+          { x: 0.85, y: 0.38 },
+          { x: 0.95, y: 0.43 },
           { x: 1.00, y: 0.45 },
           { x: 1.00, y: 0.62 },
-          { x: 0.81, y: 0.50 },
-          { x: 0.66, y: 0.43 },
-          { x: 0.56, y: 0.31 },
-          { x: 0.38, y: 0.13 },
+          { x: 0.84, y: 0.54 },
+          { x: 0.69, y: 0.45 },
+          { x: 0.60, y: 0.36 },
+          { x: 0.49, y: 0.28 },
+          { x: 0.47, y: 0.20 },
+          { x: 0.39, y: 0.11 },
         ],
       },
     ],
@@ -100,10 +104,10 @@ window.StarlightWorld = (function () {
       {
         label: 'BRIDGE WALKABLE',
         points: [
-          { x: 0.57, y: 0.37 },
-          { x: 0.76, y: 0.20 },
-          { x: 0.85, y: 0.31 },
-          { x: 0.66, y: 0.47 },
+          { x: 0.59, y: 0.38 },
+          { x: 0.75, y: 0.24 },
+          { x: 0.81, y: 0.34 },
+          { x: 0.65, y: 0.46 },
         ],
       },
     ],
@@ -130,19 +134,19 @@ window.StarlightWorld = (function () {
   const fireflies = [];
   let ambientTime = 0;
 
-  // Camera state (starts at 1.95x zoomed-in exploration scale!)
+  // Camera state (balanced exploration zoom with HUD-safe framing)
   const camera = {
     cx: activeBiome.landmarks.heroSpawn.x,
     cy: activeBiome.landmarks.heroSpawn.y,
     lookOffX: 0,
     lookOffY: 0,
-    zoom: 1.95,
+    zoom: 1.58,
     shakeTime: 0,
     shakeMag: 0,
     viewX: 0,
     viewY: 0,
-    mapW: 2496,
-    mapH: 1404,
+    mapW: 2022,
+    mapH: 1138,
     canvasW: 1280,
     canvasH: 720,
   };
@@ -237,7 +241,7 @@ window.StarlightWorld = (function () {
     return false;
   }
 
-  function isWalkable(px, py) {
+  function isPointWalkable(px, py) {
     if (px < 0.03 || px > 0.97 || py < 0.04 || py > 0.96) return false;
     const solids = activeBiome.solidPolygons || [];
     for (let i = 0; i < solids.length; i++) {
@@ -249,8 +253,25 @@ window.StarlightWorld = (function () {
     return true;
   }
 
-  function resolveMovement(curX, curY, nextX, nextY) {
-    if (isWalkable(nextX, nextY)) {
+  function isWalkable(px, py, radius = 0) {
+    if (!isPointWalkable(px, py)) return false;
+    if (!radius || radius <= 0) return true;
+    const rx = radius;
+    const ry = radius * 1.15;
+    for (let i = 0; i < 8; i++) {
+      const a = (i * Math.PI) / 4;
+      if (!isPointWalkable(px + Math.cos(a) * rx, py + Math.sin(a) * ry)) return false;
+    }
+    return true;
+  }
+
+  function resolveMovement(curX, curY, nextX, nextY, radius = 0) {
+    // Use footprint radius when starting from a clear spot; if already touching a bank edge,
+    // allow point-walkable escape so the hero can never get wedged on riverbanks or fences.
+    const effRadius = radius > 0 && isWalkable(curX, curY, radius) ? radius : 0;
+    const check = (x, y) => isWalkable(x, y, effRadius);
+
+    if (check(nextX, nextY)) {
       return { x: nextX, y: nextY, blocked: false };
     }
 
@@ -259,7 +280,7 @@ window.StarlightWorld = (function () {
     const step = Math.hypot(dx, dy);
     if (step > 1e-7) {
       const baseAng = Math.atan2(dy, dx);
-      const slideAngles = [0.26, 0.52, 0.78, 1.05, 1.28];
+      const slideAngles = [0.20, 0.42, 0.66, 0.92, 1.16, 1.38];
       for (let i = 0; i < slideAngles.length; i++) {
         const off = slideAngles[i];
         const slideStep = step * Math.cos(off);
@@ -267,8 +288,8 @@ window.StarlightWorld = (function () {
         const ay = curY + Math.sin(baseAng + off) * slideStep;
         const bx = curX + Math.cos(baseAng - off) * slideStep;
         const by = curY + Math.sin(baseAng - off) * slideStep;
-        const okA = isWalkable(ax, ay);
-        const okB = isWalkable(bx, by);
+        const okA = check(ax, ay);
+        const okB = check(bx, by);
         if (okA && !okB) return { x: ax, y: ay, blocked: true };
         if (okB && !okA) return { x: bx, y: by, blocked: true };
         if (okA && okB) {
@@ -279,14 +300,20 @@ window.StarlightWorld = (function () {
       }
     }
 
-    const canX = Math.abs(dx) > 1e-7 && isWalkable(nextX, curY);
-    const canY = Math.abs(dy) > 1e-7 && isWalkable(curX, nextY);
+    const canX = Math.abs(dx) > 1e-7 && check(nextX, curY);
+    const canY = Math.abs(dy) > 1e-7 && check(curX, nextY);
     if (canX && !canY) return { x: nextX, y: curY, blocked: true };
     if (canY && !canX) return { x: curX, y: nextY, blocked: true };
     if (canX && canY) {
       return Math.abs(dx) >= Math.abs(dy)
         ? { x: nextX, y: curY, blocked: true }
         : { x: curX, y: nextY, blocked: true };
+    }
+
+    // Gentle unstuck rescue if an entity was somehow pushed inside blocked terrain
+    if (!isPointWalkable(curX, curY)) {
+      const rescue = findNearestWalkable(curX, curY);
+      if (rescue) return { x: rescue.x, y: rescue.y, blocked: true };
     }
     return { x: curX, y: curY, blocked: true };
   }
@@ -310,13 +337,13 @@ window.StarlightWorld = (function () {
     const screenAspect = canvasW / Math.max(1, canvasH);
     let desiredZoom;
     if (canvasH < 460) {
-      desiredZoom = screenAspect > 2.1 ? 1.28 : 1.45;
+      desiredZoom = screenAspect > 2.1 ? 1.16 : 1.28;
     } else if (canvasW < 920 || canvasH < 560) {
-      desiredZoom = 1.65;
+      desiredZoom = 1.42;
     } else {
-      desiredZoom = 1.9;
+      desiredZoom = 1.58;
     }
-    camera.zoom += (desiredZoom - camera.zoom) * Math.min(1, rawDt * 6);
+    camera.zoom += (desiredZoom - camera.zoom) * Math.min(1, rawDt * 7);
 
     let baseW, baseH;
     if (screenAspect >= MAP_ASPECT) {
@@ -330,24 +357,29 @@ window.StarlightWorld = (function () {
     camera.mapW = baseW * camera.zoom;
     camera.mapH = baseH * camera.zoom;
 
-    const lookLerp = Math.min(1, rawDt * 2.0);
-    camera.lookOffX += (lookX * 0.03 - camera.lookOffX) * lookLerp;
-    camera.lookOffY += (lookY * 0.022 - camera.lookOffY) * lookLerp;
-
-    const goalX = targetX + camera.lookOffX;
-    const goalY = targetY + camera.lookOffY;
-
-    const followLerp = Math.min(1, rawDt * 3.6);
-    camera.cx += (goalX - camera.cx) * followLerp;
-    camera.cy += (goalY - camera.cy) * followLerp;
-
     const halfVisX = (canvasW * 0.5) / camera.mapW;
     const halfVisY = (canvasH * 0.5) / camera.mapH;
+
+    const lookLerp = Math.min(1, rawDt * 3.0);
+    camera.lookOffX += (lookX * 0.02 - camera.lookOffX) * lookLerp;
+    camera.lookOffY += (lookY * 0.015 - camera.lookOffY) * lookLerp;
+
+    // Clamp target center directly so reversing away from map edges never has dead-zone lag
+    const rawGoalX = targetX + camera.lookOffX;
+    const rawGoalY = targetY + camera.lookOffY - 0.012;
+    const goalX = halfVisX >= 0.5 ? 0.5 : Math.max(halfVisX, Math.min(1 - halfVisX, rawGoalX));
+    const goalY = halfVisY >= 0.5 ? 0.5 : Math.max(halfVisY, Math.min(1 - halfVisY, rawGoalY));
+
+    const followLerp = Math.min(1, rawDt * 6.5);
+    camera.cx += (goalX - camera.cx) * followLerp;
+    camera.cy += (goalY - camera.cy) * followLerp;
 
     const clampedCx =
       halfVisX >= 0.5 ? 0.5 : Math.max(halfVisX, Math.min(1 - halfVisX, camera.cx));
     const clampedCy =
       halfVisY >= 0.5 ? 0.5 : Math.max(halfVisY, Math.min(1 - halfVisY, camera.cy));
+    camera.cx = clampedCx;
+    camera.cy = clampedCy;
 
     let shakeX = 0;
     let shakeY = 0;
@@ -1012,6 +1044,150 @@ window.StarlightWorld = (function () {
     ctx.restore();
   }
 
+  // On-canvas quest guidance: points to active battle/boss target, OR shows directional
+  // edge signpost badges (#N) during Clue Hunt without ever spoiling the math answer!
+  function drawQuestArrow(ctx, mission, hero, monsters, time) {
+    if (!mission || !hero) return;
+    const w = camera.canvasW;
+    const h = camera.canvasH;
+    const compact = h < 500 || w < 860;
+    const padL = compact ? 112 : 148;
+    const padR = compact ? 156 : 216;
+    const padT = compact ? 86 : 112;
+    const padB = compact ? 92 : 122;
+
+    function drawEdgeBadge(targetX, targetY, label, bgColor, borderColor, textColor, pulseBoost) {
+      const sp = worldToScreen(targetX, targetY);
+      const onScreen =
+        sp.x >= padL && sp.x <= w - padR && sp.y >= padT && sp.y <= h - padB;
+      if (onScreen) return false;
+
+      const cx = w * 0.5;
+      const cy = h * 0.5;
+      const dx = sp.x - cx;
+      const dy = sp.y - cy;
+      const ang = Math.atan2(dy, dx);
+      const maxX = Math.max(40, (w - padL - padR) * 0.5);
+      const maxY = Math.max(40, (h - padT - padB) * 0.5);
+      const midX = (padL + (w - padR)) * 0.5;
+      const midY = (padT + (h - padB)) * 0.5;
+      const scaleEdge = Math.min(
+        Math.abs(dx) > 1e-4 ? maxX / Math.abs(dx) : 1e9,
+        Math.abs(dy) > 1e-4 ? maxY / Math.abs(dy) : 1e9
+      );
+      const pulse = 1 + Math.sin(time * (pulseBoost ? 6.5 : 4.0)) * (pulseBoost ? 0.08 : 0.04);
+      const ex = midX + dx * scaleEdge;
+      const ey = midY + dy * scaleEdge;
+
+      ctx.save();
+      ctx.translate(ex, ey);
+      ctx.scale(pulse, pulse);
+
+      // Directional triangle pointer
+      ctx.save();
+      ctx.rotate(ang);
+      ctx.fillStyle = bgColor;
+      ctx.strokeStyle = borderColor;
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.moveTo(26, 0);
+      ctx.lineTo(13, -8);
+      ctx.lineTo(13, 8);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+
+      // Pill body
+      ctx.font = `900 ${compact ? 11 : 13}px "Fredoka", "Trebuchet MS", sans-serif`;
+      const tw = ctx.measureText(label).width + (compact ? 16 : 20);
+      const th = compact ? 24 : 28;
+      ctx.fillStyle = bgColor;
+      ctx.strokeStyle = borderColor;
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.roundRect(-tw * 0.5, -th * 0.5, tw, th, 999);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = textColor;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(label, 0, 0.5);
+      ctx.restore();
+      return true;
+    }
+
+    if (mission.phase === 'battle') {
+      const alive = (monsters || []).filter((m) => m.alive);
+      let target = null;
+      let isBossTarget = false;
+      if (alive.length > 0) {
+        let best = alive[0];
+        let bestD = Math.hypot(best.x - hero.x, best.y - hero.y);
+        for (let i = 1; i < alive.length; i++) {
+          const d = Math.hypot(alive[i].x - hero.x, alive[i].y - hero.y);
+          if (alive[i].isBoss || d < bestD) {
+            best = alive[i];
+            bestD = d;
+            if (alive[i].isBoss) break;
+          }
+        }
+        target = best;
+        isBossTarget = !!best.isBoss;
+      } else {
+        target = (mission.zones || []).find((z) => z.id === mission.activeZoneId) || null;
+      }
+      if (!target) return;
+
+      const label = isBossTarget ? '👑 BOSS!' : '⚔️ BATTLE';
+      const drewEdge = drawEdgeBadge(
+        target.x,
+        target.y,
+        label,
+        isBossTarget ? '#ff5d9e' : '#ffcf33',
+        '#4c2309',
+        isBossTarget ? '#ffffff' : '#4a1f05',
+        true
+      );
+
+      // Even when target is on-screen, show a subtle golden foot compass if > 0.22 away
+      const distW = Math.hypot(target.x - hero.x, target.y - hero.y);
+      if (!drewEdge && distW > 0.22) {
+        const hp = worldToScreen(hero.x, hero.y);
+        const tp = worldToScreen(target.x, target.y);
+        const ang = Math.atan2(tp.y - hp.y, tp.x - hp.x);
+        const orbitR = (compact ? 40 : 52);
+        const bob = Math.sin(time * 6) * 4;
+        ctx.save();
+        ctx.translate(hp.x + Math.cos(ang) * (orbitR + bob), hp.y - 12 + Math.sin(ang) * (orbitR + bob));
+        ctx.rotate(ang);
+        ctx.fillStyle = '#ffe552';
+        ctx.strokeStyle = '#4c2309';
+        ctx.lineWidth = 2.6;
+        ctx.beginPath();
+        ctx.moveTo(12, 0);
+        ctx.lineTo(-7, -8);
+        ctx.lineTo(-4, 0);
+        ctx.lineTo(-7, 8);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      }
+      return;
+    }
+
+    if (mission.phase === 'clue' && Array.isArray(mission.zones)) {
+      // Show compact directional edge badges for off-screen unvisited signposts (#N)
+      // so kids solve the clue and immediately know which way to walk!
+      mission.zones.forEach((z) => {
+        if (z.state !== 'locked') return;
+        drawEdgeBadge(z.x, z.y, `#${z.number}`, '#9e5822', '#3f1c08', '#ffe985', false);
+      });
+    }
+  }
+
   return {
     get LANDMARKS() {
       return activeBiome.landmarks;
@@ -1035,11 +1211,13 @@ window.StarlightWorld = (function () {
     setBiome,
     getBiome,
     isWalkable,
+    findNearestWalkable,
     pointInIsland,
     pointInBridge,
     resolveMovement,
     findWalkablePath,
     drawAutoRoute,
+    drawQuestArrow,
     triggerShake,
     snapCamera,
     updateCamera,

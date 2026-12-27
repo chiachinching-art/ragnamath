@@ -16,7 +16,36 @@ window.StarlightUI = (function () {
   let activeMath = null;
   let activeSpellTab = 'quick';
   let activeAlbumFilter = 'all';
-  let activeShopCategory = 'sword';
+  let activeShopGroup = 'gear';
+  let activeShopCategory = 'all';
+  const SHOP_GROUPS = {
+    gear: {
+      cats: [
+        { id: 'all', label: 'All Gear' },
+        { id: 'sword', label: '⚔️ Swords' },
+        { id: 'shield', label: '🛡️ Shields' },
+        { id: 'boots', label: '👟 Boots' },
+        { id: 'armour', label: '🍃 Armour' },
+      ],
+    },
+    style: {
+      cats: [
+        { id: 'all', label: 'All Style' },
+        { id: 'cape', label: '🧥 Capes' },
+        { id: 'wing', label: '🪽 Wings' },
+        { id: 'hat', label: '👑 Hats' },
+      ],
+    },
+    pets: {
+      cats: [
+        { id: 'all', label: 'All Pets' },
+        { id: 'pet', label: '🐾 Pets' },
+        { id: 'sparky', label: '✨ Auras' },
+      ],
+    },
+    sticker: { cats: [{ id: 'sticker', label: '⭐ Stickers' }] },
+    consumable: { cats: [{ id: 'consumable', label: '🪄 Helpers' }] },
+  };
   let practiceState = null;
   let toastTimer = null;
   let resetConfirmTimer = null;
@@ -63,6 +92,17 @@ window.StarlightUI = (function () {
       hudLayer: document.getElementById('hudLayer'),
 
       hudLevelBadge: document.getElementById('hudLevelBadge'),
+      hudProfileBtn: document.getElementById('hudProfileBtn'),
+      tutorialCoachBanner: document.getElementById('tutorialCoachBanner'),
+      tutorialCoachText: document.getElementById('tutorialCoachText'),
+      tutorialCoachDismissBtn: document.getElementById('tutorialCoachDismissBtn'),
+      profileModal: document.getElementById('profileModal'),
+      closeProfileBtn: document.getElementById('closeProfileBtn'),
+      profileNameInput: document.getElementById('profileNameInput'),
+      profileAvatarRow: document.getElementById('profileAvatarRow'),
+      profileSlotsGrid: document.getElementById('profileSlotsGrid'),
+      replayTutorialBtn: document.getElementById('replayTutorialBtn'),
+      saveProfileDoneBtn: document.getElementById('saveProfileDoneBtn'),
       heroPortraitWrap: document.querySelector('.hero-portrait-wrap'),
       hudSessionPill: document.getElementById('hudSessionPill'),
       hpBarFill: document.getElementById('hpBarFill'),
@@ -144,6 +184,8 @@ window.StarlightUI = (function () {
       bigMapClueLine: document.getElementById('bigMapClueLine'),
       bigMapCanvas: document.getElementById('bigMapCanvas'),
       shopLoadoutBar: document.getElementById('shopLoadoutBar'),
+      shopSubFilterRow: document.getElementById('shopSubFilterRow'),
+      actionSkillsRack: document.getElementById('actionSkillsRack'),
       practiceFiftyFiftyBtn: document.getElementById('practiceFiftyFiftyBtn'),
       practiceFiftyFiftyCount: document.getElementById('practiceFiftyFiftyCount'),
       biomeSelectorRow: document.getElementById('biomeSelectorRow'),
@@ -309,8 +351,8 @@ window.StarlightUI = (function () {
     };
   }
 
-  /* ---------- Visual Hint Diagram Renderer (Strategy + Visual Array + Flip Trick) ---------- */
-  function appendArrayAndCommutative(container, hint) {
+  /* ---------- Visual Hint Diagram Renderer (Scaffolded Strategy + Array + Flip Trick) ---------- */
+  function appendArrayAndCommutative(container, hint, revealAnswer) {
     if (!hint) return;
     if (hint.array && hint.array.rows >= 2 && hint.array.rows <= 6 && hint.array.cols >= 2 && hint.array.cols <= 9) {
       const wrap = document.createElement('div');
@@ -321,7 +363,9 @@ window.StarlightUI = (function () {
         for (let c = 0; c < hint.array.cols; c++) {
           dots += '<span class="hv-array-dot"></span>';
         }
-        rowsHtml += `<div class="hv-array-row">${dots}<span class="hv-array-cum">${(r + 1) * hint.array.cols}</span></div>`;
+        const isLast = r === hint.array.rows - 1;
+        const cumLabel = !revealAnswer && isLast ? '?' : String((r + 1) * hint.array.cols);
+        rowsHtml += `<div class="hv-array-row">${dots}<span class="hv-array-cum">${cumLabel}</span></div>`;
       }
       wrap.innerHTML = `<div class="hv-array-label">${hint.array.rows} rows × ${hint.array.cols}:</div><div class="hv-array-grid">${rowsHtml}</div>`;
       container.appendChild(wrap);
@@ -334,14 +378,15 @@ window.StarlightUI = (function () {
     }
   }
 
-  function renderHintVisual(container, hint) {
+  function renderHintVisual(container, hint, revealAnswer = false) {
     container.innerHTML = '';
     if (!hint) return;
+    const ansSlot = revealAnswer ? String(hint.answer) : '?';
 
     if (hint.type === 'x0') {
       container.innerHTML = `
-        <div class="hv-bubble">✨ Empty Basket → <strong>0</strong> ✨</div>
-        <div class="hv-tile hv-tile-zero">0</div>
+        <div class="hv-bubble">✨ Empty Basket → <strong>${ansSlot}</strong> ✨</div>
+        <div class="hv-tile hv-tile-zero">${ansSlot}</div>
       `;
       return;
     }
@@ -352,10 +397,10 @@ window.StarlightUI = (function () {
           <span class="hv-tile">${hint.n}</span>
           <span>🪞</span>
           <span>→</span>
-          <span class="hv-tile" style="background:#fff6be">${hint.n}</span>
+          <span class="hv-tile" style="background:#fff6be">${ansSlot}</span>
         </div>
       `;
-      appendArrayAndCommutative(container, hint);
+      appendArrayAndCommutative(container, hint, revealAnswer);
       return;
     }
 
@@ -366,9 +411,9 @@ window.StarlightUI = (function () {
         <strong style="font-size:20px">+</strong>
         <div class="hv-basket"><div class="hv-basket-icons">${apples}</div><div class="hv-basket-num">${hint.n}</div></div>
         <strong style="font-size:20px">=</strong>
-        <div class="hv-tile" style="background:#ffe787">${hint.answer}</div>
+        <div class="hv-tile" style="background:#ffe787">${ansSlot}</div>
       `;
-      appendArrayAndCommutative(container, hint);
+      appendArrayAndCommutative(container, hint, revealAnswer);
       return;
     }
 
@@ -381,19 +426,21 @@ window.StarlightUI = (function () {
         <strong>+</strong>
         <div class="hv-star-group"><div class="hv-basket-icons">${stars}</div><div class="hv-basket-num">${hint.n}</div></div>
         <strong>=</strong>
-        <div class="hv-tile" style="background:#ffe787">${hint.answer}</div>
+        <div class="hv-tile" style="background:#ffe787">${ansSlot}</div>
       `;
-      appendArrayAndCommutative(container, hint);
+      appendArrayAndCommutative(container, hint, revealAnswer);
       return;
     }
 
     if (hint.type === 'x5') {
       let html = '';
-      hint.steps.forEach((val) => {
-        html += `<div class="hv-hand"><span class="hv-hand-emoji">🖐️</span><span class="hv-hand-count">${val}</span></div>`;
+      hint.steps.forEach((val, idx) => {
+        const isLast = idx === hint.steps.length - 1;
+        const lbl = !revealAnswer && isLast ? '?' : String(val);
+        html += `<div class="hv-hand"><span class="hv-hand-emoji">🖐️</span><span class="hv-hand-count">${lbl}</span></div>`;
       });
-      container.innerHTML = html || '<div class="hv-tile">0</div>';
-      appendArrayAndCommutative(container, hint);
+      container.innerHTML = html || `<div class="hv-tile">${ansSlot}</div>`;
+      appendArrayAndCommutative(container, hint, revealAnswer);
       return;
     }
 
@@ -403,9 +450,9 @@ window.StarlightUI = (function () {
         <strong style="font-size:18px">+</strong>
         <div class="hv-tile hv-tile-zero">0</div>
         <strong style="font-size:18px">→</strong>
-        <div class="hv-tile" style="background:#d9f7cb">${hint.answer}</div>
+        <div class="hv-tile" style="background:#d9f7cb">${ansSlot}</div>
       `;
-      appendArrayAndCommutative(container, hint);
+      appendArrayAndCommutative(container, hint, revealAnswer);
       return;
     }
 
@@ -415,9 +462,9 @@ window.StarlightUI = (function () {
         <span class="hv-jump-pill">×2 double</span>
         <div class="hv-tile" style="background:#ddf2ff">${hint.mid}</div>
         <span class="hv-jump-pill">×2 again!</span>
-        <div class="hv-tile" style="background:#ffe787">${hint.answer}</div>
+        <div class="hv-tile" style="background:#ffe787">${ansSlot}</div>
       `;
-      appendArrayAndCommutative(container, hint);
+      appendArrayAndCommutative(container, hint, revealAnswer);
       return;
     }
 
@@ -428,10 +475,10 @@ window.StarlightUI = (function () {
           <div class="hv-split-chunk hv-chunk-a">${hint.partALabel}</div>
           <div class="hv-split-chunk ${clsB}">${hint.partBLabel}</div>
           <strong style="font-size:18px">=</strong>
-          <div class="hv-tile" style="background:#ffe787">${hint.answer}</div>
+          <div class="hv-tile" style="background:#ffe787">${ansSlot}</div>
         </div>
       `;
-      appendArrayAndCommutative(container, hint);
+      appendArrayAndCommutative(container, hint, revealAnswer);
       return;
     }
 
@@ -439,12 +486,12 @@ window.StarlightUI = (function () {
       let groupsHtml = '';
       const maxGroups = Math.min(9, Math.max(1, hint.quotient));
       for (let g = 0; g < maxGroups; g++) {
-        groupsHtml += `<div class="hv-div-group"><span class="hv-div-num">${hint.divisor}</span><span class="hv-div-idx">#${g + 1}</span></div>`;
+        groupsHtml += `<div class="hv-div-group"><span class="hv-div-num">${hint.divisor}</span><span class="hv-div-idx">${revealAnswer ? `#${g + 1}` : '★'}</span></div>`;
       }
       container.innerHTML = `
         <div class="hv-div-wrap">
           <div class="hv-div-groups">${groupsHtml}</div>
-          <div class="hv-commutative-pill">🔄 ${hint.quotient} × ${hint.divisor} = ${hint.dividend}</div>
+          <div class="hv-commutative-pill">🔄 ${revealAnswer ? hint.quotient : '?'} × ${hint.divisor} = ${hint.dividend}</div>
         </div>
       `;
       return;
@@ -470,7 +517,7 @@ window.StarlightUI = (function () {
         }
         html += '</div>';
       }
-      html += `<strong style="font-size:18px">=</strong><div class="hv-tile" style="background:#ffe787">${hint.answer}</div>`;
+      html += `<strong style="font-size:18px">=</strong><div class="hv-tile" style="background:#ffe787">${ansSlot}</div>`;
       container.innerHTML = html;
       return;
     }
@@ -483,13 +530,37 @@ window.StarlightUI = (function () {
       if (hint.ones > 0) {
         html += `<span class="hv-jump-pill">${hint.op}${hint.ones}</span>`;
       }
-      html += `<span class="hv-tile" style="background:#ffe787">${hint.answer}</span></div>`;
+      html += `<span class="hv-tile" style="background:#ffe787">${ansSlot}</span></div>`;
       container.innerHTML = html;
     }
   }
 
+  function setHintFooterWithReveal(footerEl, hint, revealAnswer, onReveal, suffixText = '') {
+    if (!footerEl || !hint) return;
+    if (revealAnswer) {
+      footerEl.textContent = suffixText ? `${hint.footer}${suffixText}` : hint.footer;
+      return;
+    }
+    const baseText = hint.scaffoldFooter || 'Use the visual trick above to figure it out!';
+    footerEl.innerHTML = '';
+    const span = document.createElement('span');
+    span.textContent = baseText;
+    footerEl.appendChild(span);
+    if (typeof onReveal === 'function') {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'hint-reveal-btn';
+      btn.textContent = '👀 Show Answer';
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        onReveal();
+      });
+      footerEl.appendChild(btn);
+    }
+  }
+
   /* ---------- Standalone Owl Sage Hint (For Clue Plaque & Wrong-Zone Blocks) ---------- */
-  function showStandaloneHint(problem, owlBannerText) {
+  function showStandaloneHint(problem, owlBannerText, revealAnswer = false) {
     if (!problem || !problem.hint) return;
     if (activeMath) closeMathChallenge(true);
 
@@ -502,8 +573,14 @@ window.StarlightUI = (function () {
     }
     els.hintRuleTitle.textContent = h.title;
     els.hintRuleSubtitle.textContent = h.subtitle;
-    renderHintVisual(els.hintVisual, h);
-    els.hintFooterText.textContent = `${h.footer}  →  Walk to Signpost #${problem.answer}!`;
+    renderHintVisual(els.hintVisual, h, revealAnswer);
+    setHintFooterWithReveal(
+      els.hintFooterText,
+      h,
+      revealAnswer,
+      () => showStandaloneHint(problem, owlBannerText, true),
+      `  →  Walk to Signpost #${problem.answer}!`
+    );
 
     els.mathBar.classList.add('hidden');
     els.hintCard.classList.remove('hidden');
@@ -530,6 +607,9 @@ window.StarlightUI = (function () {
       problem,
       critTimer: SPEED_CRIT_SECONDS,
       usedHint: false,
+      hintRevealed: false,
+      wrongAttempts: 0,
+      guessCooldown: 0,
       onSuccess: opts.onSuccess,
       onWrong: opts.onWrong,
       onCancel: opts.onCancel,
@@ -563,10 +643,12 @@ window.StarlightUI = (function () {
 
     const buttons = els.mathAnswersRow.querySelectorAll('.answer-btn');
     buttons.forEach((btn, i) => {
-      btn.classList.remove('wrong-picked');
-      btn.disabled = false;
+      btn.classList.remove('wrong-picked', 'think-pause');
+      const hasChoice = i < problem.choices.length;
+      btn.classList.toggle('hidden', !hasChoice);
+      btn.disabled = !hasChoice;
       const valEl = btn.querySelector('.ans-val');
-      if (valEl) valEl.textContent = problem.choices[i];
+      if (valEl && hasChoice) valEl.textContent = problem.choices[i];
     });
 
     updateSpeedCritBar();
@@ -602,10 +684,16 @@ window.StarlightUI = (function () {
     if (!window.StarlightShop.useFiftyFifty()) return;
 
     activeMath.usedFiftyFifty = true;
-    const pick = wrongCandidates[Math.floor(Math.random() * wrongCandidates.length)];
-    pick.classList.add('wrong-picked');
-    pick.disabled = true;
-    els.mathFeedbackLine.textContent = '🪄 50/50 Star Wand hid one wrong choice!';
+    const toHide = Math.min(2, Math.max(1, wrongCandidates.length - 1));
+    for (let k = 0; k < toHide; k++) {
+      const rIdx = Math.floor(Math.random() * wrongCandidates.length);
+      const pick = wrongCandidates.splice(rIdx, 1)[0];
+      pick.classList.add('wrong-picked');
+      pick.disabled = true;
+    }
+    els.mathFeedbackLine.textContent = toHide > 1
+      ? '🪄 50/50 Star Wand hid two wrong choices!'
+      : '🪄 50/50 Star Wand hid one wrong choice!';
     els.mathFeedbackLine.classList.remove('hidden');
     Audio.hintChime();
     updateFiftyFiftyButton();
@@ -626,15 +714,16 @@ window.StarlightUI = (function () {
     if (cancelled && cb) cb();
   }
 
-  function showMathHint() {
+  function showMathHint(revealAnswer = false) {
     if (!activeMath) return;
     activeMath.usedHint = true;
+    if (revealAnswer) activeMath.hintRevealed = true;
     const h = activeMath.problem.hint;
     els.hintOwlBanner.classList.add('hidden');
     els.hintRuleTitle.textContent = h.title;
     els.hintRuleSubtitle.textContent = h.subtitle;
-    renderHintVisual(els.hintVisual, h);
-    els.hintFooterText.textContent = h.footer;
+    renderHintVisual(els.hintVisual, h, !!activeMath.hintRevealed);
+    setHintFooterWithReveal(els.hintFooterText, h, !!activeMath.hintRevealed, () => showMathHint(true));
     els.hintCard.classList.remove('hidden');
     updateSpeedCritBar();
     Audio.hintChime();
@@ -642,7 +731,7 @@ window.StarlightUI = (function () {
 
   function toggleMathHint() {
     if (activeMath) {
-      if (els.hintCard.classList.contains('hidden')) showMathHint();
+      if (els.hintCard.classList.contains('hidden')) showMathHint(false);
       else els.hintCard.classList.add('hidden');
       return;
     }
@@ -650,7 +739,7 @@ window.StarlightUI = (function () {
     const gs = getGameStateCb ? getGameStateCb() : null;
     if (gs && gs.mission && gs.mission.phase === 'clue' && gs.mission.activeClue) {
       if (els.hintCard.classList.contains('hidden')) {
-        showStandaloneHint(gs.mission.activeClue, `🦉 Clue Helper: Find Signpost for ${gs.mission.activeClue.prompt}`);
+        showStandaloneHint(gs.mission.activeClue, `🦉 Clue Helper: Find Signpost for ${gs.mission.activeClue.prompt}`, false);
       } else {
         hideStandaloneHint();
       }
@@ -659,15 +748,17 @@ window.StarlightUI = (function () {
 
   function handleAnswerPick(idx) {
     if (!activeMath) return;
+    if (activeMath.guessCooldown > 0) return;
     const problem = activeMath.problem;
+    if (idx < 0 || idx >= problem.choices.length) return;
     const picked = problem.choices[idx];
     const buttons = els.mathAnswersRow.querySelectorAll('.answer-btn');
 
     if (picked === problem.answer) {
-      const speedCrit = !activeMath.usedHint && activeMath.critTimer > 0;
+      const speedCrit = !activeMath.usedHint && activeMath.wrongAttempts === 0 && activeMath.critTimer > 0;
       if (Audio.answerCorrect) Audio.answerCorrect();
       else Audio.coin();
-      MathEngine.recordResult(problem.ruleId, true, activeMath.usedHint, problem);
+      MathEngine.recordResult(problem.ruleId, true, activeMath.usedHint || activeMath.wrongAttempts > 0, problem);
       if (window.StarlightDaily) {
         const dRes = window.StarlightDaily.recordMathSolve(1);
         if (dRes.justCompleted) {
@@ -685,6 +776,9 @@ window.StarlightUI = (function () {
       els.mathOverlayStack.classList.add('hidden');
       if (cb) cb({ speedCrit, skillType, problem });
     } else {
+      activeMath.wrongAttempts += 1;
+      activeMath.critTimer = 0; // Guessing wrong cancels Speed Crit so thinking beats mashing!
+      activeMath.guessCooldown = 0.75; // Gentle think-pause before next try
       MathEngine.recordResult(problem.ruleId, false, activeMath.usedHint, problem);
       if (activeMath.onWrong) activeMath.onWrong();
       Audio.wrongBonk();
@@ -692,15 +786,18 @@ window.StarlightUI = (function () {
         buttons[idx].classList.add('wrong-picked');
         buttons[idx].disabled = true;
       }
+      buttons.forEach((btn) => {
+        if (!btn.disabled) btn.classList.add('think-pause');
+      });
       els.mathBar.classList.remove('shake');
       void els.mathBar.offsetWidth;
       els.mathBar.classList.add('shake');
-      els.mathFeedbackLine.textContent = 'Almost! Try another button, or tap 💡 HINT to ask Owl Sage!';
+      els.mathFeedbackLine.textContent = '🦉 Nice try! Look at the visual trick above, then try again!';
       els.mathFeedbackLine.classList.remove('hidden');
-      if (els.hintToggleBtn) {
-        els.hintToggleBtn.classList.remove('hint-pulse');
-        void els.hintToggleBtn.offsetWidth;
-        els.hintToggleBtn.classList.add('hint-pulse');
+      updateSpeedCritBar();
+      // Gently open Step 1 visual trick (without spoiling the answer!) to coach understanding
+      if (els.hintCard.classList.contains('hidden')) {
+        showMathHint(false);
       }
     }
   }
@@ -709,11 +806,14 @@ window.StarlightUI = (function () {
     if (!activeMath) return;
     const pct = Math.max(0, (activeMath.critTimer / SPEED_CRIT_SECONDS) * 100);
     els.speedCritFill.style.width = `${pct.toFixed(1)}%`;
-    if (activeMath.usedHint) {
+    if (activeMath.wrongAttempts > 0) {
+      els.speedCritLabel.textContent = '🦉 TAKE YOUR TIME · NORMAL';
+      els.speedCritFill.style.width = '0%';
+    } else if (activeMath.usedHint) {
       els.speedCritLabel.textContent = '🦉 HINT ACTIVE · NORMAL';
       els.speedCritFill.style.width = '0%';
     } else if (activeMath.critTimer > 0) {
-      els.speedCritLabel.textContent = '⚡ SPEED CRIT 1.6×';
+      els.speedCritLabel.textContent = '⚡ SPEED CRIT BONUS';
     } else {
       els.speedCritLabel.textContent = '✨ NORMAL HIT (NO RUSH!)';
     }
@@ -721,6 +821,14 @@ window.StarlightUI = (function () {
 
   function tickMathTimer(rawDt) {
     if (!activeMath) return;
+    if (activeMath.guessCooldown > 0) {
+      activeMath.guessCooldown = Math.max(0, activeMath.guessCooldown - rawDt);
+      if (activeMath.guessCooldown <= 0 && els.mathAnswersRow) {
+        els.mathAnswersRow.querySelectorAll('.answer-btn.think-pause').forEach((btn) => {
+          btn.classList.remove('think-pause');
+        });
+      }
+    }
     if (activeMath.critTimer > 0) {
       activeMath.critTimer = Math.max(0, activeMath.critTimer - rawDt);
       updateSpeedCritBar();
@@ -830,15 +938,23 @@ window.StarlightUI = (function () {
   function openVictoryModal(victoryRes, gameState) {
     closeMathChallenge(true);
     const comp = victoryRes.completion;
-    const sess = MathEngine.getSessionInfo(comp.multiplier);
+    const curBiome =
+      (gameState && gameState.biome) ||
+      (window.StarlightBiomes && window.StarlightBiomes.getBiome(gameState && gameState.biomeId)) ||
+      { id: 'windmill_meadow', icon: '🌻', name: 'Windmill Meadow' };
+    const nextDest = MathEngine.getRecommendedNextDestination
+      ? MathEngine.getRecommendedNextDestination(comp.multiplier, curBiome.id)
+      : { multiplier: Math.min(10, comp.multiplier + 1), biomeId: curBiome.id, biomeName: curBiome.name, biomeIcon: curBiome.icon, isNewMap: false };
     const starsStr = '★'.repeat(comp.starsEarned) + '☆'.repeat(3 - comp.starsEarned);
 
     els.victoryStars.textContent = starsStr;
-    els.victoryTitle.textContent = `${sess.title} Cleared!`;
+    els.victoryTitle.textContent = `${curBiome.icon} ${curBiome.name} (×${comp.multiplier}) Cleared!`;
     els.victorySubtitle.textContent =
       comp.multiplier < 10
-        ? `Amazing! You followed every ×${comp.multiplier} clue in order and unlocked Session ×${comp.multiplier + 1}!`
-        : 'Legendary! You conquered every single Multiplier Session from ×1 to ×10!';
+        ? nextDest.isNewMap
+          ? `Awesome! You conquered ${curBiome.name} and unlocked ${nextDest.biomeIcon} ${nextDest.biomeName} (×${nextDest.multiplier})!`
+          : `Awesome! You mastered ×${comp.multiplier} — ready for ×${nextDest.multiplier} in ${nextDest.biomeIcon} ${nextDest.biomeName}!`
+        : 'Legendary! You conquered every single Math Table from ×1 to ×10!';
 
     els.victoryFactsList.innerHTML = '';
     (victoryRes.factsMastered || []).forEach((f) => {
@@ -855,20 +971,24 @@ window.StarlightUI = (function () {
       if (comp.petEvolved) {
         els.victoryPetEvolution.textContent = `🎉 Sparky evolved! ${comp.previousPetTitle} → ${pet.icon} ${pet.title}!`;
       } else if (pet.nextTitle) {
-        els.victoryPetEvolution.textContent = `${pet.icon} ${pet.title} · ${pet.totalStars} session stars — ${pet.starsToNext} more to become ${pet.nextTitle}!`;
+        els.victoryPetEvolution.textContent = `${pet.icon} ${pet.title} · ${pet.totalStars} map stars — ${pet.starsToNext} more to become ${pet.nextTitle}!`;
       } else {
-        els.victoryPetEvolution.textContent = `${pet.icon} ${pet.title} · ${pet.totalStars} session stars — Sparky's final form!`;
+        els.victoryPetEvolution.textContent = `${pet.icon} ${pet.title} · ${pet.totalStars} map stars — Sparky's final form!`;
       }
     }
 
     if (comp.multiplier < 10) {
       els.victoryNextBtn.classList.remove('hidden');
-      els.victoryNextBtn.textContent = `NEXT SESSION: ×${comp.multiplier + 1} ▶`;
-      els.victoryNextBtn.dataset.nextMult = String(comp.multiplier + 1);
+      els.victoryNextBtn.textContent = nextDest.isNewMap
+        ? `NEXT MAP: ${nextDest.biomeIcon} ${nextDest.biomeName} (×${nextDest.multiplier}) ▶`
+        : `NEXT QUEST: ×${nextDest.multiplier} in ${nextDest.biomeIcon} ${nextDest.biomeName} ▶`;
+      els.victoryNextBtn.dataset.nextMult = String(nextDest.multiplier);
+      els.victoryNextBtn.dataset.nextBiome = nextDest.biomeId || '';
     } else {
       els.victoryNextBtn.classList.add('hidden');
     }
     els.victoryReplayBtn.dataset.replayMult = String(comp.multiplier);
+    els.victoryReplayBtn.dataset.replayBiome = curBiome.id;
     els.victoryModal.classList.remove('hidden');
   }
 
@@ -1088,9 +1208,11 @@ window.StarlightUI = (function () {
     els.practiceFeedback.textContent = '';
 
     els.practiceAnswers.querySelectorAll('.answer-btn').forEach((btn, idx) => {
-      btn.disabled = false;
+      const hasChoice = idx < prob.choices.length;
+      btn.classList.toggle('hidden', !hasChoice);
+      btn.disabled = !hasChoice;
       btn.classList.remove('wrong-picked');
-      btn.querySelector('.ans-val').textContent = prob.choices[idx];
+      if (hasChoice) btn.querySelector('.ans-val').textContent = prob.choices[idx];
     });
 
     if (els.practiceVoiceBtn && window.StarlightVoice) {
@@ -1122,22 +1244,28 @@ window.StarlightUI = (function () {
     if (wrongs.length === 0) return;
     if (!window.StarlightShop.useFiftyFifty()) return;
     practiceState.usedFiftyFifty = true;
-    const pick = wrongs[Math.floor(Math.random() * wrongs.length)];
-    pick.classList.add('wrong-picked');
-    pick.disabled = true;
-    els.practiceFeedback.textContent = '🪄 50/50 Star Wand hid one wrong choice!';
+    const toHide = Math.min(2, Math.max(1, wrongs.length - 1));
+    for (let k = 0; k < toHide; k++) {
+      const rIdx = Math.floor(Math.random() * wrongs.length);
+      const pick = wrongs.splice(rIdx, 1)[0];
+      pick.classList.add('wrong-picked');
+      pick.disabled = true;
+    }
+    els.practiceFeedback.textContent = toHide > 1
+      ? '🪄 50/50 Star Wand hid two wrong choices!'
+      : '🪄 50/50 Star Wand hid one wrong choice!';
     els.practiceFeedback.style.color = '#6f2cb8';
     Audio.hintChime();
     updatePracticeFiftyFiftyButton();
   }
 
-  function showPracticeHint() {
+  function showPracticeHint(revealAnswer = false) {
     if (!practiceState || !practiceState.currentProblem) return;
     practiceState.usedHint = true;
     const h = practiceState.currentProblem.hint;
     els.practiceHintTitle.textContent = `${h.title} — ${h.subtitle}`;
-    renderHintVisual(els.practiceHintVisual, h);
-    els.practiceHintFooter.textContent = h.footer;
+    renderHintVisual(els.practiceHintVisual, h, !!revealAnswer);
+    setHintFooterWithReveal(els.practiceHintFooter, h, !!revealAnswer, () => showPracticeHint(true));
     els.practiceHintBox.classList.remove('hidden');
     Audio.hintChime();
   }
@@ -1564,40 +1692,60 @@ window.StarlightUI = (function () {
     }
 
     if (els.shopLoadoutBar) {
-      const eqCape = Shop.getItem('cape', st.equipped.cape) || Shop.getItem('cape', 'default');
-      const eqWing = Shop.getItem('wing', st.equipped.wing) || Shop.getItem('wing', 'default');
-      const eqSword = Shop.getItem('sword', st.equipped.sword) || Shop.getItem('sword', 'default');
-      const eqHat = Shop.getItem('hat', st.equipped.hat) || Shop.getItem('hat', 'default');
       const eqPet = Shop.getItem('pet', st.equipped.pet) || Shop.getItem('pet', 'pet_dragon');
-      const eqSparky = Shop.getItem('sparky', st.equipped.sparky) || Shop.getItem('sparky', 'default');
-      const eqShield = Shop.getItem('shield', st.equipped.shield) || Shop.getItem('shield', 'default');
-      const eqBoots = Shop.getItem('boots', st.equipped.boots) || Shop.getItem('boots', 'default');
-      const eqArmour = Shop.getItem('armour', st.equipped.armour) || Shop.getItem('armour', 'default');
       const gear = Shop.getGearStats ? Shop.getGearStats() : null;
       const nextTip = Shop.getRecommendedGear && gs ? Shop.getRecommendedGear(gs.biomeId).label : '';
+      const tierLabel = gear
+        ? gear.upgradedSlots === 0
+          ? 'Starter Gear (0/4 upgraded)'
+          : `Gear Tier ${gear.avgTier} (${gear.upgradedSlots}/4 upgraded)`
+        : 'Starter Gear';
       els.shopLoadoutBar.innerHTML = `
-        <span class="loadout-chip">🧥 ${eqCape ? eqCape.name : 'Classic'}</span>
-        <span class="loadout-chip">🪽 ${eqWing ? eqWing.name : 'None'}</span>
-        <span class="loadout-chip">⚔️ ${eqSword ? eqSword.name : 'Classic'}</span>
-        <span class="loadout-chip">👑 ${eqHat ? eqHat.name : 'Headband'}</span>
-        <span class="loadout-chip">🐾 ${eqPet ? eqPet.name : 'Sparky'}</span>
-        <span class="loadout-chip">✨ ${eqSparky ? eqSparky.name : 'Natural'}</span>
-        <span class="loadout-chip">🛡️ ${eqShield ? eqShield.name : 'Shield'}</span>
-        <span class="loadout-chip">👟 ${eqBoots ? eqBoots.name : 'Boots'}</span>
-        <span class="loadout-chip">🍃 ${eqArmour ? eqArmour.name : 'Armour'}</span>
-        ${gear ? `<span class="loadout-chip gear-power-chip">⭐ Gear Tier ${gear.gearTier} · ⚔️${gear.swordPower} 🛡️-${gear.damageReductionPct}% 👟+${gear.speedPct}% ❤️+${gear.maxHpBonus}</span>` : ''}
+        <span class="loadout-chip gear-power-chip">⭐ ${tierLabel}</span>
+        ${gear ? `<span class="loadout-chip">⚔️ +${gear.swordPower} · 🛡️ -${gear.damageReductionPct}% · 👟 +${gear.speedPct}% · ❤️ +${gear.maxHpBonus}</span>` : ''}
+        <span class="loadout-chip">🐾 ${eqPet ? eqPet.name : 'Sparky'} · 🪄 ${st.consumables.fiftyFifty || 0} Wands</span>
         ${nextTip ? `<span class="loadout-chip gear-tip-chip">${nextTip}</span>` : ''}
-        <span class="loadout-chip">🪄 ${st.consumables.fiftyFifty || 0} Wands</span>
       `;
     }
 
+    const grp = SHOP_GROUPS[activeShopGroup] || SHOP_GROUPS.gear;
     if (els.shopCategoryTabs) {
       els.shopCategoryTabs.querySelectorAll('.album-tab-btn').forEach((btn) => {
-        btn.classList.toggle('active', btn.dataset.shopCat === activeShopCategory);
+        btn.classList.toggle('active', btn.dataset.shopGroup === activeShopGroup);
       });
     }
 
-    const items = Shop.getCatalog(activeShopCategory);
+    if (els.shopSubFilterRow) {
+      if (grp.cats.length > 1) {
+        els.shopSubFilterRow.classList.remove('hidden');
+        els.shopSubFilterRow.innerHTML = '';
+        grp.cats.forEach((c) => {
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.className = `shop-sub-pill${activeShopCategory === c.id ? ' active' : ''}`;
+          b.dataset.shopCat = c.id;
+          b.textContent = c.label;
+          b.addEventListener('click', () => {
+            activeShopCategory = c.id;
+            if (els.shopGrid) els.shopGrid.scrollTop = 0;
+            renderShopModal();
+          });
+          els.shopSubFilterRow.appendChild(b);
+        });
+      } else {
+        els.shopSubFilterRow.classList.add('hidden');
+        els.shopSubFilterRow.innerHTML = '';
+      }
+    }
+
+    let items = [];
+    if (activeShopCategory === 'all') {
+      grp.cats.forEach((c) => {
+        if (c.id !== 'all') items = items.concat(Shop.getCatalog(c.id));
+      });
+    } else {
+      items = Shop.getCatalog(activeShopCategory);
+    }
     els.shopGrid.innerHTML = '';
 
     items.forEach((it) => {
@@ -1734,7 +1882,6 @@ window.StarlightUI = (function () {
   /* ---------- Developer & Test Lab Modal ---------- */
   function openDevModal() {
     closeAllOverlays();
-    saveDevModeFlag(true);
     renderDevModal();
     if (els.devModal) els.devModal.classList.remove('hidden');
     Audio.hintChime();
@@ -2003,12 +2150,125 @@ window.StarlightUI = (function () {
   function onWrongZoneGentle(evt) {
     if (!evt) return;
     const cluePrompt = evt.clue ? evt.clue.prompt : '';
-    showToast(`🦉 This is Zone ${evt.zone.number}! Solve ${cluePrompt} — tap 💡 HINT if you want help!`);
+    showToast(`🦉 That's Signpost #${evt.zone.number}! Walk to the signpost for ${cluePrompt} (tap 💡 HINT for help!)`);
     if (els.clueHintBtn) {
       els.clueHintBtn.classList.remove('hint-pulse');
       void els.clueHintBtn.offsetWidth;
       els.clueHintBtn.classList.add('hint-pulse');
     }
+  }
+
+  /* ---------- Hero Profile & Local Kid Slots Modal ---------- */
+  function openProfileModal() {
+    closeAllOverlays();
+    renderProfileModal();
+    if (els.profileModal) els.profileModal.classList.remove('hidden');
+    Audio.hintChime();
+  }
+
+  function closeProfileModal() {
+    if (els.profileModal) els.profileModal.classList.add('hidden');
+  }
+
+  function renderProfileModal() {
+    const Store = window.StarlightStorage;
+    if (!Store) return;
+    const save = Store.getSave();
+    const curName = (save.hero && save.hero.name) || 'Star Knight';
+    const curAvatar = (save.profile && save.profile.avatar) || '⚔️';
+
+    if (els.profileNameInput && document.activeElement !== els.profileNameInput) {
+      els.profileNameInput.value = curName;
+    }
+    if (els.profileAvatarRow) {
+      els.profileAvatarRow.querySelectorAll('.profile-avatar-btn').forEach((btn) => {
+        btn.classList.toggle('active', btn.dataset.avatar === curAvatar);
+      });
+    }
+    if (els.profileSlotsGrid && Store.listProfiles) {
+      const profiles = Store.listProfiles();
+      els.profileSlotsGrid.innerHTML = '';
+      profiles.forEach((p) => {
+        const card = document.createElement('button');
+        card.type = 'button';
+        card.className = `profile-slot-card${p.active ? ' active' : ''}`;
+        card.dataset.profileSlot = String(p.id);
+        card.innerHTML = `
+          <span class="profile-slot-icon">${p.avatar}</span>
+          <span class="profile-slot-name">${p.name}</span>
+          <span class="profile-slot-meta">Lv ${p.level} · ⭐ ${p.totalStars} · 🪙 ${p.coins}</span>
+          <span class="profile-slot-tag">${p.active ? 'ACTIVE' : p.exists ? 'SWITCH ▶' : 'NEW SLOT'}</span>
+        `;
+        card.addEventListener('click', () => {
+          if (!p.active && Store.switchProfile) {
+            Store.switchProfile(p.id);
+            Audio.critFanfare();
+            renderProfileModal();
+            showToast(`🪪 Switched to ${Store.getSave().hero.name}!`);
+          }
+        });
+        els.profileSlotsGrid.appendChild(card);
+      });
+    }
+  }
+
+  /* ---------- Gentle 3-Step First-Time Quick Guide ---------- */
+  const TUTORIAL_STEPS = [
+    '🦉 Step 1/3: Tap anywhere on the meadow (or use WASD / Joystick) to walk up to a critter!',
+    '⚔️ Step 2/3: Solve the math spell, then tap HIT! (or Space) 1–3 times for a Star Finisher!',
+    '🧭 Step 3/3: Follow the golden edge signs & solve the clue to reach the next signpost!',
+  ];
+
+  function updateTutorialCoach(state) {
+    if (!els.tutorialCoachBanner || !els.tutorialCoachText) return;
+    const Store = window.StarlightStorage;
+    if (!Store || !state) {
+      els.tutorialCoachBanner.classList.add('hidden');
+      return;
+    }
+    const prof = Store.getSave().profile || { tutorialDone: false, tutorialStep: 0 };
+    if (prof.tutorialDone || isModalOpen() || isMathActive()) {
+      els.tutorialCoachBanner.classList.add('hidden');
+      return;
+    }
+    let step = prof.tutorialStep || 0;
+    const charged = window.StarlightEntities && window.StarlightEntities.getChargedMonster(state);
+    if (step === 0 && (charged || state.hero.defeatedCount > 0 || state.mission.phase === 'clue')) {
+      step = 1;
+      Store.updateSection('profile', { tutorialStep: 1 });
+    }
+    if (step === 1 && (state.hero.defeatedCount > 0 || state.mission.phase === 'clue')) {
+      step = 2;
+      Store.updateSection('profile', { tutorialStep: 2 });
+    }
+    if (step === 2 && state.mission.stageIndex >= 1) {
+      Store.updateSection('profile', { tutorialStep: 3, tutorialDone: true });
+      els.tutorialCoachBanner.classList.add('hidden');
+      return;
+    }
+    els.tutorialCoachText.textContent = TUTORIAL_STEPS[Math.min(TUTORIAL_STEPS.length - 1, step)];
+    els.tutorialCoachBanner.classList.remove('hidden');
+  }
+
+  function isMathActive() {
+    return !!activeMath;
+  }
+
+  function isModalOpen() {
+    return (
+      (els.spellbookModal && !els.spellbookModal.classList.contains('hidden')) ||
+      (els.settingsModal && !els.settingsModal.classList.contains('hidden')) ||
+      (els.sessionsModal && !els.sessionsModal.classList.contains('hidden')) ||
+      (els.victoryModal && !els.victoryModal.classList.contains('hidden')) ||
+      (els.albumModal && !els.albumModal.classList.contains('hidden')) ||
+      (els.certificateModal && !els.certificateModal.classList.contains('hidden')) ||
+      (els.shopModal && !els.shopModal.classList.contains('hidden')) ||
+      (els.dailyModal && !els.dailyModal.classList.contains('hidden')) ||
+      (els.parentModal && !els.parentModal.classList.contains('hidden')) ||
+      (els.profileModal && !els.profileModal.classList.contains('hidden')) ||
+      (els.devModal && !els.devModal.classList.contains('hidden')) ||
+      (els.bigMapModal && !els.bigMapModal.classList.contains('hidden'))
+    );
   }
 
   function closeAllOverlays() {
@@ -2021,6 +2281,7 @@ window.StarlightUI = (function () {
     closeShopModal();
     closeDailyModal();
     closeParentModal();
+    closeProfileModal();
     closeBigMapModal();
     closeDevModal();
     closeSettings();
@@ -2032,8 +2293,17 @@ window.StarlightUI = (function () {
     const mission = state.mission;
 
     els.hudLevelBadge.textContent = `Lv ${h.level}`;
+    if (els.hudProfileBtn && window.StarlightStorage) {
+      const sv = window.StarlightStorage.getSave();
+      const av = (sv.profile && sv.profile.avatar) || '⚔️';
+      const nm = (sv.hero && sv.hero.name) || 'Star Knight';
+      const label = `${av} ${nm}`;
+      if (els.hudProfileBtn.textContent !== label) els.hudProfileBtn.textContent = label;
+    }
     const modeSym = mission.questMode === 'divide' ? '÷' : '×';
-    els.hudSessionPill.textContent = `Session ${modeSym}${mission.multiplier} ▾`;
+    const activeBiome = state.biome || (World.getBiome ? World.getBiome() : null);
+    const shortMap = activeBiome ? `${activeBiome.icon} ${activeBiome.shortLabel || activeBiome.name}` : 'Map';
+    els.hudSessionPill.textContent = `${shortMap} · ${modeSym}${mission.multiplier} ▾`;
     els.hpBarFill.style.width = `${Math.max(0, Math.min(100, (h.hp / h.maxHp) * 100))}%`;
     els.hpBarText.textContent = `HP ${Math.round(h.hp)} / ${h.maxHp}`;
     els.mpBarFill.style.width = `${Math.max(0, Math.min(100, (h.mp / h.maxMp) * 100))}%`;
@@ -2086,11 +2356,10 @@ window.StarlightUI = (function () {
     }
 
     // Top-Center Mission Plaque
-    const activeBiome = state.biome || (World.getBiome ? World.getBiome() : null);
     if (mission.questMode === 'divide') {
-      const bLabel = activeBiome ? `${activeBiome.icon} ${activeBiome.shortLabel}` : '🔄';
+      const bLabel = activeBiome ? `${activeBiome.icon} ${activeBiome.name}` : '🔄';
       els.missionSessionTitle.textContent = `${bLabel} · ÷${mission.multiplier} Reverse`;
-    } else if (activeBiome && activeBiome.id !== 'windmill_meadow') {
+    } else if (activeBiome) {
       els.missionSessionTitle.textContent = `${activeBiome.icon} ${activeBiome.name} · ×${mission.multiplier}`;
     } else {
       els.missionSessionTitle.textContent = `${mission.sessionInfo.icon} ${mission.sessionInfo.title}`;
@@ -2110,17 +2379,21 @@ window.StarlightUI = (function () {
         const left = charged.hitsTotal - charged.hitsDone;
         els.missionClueText.textContent =
           left === 1
-            ? `✨ Tap FINISH! (${charged.targetValue}!)`
-            : `⚔️ Tap HIT! (${charged.hitsDone * charged.stepValue}/${charged.targetValue} · ${left} left)`;
+            ? `✨ Tap FINISH! → ${charged.targetValue}`
+            : `⚔️ Hit ${charged.hitsDone}/${charged.hitsTotal} → ${charged.targetValue}`;
+      } else if (state.boss && state.boss.alive) {
+        const ph = state.boss.bossPhase || 1;
+        const maxP = state.boss.bossMaxPhases || 3;
+        els.missionClueText.textContent = `👑 Boss Duel · Round ${ph}/${maxP}`;
       } else {
-        els.missionClueText.textContent = `⚔️ Zone #${zNum} Squad (${alive} left)`;
+        els.missionClueText.textContent = `⚔️ Clearing #${zNum} (${alive} critter${alive === 1 ? '' : 's'} left)`;
       }
       els.clueHintBtn.classList.add('hidden');
     } else if (mission.phase === 'clue' && mission.activeClue) {
-      els.missionClueText.textContent = `🧭 Find Zone:  ${mission.activeClue.prompt}`;
+      els.missionClueText.textContent = `🧭 Walk to Signpost: ${mission.activeClue.prompt}`;
       els.clueHintBtn.classList.remove('hidden');
     } else {
-      els.missionClueText.textContent = `🏆 Session ×${mission.multiplier} Complete!`;
+      els.missionClueText.textContent = `🏆 Quest Complete!`;
       els.clueHintBtn.classList.add('hidden');
     }
 
@@ -2131,20 +2404,24 @@ window.StarlightUI = (function () {
     els.feverTimerTrack.classList.toggle('hidden', !inFever);
     if (inFever) els.feverTimerFill.style.width = `${(h.feverTimer / h.feverDuration) * 100}%`;
 
-    // Boss Bar (Phase 1 Shield vs Phase 2 Golden Crown!)
+    // Boss Bar (3-Round Solo Boss Duel: Round 1 Shield -> Round 2 Armor -> Round 3 Final!)
     if (state.boss && state.boss.alive) {
       els.bossHud.classList.remove('hidden');
       const phase = state.boss.bossPhase || 1;
+      const maxP = state.boss.bossMaxPhases || 3;
       const bName = state.boss.name || 'Elder Pebble-Shell';
-      els.bossName.textContent = `${bName} · Phase ${phase}/2`;
-      els.bossHpFill.style.width = `${(state.boss.hp / state.boss.maxHp) * 100}%`;
-      els.bossHpText.textContent = `${Math.round(state.boss.hp)} / ${state.boss.maxHp}`;
+      els.bossName.textContent = `${bName} · Round ${phase}/${maxP}`;
+      els.bossHpFill.style.width = `${Math.max(4, (state.boss.hp / state.boss.maxHp) * 100)}%`;
+      els.bossHpText.textContent = `Spell Round ${phase} of ${maxP}`;
       els.bossShieldTag.classList.remove('hidden');
       if (state.boss.shieldActive) {
         els.bossShieldTag.textContent = '🛡️ MATH SHIELD';
         els.bossShieldTag.classList.remove('phase2');
+      } else if (phase === 2) {
+        els.bossShieldTag.textContent = '⚡ ARMOR CRACKED';
+        els.bossShieldTag.classList.add('phase2');
       } else {
-        els.bossShieldTag.textContent = '👑 PHASE 2 POWER!';
+        els.bossShieldTag.textContent = '👑 FINAL ROUND!';
         els.bossShieldTag.classList.add('phase2');
       }
     } else {
@@ -2154,6 +2431,7 @@ window.StarlightUI = (function () {
     updateSkillButton(els.skillHealBtn, els.cdHeal, h.cooldowns.heal);
     updateActionSkillButtons(state);
     updateHitActionButton(state);
+    updateTutorialCoach(state);
 
     if (state.pendingToast) {
       showToast(state.pendingToast);
@@ -2175,14 +2453,15 @@ window.StarlightUI = (function () {
       const remain = charged.hitsTotal - charged.hitsDone;
       if (remain <= 1) {
         const isShieldBreak = charged.isBoss && charged.bossPhase === 1;
+        const isArmorBreak = charged.isBoss && charged.bossPhase === 2;
         els.hitActionBtn.classList.add('mode-finisher');
-        els.hitBtnBadge.textContent = isShieldBreak ? 'BREAK!' : 'FINAL!';
-        els.hitBtnEmoji.textContent = isShieldBreak ? '🛡️' : '✨';
-        els.hitBtnLabel.textContent = isShieldBreak ? 'SHATTER!' : 'FINISH!';
+        els.hitBtnBadge.textContent = isShieldBreak ? 'BREAK!' : isArmorBreak ? 'CRACK!' : 'FINAL!';
+        els.hitBtnEmoji.textContent = isShieldBreak ? '🛡️' : isArmorBreak ? '⚡' : '✨';
+        els.hitBtnLabel.textContent = isShieldBreak ? 'SHATTER!' : isArmorBreak ? 'SMASH!' : 'FINISH!';
         els.hitBtnSub.textContent = `→ ${charged.targetValue}!`;
       } else {
         els.hitActionBtn.classList.add('mode-charged');
-        els.hitBtnBadge.textContent = `+${charged.stepValue}`;
+        els.hitBtnBadge.textContent = `→ ${charged.targetValue}`;
         els.hitBtnEmoji.textContent = '⚔️';
         els.hitBtnLabel.textContent = 'HIT!';
         els.hitBtnSub.textContent = `${charged.hitsDone}/${charged.hitsTotal} hits`;
@@ -2217,14 +2496,19 @@ window.StarlightUI = (function () {
       { id: 'prism_beam', btn: els.skillBeamBtn, mask: els.cdBeam },
       { id: 'dragon_meteor', btn: els.skillMeteorBtn, mask: els.cdMeteor },
     ];
+    let unlockedCount = 0;
     map.forEach((item) => {
       if (!item.btn) return;
       const unlocked = Entities.isSkillUnlocked(item.id, state);
+      if (unlocked) unlockedCount += 1;
       item.btn.classList.toggle('locked', !unlocked);
       const cd = state.hero.cooldowns[item.id] || 0;
       updateSkillButton(item.btn, item.mask, unlocked ? cd : 0);
       item.btn.classList.toggle('charged-ready', !!(unlocked && cd <= 0.05 && charged));
     });
+    if (els.actionSkillsRack) {
+      els.actionSkillsRack.classList.toggle('hidden', unlockedCount === 0);
+    }
   }
 
   function drawMapToCanvas(c, state, isBig) {
@@ -2591,7 +2875,11 @@ window.StarlightUI = (function () {
         const gs = getGameStateCb ? getGameStateCb() : null;
         if (gs && gs.hero) {
           gs.hero.level += 1;
-          gs.hero.maxHp = 120 + (gs.hero.level - 1) * 20;
+          if (window.StarlightEntities && window.StarlightEntities.applyEquipment) {
+            window.StarlightEntities.applyEquipment(gs);
+          } else {
+            gs.hero.maxHp = 120 + (gs.hero.level - 1) * 20;
+          }
           gs.hero.hp = gs.hero.maxHp;
           if (window.StarlightEntities && window.StarlightEntities.syncHeroToStorage) {
             window.StarlightEntities.syncHeroToStorage(gs);
@@ -2695,6 +2983,53 @@ window.StarlightUI = (function () {
     });
 
     // Top-right & Top-left Utility Buttons
+    if (els.hudProfileBtn) els.hudProfileBtn.addEventListener('click', openProfileModal);
+    if (els.closeProfileBtn) els.closeProfileBtn.addEventListener('click', closeProfileModal);
+    if (els.saveProfileDoneBtn) {
+      els.saveProfileDoneBtn.addEventListener('click', () => {
+        if (window.StarlightStorage && els.profileNameInput) {
+          const clean = els.profileNameInput.value.replace(/[<>]/g, '').trim() || 'Star Knight';
+          window.StarlightStorage.updateHero({ name: clean });
+        }
+        closeProfileModal();
+        Audio.hintChime();
+      });
+    }
+    if (els.profileNameInput) {
+      els.profileNameInput.addEventListener('input', () => {
+        if (!window.StarlightStorage) return;
+        const clean = els.profileNameInput.value.replace(/[<>]/g, '').trim() || 'Star Knight';
+        window.StarlightStorage.updateHero({ name: clean });
+      });
+    }
+    if (els.profileAvatarRow) {
+      els.profileAvatarRow.querySelectorAll('.profile-avatar-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          if (!window.StarlightStorage) return;
+          window.StarlightStorage.updateSection('profile', { avatar: btn.dataset.avatar || '⚔️' });
+          Audio.hintChime();
+          renderProfileModal();
+        });
+      });
+    }
+    if (els.replayTutorialBtn) {
+      els.replayTutorialBtn.addEventListener('click', () => {
+        if (window.StarlightStorage) {
+          window.StarlightStorage.updateSection('profile', { tutorialDone: false, tutorialStep: 0 });
+        }
+        closeProfileModal();
+        showToast('🦉 3-Step Quick Guide restarted!');
+      });
+    }
+    if (els.tutorialCoachDismissBtn) {
+      els.tutorialCoachDismissBtn.addEventListener('click', () => {
+        if (window.StarlightStorage) {
+          window.StarlightStorage.updateSection('profile', { tutorialDone: true, tutorialStep: 3 });
+        }
+        if (els.tutorialCoachBanner) els.tutorialCoachBanner.classList.add('hidden');
+        Audio.hintChime();
+      });
+    }
     els.sessionsBtn.addEventListener('click', openSessionsModal);
     els.hudSessionPill.addEventListener('click', openSessionsModal);
     els.bookBtn.addEventListener('click', () => callbacks.onOpenSpellbook());
@@ -2730,13 +3065,15 @@ window.StarlightUI = (function () {
     // Victory Modal
     els.victoryNextBtn.addEventListener('click', () => {
       const nextM = Number(els.victoryNextBtn.dataset.nextMult || 2);
+      const nextBiome = els.victoryNextBtn.dataset.nextBiome || null;
       closeVictoryModal();
-      if (onSwitchSessionCb) onSwitchSessionCb(nextM);
+      if (onSwitchSessionCb) onSwitchSessionCb(nextM, nextBiome, 'multiply');
     });
     els.victoryReplayBtn.addEventListener('click', () => {
       const replayM = Number(els.victoryReplayBtn.dataset.replayMult || 1);
+      const replayBiome = els.victoryReplayBtn.dataset.replayBiome || null;
       closeVictoryModal();
-      if (onSwitchSessionCb) onSwitchSessionCb(replayM);
+      if (onSwitchSessionCb) onSwitchSessionCb(replayM, replayBiome, 'multiply');
     });
     els.victoryMapBtn.addEventListener('click', () => {
       closeVictoryModal();
@@ -2763,7 +3100,7 @@ window.StarlightUI = (function () {
       els.spellbookGrid.classList.remove('hidden');
       renderSpellbookCards(callbacks.getGameState());
     });
-    if (els.practiceHintBtn) els.practiceHintBtn.addEventListener('click', showPracticeHint);
+    if (els.practiceHintBtn) els.practiceHintBtn.addEventListener('click', () => showPracticeHint(false));
     if (els.practiceFiftyFiftyBtn) {
       els.practiceFiftyFiftyBtn.addEventListener('click', triggerPracticeFiftyFifty);
     }
@@ -2871,7 +3208,10 @@ window.StarlightUI = (function () {
     if (els.shopCategoryTabs) {
       els.shopCategoryTabs.querySelectorAll('.album-tab-btn').forEach((btn) => {
         btn.addEventListener('click', () => {
-          activeShopCategory = btn.dataset.shopCat || 'cape';
+          const grpKey = btn.dataset.shopGroup || 'gear';
+          activeShopGroup = grpKey;
+          const grp = SHOP_GROUPS[grpKey] || SHOP_GROUPS.gear;
+          activeShopCategory = grp.cats[0].id;
           if (els.shopGrid) els.shopGrid.scrollTop = 0;
           renderShopModal();
         });
@@ -3153,6 +3493,8 @@ window.StarlightUI = (function () {
     closeDailyModal,
     openParentModal,
     closeParentModal,
+    openProfileModal,
+    closeProfileModal,
     openVictoryModal,
     closeVictoryModal,
     openSpellbook,
@@ -3160,23 +3502,7 @@ window.StarlightUI = (function () {
     openSettings,
     closeSettings,
     closeAllOverlays,
-    isMathActive() {
-      return !!activeMath;
-    },
-    isModalOpen() {
-      return (
-        !els.spellbookModal.classList.contains('hidden') ||
-        !els.settingsModal.classList.contains('hidden') ||
-        !els.sessionsModal.classList.contains('hidden') ||
-        !els.victoryModal.classList.contains('hidden') ||
-        (els.albumModal && !els.albumModal.classList.contains('hidden')) ||
-        (els.certificateModal && !els.certificateModal.classList.contains('hidden')) ||
-        (els.shopModal && !els.shopModal.classList.contains('hidden')) ||
-        (els.dailyModal && !els.dailyModal.classList.contains('hidden')) ||
-        (els.parentModal && !els.parentModal.classList.contains('hidden')) ||
-        (els.devModal && !els.devModal.classList.contains('hidden')) ||
-        (els.bigMapModal && !els.bigMapModal.classList.contains('hidden'))
-      );
-    },
+    isMathActive,
+    isModalOpen,
   };
 })();

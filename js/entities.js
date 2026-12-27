@@ -390,15 +390,17 @@ window.StarlightEntities = (function () {
       stunTimer: 0,
       shieldActive: bossFlag,
       bossPhase: bossFlag ? 1 : 0,
+      bossMaxPhases: bossFlag ? 3 : 0,
       taunt: bossFlag ? { text: taunts.intro, timer: 5.5 } : null,
       emote: null,
       wanderTarget: { x, y },
       wanderTimer: 2.0,
-      // v3 Encounter / Skip-Count Hit Charge state
+      // v3 Encounter / Skip-Count Hit Charge state (capped at 1–3 snappy hits!)
       charged: false,
       stepValue: 1,
       hitsTotal: 1,
       hitsDone: 0,
+      hitMilestones: [1],
       targetValue: 1,
       speedCritCharged: false,
       questionLabel: '',
@@ -433,7 +435,7 @@ window.StarlightEntities = (function () {
 
     if (state.boss) {
       Audio.bossWarning();
-      state.pendingToast = `👑 Final Zone #${zone.number}! Phase 1: Break ${state.boss.name}'s Shield!`;
+      state.pendingToast = `👑 Boss Duel at Signpost #${zone.number}! Solve 3 math spells to defeat ${state.boss.name}!`;
     }
   }
 
@@ -461,14 +463,30 @@ window.StarlightEntities = (function () {
     return best;
   }
 
+  // Option A snappy hit curve: 1..3 groups = exact 1-to-1 skip-count taps;
+  // 4..9 groups = cleanly grouped into 3 escalating skip-count strikes so combat stays punchy!
+  function buildHitMilestones(step, totalGroups, targetValue) {
+    const groups = Math.max(1, Math.round(totalGroups));
+    if (groups <= 3) {
+      const list = [];
+      for (let i = 1; i <= groups; i++) list.push(i === groups ? targetValue : i * step);
+      return list;
+    }
+    const g1 = Math.floor(groups / 3);
+    const g2 = Math.floor((groups - g1) / 2);
+    return [g1 * step, (g1 + g2) * step, targetValue];
+  }
+
   function chargeMonsterEncounter(state, monster, problem, opts = {}) {
     if (!monster || !monster.alive || !problem) return null;
     const h = state.hero;
     const isDivide = problem.op === '÷' || (state.mission && state.mission.questMode === 'divide');
     const step = isDivide ? 1 : Math.max(1, state.mission ? state.mission.multiplier : 1);
-    const totalTaps = isDivide
+    const totalGroups = isDivide
       ? Math.max(1, Math.round(problem.answer))
       : Math.max(1, Math.round(problem.answer / step));
+    const milestones = buildHitMilestones(step, totalGroups, problem.answer);
+    const totalTaps = milestones.length;
 
     // Clear any prior charge
     state.monsters.forEach((other) => {
@@ -477,6 +495,7 @@ window.StarlightEntities = (function () {
 
     monster.charged = true;
     monster.stepValue = step;
+    monster.hitMilestones = milestones;
     monster.hitsTotal = totalTaps;
     monster.hitsDone = 0;
     monster.targetValue = problem.answer;
@@ -504,7 +523,7 @@ window.StarlightEntities = (function () {
     }
 
     if (opts.speedCrit) {
-      const bonus = h.feverTimer > 0 ? 10 : 5;
+      const bonus = h.feverTimer > 0 ? 6 : 3;
       h.coins += bonus;
       syncHeroToStorage(state);
       addPopup(state, h.x, h.y - 0.08, `⚡ SPEED CRIT! +${bonus}🪙`, '#ffe54d', 1.25);
@@ -512,7 +531,7 @@ window.StarlightEntities = (function () {
 
     const tapMsg = totalTaps === 1
       ? '✨ 1 HIT FINISHER READY!'
-      : `⚔️ TAP HIT ${totalTaps}× (+${step} each)!`;
+      : `⚔️ TAP HIT ${totalTaps}× → ${problem.answer}!`;
     addPopup(state, monster.x, monster.y - 0.075, tapMsg, '#8ef5ff', 1.2);
     addBurst(state, monster.x, monster.y, 'strike', 0.065);
     spawnSparkles(state, monster.x, monster.y, '#ffe866', 14, 0.09);
@@ -536,6 +555,11 @@ window.StarlightEntities = (function () {
 
   function clearAutoRoute(state) {
     if (state) state.autoRoute = null;
+  }
+
+  function addTapRipple(state, x, y, color = '#ffe966') {
+    if (!state || !state.tapRipples) return;
+    state.tapRipples.push({ x, y, color, life: 0.48, maxLife: 0.48 });
   }
 
   function petTheCompanion(state) {
@@ -633,14 +657,23 @@ window.StarlightEntities = (function () {
     }
 
     const hitSteps = Math.max(1, opts.hitSteps || 1);
+    const milestones = Array.isArray(m.hitMilestones) && m.hitMilestones.length === m.hitsTotal
+      ? m.hitMilestones
+      : null;
+    const prevCount = m.hitsDone > 0
+      ? (milestones ? milestones[m.hitsDone - 1] : m.hitsDone * m.stepValue)
+      : 0;
     m.hitsDone = Math.min(m.hitsTotal, m.hitsDone + hitSteps);
-    const currentCount = m.hitsDone * m.stepValue;
+    const currentCount = milestones ? milestones[m.hitsDone - 1] : m.hitsDone * m.stepValue;
+    const stepDelta = Math.max(1, currentCount - prevCount);
     const isFinisher = m.hitsDone >= m.hitsTotal;
 
     if (!isFinisher) {
       const remainFrac = Math.max(0.08, (m.hitsTotal - m.hitsDone) / m.hitsTotal);
       if (m.isBoss) {
-        const hpFrac = m.bossPhase === 1 ? 0.55 + remainFrac * 0.45 : remainFrac * 0.5;
+        const maxP = m.bossMaxPhases || 3;
+        const baseFrac = (maxP - (m.bossPhase || 1)) / maxP;
+        const hpFrac = baseFrac + (remainFrac / maxP);
         m.hp = Math.max(1, Math.round(m.maxHp * hpFrac));
         const tSet = m.taunts || BOSS_TAUNTS;
         const pool = m.bossPhase === 1 ? tSet.phase1Hits : tSet.phase2Hits;
@@ -677,16 +710,19 @@ window.StarlightEntities = (function () {
       Audio.hitPop();
       triggerPetBattleAssist(state, m, false);
 
-      const stepDelta = m.stepValue * hitSteps;
       const prefix = opts.label ? `${opts.label} ` : '';
       const stepLabel =
-        m.stepValue === 1 && hitSteps === 1
+        stepDelta === 1 && currentCount === 1
           ? `${prefix}${currentCount}!`
           : `${prefix}+${stepDelta} → ${currentCount}!`;
       addPopup(state, m.x, m.y - 0.055, stepLabel, opts.color || '#ffe85c', opts.label ? 1.32 : 1.25);
 
       if (m.hitsTotal - m.hitsDone === 1) {
-        const hype = m.isBoss && m.bossPhase === 1 ? '🛡️ BREAK SHIELD READY!' : '✨ FINISHER READY!';
+        const hype = m.isBoss && m.bossPhase === 1
+          ? '🛡️ BREAK SHIELD READY!'
+          : m.isBoss && m.bossPhase === 2
+          ? '⚡ CRACK ARMOR READY!'
+          : '✨ FINISHER READY!';
         addPopup(state, h.x, h.y - 0.085, hype, '#7cf5ff', 1.2);
       }
 
@@ -700,22 +736,27 @@ window.StarlightEntities = (function () {
       };
     }
 
-    // ================= BOSS PHASE 1 → PHASE 2 SHIELD SHATTER! =================
-    if (m.isBoss && m.bossPhase === 1) {
-      m.bossPhase = 2;
+    // ================= BOSS PHASE TRANSITIONS (3-Round Solo Boss Duel!) =================
+    const bossMaxP = m.bossMaxPhases || 3;
+    if (m.isBoss && m.bossPhase < bossMaxP) {
+      const nextPhase = m.bossPhase + 1;
+      m.bossPhase = nextPhase;
       m.shieldActive = false;
       m.charged = false;
       m.hitsDone = 0;
-      m.hp = Math.round(m.maxHp * 0.5);
+      m.hp = Math.max(1, Math.round(m.maxHp * ((bossMaxP - nextPhase + 1) / bossMaxP)));
       m.hitFlash = 0.25;
-      m.stunTimer = 2.0;
-      m.engageCooldown = 2.2;
+      m.stunTimer = 1.6;
+      m.engageCooldown = 1.8;
       const tSet = m.taunts || BOSS_TAUNTS;
-      m.taunt = { text: tSet.phase2Start, timer: 4.5 };
+      m.taunt = {
+        text: nextPhase === 2 ? tSet.phase2Start : 'Whoa! One more spell and my crown flies off!',
+        timer: 4.5,
+      };
       state.engagedMonsterId = null;
       state.hitStopTimer = 0.07;
 
-      state.beams.push({ x: m.x, y: m.y, color: opts.color || '#6ee8ff', life: 0.78, maxLife: 0.78 });
+      state.beams.push({ x: m.x, y: m.y, color: opts.color || (nextPhase === 2 ? '#6ee8ff' : '#ffd84d'), life: 0.78, maxLife: 0.78 });
       addBurst(state, m.x, m.y, 'shieldBreak', 0.16);
       addBurst(state, m.x, m.y, 'bounce', 0.11);
       addSlash(state, h.x, h.y, ang, 0.135, true, true);
@@ -725,17 +766,20 @@ window.StarlightEntities = (function () {
 
       Audio.skillBlast('strike');
       Audio.critFanfare();
-      addPopup(state, m.x, m.y - 0.09, `${currentCount}! 🛡️ SHIELD SHATTERED!`, '#70f0ff', 1.45);
-      state.pendingToast = '👑 PHASE 2! Shield shattered — grab the Apple and finish the Boss!';
+      const breakBanner = nextPhase === 2 ? `${currentCount}! 🛡️ SHIELD SHATTERED!` : `${currentCount}! ⚡ ARMOR CRACKED!`;
+      addPopup(state, m.x, m.y - 0.09, breakBanner, '#70f0ff', 1.45);
+      state.pendingToast = nextPhase === 2
+        ? `👑 ROUND 2/${bossMaxP}! Shield shattered — walk up for Spell #2!`
+        : `👑 FINAL ROUND ${bossMaxP}/${bossMaxP}! One last spell for the Mega Crown Finisher!`;
 
-      for (let c = 0; c < 4; c++) spawnLoot(state, m.x, m.y, 'coin', 3);
+      for (let c = 0; c < 2; c++) spawnLoot(state, m.x, m.y, 'coin', 2);
       spawnLoot(state, m.x, m.y, 'apple', 30);
 
       return {
         hit: true,
         isFinisher: true,
         phaseTransition: true,
-        newPhase: 2,
+        newPhase: nextPhase,
         currentCount,
         hitsDone: m.hitsTotal,
         hitsTotal: m.hitsTotal,
@@ -778,7 +822,7 @@ window.StarlightEntities = (function () {
     addPopup(state, m.x, m.y - 0.085, `${currentCount}! ${style.title}`, style.color, m.isBoss ? 1.55 : 1.48);
 
     if (m.speedCritCharged) {
-      spawnLoot(state, m.x, m.y, 'coin', 5);
+      spawnLoot(state, m.x, m.y, 'coin', 2);
     }
     const swordBonus = getGearStats().swordPower || 0;
     if (swordBonus > 0) {
@@ -1293,10 +1337,10 @@ window.StarlightEntities = (function () {
     spawnSparkles(state, c.x, c.y, '#d69751', 8, 0.065);
     if (c.hp <= 0) {
       c.alive = false;
-      c.respawnTimer = 30;
+      c.respawnTimer = 0; // Crates are once-per-run (no infinite timer farming)
       const feverMult = state.hero.feverTimer > 0 ? 2 : 1;
-      spawnLoot(state, c.x, c.y, 'coin', 4 * feverMult);
-      spawnLoot(state, c.x, c.y, 'coin', 3 * feverMult);
+      spawnLoot(state, c.x, c.y, 'coin', 2 * feverMult);
+      spawnLoot(state, c.x, c.y, 'coin', 2 * feverMult);
       spawnLoot(state, c.x, c.y, 'apple', 22);
       addPopup(state, c.x, c.y - 0.03, 'SMASH!', '#ffcf66', 1.1);
       Audio.hitPop();
@@ -1306,14 +1350,14 @@ window.StarlightEntities = (function () {
   function openIslandChest(state, speedCrit) {
     const ch = state.chest;
     ch.opened = true;
-    ch.respawnTimer = World.LANDMARKS.islandChest.respawnSeconds;
-    const bonus = speedCrit ? 1.5 : 1.0;
+    ch.respawnTimer = 0; // Island Bonus Chest is once-per-run (no 45s farmable respawn!)
+    const bonus = speedCrit ? 1.4 : 1.0;
     const feverMult = state.hero.feverTimer > 0 ? 2 : 1;
-    const count = Math.round(8 * bonus);
-    for (let i = 0; i < count; i++) spawnLoot(state, ch.x, ch.y + 0.018, 'coin', 4 * feverMult);
-    spawnLoot(state, ch.x, ch.y + 0.018, 'star', 2);
+    const count = Math.round(5 * bonus);
+    for (let i = 0; i < count; i++) spawnLoot(state, ch.x, ch.y + 0.018, 'coin', 3 * feverMult);
+    spawnLoot(state, ch.x, ch.y + 0.018, 'star', 1);
     spawnLoot(state, ch.x, ch.y + 0.018, 'apple', 30);
-    awardXp(state, Math.round(55 * bonus));
+    awardXp(state, Math.round(40 * bonus));
     spawnSparkles(state, ch.x, ch.y, '#ffe857', 24, 0.1);
     addPopup(state, ch.x, ch.y - 0.045, '🧰 TREASURE UNLOCKED!', '#ffe45c', 1.35);
     Audio.chestOpen();
@@ -1364,14 +1408,6 @@ window.StarlightEntities = (function () {
     }
 
     state.chest.pulsePhase += simDt * 2.4;
-    if (state.chest.opened) {
-      state.chest.respawnTimer -= simDt;
-      if (state.chest.respawnTimer <= 0) {
-        state.chest.opened = false;
-        state.chest.respawnTimer = 0;
-        spawnSparkles(state, state.chest.x, state.chest.y, '#ffe857', 14, 0.08);
-      }
-    }
 
     // Hero Movement (Bounce Arc OR Calm Joystick/Keyboard Walking)
     if (h.bounceArc) {
@@ -1435,7 +1471,7 @@ window.StarlightEntities = (function () {
         const nx = mx / Math.max(1, mag);
         const ny = my / Math.max(1, mag);
         const spd = h.speed * (h.feverTimer > 0 ? 1.12 : 1.0);
-        const res = World.resolveMovement(h.x, h.y, h.x + nx * spd * simDt, h.y + ny * spd * simDt);
+        const res = World.resolveMovement(h.x, h.y, h.x + nx * spd * simDt, h.y + ny * spd * simDt, 0.009);
         h.x = res.x;
         h.y = res.y;
         h.vx = nx;
@@ -1495,8 +1531,8 @@ window.StarlightEntities = (function () {
           Audio.critFanfare();
           addBurst(state, zEvent.zone.x, zEvent.zone.y, 'strike', zEvent.zone.radius * 1.1);
           spawnSparkles(state, zEvent.zone.x, zEvent.zone.y, '#ffe857', 22, 0.11);
-          addPopup(state, zEvent.zone.x, zEvent.zone.y - 0.055, `✨ ZONE #${zEvent.zone.number} UNLOCKED!`, '#ffe95c', 1.35);
-          state.pendingToast = `⚔️ Stage ${zEvent.stageNumber}/5 — Walk to a monster to start your hit combo!`;
+          addPopup(state, zEvent.zone.x, zEvent.zone.y - 0.055, `✨ SIGNPOST #${zEvent.zone.number} UNLOCKED!`, '#ffe95c', 1.35);
+          state.pendingToast = `⚔️ Stage ${zEvent.stageNumber}/5 — Walk to a critter to start battle!`;
           spawnStageSquad(state, zEvent.zone, zEvent.wave);
           if (callbacks.onZoneUnlocked) callbacks.onZoneUnlocked(zEvent);
         }
@@ -1582,8 +1618,8 @@ window.StarlightEntities = (function () {
         if (res.phase === 'clue') {
           Audio.starCard();
           spawnSparkles(state, h.x, h.y, '#ffe857', 22, 0.1);
-          addPopup(state, h.x, h.y - 0.07, `🧭 CLUE: ${res.clue.prompt}`, '#fff07a', 1.35);
-          state.pendingToast = `🧭 Squad Cleared! Find Zone ${res.clue.prompt}`;
+          addPopup(state, h.x, h.y - 0.07, `🧭 SIGNPOST CLUE: ${res.clue.prompt}`, '#fff07a', 1.35);
+          state.pendingToast = `🧭 Clearing done! Walk to Signpost: ${res.clue.prompt}`;
           if (callbacks.onClueRevealed) callbacks.onClueRevealed(res);
         } else if (res.phase === 'victory') {
           if (
@@ -1607,13 +1643,6 @@ window.StarlightEntities = (function () {
 
     state.crates.forEach((c) => {
       if (c.hitFlash > 0) c.hitFlash = Math.max(0, c.hitFlash - simDt);
-      if (!c.alive) {
-        c.respawnTimer -= simDt;
-        if (c.respawnTimer <= 0) {
-          c.alive = true;
-          c.hp = c.maxHp;
-        }
-      }
     });
 
     updateLoots(state, simDt);
@@ -1800,6 +1829,10 @@ window.StarlightEntities = (function () {
             hitHero(state, m.atk * 1.15);
             m.chargeState = 'idle';
             m.chargeTimer = 3.2;
+          } else if (m.isBoss && dist(m.x, m.y, m.homeX, m.homeY) > 0.15) {
+            // Keep boss cleanly leashed inside its arena clearing
+            m.chargeState = 'idle';
+            m.chargeTimer = 2.6;
           } else if (res.blocked) {
             m.chargeState = 'dizzy';
             m.stunTimer = 2.4;
@@ -1828,13 +1861,18 @@ window.StarlightEntities = (function () {
         }
       }
 
-      // Calm patrol / gentle approach around their clearing
+      // Calm patrol / gentle approach around their clearing (with arena leash for Bosses!)
       updateWander(m, simDt);
       let goalX = m.wanderTarget.x;
       let goalY = m.wanderTarget.y;
       let chaseSpeed = m.speed * 0.65;
 
-      if (heroReachable && dHero < 0.22 && dHero > 0.08) {
+      const distFromHome = dist(m.x, m.y, m.homeX, m.homeY);
+      if (m.isBoss && distFromHome > 0.14) {
+        goalX = m.homeX;
+        goalY = m.homeY;
+        chaseSpeed = m.speed * 0.95;
+      } else if (heroReachable && dHero < 0.22 && dHero > 0.08 && (!m.isBoss || distFromHome < 0.13)) {
         goalX = h.x;
         goalY = h.y;
         chaseSpeed = m.speed * 0.88;
@@ -3359,8 +3397,8 @@ window.StarlightEntities = (function () {
             ctx.lineWidth = 4;
             ctx.strokeStyle = '#3f1c07';
             ctx.fillStyle = '#fff59d';
-            ctx.strokeText('🦉 Check the Hint!', info.pos.x, info.pos.y - info.size * 1.05);
-            ctx.fillText('🦉 Check the Hint!', info.pos.x, info.pos.y - info.size * 1.05);
+            ctx.strokeText('🦉 Try another Signpost!', info.pos.x, info.pos.y - info.size * 1.05);
+            ctx.fillText('🦉 Try another Signpost!', info.pos.x, info.pos.y - info.size * 1.05);
             ctx.restore();
           }
         },
@@ -3387,7 +3425,7 @@ window.StarlightEntities = (function () {
           ctx.lineWidth = 3.5;
           ctx.strokeStyle = '#4c2711';
           ctx.fillStyle = ch.opened ? '#d7f3ff' : '#ffe86b';
-          const txt = ch.opened ? `✨ Opened · ${Math.ceil(ch.respawnTimer)}s` : '🔒 Bonus Chest!';
+          const txt = ch.opened ? '✨ Chest Opened!' : '🔒 Bonus Chest!';
           ctx.strokeText(txt, info.pos.x, info.pos.y - info.size * 0.94);
           ctx.fillText(txt, info.pos.x, info.pos.y - info.size * 0.94);
           ctx.restore();
@@ -3503,17 +3541,16 @@ window.StarlightEntities = (function () {
             ctx.restore();
           }
 
-          // Charged Monster: Vivid Skip-Count Hit Pips + Counter right above monster!
+          // Charged Monster: Unified Hit Pips + Counter right above monster!
           if (m.charged) {
             ctx.save();
             const topY = info.pos.y - info.size * 0.96 - info.zPx;
-            const curVal = m.hitsDone * m.stepValue;
             const isFin = m.hitsTotal - m.hitsDone === 1;
 
-            // Pill showing e.g. "⚔️ 4 / 8 (+2)" or "✨ FINISHER!"
+            // Pill matching HUD & HIT button cleanly: e.g. "⚔️ Hit 1/3 → 14" or "✨ FINISH! → 14"
             const pillText = isFin
-              ? `✨ ${curVal} / ${m.targetValue} · FINISH!`
-              : `⚔️ ${curVal} / ${m.targetValue} (+${m.stepValue})`;
+              ? `✨ FINISH! → ${m.targetValue}`
+              : `⚔️ Hit ${m.hitsDone}/${m.hitsTotal} → ${m.targetValue}`;
             ctx.font = `900 ${Math.max(11, Math.round(12.5 * scale))}px "Fredoka", sans-serif`;
             const tw = ctx.measureText(pillText).width + 16 * scale;
             const th = 22 * scale;
@@ -4084,6 +4121,20 @@ window.StarlightEntities = (function () {
       ctx.restore();
     });
 
+    state.tapRipples.forEach((tr) => {
+      const p = World.worldToScreen(tr.x, tr.y);
+      const u = 1 - tr.life / tr.maxLife;
+      const r = (10 + u * 26) * scale;
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, 1 - u);
+      ctx.strokeStyle = tr.color || '#ffe966';
+      ctx.lineWidth = 3 * scale * (1 - u * 0.4);
+      ctx.beginPath();
+      ctx.ellipse(p.x, p.y, r, r * 0.56, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    });
+
     state.popups.forEach((pop) => {
       const p = World.worldToScreen(pop.x, pop.y);
       const u = 1 - pop.life / pop.maxLife;
@@ -4118,6 +4169,7 @@ window.StarlightEntities = (function () {
     performActionSkill,
     setAutoRoute,
     clearAutoRoute,
+    addTapRipple,
     petTheCompanion,
     triggerPetBattleAssist,
     isSkillUnlocked,

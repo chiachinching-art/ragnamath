@@ -13,16 +13,16 @@ window.StarlightMath = (function () {
   }
 
   const SESSIONS = [
-    { multiplier: 1, ruleId: 'x1', icon: '🪞', title: '×1 Mirror Meadow', subtitle: 'Master the ×1 Mirror trick!', tintColor: 'rgba(255, 250, 220, 0.04)' },
-    { multiplier: 2, ruleId: 'x2', icon: '🍎', title: '×2 Twin Trail', subtitle: 'Double every number across the meadow!', tintColor: 'rgba(255, 214, 228, 0.07)' },
-    { multiplier: 3, ruleId: 'x3', icon: '⭐', title: '×3 Triple Star Glade', subtitle: 'Add 3 star groups in order!', tintColor: 'rgba(255, 240, 170, 0.07)' },
-    { multiplier: 4, ruleId: 'x4', icon: '⚡', title: '×4 Double-Double Woods', subtitle: 'Double twice to find each signpost!', tintColor: 'rgba(170, 245, 195, 0.07)' },
-    { multiplier: 5, ruleId: 'x5', icon: '🖐️', title: '×5 High-Five Ridge', subtitle: 'Count in 5s to unlock every clearing!', tintColor: 'rgba(255, 210, 130, 0.09)' },
-    { multiplier: 6, ruleId: 'x6', icon: '🧩', title: '×6 Sunset Windmill', subtitle: 'Use ×5 plus 1 more group!', tintColor: 'rgba(255, 170, 115, 0.11)' },
-    { multiplier: 7, ruleId: 'x7', icon: '🌈', title: '×7 Rainbow Brook', subtitle: 'Split 7 into easy ×5 and ×2!', tintColor: 'rgba(204, 178, 255, 0.09)' },
-    { multiplier: 8, ruleId: 'x8', icon: '🐙', title: '×8 Twilight Clover', subtitle: 'Double ×4 to conquer Twilight Meadow!', tintColor: 'rgba(105, 155, 240, 0.12)' },
-    { multiplier: 9, ruleId: 'x9', icon: '🧙', title: '×9 Starlight Hollow', subtitle: 'Use ×10 minus 1 group!', tintColor: 'rgba(98, 108, 215, 0.13)' },
-    { multiplier: 10, ruleId: 'x10', icon: '🚀', title: '×10 Crowned Horizon', subtitle: 'Snap a golden zero onto every number!', tintColor: 'rgba(255, 226, 122, 0.10)' },
+    { multiplier: 1, ruleId: 'x1', icon: '🪞', title: '×1 Mirror Quest', subtitle: 'Master the ×1 Mirror trick!', tintColor: 'rgba(255, 250, 220, 0.04)' },
+    { multiplier: 2, ruleId: 'x2', icon: '🍎', title: '×2 Doubles Quest', subtitle: 'Double every number!', tintColor: 'rgba(255, 214, 228, 0.05)' },
+    { multiplier: 3, ruleId: 'x3', icon: '⭐', title: '×3 Triples Quest', subtitle: 'Add 3 star groups in order!', tintColor: 'rgba(255, 240, 170, 0.05)' },
+    { multiplier: 4, ruleId: 'x4', icon: '⚡', title: '×4 Double-Double', subtitle: 'Double twice to find each signpost!', tintColor: 'rgba(170, 245, 195, 0.05)' },
+    { multiplier: 5, ruleId: 'x5', icon: '🖐️', title: '×5 High-Five Quest', subtitle: 'Count in 5s to unlock every clearing!', tintColor: 'rgba(255, 210, 130, 0.06)' },
+    { multiplier: 6, ruleId: 'x6', icon: '🧩', title: '×6 Five + One', subtitle: 'Use ×5 plus 1 more group!', tintColor: 'rgba(255, 170, 115, 0.07)' },
+    { multiplier: 7, ruleId: 'x7', icon: '🌈', title: '×7 Five + Two', subtitle: 'Split 7 into easy ×5 and ×2!', tintColor: 'rgba(204, 178, 255, 0.07)' },
+    { multiplier: 8, ruleId: 'x8', icon: '🐙', title: '×8 Double ×4', subtitle: 'Double ×4 to master ×8!', tintColor: 'rgba(105, 155, 240, 0.08)' },
+    { multiplier: 9, ruleId: 'x9', icon: '🧙', title: '×9 Ten Minus One', subtitle: 'Use ×10 minus 1 group!', tintColor: 'rgba(98, 108, 215, 0.08)' },
+    { multiplier: 10, ruleId: 'x10', icon: '🚀', title: '×10 Zero Boost', subtitle: 'Snap a golden zero onto every number!', tintColor: 'rgba(255, 226, 122, 0.07)' },
   ];
 
   const SPELL_RULES = [
@@ -364,15 +364,15 @@ window.StarlightMath = (function () {
 
     const pool = shuffle(Array.from(candidates).filter((v) => Number.isFinite(v) && v >= 0 && v !== answer));
     const distractors = [];
-    for (let i = 0; i < pool.length && distractors.length < 2; i++) {
+    for (let i = 0; i < pool.length && distractors.length < 3; i++) {
       distractors.push(pool[i]);
     }
     let fallback = answer + 1;
-    while (distractors.length < 2) {
+    while (distractors.length < 3) {
       if (fallback !== answer && !distractors.includes(fallback)) distractors.push(fallback);
       fallback += 1;
     }
-    return shuffle([answer, distractors[0], distractors[1]]);
+    return shuffle([answer, distractors[0], distractors[1], distractors[2]]);
   }
 
   function buildHintPayload(ruleId, a, b, op, answer) {
@@ -562,6 +562,37 @@ window.StarlightMath = (function () {
     if (commutativeNote) {
       payload.commutativeNote = commutativeNote;
     }
+    // Scaffolded guiding footer (never reveals the final numeric answer on Step 1!)
+    switch (payload.type) {
+      case 'x0':
+        payload.scaffoldFooter = 'Any number of empty baskets always holds how many?';
+        break;
+      case 'x1':
+        payload.scaffoldFooter = `${n} looks in the mirror — what number looks back?`;
+        break;
+      case 'x2':
+        payload.scaffoldFooter = `Add both baskets together: ${n} + ${n} = ?`;
+        break;
+      case 'x3':
+        payload.scaffoldFooter = `Add all three star groups: ${n} + ${n} + ${n} = ?`;
+        break;
+      case 'x5':
+        payload.scaffoldFooter = `Count ${n} high-fives by 5s to reach the final hand!`;
+        break;
+      case 'x10':
+        payload.scaffoldFooter = `Place a golden 0 right after ${n}!`;
+        break;
+      case 'x4':
+        payload.scaffoldFooter = `${n} doubled is ${n * 2} — now double ${n * 2} once more!`;
+        break;
+      case 'split':
+        payload.scaffoldFooter = payload.isSub
+          ? `Start from 10 × ${n} and subtract one ${n}!`
+          : `Combine the two easier parts to find the total!`;
+        break;
+      default:
+        payload.scaffoldFooter = 'Use the visual picture above to find the answer!';
+    }
     return payload;
   }
 
@@ -622,13 +653,14 @@ window.StarlightMath = (function () {
     const prompt = `${dividend} ÷ ${d} = ?`;
 
     const cands = new Set();
-    [q + 1, q - 1, q + 2, q - 2, q + 3, d, d + 1].forEach((v) => {
+    [q + 1, q - 1, q + 2, q - 2, q + 3, d, d + 1, q + 4].forEach((v) => {
       if (v >= 1 && v <= 12 && v !== q) cands.add(v);
     });
     const pool = shuffle(Array.from(cands));
     const d1 = pool[0] != null ? pool[0] : q + 1;
     const d2 = pool[1] != null ? pool[1] : q + 2;
-    const choices = shuffle([q, d1, d2]);
+    const d3 = pool[2] != null ? pool[2] : q + 3;
+    const choices = shuffle([q, d1, d2, d3]);
 
     const hint = {
       type: 'division',
@@ -638,6 +670,7 @@ window.StarlightMath = (function () {
       divisor: d,
       quotient: q,
       answer: q,
+      scaffoldFooter: `Count how many groups of ${d} make ${dividend}!`,
       footer: `${q} × ${d} = ${dividend}  →  ${dividend} ÷ ${d} = ${q}!`,
     };
 
@@ -751,9 +784,59 @@ window.StarlightMath = (function () {
     return SESSIONS[id - 1] || SESSIONS[0];
   }
 
+  function isBiomeUnlocked(biomeOrId) {
+    const biome =
+      typeof biomeOrId === 'string'
+        ? typeof window !== 'undefined' && window.StarlightBiomes
+          ? window.StarlightBiomes.getBiome(biomeOrId)
+          : null
+        : biomeOrId;
+    if (!biome) return true;
+    if (sessionProgress.unlockAll || biome.unlockedByDefault) return true;
+    const needStars = biome.unlockStars != null ? biome.unlockStars : (biome.order - 1) * 3;
+    if (getTotalSessionStars() >= needStars) return true;
+    const req = clampSession(biome.requiredSession || biome.order || 1);
+    return sessionProgress.unlockedMax >= req;
+  }
+
+  function getRecommendedNextDestination(completedMultiplier, currentBiomeId) {
+    const nextMult = clampSession((Number(completedMultiplier) || 1) + 1);
+    const curId = currentBiomeId || sessionProgress.activeBiome || 'windmill_meadow';
+    const Biomes = typeof window !== 'undefined' ? window.StarlightBiomes : null;
+    if (Biomes && Biomes.getBiomeList) {
+      const list = Biomes.getBiomeList();
+      const matched = list.find((b) => b.recommendedMultiplier === nextMult);
+      if (matched && isBiomeUnlocked(matched) && matched.id !== curId) {
+        return {
+          multiplier: nextMult,
+          biomeId: matched.id,
+          biomeName: matched.name,
+          biomeIcon: matched.icon,
+          isNewMap: true,
+        };
+      }
+      const curBiome = Biomes.getBiome(curId);
+      return {
+        multiplier: nextMult,
+        biomeId: curBiome.id,
+        biomeName: curBiome.name,
+        biomeIcon: curBiome.icon,
+        isNewMap: false,
+      };
+    }
+    return {
+      multiplier: nextMult,
+      biomeId: curId,
+      biomeName: 'Windmill Meadow',
+      biomeIcon: '🌻',
+      isNewMap: false,
+    };
+  }
+
   return {
     SESSIONS,
     SPELL_RULES,
+    getRecommendedNextDestination,
     getActiveSession() {
       return sessionProgress.activeSession;
     },
@@ -796,23 +879,7 @@ window.StarlightMath = (function () {
     isSessionUnlocked(m) {
       return sessionProgress.unlockAll || clampSession(m) <= sessionProgress.unlockedMax;
     },
-    isBiomeUnlocked(biomeOrId) {
-      const biome =
-        typeof biomeOrId === 'string'
-          ? typeof window !== 'undefined' && window.StarlightBiomes
-            ? window.StarlightBiomes.getBiome(biomeOrId)
-            : null
-          : biomeOrId;
-      if (!biome) return true;
-      if (sessionProgress.unlockAll || biome.unlockedByDefault) return true;
-      // Earlier, mastery-based map unlock: total best stars open new maps,
-      // so replaying/improving any session counts — no need to grind every
-      // session in order. Old session-based unlock is kept so no progress is lost.
-      const needStars = biome.unlockStars != null ? biome.unlockStars : (biome.order - 1) * 3;
-      if (getTotalSessionStars() >= needStars) return true;
-      const req = clampSession(biome.requiredSession || biome.order || 1);
-      return sessionProgress.unlockedMax >= req;
-    },
+    isBiomeUnlocked,
     setUnlockAll(flag) {
       sessionProgress.unlockAll = !!flag;
       saveState();

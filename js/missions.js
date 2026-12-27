@@ -13,7 +13,7 @@ window.StarlightMissions = (function () {
     [{ type: 'turnip', count: 3 }],
     [{ type: 'acorn', count: 2 }, { type: 'tortoise', count: 1 }],
     [{ type: 'turnip', count: 2 }, { type: 'tortoise', count: 1 }],
-    [{ type: 'tortoise', count: 1, isBoss: true }, { type: 'acorn', count: 2 }],
+    [{ type: 'tortoise', count: 1, isBoss: true }],
   ];
 
   function pickOne(arr) {
@@ -69,6 +69,12 @@ window.StarlightMissions = (function () {
         ? activeBiome.missionZones
         : World.MISSION_ZONES;
     const restAnchors = shuffle(anchors.slice(1));
+    // Keep Stage 5 (Boss arena) off extreme edge Zone F so the boss always sits in a clear central arena
+    if (restAnchors.length >= 4 && restAnchors[3] && restAnchors[3].id === 'F') {
+      const tmp = restAnchors[3];
+      restAnchors[3] = restAnchors[2];
+      restAnchors[2] = tmp;
+    }
 
     const zones = [];
     zones.push({
@@ -239,7 +245,7 @@ window.StarlightMissions = (function () {
           event: 'wrong',
           zone: z,
           clue: mission.activeClue,
-          message: `🦉 Hoo-hoo! This is Zone ${z.number}. Solve ${mission.activeClue.prompt} to find the right signpost!`,
+          message: `🦉 That's Signpost #${z.number}! Walk to the signpost for ${mission.activeClue.prompt} (tap 💡 HINT for help!)`,
         };
       }
     }

@@ -749,6 +749,8 @@ window.StarlightShop = (function () {
     const guard = (shield && shield.stats && shield.stats.guard) || 0;
     const tiers = [sword, shield, boots, armour].map((it) => (it && it.tier) || 0);
     const tierSum = tiers.reduce((a, b) => a + b, 0);
+    const upgradedSlots = tiers.filter((t) => t > 0).length;
+    const avgTier = Number((tierSum / tiers.length).toFixed(1));
     return {
       swordPower: (sword && sword.stats && sword.stats.power) || 0,
       guard,
@@ -756,7 +758,9 @@ window.StarlightShop = (function () {
       speedPct: (boots && boots.stats && boots.stats.speedPct) || 0,
       maxHpBonus: (armour && armour.stats && armour.stats.maxHpBonus) || 0,
       petPower: (pet && pet.stats && pet.stats.petPower) || 1,
-      gearTier: Math.floor(tierSum / tiers.length),
+      gearTier: Math.round(tierSum / tiers.length),
+      avgTier,
+      upgradedSlots,
       minTier: Math.min.apply(null, tiers),
       bestTier: Math.max.apply(null, tiers),
       tiers: { sword: tiers[0], shield: tiers[1], boots: tiers[2], armour: tiers[3] },

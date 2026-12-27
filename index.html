@@ -53,8 +53,8 @@
           </div>
           <div class="hero-bars">
             <div class="hero-name-row">
-              <span class="hero-name">Star Knight</span>
-              <button id="hudSessionPill" class="mode-pill" type="button" title="Switch Multiplier Session">Session ×1 ▾</button>
+              <button id="hudProfileBtn" class="hero-name hero-profile-btn" type="button" title="Hero Profile &amp; Kid Slots">⚔️ Star Knight</button>
+              <button id="hudSessionPill" class="mode-pill" type="button" title="Switch World Map &amp; Math Table">🌻 Meadow · ×1 ▾</button>
             </div>
             <div class="stat-bar hp-bar">
               <div id="hpBarFill" class="stat-bar-fill" style="width: 100%"></div>
@@ -134,9 +134,9 @@
       <!-- Top-Right: SESSIONS + BOOK + Settings + Sound + Numbered Minimap -->
       <div class="hud-top-right">
         <div class="utility-buttons">
-          <button id="sessionsBtn" class="wood-action-btn sessions-btn" type="button" title="Choose Multiplier Session (×1–×10)">
+          <button id="sessionsBtn" class="wood-action-btn sessions-btn" type="button" title="Choose World Map &amp; Math Table (×1–×10)">
             <span>🗺️</span>
-            <span>SESSIONS</span>
+            <span>MAPS</span>
           </button>
           <button id="bookBtn" class="wood-action-btn book-btn" type="button" title="Quick Facts Spellbook (B)">
             <img class="btn-owl-mini" src="./assets/npc_owl.webp" alt="" />
@@ -148,7 +148,7 @@
           <button id="fullscreenBtn" class="wood-icon-btn" type="button" title="Toggle Fullscreen">⛶</button>
         </div>
         <button id="minimapBtn" class="minimap-frame" type="button" title="Tap to Expand World Map (M)">
-          <canvas id="minimapCanvas" width="376" height="212"></canvas>
+          <canvas id="minimapCanvas" width="448" height="252"></canvas>
           <span id="minimapLabel" class="minimap-label">🗺️ Meadow · 🔍</span>
         </button>
         <button id="devToolsBtn" class="wood-action-btn dev-hud-btn hidden" type="button" title="Developer &amp; Test Lab (F9)">
@@ -160,6 +160,12 @@
       <!-- Toast Banner -->
       <div id="toastBanner" class="toast-banner hidden"></div>
 
+      <!-- Non-Blocking 3-Step First-Time Quick Guide -->
+      <div id="tutorialCoachBanner" class="tutorial-coach-banner hidden" role="status" aria-live="polite">
+        <span id="tutorialCoachText" class="tutorial-coach-text">🦉 Step 1/3: Tap anywhere on the ground (or use WASD / Joystick) to walk to a critter!</span>
+        <button id="tutorialCoachDismissBtn" class="tutorial-coach-btn" type="button">Got it ✓</button>
+      </div>
+
       <!-- Bottom-Left: Virtual Joystick & Control Hint -->
       <div id="joystickZone" class="joystick-zone" aria-label="Movement Joystick">
         <div id="joystickBase" class="joystick-base">
@@ -167,7 +173,7 @@
         </div>
       </div>
       <div class="controls-hint" id="controlsHint">
-        Joystick / WASD · Space / HIT! · 2 Heal · 3–6 Map Skills · P Shop · B Book · F9 Dev
+        Tap Ground / Joystick / WASD · Space / HIT! · 2 Heal · P Shop · B Book · M Map
       </div>
 
       <!-- Bottom-Right: Map-Unlocked Action Skills + Friendly HEAL + Giant Manual HIT / FINISHER -->
@@ -286,6 +292,10 @@
               <span class="ans-key">3</span>
               <span class="ans-val">3</span>
             </button>
+            <button class="answer-btn ans-purple" data-idx="3" type="button">
+              <span class="ans-key">4</span>
+              <span class="ans-val">6</span>
+            </button>
           </div>
         </div>
       </div>
@@ -297,8 +307,8 @@
         <button id="closeSessionsBtn" class="modal-close-btn" type="button" aria-label="Close Sessions">✕</button>
         <div class="sessions-header">
           <div>
-            <h2 class="sessions-title">🗺️ Multiplier Adventure Sessions</h2>
-            <p class="sessions-subtitle">Master one multiplier per mission! Clear 5 numbered zones in order to unlock the next map.</p>
+            <h2 class="sessions-title">🗺️ World Maps &amp; Math Tables</h2>
+            <p class="sessions-subtitle">Step 1: Pick a World Map (1–5) · Step 2: Pick a Math Table (×1–×10 or ÷ Reverse)!</p>
           </div>
           <label class="unlock-all-pill">
             <input type="checkbox" id="unlockAllToggle" />
@@ -320,9 +330,9 @@
         <div class="victory-rewards" id="victoryRewards">🪙 80 Gold · ⭐ 4 Star Cards</div>
         <div class="victory-pet-evolution" id="victoryPetEvolution"></div>
         <div class="victory-actions">
-          <button id="victoryNextBtn" class="glossy-btn btn-green" type="button">NEXT SESSION: ×2 ▶</button>
-          <button id="victoryReplayBtn" class="glossy-btn btn-orange" type="button">Replay Session</button>
-          <button id="victoryMapBtn" class="glossy-btn btn-blue" type="button">All Sessions</button>
+          <button id="victoryNextBtn" class="glossy-btn btn-green" type="button">NEXT MAP: ❄️ Arctic Pairs (×2) ▶</button>
+          <button id="victoryReplayBtn" class="glossy-btn btn-orange" type="button">Replay Map</button>
+          <button id="victoryMapBtn" class="glossy-btn btn-blue" type="button">All Maps</button>
         </div>
       </div>
     </div>
@@ -396,6 +406,7 @@
               <button class="answer-btn ans-orange" data-pidx="0" type="button"><span class="ans-val">4</span></button>
               <button class="answer-btn ans-green" data-pidx="1" type="button"><span class="ans-val">5</span></button>
               <button class="answer-btn ans-blue" data-pidx="2" type="button"><span class="ans-val">3</span></button>
+              <button class="answer-btn ans-purple" data-pidx="3" type="button"><span class="ans-val">6</span></button>
             </div>
           </div>
 
@@ -485,18 +496,13 @@
           <div id="shopLoadoutBar" class="shop-loadout-bar"></div>
         </div>
         <div id="shopCategoryTabs" class="album-filter-tabs">
-          <button class="album-tab-btn active" data-shop-cat="sword" type="button">⚔️ Swords</button>
-          <button class="album-tab-btn" data-shop-cat="shield" type="button">🛡️ Shields</button>
-          <button class="album-tab-btn" data-shop-cat="boots" type="button">👟 Boots</button>
-          <button class="album-tab-btn" data-shop-cat="armour" type="button">🍃 Armour</button>
-          <button class="album-tab-btn" data-shop-cat="cape" type="button">🧥 Capes</button>
-          <button class="album-tab-btn" data-shop-cat="wing" type="button">🪽 Wings</button>
-          <button class="album-tab-btn" data-shop-cat="hat" type="button">👑 Hats</button>
-          <button class="album-tab-btn" data-shop-cat="pet" type="button">🐾 Pets</button>
-          <button class="album-tab-btn" data-shop-cat="sparky" type="button">✨ Pet Auras</button>
-          <button class="album-tab-btn" data-shop-cat="sticker" type="button">⭐ Stickers</button>
-          <button class="album-tab-btn" data-shop-cat="consumable" type="button">🪄 Helpers</button>
+          <button class="album-tab-btn active" data-shop-group="gear" type="button">⚔️ Battle Gear</button>
+          <button class="album-tab-btn" data-shop-group="style" type="button">✨ Hero Style</button>
+          <button class="album-tab-btn" data-shop-group="pets" type="button">🐾 Pets</button>
+          <button class="album-tab-btn" data-shop-group="sticker" type="button">⭐ Stickers</button>
+          <button class="album-tab-btn" data-shop-group="consumable" type="button">🪄 Helpers</button>
         </div>
+        <div id="shopSubFilterRow" class="shop-subfilter-row"></div>
         <div id="shopGrid" class="shop-grid"></div>
         <div id="shopStickersTray" class="shop-stickers-tray hidden"></div>
       </div>
@@ -550,6 +556,41 @@
           <span>🟤 Signpost</span>
           <span>🟠 Bounce / Slide</span>
           <span>🟡 Bonus Chest</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Hero Profile & Local Kid Slots Modal -->
+    <div id="profileModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Hero Profile">
+      <div class="wood-panel profile-shell">
+        <button id="closeProfileBtn" class="modal-close-btn" type="button" aria-label="Close Profile">✕</button>
+        <div class="album-header">
+          <div>
+            <h2 class="sessions-title">🪪 Hero Profile &amp; Players</h2>
+            <p class="sessions-subtitle">Pick your hero name, badge, or switch between 3 local player slots on this device!</p>
+          </div>
+        </div>
+        <div class="profile-edit-card">
+          <label class="cert-name-label" style="width:100%">
+            <span>Hero Name:</span>
+            <input id="profileNameInput" class="cert-name-input" type="text" maxlength="28" placeholder="Star Knight" />
+          </label>
+          <div class="profile-avatar-row" id="profileAvatarRow" aria-label="Choose Hero Badge">
+            <button type="button" class="profile-avatar-btn" data-avatar="⚔️">⚔️</button>
+            <button type="button" class="profile-avatar-btn" data-avatar="🌟">🌟</button>
+            <button type="button" class="profile-avatar-btn" data-avatar="🐉">🐉</button>
+            <button type="button" class="profile-avatar-btn" data-avatar="🦄">🦄</button>
+            <button type="button" class="profile-avatar-btn" data-avatar="🦊">🦊</button>
+            <button type="button" class="profile-avatar-btn" data-avatar="🦉">🦉</button>
+            <button type="button" class="profile-avatar-btn" data-avatar="👑">👑</button>
+            <button type="button" class="profile-avatar-btn" data-avatar="🚀">🚀</button>
+          </div>
+        </div>
+        <h3 class="settings-heading" style="margin:10px 0 6px">👧👦 Local Player Slots (100% Private on Device)</h3>
+        <div id="profileSlotsGrid" class="profile-slots-grid"></div>
+        <div class="settings-footer" style="margin-top:12px">
+          <button id="replayTutorialBtn" class="glossy-btn btn-blue btn-small" type="button">🦉 Replay 3-Step Guide</button>
+          <button id="saveProfileDoneBtn" class="glossy-btn btn-green" type="button">Save &amp; Play!</button>
         </div>
       </div>
     </div>
