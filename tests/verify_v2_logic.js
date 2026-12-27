@@ -1976,5 +1976,43 @@ test('Landscape-only, resume, safe spawn, chest reward, HIT explanation & path p
 });
 
 
+
+test('Start page: title art, continue/new/how/parent/settings, profile picker & grown-up reset guard', () => {
+  const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+  const css = fs.readFileSync(path.join(root, 'css/style.css'), 'utf8');
+  const ui = fs.readFileSync(path.join(root, 'js/ui.js'), 'utf8');
+  const main = fs.readFileSync(path.join(root, 'js/main.js'), 'utf8');
+  ['startPage','startContinueBtn','startNewGameBtn','startHowBtn','startParentBtn','startSettingsBtn','startProfileGrid','startSummary','startHowPanel','startNewPanel','startAdultInput','openStartPageBtn'].forEach((id) => {
+    assert.ok(html.includes(`id="${id}"`), `Start page missing #${id}`);
+  });
+  assert.ok(html.includes('assets/hero_swordsman.webp') && html.includes('assets/pet_dragon.webp'), 'Start title art must reuse hero/pet WebP');
+  assert.ok(css.includes("url('../assets/map_windmill_meadow.webp')"), 'Start page must use meadow title art');
+  assert.ok(/\.start-page\s*\{[^}]*z-index:\s*80/.test(css), 'Start page must sit above HUD and below rotate gate');
+  assert.ok(ui.includes('isStartPageOpen() ||'), 'Start page must pause world via isModalOpen');
+  assert.ok(ui.includes('window.StarlightParent.verifyPin'), 'New Game must accept Parent PIN when configured');
+  assert.ok(ui.includes('verifyAdultAnswer(startAdultChallenge'), 'New Game must adult-check when no PIN is configured');
+  assert.ok(ui.includes("Other player slots stay safe"), 'New Game warning must explain profile isolation');
+  assert.ok(main.includes('UI.isStartPageOpen()'), 'Game hotkeys must not bypass start page');
+
+  const sb = createSandbox();
+  loadScript(sb, 'js/storage.js');
+  const S = sb.StarlightStorage;
+  assert.strictEqual(S.hasProgress(), false, 'Fresh save has no progress to erase');
+  S.updateHero({ name: 'Eeson', level: 4, coins: 123, starCards: 2 });
+  assert.strictEqual(S.hasProgress(), true, 'Progressed save must require grown-up confirmation');
+  S.switchProfile(2);
+  S.updateHero({ name: 'Sibling', coins: 45 });
+  let profiles = S.listProfiles();
+  assert.strictEqual(profiles[0].hasProgress, true);
+  assert.strictEqual(profiles[1].hasProgress, true);
+  assert.strictEqual(profiles[1].activeSession, 1);
+  S.resetSave();
+  profiles = S.listProfiles();
+  assert.strictEqual(profiles[1].hasProgress, false, 'New Game resets selected profile');
+  assert.strictEqual(profiles[0].coins, 123, 'New Game preserves other profile coins');
+  assert.strictEqual(profiles[0].name, 'Eeson', 'New Game preserves other profile identity');
+});
+
+
 console.log(`SUMMARY: ${passed} passed, ${failed} failed`);
 if (failed > 0) process.exit(1);

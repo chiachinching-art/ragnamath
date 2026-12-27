@@ -366,6 +366,7 @@
         if (key === 'escape') UI.closeAllOverlays();
         return;
       }
+      if (UI.isStartPageOpen && UI.isStartPageOpen()) return;
       Audio.unlock();
 
       if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].includes(key)) {
@@ -689,6 +690,8 @@
         if (reason === 'import' || reason === 'reset' || reason === 'profile') {
           startSession(MathEngine.getActiveSession(), {
             biomeId: MathEngine.getActiveBiome ? MathEngine.getActiveBiome() : 'windmill_meadow',
+            questMode: MathEngine.getQuestMode ? MathEngine.getQuestMode() : 'multiply',
+            resume: save && save.resume ? save.resume : null,
             skipHeroSync: true,
             silentToast: true,
           });

@@ -52,6 +52,7 @@ const VIEWPORTS = [
 ];
 
 const SCREENS = [
+  { id: '00_start_page', label: 'Start Page — Title & Profiles', kind: 'modal', modalId: 'startPage' },
   { id: '01_hud_windmill_meadow', label: 'HUD — Windmill Meadow (Map 1)', kind: 'hud', biomeId: 'windmill_meadow', session: 1 },
   { id: '01b_hud_clue_prompt', label: 'HUD — Clue Hunt Signpost Prompt', kind: 'hud_clue', biomeId: 'windmill_meadow', session: 1 },
   { id: '02_shop_modal', label: 'Coin Shop Modal', kind: 'modal', modalId: 'shopModal' },
@@ -503,12 +504,12 @@ async function captureViewport(cdp, baseUrl, viewport, outDir) {
   const results = [];
   for (const screen of SCREENS) {
     if (screen.kind === 'hud') {
-      await evaluate(cdp, 'window.StarlightUI.closeAllOverlays(); true;');
+      await evaluate(cdp, 'window.StarlightUI.closeStartPage(); window.StarlightUI.closeAllOverlays(); true;');
     } else if (screen.kind === 'hud_clue') {
       await evaluate(
         cdp,
         `(() => {
-          window.StarlightUI.closeAllOverlays();
+          window.StarlightUI.closeStartPage(); window.StarlightUI.closeAllOverlays();
           const st = window.__STARLIGHT__.state;
           st.mission.phase = 'clue';
           st.mission.activeClue = { prompt: '10 × 9 = ?', answer: 90 };
@@ -524,7 +525,7 @@ async function captureViewport(cdp, baseUrl, viewport, outDir) {
       await evaluate(
         cdp,
         `(async () => {
-          window.StarlightUI.closeAllOverlays();
+          window.StarlightUI.closeStartPage(); window.StarlightUI.closeAllOverlays();
           await window.__STARLIGHT__.startSession(${screen.session}, { biomeId: ${JSON.stringify(screen.biomeId)}, silentToast: true });
           const biome = window.StarlightBiomes.getBiome(${JSON.stringify(screen.biomeId)});
           if (biome && biome.mapAsset && window.StarlightAssets && window.StarlightAssets.loadKeys) {

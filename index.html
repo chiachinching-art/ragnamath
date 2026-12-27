@@ -41,6 +41,59 @@
       </div>
     </div>
 
+
+    <!-- Start Page: shown before entering the world; game stays paused behind it -->
+    <section id="startPage" class="start-page" role="dialog" aria-modal="true" aria-labelledby="startTitle">
+      <div class="start-art" aria-hidden="true">
+        <img class="start-hero-art" src="./assets/hero_swordsman.webp" alt="" />
+        <img class="start-pet-art" src="./assets/pet_dragon.webp" alt="" />
+        <img class="start-owl-art" src="./assets/npc_owl.webp" alt="" />
+        <img class="start-monster-art" src="./assets/monster_acorn.webp" alt="" />
+        <div class="start-sparkles">✦ ✧ ⭐ ✦</div>
+      </div>
+      <div class="start-menu wood-panel">
+        <p class="start-eyebrow">A multiplication adventure</p>
+        <h1 id="startTitle" class="start-title">Starlight<br />Meadows</h1>
+        <div id="startSummary" class="start-summary" aria-live="polite">Loading your adventure…</div>
+
+        <div class="start-profile-label">👧👦 Who is playing?</div>
+        <div id="startProfileGrid" class="start-profile-grid" role="group" aria-label="Choose player profile"></div>
+
+        <div class="start-actions">
+          <button id="startContinueBtn" class="glossy-btn btn-green start-continue" type="button">▶ Continue Adventure</button>
+          <button id="startNewGameBtn" class="glossy-btn btn-orange" type="button">🌱 New Game</button>
+          <button id="startHowBtn" class="glossy-btn btn-blue" type="button">🦉 How to Play</button>
+          <button id="startParentBtn" class="glossy-btn btn-blue" type="button">👨‍👩‍👧 Parent</button>
+          <button id="startSettingsBtn" class="glossy-btn btn-orange" type="button">⚙️ Settings</button>
+        </div>
+        <p class="start-safe-note">🔒 Progress stays on this device. New Game asks a grown-up first.</p>
+      </div>
+
+      <div id="startHowPanel" class="start-subpanel wood-panel hidden" role="dialog" aria-modal="true" aria-labelledby="startHowTitle">
+        <button id="startHowCloseBtn" class="modal-close-btn" type="button" aria-label="Close How to Play">✕</button>
+        <h2 id="startHowTitle">🦉 How to Play</h2>
+        <ol class="start-how-list">
+          <li><strong>Walk:</strong> tap the ground, use the joystick, or WASD / arrow keys.</li>
+          <li><strong>Solve:</strong> meet a critter and choose the multiplication answer. Wrong answers are safe — Owl Sage helps.</li>
+          <li><strong>Hit:</strong> tap HIT 1–3 times to skip-count to the answer and finish the battle.</li>
+          <li><strong>Follow clues:</strong> solve the signpost clue, earn coins and stars, buy gear, and unlock new maps.</li>
+        </ol>
+        <button id="startHowDoneBtn" class="glossy-btn btn-green" type="button">Got it — Play!</button>
+      </div>
+
+      <div id="startNewPanel" class="start-subpanel wood-panel hidden" role="dialog" aria-modal="true" aria-labelledby="startNewTitle">
+        <h2 id="startNewTitle">🌱 Start a New Game?</h2>
+        <p id="startNewWarning" class="start-new-warning">A grown-up must confirm first.</p>
+        <p id="startAdultPrompt" class="parent-adult-prompt">Adult Check</p>
+        <input id="startAdultInput" class="parent-pin-input" type="password" inputmode="numeric" maxlength="6" placeholder="Grown-up answer" autocomplete="off" aria-label="Grown-up confirmation answer" />
+        <p id="startNewError" class="save-status-text is-error" aria-live="polite"></p>
+        <div class="start-new-actions">
+          <button id="startNewCancelBtn" class="glossy-btn btn-blue" type="button">Keep My Game</button>
+          <button id="startNewConfirmBtn" class="glossy-btn btn-orange" type="button">Erase &amp; Start New</button>
+        </div>
+      </div>
+    </section>
+
     <!-- In-Game HUD Layer -->
     <div id="hudLayer" class="hud-layer">
       <!-- Top-Left: Hero Portrait, Level, HP/MP/XP, Coins & Session Selector Pill -->
@@ -673,6 +726,7 @@
 
         <div class="settings-footer">
           <button id="openParentReportBtn" class="glossy-btn btn-blue btn-small" type="button">👨‍👩‍👧 Parent Report (PIN)</button>
+          <button id="openStartPageBtn" class="glossy-btn btn-green btn-small" type="button">🏠 Start Page</button>
           <button id="resetProgressBtn" class="glossy-btn btn-orange btn-small" type="button">Reset Progress &amp; Stars</button>
           <button id="closeSettingsDoneBtn" class="glossy-btn btn-green" type="button">Back to Adventure!</button>
         </div>

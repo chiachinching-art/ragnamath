@@ -605,6 +605,25 @@ window.StarlightStorage = (function () {
     return activeProfileId;
   }
 
+  function hasProgress(save) {
+    const s = isPlainObject(save) ? save : getSave();
+    const hero = isPlainObject(s.hero) ? s.hero : {};
+    const math = isPlainObject(s.math) ? s.math : {};
+    const sessions = isPlainObject(math.sessions) ? math.sessions : {};
+    const stars = isPlainObject(sessions.starsBySession)
+      ? Object.values(sessions.starsBySession).reduce((sum, v) => sum + (Number(v) || 0), 0)
+      : 0;
+    const monsters = isPlainObject(s.collection) && isPlainObject(s.collection.monsters)
+      ? Object.keys(s.collection.monsters).length : 0;
+    return !!(
+      (Number(hero.level) || 1) > 1 || (Number(hero.xp) || 0) > 0 ||
+      (Number(hero.coins) || 0) > 0 || (Number(hero.starCards) || 0) > 0 ||
+      (Number(math.totalAnswered) || 0) > 0 || stars > 0 ||
+      (Number(sessions.unlockedMax) || 1) > 1 || monsters > 0 || s.resume ||
+      (isPlainObject(s.parent) && (Number(s.parent.sessionsCompleted) || 0) > 0)
+    );
+  }
+
   function listProfiles() {
     return PROFILE_IDS.map((pid) => {
       let data = null;
@@ -629,7 +648,12 @@ window.StarlightStorage = (function () {
         avatar: (data && data.profile && data.profile.avatar) || '⚔️',
         level: (data && data.hero && data.hero.level) || 1,
         coins: (data && data.hero && data.hero.coins) || 0,
+        starCards: (data && data.hero && data.hero.starCards) || 0,
         totalStars,
+        hasProgress: data ? hasProgress(data) : false,
+        activeSession: (data && data.math && data.math.sessions && data.math.sessions.activeSession) || 1,
+        activeBiome: (data && data.math && data.math.sessions && data.math.sessions.activeBiome) || 'windmill_meadow',
+        questMode: (data && data.math && data.math.sessions && data.math.sessions.questMode) || 'multiply',
       };
     });
   }
@@ -668,6 +692,7 @@ window.StarlightStorage = (function () {
     updateMath,
     updateSection,
     getActiveProfileId,
+    hasProgress,
     listProfiles,
     switchProfile,
     exportSaveString,
