@@ -36,6 +36,7 @@ window.StarlightUI = (function () {
       hudLayer: document.getElementById('hudLayer'),
 
       hudLevelBadge: document.getElementById('hudLevelBadge'),
+      heroPortraitWrap: document.querySelector('.hero-portrait-wrap'),
       hudSessionPill: document.getElementById('hudSessionPill'),
       hpBarFill: document.getElementById('hpBarFill'),
       hpBarText: document.getElementById('hpBarText'),
@@ -104,8 +105,17 @@ window.StarlightUI = (function () {
       bossHpFill: document.getElementById('bossHpFill'),
       bossHpText: document.getElementById('bossHpText'),
 
+      minimapBtn: document.getElementById('minimapBtn'),
       minimapCanvas: document.getElementById('minimapCanvas'),
       minimapLabel: document.getElementById('minimapLabel'),
+      bigMapModal: document.getElementById('bigMapModal'),
+      closeBigMapBtn: document.getElementById('closeBigMapBtn'),
+      bigMapTitle: document.getElementById('bigMapTitle'),
+      bigMapClueLine: document.getElementById('bigMapClueLine'),
+      bigMapCanvas: document.getElementById('bigMapCanvas'),
+      shopLoadoutBar: document.getElementById('shopLoadoutBar'),
+      practiceFiftyFiftyBtn: document.getElementById('practiceFiftyFiftyBtn'),
+      practiceFiftyFiftyCount: document.getElementById('practiceFiftyFiftyCount'),
       biomeSelectorRow: document.getElementById('biomeSelectorRow'),
       sessionsBtn: document.getElementById('sessionsBtn'),
       bookBtn: document.getElementById('bookBtn'),
@@ -613,9 +623,13 @@ window.StarlightUI = (function () {
       els.mathBar.classList.remove('shake');
       void els.mathBar.offsetWidth;
       els.mathBar.classList.add('shake');
-      els.mathFeedbackLine.textContent = '🦉 Owl Sage opened a visual hint! Try another button!';
+      els.mathFeedbackLine.textContent = 'Almost! Try another button, or tap 💡 HINT to ask Owl Sage!';
       els.mathFeedbackLine.classList.remove('hidden');
-      showMathHint();
+      if (els.hintToggleBtn) {
+        els.hintToggleBtn.classList.remove('hint-pulse');
+        void els.hintToggleBtn.offsetWidth;
+        els.hintToggleBtn.classList.add('hint-pulse');
+      }
     }
   }
 
@@ -904,6 +918,35 @@ window.StarlightUI = (function () {
         window.StarlightVoice.speakProblem(prob);
       }
     }
+    updatePracticeFiftyFiftyButton();
+  }
+
+  function updatePracticeFiftyFiftyButton() {
+    if (!els.practiceFiftyFiftyBtn || !window.StarlightShop) return;
+    const count = window.StarlightShop.getFiftyFiftyCount();
+    if (els.practiceFiftyFiftyCount) els.practiceFiftyFiftyCount.textContent = String(count);
+    const usedHere = !!(practiceState && practiceState.usedFiftyFifty);
+    els.practiceFiftyFiftyBtn.classList.toggle('hidden', count <= 0 && !usedHere);
+    els.practiceFiftyFiftyBtn.disabled = count <= 0 || usedHere;
+  }
+
+  function triggerPracticeFiftyFifty() {
+    if (!practiceState || !practiceState.currentProblem || practiceState.usedFiftyFifty || !window.StarlightShop) {
+      return;
+    }
+    const prob = practiceState.currentProblem;
+    const btns = Array.from(els.practiceAnswers.querySelectorAll('.answer-btn'));
+    const wrongs = btns.filter((b, idx) => !b.disabled && prob.choices[idx] !== prob.answer);
+    if (wrongs.length === 0) return;
+    if (!window.StarlightShop.useFiftyFifty()) return;
+    practiceState.usedFiftyFifty = true;
+    const pick = wrongs[Math.floor(Math.random() * wrongs.length)];
+    pick.classList.add('wrong-picked');
+    pick.disabled = true;
+    els.practiceFeedback.textContent = '🪄 50/50 Star Wand hid one wrong choice!';
+    els.practiceFeedback.style.color = '#6f2cb8';
+    Audio.hintChime();
+    updatePracticeFiftyFiftyButton();
   }
 
   function showPracticeHint() {
@@ -951,9 +994,13 @@ window.StarlightUI = (function () {
         btns[idx].classList.add('wrong-picked');
         btns[idx].disabled = true;
       }
-      els.practiceFeedback.textContent = '🦉 Look at the visual helper below and try again!';
+      els.practiceFeedback.textContent = 'Almost! Try another button, or tap 💡 HINT for Owl Sage!';
       els.practiceFeedback.style.color = '#b85310';
-      showPracticeHint();
+      if (els.practiceHintBtn) {
+        els.practiceHintBtn.classList.remove('hint-pulse');
+        void els.practiceHintBtn.offsetWidth;
+        els.practiceHintBtn.classList.add('hint-pulse');
+      }
     }
   }
 
@@ -1176,6 +1223,18 @@ window.StarlightUI = (function () {
       els.shopBalancePill.textContent = `🪙 ${st.coins} Gold · 🪄 ${st.consumables.fiftyFifty || 0} Wands`;
     }
 
+    if (els.shopLoadoutBar) {
+      const eqCape = Shop.getItem('cape', st.equipped.cape) || Shop.getItem('cape', 'default');
+      const eqSword = Shop.getItem('sword', st.equipped.sword) || Shop.getItem('sword', 'default');
+      const eqSparky = Shop.getItem('sparky', st.equipped.sparky) || Shop.getItem('sparky', 'default');
+      els.shopLoadoutBar.innerHTML = `
+        <span class="loadout-chip">🧥 ${eqCape ? eqCape.name : 'Classic'}</span>
+        <span class="loadout-chip">⚔️ ${eqSword ? eqSword.name : 'Classic'}</span>
+        <span class="loadout-chip">🐉 ${eqSparky ? eqSparky.name : 'Classic'}</span>
+        <span class="loadout-chip">🪄 ${st.consumables.fiftyFifty || 0} Wands</span>
+      `;
+    }
+
     if (els.shopCategoryTabs) {
       els.shopCategoryTabs.querySelectorAll('.album-tab-btn').forEach((btn) => {
         btn.classList.toggle('active', btn.dataset.shopCat === activeShopCategory);
@@ -1234,17 +1293,29 @@ window.StarlightUI = (function () {
           const res = Shop.equipItem(it.category, it.id);
           if (res.ok) {
             Audio.hintChime();
-            showToast(`✨ Equipped ${it.name}!`);
+            if (gs && window.StarlightEntities && window.StarlightEntities.spawnSparkles) {
+              const target = it.category === 'sparky' ? gs.pet : gs.hero;
+              const col = (it.visual && (it.visual.sparkle || it.visual.sparkleColor || it.visual.color || it.visual.slashColor)) || '#ffe866';
+              window.StarlightEntities.spawnSparkles(gs, target.x, target.y, col, 20, 0.11);
+            }
+            showToast(`✨ Equipped ${it.name}! Look at your hero & Sparky!`);
             renderShopModal();
           }
         } else {
           const res = Shop.buyItem(it.id, it.category, gs);
           if (res.ok) {
             Audio.chestOpen();
+            if (gs && window.StarlightEntities && window.StarlightEntities.spawnSparkles && it.category !== 'consumable') {
+              const target = it.category === 'sparky' ? gs.pet : gs.hero;
+              const col = (it.visual && (it.visual.sparkle || it.visual.sparkleColor || it.visual.color || it.visual.slashColor)) || '#ffe866';
+              window.StarlightEntities.spawnSparkles(gs, target.x, target.y, col, 24, 0.12);
+            }
             showToast(
               it.category === 'consumable'
-                ? `🪄 Bought 1 ${it.name}! Use it during any math question!`
-                : `🎉 Unlocked ${it.name}!`
+                ? `🪄 Bought 1 ${it.name}! Tap 🪄 50/50 during any math question!`
+                : it.category === 'sticker'
+                ? `⭐ Collected ${it.name}! View it in your Sticker Album!`
+                : `🎉 Unlocked & Equipped ${it.name}!`
             );
             renderShopModal();
           } else {
@@ -1488,6 +1559,43 @@ window.StarlightUI = (function () {
     }
   }
 
+  /* ---------- Full-Screen Expanded World Map Modal ---------- */
+  function openBigMapModal() {
+    closeAllOverlays();
+    const gs = getGameStateCb ? getGameStateCb() : null;
+    if (els.bigMapModal) els.bigMapModal.classList.remove('hidden');
+    if (gs) {
+      const b = gs.biome || (World.getBiome ? World.getBiome() : null);
+      if (els.bigMapTitle && b) {
+        els.bigMapTitle.textContent = `${b.icon} ${b.name} — World Map`;
+      }
+      if (els.bigMapClueLine && gs.mission) {
+        if (gs.mission.phase === 'clue' && gs.mission.activeClue) {
+          els.bigMapClueLine.textContent = `🧭 Active Clue: Find Signpost for ${gs.mission.activeClue.prompt} · Tap ✕ to close`;
+        } else {
+          els.bigMapClueLine.textContent = '⭐ You · 🔵 Active Zone · 🟢 Cleared · 🟤 Signpost · Tap ✕ to close';
+        }
+      }
+      drawMapToCanvas(els.bigMapCanvas, gs, true);
+    }
+    Audio.hintChime();
+  }
+
+  function closeBigMapModal() {
+    if (els.bigMapModal) els.bigMapModal.classList.add('hidden');
+  }
+
+  function onWrongZoneGentle(evt) {
+    if (!evt) return;
+    const cluePrompt = evt.clue ? evt.clue.prompt : '';
+    showToast(`🦉 This is Zone ${evt.zone.number}! Solve ${cluePrompt} — tap 💡 HINT if you want help!`);
+    if (els.clueHintBtn) {
+      els.clueHintBtn.classList.remove('hint-pulse');
+      void els.clueHintBtn.offsetWidth;
+      els.clueHintBtn.classList.add('hint-pulse');
+    }
+  }
+
   function closeAllOverlays() {
     closeMathChallenge(true);
     closeSessionsModal();
@@ -1498,6 +1606,7 @@ window.StarlightUI = (function () {
     closeShopModal();
     closeDailyModal();
     closeParentModal();
+    closeBigMapModal();
     closeSettings();
   }
 
@@ -1516,6 +1625,21 @@ window.StarlightUI = (function () {
     els.xpBarFill.style.width = `${Math.min(100, (h.xp / h.xpNext) * 100)}%`;
     els.hudCoins.textContent = String(h.coins);
     els.hudStars.textContent = String(h.starCards);
+
+    // Sync top-left Hero Portrait border/glow with equipped Cape cosmetic!
+    if (els.heroPortraitWrap && window.StarlightShop) {
+      const capeVis = window.StarlightShop.getEquippedVisuals().cape;
+      if (capeVis && (capeVis.color || capeVis.rainbow)) {
+        const col = capeVis.rainbow
+          ? `hsl(${Math.floor(((state.time || 0) * 120) % 360)}, 90%, 60%)`
+          : capeVis.color;
+        els.heroPortraitWrap.style.borderColor = col;
+        els.heroPortraitWrap.style.boxShadow = `0 0 10px ${col}, inset 0 2px 6px rgba(255,255,255,0.75)`;
+      } else {
+        els.heroPortraitWrap.style.borderColor = '';
+        els.heroPortraitWrap.style.boxShadow = '';
+      }
+    }
     if (els.hudAlbumCount && window.StarlightCollection) {
       const colSum = window.StarlightCollection.getSummary();
       els.hudAlbumCount.textContent = `${colSum.discovered}/${colSum.total}`;
@@ -1604,7 +1728,10 @@ window.StarlightUI = (function () {
       state.pendingToast = null;
     }
 
-    drawMinimap(state);
+    drawMapToCanvas(els.minimapCanvas, state, false);
+    if (els.bigMapModal && !els.bigMapModal.classList.contains('hidden')) {
+      drawMapToCanvas(els.bigMapCanvas, state, true);
+    }
   }
 
   function updateHitActionButton(state) {
@@ -1647,8 +1774,7 @@ window.StarlightUI = (function () {
     }
   }
 
-  function drawMinimap(state) {
-    const c = els.minimapCanvas;
+  function drawMapToCanvas(c, state, isBig) {
     if (!c) return;
     const ctx = c.getContext('2d');
     const w = c.width;
@@ -1663,44 +1789,83 @@ window.StarlightUI = (function () {
       ctx.fillStyle = (activeBiome && activeBiome.palette && activeBiome.palette.minimapBg) || '#538c45';
       ctx.fillRect(0, 0, w, h);
     }
-    if (els.minimapLabel && activeBiome) {
-      els.minimapLabel.textContent = activeBiome.shortLabel || 'Meadow';
+    if (!isBig && els.minimapLabel && activeBiome) {
+      els.minimapLabel.textContent = `🗺️ ${activeBiome.shortLabel || 'Meadow'} · 🔍`;
     }
 
-    ctx.fillStyle = 'rgba(18, 30, 14, 0.16)';
+    ctx.fillStyle = 'rgba(18, 30, 14, 0.12)';
     ctx.fillRect(0, 0, w, h);
 
-    // Bounce Mushroom & Bonus Chest
-    const mb = World.LANDMARKS.bounceMushroom;
-    ctx.fillStyle = '#ff9d2e';
-    ctx.beginPath();
-    ctx.arc(mb.x * w, mb.y * h, 3.5, 0, Math.PI * 2);
-    ctx.fill();
+    const s = isBig ? 2.15 : 1.0;
 
-    if (!state.chest.opened) {
-      ctx.fillStyle = '#ffe03b';
-      ctx.fillRect(state.chest.x * w - 3, state.chest.y * h - 3, 6, 6);
+    // Bounce / Slide Pad
+    const mb = World.LANDMARKS.bounceMushroom;
+    if (mb) {
+      ctx.fillStyle = '#ff9d2e';
+      ctx.strokeStyle = '#4c2308';
+      ctx.lineWidth = 2 * s;
+      ctx.beginPath();
+      ctx.arc(mb.x * w, mb.y * h, 6.5 * s, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
     }
 
-    // All 6 Numbered Mission Zones on Minimap!
-    if (state.mission && state.mission.zones) {
-      ctx.font = '900 9px "Fredoka", sans-serif';
+    // Bonus Chest
+    if (!state.chest.opened) {
+      const cr = 6 * s;
+      ctx.fillStyle = '#ffe03b';
+      ctx.strokeStyle = '#5c3008';
+      ctx.lineWidth = 2 * s;
+      ctx.fillRect(state.chest.x * w - cr, state.chest.y * h - cr, cr * 2, cr * 2);
+      ctx.strokeRect(state.chest.x * w - cr, state.chest.y * h - cr, cr * 2, cr * 2);
+    }
+
+    // Owl / Biome NPC Marker on Big Map
+    if (isBig && state.owlNpc) {
+      const ox = state.owlNpc.x * w;
+      const oy = state.owlNpc.y * h;
+      ctx.font = 'bold 26px sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
+      ctx.fillText('🦉', ox, oy);
+    }
+
+    // All 6 Numbered Mission Zones — large, crisp, easy to read!
+    if (state.mission && state.mission.zones) {
+      const zoneR = isBig ? 24 : 15;
+      const fontPx = isBig ? 22 : 14;
+      ctx.font = `900 ${fontPx}px "Fredoka", "Trebuchet MS", sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      const pulse = 0.5 + 0.5 * Math.sin((state.time || 0) * 5);
+
       state.mission.zones.forEach((z) => {
         const zx = z.x * w;
         const zy = z.y * h;
+
+        if (z.state === 'active') {
+          ctx.strokeStyle = `rgba(255, 240, 110, ${(0.55 + pulse * 0.45).toFixed(2)})`;
+          ctx.lineWidth = isBig ? 5 : 3;
+          ctx.beginPath();
+          ctx.arc(zx, zy, zoneR + (isBig ? 7 : 4), 0, Math.PI * 2);
+          ctx.stroke();
+        }
+
         ctx.fillStyle =
-          z.state === 'cleared' ? '#2fb84a' : z.state === 'active' ? '#2596f5' : '#96511e';
+          z.state === 'cleared' ? '#2fb84a' : z.state === 'active' ? '#1f8ef5' : '#9c521c';
         ctx.strokeStyle = z.state === 'active' ? '#fff380' : '#3d1c08';
-        ctx.lineWidth = 1.6;
+        ctx.lineWidth = isBig ? 4 : 2.6;
         ctx.beginPath();
-        ctx.arc(zx, zy, 8.5, 0, Math.PI * 2);
+        ctx.arc(zx, zy, zoneR, 0, Math.PI * 2);
         ctx.fill();
         ctx.stroke();
 
         ctx.fillStyle = z.state === 'cleared' ? '#ffffff' : '#ffe985';
-        ctx.fillText(z.state === 'cleared' ? '✓' : String(z.number), zx, zy + 0.5);
+        ctx.lineWidth = isBig ? 4 : 2.8;
+        ctx.strokeStyle = '#361705';
+        const txt = z.state === 'cleared' ? `✓${z.number}` : String(z.number);
+        ctx.strokeText(txt, zx, zy + 1);
+        ctx.fillText(txt, zx, zy + 1);
       });
     }
 
@@ -1708,9 +1873,12 @@ window.StarlightUI = (function () {
     state.monsters.forEach((m) => {
       if (!m.alive) return;
       ctx.fillStyle = m.isBoss ? '#ff3b9a' : '#ff4d4d';
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = isBig ? 2.5 : 1.5;
       ctx.beginPath();
-      ctx.arc(m.x * w, m.y * h, m.isBoss ? 4.5 : 2.5, 0, Math.PI * 2);
+      ctx.arc(m.x * w, m.y * h, (m.isBoss ? 7.5 : 4.5) * s, 0, Math.PI * 2);
       ctx.fill();
+      ctx.stroke();
     });
 
     // Hero Beacon
@@ -1718,11 +1886,17 @@ window.StarlightUI = (function () {
     const hy = state.hero.y * h;
     ctx.fillStyle = '#ffffff';
     ctx.strokeStyle = '#1b6ed6';
-    ctx.lineWidth = 2.5;
+    ctx.lineWidth = isBig ? 5 : 3.2;
     ctx.beginPath();
-    ctx.arc(hx, hy, 4.5, 0, Math.PI * 2);
+    ctx.arc(hx, hy, isBig ? 14 : 8, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
+    if (isBig) {
+      ctx.font = 'bold 16px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('⭐', hx, hy + 1);
+    }
   }
 
   function showToast(msg) {
@@ -1860,7 +2034,17 @@ window.StarlightUI = (function () {
       els.spellbookGrid.classList.remove('hidden');
       renderSpellbookCards(callbacks.getGameState());
     });
-    els.practiceHintBtn.addEventListener('click', showPracticeHint);
+    if (els.practiceHintBtn) els.practiceHintBtn.addEventListener('click', showPracticeHint);
+    if (els.practiceFiftyFiftyBtn) {
+      els.practiceFiftyFiftyBtn.addEventListener('click', triggerPracticeFiftyFifty);
+    }
+    if (els.minimapBtn) els.minimapBtn.addEventListener('click', openBigMapModal);
+    if (els.closeBigMapBtn) els.closeBigMapBtn.addEventListener('click', closeBigMapModal);
+    if (els.bigMapModal) {
+      els.bigMapModal.addEventListener('click', (e) => {
+        if (e.target === els.bigMapModal) closeBigMapModal();
+      });
+    }
     els.practiceAnswers.querySelectorAll('.answer-btn').forEach((btn) => {
       btn.addEventListener('click', () => handlePracticeAnswer(Number(btn.dataset.pidx)));
     });
@@ -2171,6 +2355,9 @@ window.StarlightUI = (function () {
     showToast,
     showStandaloneHint,
     hideStandaloneHint,
+    onWrongZoneGentle,
+    openBigMapModal,
+    closeBigMapModal,
     openMathChallenge,
     closeMathChallenge,
     toggleMathHint,
@@ -2208,7 +2395,8 @@ window.StarlightUI = (function () {
         (els.certificateModal && !els.certificateModal.classList.contains('hidden')) ||
         (els.shopModal && !els.shopModal.classList.contains('hidden')) ||
         (els.dailyModal && !els.dailyModal.classList.contains('hidden')) ||
-        (els.parentModal && !els.parentModal.classList.contains('hidden'))
+        (els.parentModal && !els.parentModal.classList.contains('hidden')) ||
+        (els.bigMapModal && !els.bigMapModal.classList.contains('hidden'))
       );
     },
   };

@@ -1,7 +1,7 @@
 # Handoff — Starlight Meadows (`main`)
 
-Current Branch: `main` (Phases 2–5 + Audit Hardening merged & verified)
-Tests: `27 passed, 0 failed` (`node tests/verify_v2_logic.js`), `0` console/network errors on desktop (`1280×720`) & mobile landscape (`844×390`).
+Current Branch: `main` (Phases 2–5 + Audit Hardening + Playtest UX Polish merged & verified)
+Tests: `28 passed, 0 failed` (`node tests/verify_v2_logic.js`), `0` console/network errors on desktop (`1280×720`) & mobile landscape (`844×390`).
 
 ## Completed & Merged on `main`
 - **Phase 2 — Core Progression & Retention:**
