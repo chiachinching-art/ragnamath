@@ -1,5 +1,5 @@
 /* ============================================================================
-   js/storage.js — Schema-Versioned LocalStorage Save Engine (v1)
+   js/storage.js — Schema-Versioned LocalStorage Save Engine (v2)
    Handles legacy 2-key migration, sanitization, atomic export/import & reset
    ============================================================================ */
 window.StarlightStorage = (function () {
@@ -8,7 +8,7 @@ window.StarlightStorage = (function () {
   const STORAGE_KEY = 'starlight_save_v1';
   const LEGACY_MASTERY_KEY = 'starlight_math_mastery_v1';
   const LEGACY_SESSION_KEY = 'starlight_session_progress_v2';
-  const SCHEMA_VERSION = 1;
+  const SCHEMA_VERSION = 2;
 
   const listeners = new Set();
   let cachedSave = null;
@@ -65,6 +65,9 @@ window.StarlightStorage = (function () {
           wing: 'default',
           pet: 'pet_dragon',
           sparky: 'default',
+          shield: 'default',
+          boots: 'default',
+          armour: 'default',
         },
         consumables: {
           fiftyFifty: 0,
@@ -204,30 +207,10 @@ window.StarlightStorage = (function () {
         base.shop.owned = Array.from(new Set(raw.shop.owned.map((id) => String(id)).filter(Boolean)));
       }
       if (isPlainObject(raw.shop.equipped)) {
-        base.shop.equipped.cape =
-          typeof raw.shop.equipped.cape === 'string' && raw.shop.equipped.cape
-            ? raw.shop.equipped.cape
-            : 'default';
-        base.shop.equipped.sword =
-          typeof raw.shop.equipped.sword === 'string' && raw.shop.equipped.sword
-            ? raw.shop.equipped.sword
-            : 'default';
-        base.shop.equipped.hat =
-          typeof raw.shop.equipped.hat === 'string' && raw.shop.equipped.hat
-            ? raw.shop.equipped.hat
-            : 'default';
-        base.shop.equipped.wing =
-          typeof raw.shop.equipped.wing === 'string' && raw.shop.equipped.wing
-            ? raw.shop.equipped.wing
-            : 'default';
-        base.shop.equipped.pet =
-          typeof raw.shop.equipped.pet === 'string' && raw.shop.equipped.pet
-            ? raw.shop.equipped.pet
-            : 'pet_dragon';
-        base.shop.equipped.sparky =
-          typeof raw.shop.equipped.sparky === 'string' && raw.shop.equipped.sparky
-            ? raw.shop.equipped.sparky
-            : 'default';
+        Object.keys(base.shop.equipped).forEach((slot) => {
+          const v = raw.shop.equipped[slot];
+          if (typeof v === 'string' && v) base.shop.equipped[slot] = v;
+        });
       }
       if (isPlainObject(raw.shop.consumables)) {
         base.shop.consumables.fiftyFifty = clampInt(raw.shop.consumables.fiftyFifty, 0, 99, 0);
@@ -266,7 +249,7 @@ window.StarlightStorage = (function () {
     return base;
   }
 
-  // Forward schema migrations (v0 legacy -> v1; extend with 1 -> 2 when schema evolves)
+  // Forward schema migrations (v0 legacy -> v1 -> v2 equipment slots)
   const MIGRATIONS = {
     0: function migrateV0ToV1(raw) {
       const next = createDefaultSave();
@@ -278,6 +261,18 @@ window.StarlightStorage = (function () {
       }
       if (isPlainObject(raw.hero)) next.hero = raw.hero;
       next.schemaVersion = 1;
+      return next;
+    },
+    1: function migrateV1ToV2(raw) {
+      const next = JSON.parse(JSON.stringify(raw));
+      if (!isPlainObject(next.shop)) next.shop = {};
+      if (!isPlainObject(next.shop.equipped)) next.shop.equipped = {};
+      ['shield', 'boots', 'armour'].forEach((slot) => {
+        if (typeof next.shop.equipped[slot] !== 'string' || !next.shop.equipped[slot]) {
+          next.shop.equipped[slot] = 'default';
+        }
+      });
+      next.schemaVersion = 2;
       return next;
     },
   };

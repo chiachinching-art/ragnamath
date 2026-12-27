@@ -3934,3 +3934,8 @@ body {
     max-width: 145px;
   }
 }
+
+/* Battle gear progression */
+.shop-item-tier { font-weight: 900; font-size: 12px; color: #8a5a00; background: #ffe98a; border-radius: 999px; padding: 2px 8px; margin: 2px auto; width: fit-content; }
+.gear-power-chip { background: #fff3b0 !important; font-weight: 900; }
+.gear-tip-chip { background: #dff6ff !important; }

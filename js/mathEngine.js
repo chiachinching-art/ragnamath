@@ -775,6 +775,7 @@ window.StarlightMath = (function () {
       return sessionProgress.questMode;
     },
     isDivisionUnlocked,
+    getBiomeUnlockStars(biome) { return biome && biome.unlockStars != null ? biome.unlockStars : 0; },
     getSessionInfo,
     setActiveSession(m) {
       sessionProgress.activeSession = clampSession(m);
@@ -804,6 +805,11 @@ window.StarlightMath = (function () {
           : biomeOrId;
       if (!biome) return true;
       if (sessionProgress.unlockAll || biome.unlockedByDefault) return true;
+      // Earlier, mastery-based map unlock: total best stars open new maps,
+      // so replaying/improving any session counts — no need to grind every
+      // session in order. Old session-based unlock is kept so no progress is lost.
+      const needStars = biome.unlockStars != null ? biome.unlockStars : (biome.order - 1) * 3;
+      if (getTotalSessionStars() >= needStars) return true;
       const req = clampSession(biome.requiredSession || biome.order || 1);
       return sessionProgress.unlockedMax >= req;
     },

@@ -2,11 +2,11 @@
 
 Current Branch: `main` (Phases 2–5 + Audit Hardening + Playtest UX Polish merged & verified)
 Live Public URL: `https://chiachinching-art.github.io/ragnamath/` (GitHub repo set to Public + GitHub Pages deployed from `main`)
-Tests: `32 passed, 0 failed` (`node tests/verify_v2_logic.js`), `0` console/network errors on desktop (`1280×720`) & mobile landscape (`844×390`).
+Tests: `34 passed, 0 failed` (`node tests/verify_v2_logic.js`), `0` console/network errors on desktop (`1280×720`) & mobile landscape (`844×390`).
 
 ## Completed & Merged on `main`
 - **Phase 2 — Core Progression & Retention:**
-  - Versioned Save Engine (`js/storage.js`, `starlight_save_v1`, `schemaVersion: 1`, legacy migration, export/import, two-tap reset).
+  - Versioned Save Engine (`js/storage.js`, `starlight_save_v1`, `schemaVersion: 2`, legacy migration, export/import, two-tap reset).
   - Monster Card Album (`js/collection.js`) — silhouettes → full-colour cards with mastered facts & 3-star `✨ SHINY` variants across all 20 monsters.
   - Coin Shop (`js/shop.js`) — Hero Capes, Sword Skins, Sparky Skins, 10 Collectible Stickers, and `🪄 50/50 Star Wand` helper.
   - Daily Quest (`js/daily.js`) — 6-spell daily goal, child-chosen reward goal, gentle streak with automatic 1-day Grace Day protection.
@@ -37,3 +37,11 @@ All 5 Biome map backgrounds, all 20 monsters/bosses, all 5 guide NPCs, and all 8
 - Keep vanilla HTML/CSS/JS, no build step, WebP assets, initial load `<2MB`.
 - Kid-friendly: wrong answer/zone never punishes or resets progress; no timer pressure by default; no ads/accounts/chat/IAP.
 - Never force-push `main`.
+
+## Equipment Progression (Muse, local — not pushed yet)
+- Battle gear tiers 1–5 per map in Coin Shop: Sword (power/knockback/stun + bonus finisher coins, never skips skip-count taps), Shield (10–42% less damage), Boots (+6–22% walk speed), Armour (+20–130 max HP); pet power scales finisher assist coins/heal pets.
+- Balance: Tier 1 gear 20 coins each (~3–5 Meadow fights); tiers 45/70/95/120. Higher-tier gear unlocks after exploring its map. Recommended gear tier shown in shop loadout + biome pills (Map 2 = Tier 1 … Map 5 = Tier 4) — tip only, never a hard gate/paywall.
+- Less grind: maps unlock by total mastery stars (Map 2: 2, Map 3: 4, Map 4: 6, Map 5: 9) OR old session unlock, whichever first; existing progress preserved. Improving/replaying sessions counts.
+- Save schema v2: `shop.equipped.shield/boots/armour` added with v1→v2 migration; progress/coins/owned items preserved.
+- Files touched: `js/shop.js`, `js/entities.js`, `js/biomes.js`, `js/mathEngine.js`, `js/storage.js`, `js/ui.js`, `index.html`, `css/style.css`, `tests/verify_v2_logic.js`.
+- Next: Eeson playtest — can he afford first gear in one short session, does gear tip read clearly, is map unlock pace fun? Then push branch.

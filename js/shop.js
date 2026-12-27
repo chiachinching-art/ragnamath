@@ -6,7 +6,8 @@
 window.StarlightShop = (function () {
   'use strict';
 
-  const EQUIP_CATEGORIES = ['cape', 'wing', 'sword', 'hat', 'pet', 'sparky'];
+  const EQUIP_CATEGORIES = ['cape', 'wing', 'sword', 'hat', 'pet', 'sparky', 'shield', 'boots', 'armour'];
+  const GEAR_CATEGORIES = ['sword', 'shield', 'boots', 'armour'];
   const DEFAULT_EQUIPPED = {
     cape: 'default',
     wing: 'default',
@@ -14,6 +15,9 @@ window.StarlightShop = (function () {
     hat: 'default',
     pet: 'pet_dragon',
     sparky: 'default',
+    shield: 'default',
+    boots: 'default',
+    armour: 'default',
   };
 
   const SHOP_ITEMS = [
@@ -104,6 +108,8 @@ window.StarlightShop = (function () {
       icon: '⚔️',
       price: 0,
       desc: 'Trusted silver-gold knight blade.',
+      tier: 0,
+      stats: { power: 0 },
       visual: {
         slashColor: '#fff8c7',
         coreColor: '#ffffff',
@@ -112,12 +118,27 @@ window.StarlightShop = (function () {
       },
     },
     {
+      id: 'sword_meadow',
+      category: 'sword',
+      name: 'Meadow Star Sword',
+      icon: '🗡️',
+      price: 20,
+      desc: 'First hero sword! Stronger hits, bigger knockback and +1 bonus coin on finishers.',
+      tier: 1,
+      mapId: 'windmill_meadow',
+      stats: { power: 1 },
+      visual: { bladeColor: '#ffe9a8', edgeColor: '#ffffff', guardColor: '#7ac74f', gemColor: '#ffd84d', slashColor: '#ffe98a', coreColor: '#ffffff', sparkle: '#ffe866', element: 'meadow' },
+    },
+    {
       id: 'sword_frost',
       category: 'sword',
       name: 'Glacius Frostblade',
       icon: '🧊',
       price: 40,
       desc: 'Wields an icy crystal blade with freezing snow-slash waves!',
+      tier: 2,
+      mapId: 'arctic_pairs',
+      stats: { power: 2 },
       visual: {
         bladeColor: '#4fd8ff',
         edgeColor: '#e6fdff',
@@ -136,6 +157,9 @@ window.StarlightShop = (function () {
       icon: '🔥',
       price: 65,
       desc: 'Blazing magma-gold greatsword trailing fiery embers on every HIT!',
+      tier: 3,
+      mapId: 'mushroom_forest',
+      stats: { power: 3 },
       visual: {
         bladeColor: '#ff7722',
         edgeColor: '#fff094',
@@ -154,6 +178,9 @@ window.StarlightShop = (function () {
       icon: '💎',
       price: 90,
       desc: 'Dazzling violet prism crystal blade with radiant star slashes!',
+      tier: 4,
+      mapId: 'crystal_cave',
+      stats: { power: 4 },
       visual: {
         bladeColor: '#b55cff',
         edgeColor: '#fae8ff',
@@ -172,6 +199,9 @@ window.StarlightShop = (function () {
       icon: '🌟',
       price: 115,
       desc: 'Legendary rainbow prism blade with swirling starlight arcs!',
+      tier: 5,
+      mapId: 'dragon_castle',
+      stats: { power: 5 },
       visual: {
         bladeColor: '#ff6ec7',
         edgeColor: '#ffffff',
@@ -314,6 +344,7 @@ window.StarlightShop = (function () {
       sprite: 'pet_dragon',
       price: 0,
       desc: 'Fires crackling Starfire Bolts alongside you in battle!',
+      stats: { petPower: 1 },
       visual: {
         sprite: 'pet_dragon',
         trailColor: '#8cf2ff',
@@ -334,6 +365,7 @@ window.StarlightShop = (function () {
       sprite: 'pet_slime_pup',
       price: 45,
       desc: 'Tosses bouncy Aqua Bubble Bombs at critters during combos!',
+      stats: { petPower: 1 },
       visual: {
         sprite: 'pet_slime_pup',
         trailColor: '#6df5e6',
@@ -354,6 +386,7 @@ window.StarlightShop = (function () {
       sprite: 'pet_owl_chick',
       price: 60,
       desc: 'Casts Golden Wisdom Stars during your battle strikes!',
+      stats: { petPower: 2 },
       visual: {
         sprite: 'pet_owl_chick',
         trailColor: '#ffd875',
@@ -374,6 +407,7 @@ window.StarlightShop = (function () {
       sprite: 'pet_dino',
       price: 70,
       desc: 'Playful baby T-Rex who unleashes a Mini Dino Stomp shockwave!',
+      stats: { petPower: 2 },
       visual: {
         sprite: 'pet_dino',
         trailColor: '#7cf272',
@@ -394,6 +428,7 @@ window.StarlightShop = (function () {
       sprite: 'pet_kitsune',
       price: 85,
       desc: 'Launches swirling Fox-Fire Star Orbs in every encounter!',
+      stats: { petPower: 3 },
       visual: {
         sprite: 'pet_kitsune',
         trailColor: '#e6b8ff',
@@ -414,6 +449,7 @@ window.StarlightShop = (function () {
       sprite: 'pet_unicorn',
       price: 95,
       desc: 'Shoots a Rainbow Horn Beam and gently heals you +5 HP per strike!',
+      stats: { petPower: 3 },
       visual: {
         sprite: 'pet_unicorn',
         trailColor: '#ff9ce6',
@@ -435,6 +471,7 @@ window.StarlightShop = (function () {
       sprite: 'pet_phoenix',
       price: 115,
       desc: 'Swoops in a blazing Sunfire Dive alongside your sword strikes!',
+      stats: { petPower: 4 },
       visual: {
         sprite: 'pet_phoenix',
         trailColor: '#ff9f43',
@@ -455,6 +492,7 @@ window.StarlightShop = (function () {
       sprite: 'pet_solar_dragon',
       price: 130,
       desc: 'Royal crimson flame dragon launching blazing Solar Fireballs!',
+      stats: { petPower: 5 },
       visual: {
         sprite: 'pet_solar_dragon',
         trailColor: '#ff6e40',
@@ -504,6 +542,31 @@ window.StarlightShop = (function () {
       desc: 'Surrounds your pet with a glowing tilted purple galaxy ring!',
       visual: { auraColor: 'rgba(210, 130, 255, 0.78)', sparkleColor: '#e5a8ff', badge: '🪐' },
     },
+
+
+    // ---- Battle Gear: Shields (less damage + a brave heart) ----
+    { id:'default', category:'shield', name:'Wooden Practice Shield', icon:'🛡️', price:0, tier:0, stats:{guard:0}, desc:'A friendly starter shield.', visual:{color:'#b57a45'} },
+    { id:'shield_meadow', category:'shield', name:'Meadow Leaf Shield', icon:'🍃', price:20, tier:1, mapId:'windmill_meadow', stats:{guard:1}, desc:'Take 10% less damage. Great for Arctic Pairs!', visual:{color:'#58b368'} },
+    { id:'shield_arctic', category:'shield', name:'Aurora Ice Shield', icon:'❄️', price:45, tier:2, mapId:'arctic_pairs', stats:{guard:2}, desc:'Take 18% less damage in Mushroom Forest.', visual:{color:'#63d8f2'} },
+    { id:'shield_forest', category:'shield', name:'Firefly Bark Shield', icon:'🍄', price:70, tier:3, mapId:'mushroom_forest', stats:{guard:3}, desc:'Take 26% less damage in Crystal Cave.', visual:{color:'#9c5fd6'} },
+    { id:'shield_crystal', category:'shield', name:'Prism Crystal Shield', icon:'💎', price:95, tier:4, mapId:'crystal_cave', stats:{guard:4}, desc:'Take 34% less damage in Dragon Castle.', visual:{color:'#b55cff'} },
+    { id:'shield_castle', category:'shield', name:'Dragon Royal Shield', icon:'🐉', price:120, tier:5, mapId:'dragon_castle', stats:{guard:5}, desc:'Take 42% less damage. A true hero shield!', visual:{color:'#ff7a38'} },
+
+    // ---- Battle Gear: Boots (walk faster, explore more) ----
+    { id:'default', category:'boots', name:'Comfy Shoes', icon:'👟', price:0, tier:0, stats:{speedPct:0}, desc:'Your comfy exploring shoes.', visual:{color:'#8a6a4a'} },
+    { id:'boots_meadow', category:'boots', name:'Meadow Bounce Boots', icon:'🌻', price:20, tier:1, mapId:'windmill_meadow', stats:{speedPct:6}, desc:'Walk 6% faster between monsters.', visual:{color:'#58b368'} },
+    { id:'boots_arctic', category:'boots', name:'Snow Slide Boots', icon:'⛸️', price:45, tier:2, mapId:'arctic_pairs', stats:{speedPct:10}, desc:'Walk 10% faster on every map.', visual:{color:'#63d8f2'} },
+    { id:'boots_forest', category:'boots', name:'Firefly Hop Boots', icon:'🍄', price:70, tier:3, mapId:'mushroom_forest', stats:{speedPct:14}, desc:'Walk 14% faster on every map.', visual:{color:'#9c5fd6'} },
+    { id:'boots_crystal', category:'boots', name:'Crystal Dash Boots', icon:'💎', price:95, tier:4, mapId:'crystal_cave', stats:{speedPct:18}, desc:'Walk 18% faster on every map.', visual:{color:'#b55cff'} },
+    { id:'boots_castle', category:'boots', name:'Dragon Wing Boots', icon:'🐉', price:120, tier:5, mapId:'dragon_castle', stats:{speedPct:22}, desc:'Walk 22% faster. Zoom, hero!', visual:{color:'#ff7a38'} },
+
+    // ---- Battle Gear: Armour (more hearts / HP) ----
+    { id:'default', category:'armour', name:'Star Knight Tunic', icon:'🧥', price:0, tier:0, stats:{maxHpBonus:0}, desc:'Your classic brave tunic.', visual:{color:'#3b82d6'} },
+    { id:'armour_meadow', category:'armour', name:'Meadow Leaf Armour', icon:'🍃', price:20, tier:1, mapId:'windmill_meadow', stats:{maxHpBonus:20}, desc:'+20 max HP. Ready for colder maps!', visual:{color:'#58b368'} },
+    { id:'armour_arctic', category:'armour', name:'Aurora Frost Armour', icon:'❄️', price:45, tier:2, mapId:'arctic_pairs', stats:{maxHpBonus:40}, desc:'+40 max HP for forest adventures.', visual:{color:'#63d8f2'} },
+    { id:'armour_forest', category:'armour', name:'Firefly Bark Armour', icon:'🍄', price:70, tier:3, mapId:'mushroom_forest', stats:{maxHpBonus:65}, desc:'+65 max HP for crystal caverns.', visual:{color:'#9c5fd6'} },
+    { id:'armour_crystal', category:'armour', name:'Prism Crystal Armour', icon:'💎', price:95, tier:4, mapId:'crystal_cave', stats:{maxHpBonus:95}, desc:'+95 max HP for Dragon Castle.', visual:{color:'#b55cff'} },
+    { id:'armour_castle', category:'armour', name:'Dragon Royal Armour', icon:'🐉', price:120, tier:5, mapId:'dragon_castle', stats:{maxHpBonus:130}, desc:'+130 max HP. Legendary hero armour!', visual:{color:'#ff7a38'} },
 
     // ---- Collectible Stickers ----
     {
@@ -669,6 +732,68 @@ window.StarlightShop = (function () {
     }
   }
 
+
+  function getEquippedItem(category) {
+    const st = getShopState();
+    return getItem(category, st.equipped[category]) || getItem(category, category === 'pet' ? 'pet_dragon' : 'default');
+  }
+
+  // Gameplay stats from equipped gear. Sword power never skips skip-count taps:
+  // it adds knockback/stun and bonus finisher coins, so math stays the action.
+  function getGearStats() {
+    const sword = getEquippedItem('sword');
+    const shield = getEquippedItem('shield');
+    const boots = getEquippedItem('boots');
+    const armour = getEquippedItem('armour');
+    const pet = getEquippedItem('pet');
+    const guard = (shield && shield.stats && shield.stats.guard) || 0;
+    const tiers = [sword, shield, boots, armour].map((it) => (it && it.tier) || 0);
+    return {
+      swordPower: (sword && sword.stats && sword.stats.power) || 0,
+      guard,
+      damageReductionPct: [0, 10, 18, 26, 34, 42][Math.min(5, guard)] || 0,
+      speedPct: (boots && boots.stats && boots.stats.speedPct) || 0,
+      maxHpBonus: (armour && armour.stats && armour.stats.maxHpBonus) || 0,
+      petPower: (pet && pet.stats && pet.stats.petPower) || 1,
+      gearTier: Math.min.apply(null, tiers),
+      bestTier: Math.max.apply(null, tiers),
+      tiers: { sword: tiers[0], shield: tiers[1], boots: tiers[2], armour: tiers[3] },
+    };
+  }
+
+  // Recommended (never required) gear tier for a map: Map 2 wants Tier 1, etc.
+  function getRecommendedGear(biomeOrId) {
+    let order = 1;
+    let name = 'Windmill Meadow';
+    if (typeof window !== 'undefined' && window.StarlightBiomes) {
+      const b = typeof biomeOrId === 'string' ? window.StarlightBiomes.getBiome(biomeOrId) : biomeOrId;
+      if (b) { order = b.order || 1; name = b.name || name; }
+    } else if (biomeOrId && typeof biomeOrId === 'object') {
+      order = biomeOrId.order || 1; name = biomeOrId.name || name;
+    }
+    const recommendedTier = Math.max(0, Math.min(5, order - 1));
+    const stats = getGearStats();
+    return {
+      biomeName: name,
+      recommendedTier,
+      gearTier: stats.gearTier,
+      ready: stats.gearTier >= recommendedTier,
+      label: recommendedTier === 0
+        ? 'Starter gear is perfect here!'
+        : stats.gearTier >= recommendedTier
+        ? `⭐ Gear ready for ${name} (Tier ${stats.gearTier})!`
+        : `💡 Tip: Tier ${recommendedTier} gear helps in ${name} — you can still try now!`,
+    };
+  }
+
+  function isItemMapUnlocked(item) {
+    if (!item || !item.mapId || item.tier <= 1) return true;
+    if (typeof window !== 'undefined' && window.StarlightMath && window.StarlightMath.isBiomeUnlocked) {
+      return window.StarlightMath.isBiomeUnlocked(item.mapId);
+    }
+    return true;
+  }
+
   function buyItem(itemId, category, gameState) {
     const item = getItemById(itemId, category);
     if (!item) return { ok: false, error: 'Item not found.' };
@@ -676,6 +801,9 @@ window.StarlightShop = (function () {
     const store = getStorage();
     if (!store) return { ok: false, error: 'Storage unavailable.' };
 
+    if (!isItemMapUnlocked(item)) {
+      return { ok: false, error: 'Explore that map first to unlock this gear!' };
+    }
     if (item.category !== 'consumable' && isOwned(item.id, item.category)) {
       return { ok: false, error: 'You already own this item!' };
     }
@@ -758,6 +886,9 @@ window.StarlightShop = (function () {
     const hatItem = getItem('hat', st.equipped.hat) || getItem('hat', 'default');
     const petItem = getItem('pet', st.equipped.pet) || getItem('pet', 'pet_dragon');
     const sparkyItem = getItem('sparky', st.equipped.sparky) || getItem('sparky', 'default');
+    const shieldItem = getItem('shield', st.equipped.shield) || getItem('shield', 'default');
+    const bootsItem = getItem('boots', st.equipped.boots) || getItem('boots', 'default');
+    const armourItem = getItem('armour', st.equipped.armour) || getItem('armour', 'default');
     return {
       cape: capeItem ? capeItem.visual : null,
       wing: wingItem ? wingItem.visual : null,
@@ -765,6 +896,10 @@ window.StarlightShop = (function () {
       hat: hatItem ? hatItem.visual : null,
       pet: petItem ? Object.assign({ id: petItem.id, name: petItem.name, shortName: petItem.shortName || petItem.name }, petItem.visual) : null,
       sparky: sparkyItem ? sparkyItem.visual : null,
+      shield: shieldItem ? Object.assign({ id: shieldItem.id, name: shieldItem.name, tier: shieldItem.tier || 0 }, shieldItem.visual) : null,
+      boots: bootsItem ? Object.assign({ id: bootsItem.id, name: bootsItem.name, tier: bootsItem.tier || 0 }, bootsItem.visual) : null,
+      armour: armourItem ? Object.assign({ id: armourItem.id, name: armourItem.name, tier: armourItem.tier || 0 }, armourItem.visual) : null,
+      gear: getGearStats(),
       equipped: st.equipped,
     };
   }
@@ -831,6 +966,12 @@ window.StarlightShop = (function () {
   return {
     SHOP_ITEMS,
     EQUIP_CATEGORIES,
+    GEAR_CATEGORIES,
+    DEFAULT_EQUIPPED,
+    getEquippedItem,
+    getGearStats,
+    getRecommendedGear,
+    isItemMapUnlocked,
     getItem,
     getCatalog,
     getShopState,

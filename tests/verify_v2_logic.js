@@ -443,16 +443,16 @@ test('Bridge Crossing: Unbroken walkable path SW <-> Zone F and smooth cardinal 
 });
 
 // ---------------- Phase 2 Task 1: Versioned Save Storage Engine ----------------
-test('Storage Versioning: default v1 schema, legacy migration, export/import, sanitization, reset, and fallible localStorage', () => {
-  // 1. Fresh default v1 save
+test('Storage Versioning: default v2 schema, legacy migration, export/import, sanitization, reset, and fallible localStorage', () => {
+  // 1. Fresh default v2 save
   const sb1 = createSandbox();
   loadScript(sb1, 'js/storage.js');
   const S1 = sb1.StarlightStorage;
   assert.strictEqual(S1.STORAGE_KEY, 'starlight_save_v1');
-  assert.strictEqual(S1.SCHEMA_VERSION, 1);
+  assert.strictEqual(S1.SCHEMA_VERSION, 2);
 
   const def = S1.getSave();
-  assert.strictEqual(def.schemaVersion, 1);
+  assert.strictEqual(def.schemaVersion, 2);
   assert.deepStrictEqual(
     JSON.parse(JSON.stringify(def.hero)),
     { name: 'Star Knight', level: 1, xp: 0, xpNext: 100, coins: 0, starCards: 0 }
@@ -477,7 +477,7 @@ test('Storage Versioning: default v1 schema, legacy migration, export/import, sa
   loadScript(sb2, 'js/storage.js');
   const S2 = sb2.StarlightStorage;
   const migrated = S2.getSave();
-  assert.strictEqual(migrated.schemaVersion, 1);
+  assert.strictEqual(migrated.schemaVersion, 2);
   assert.strictEqual(migrated.math.mastery.x2.correct, 8);
   assert.strictEqual(migrated.math.mastery.x2.stars, 2);
   assert.strictEqual(migrated.math.sessions.activeSession, 3);
@@ -675,12 +675,12 @@ test('Storage Hardening: strict session keys, updateSection draft mutation, futu
 
   // 4. Future-version save in localStorage must never be overwritten by loadSave() or saveNow()
   const sbFuture = createSandbox();
-  const futureRaw = JSON.stringify({ schemaVersion: 2, hero: { coins: 999 } });
+  const futureRaw = JSON.stringify({ schemaVersion: 3, hero: { coins: 999 } });
   sbFuture.localStorage.setItem('starlight_save_v1', futureRaw);
   sbFuture.localStorage.setItem('starlight_session_progress_v2', JSON.stringify({ activeSession: 4 }));
   loadScript(sbFuture, 'js/storage.js');
   const SF = sbFuture.StarlightStorage;
-  assert.strictEqual(SF.getSave().schemaVersion, 1, 'In-memory fallback should be safe v1');
+  assert.strictEqual(SF.getSave().schemaVersion, 2, 'In-memory fallback should be safe v2');
   SF.updateHero({ coins: 5 });
   assert.strictEqual(SF.saveNow(), false, 'Write lock must prevent overwriting newer schemaVersion in localStorage');
   assert.strictEqual(
@@ -1372,7 +1372,7 @@ test('PWA Offline & Install Prompt: PNG 192/512 manifest icons, sw.js v2 stale-w
 });
 
 // ---------------- Audit Hardening: Biome Unlock Progression ----------------
-test('Biome Unlock Progression: Map 1 unlocked; Map 2 unlocks after clearing ×1; Maps 3–5 unlock after ×2–×4 (or Unlock All)', () => {
+test('Biome Unlock Progression: mastery stars unlock maps earlier (Map 4 at 6 stars), old progress preserved', () => {
   const sb = createSandbox();
   loadScript(sb, 'js/biomes.js');
   loadScript(sb, 'js/storage.js');
@@ -1392,7 +1392,8 @@ test('Biome Unlock Progression: Map 1 unlocked; Map 2 unlocks after clearing ×1
 
   M.completeSession(2, 1);
   assert.strictEqual(M.isBiomeUnlocked('mushroom_forest'), true, 'Map 3 unlocks after clearing ×2');
-  assert.strictEqual(M.isBiomeUnlocked('crystal_cave'), false);
+  assert.strictEqual(M.isBiomeUnlocked('crystal_cave'), true, '6 total stars unlock Map 4 earlier than old session gate');
+  assert.strictEqual(M.isBiomeUnlocked('dragon_castle'), false, 'Map 5 needs 9 stars');
 
   M.setUnlockAll(true);
   assert.strictEqual(M.isBiomeUnlocked('crystal_cave'), true, 'Unlock All unlocks Map 4');
@@ -1649,6 +1650,74 @@ test('Auto-Routing, Wings, Fantasy Pets (Dino/Unicorn/Solar Dragon), Pet Battle 
   assert.ok(html.includes('id="practiceStarsTrack"'), 'Practice 5-star track must exist');
   assert.ok(html.includes('data-shop-cat="wing"'), 'Coin Shop Wings tab must exist');
   assert.ok(html.includes('id="bgmBtn"'), 'HUD BGM toggle button must exist');
+});
+
+
+test('Equipment progression: gear tiers affect gameplay, first upgrade affordable in 3-5 fights, recommended not required', () => {
+  const sb = createSandbox();
+  sb.StarlightAssets = { get: () => null, getAnchor: () => ({ cx: 0.5, footY: 0.9 }), getWhiteFlash: () => null, loadKeys: () => Promise.resolve([]) };
+  sb.StarlightAudio = { swordSwing(){}, hitPop(){}, boing(){}, coin(){}, apple(){}, starCard(){}, skillOpen(){}, skillBlast(){}, critFanfare(){}, wrongBonk(){}, hintChime(){}, chestOpen(){}, bossWarning(){}, levelUp(){}, petAttack(){}, petChirp(){} };
+  loadScript(sb, 'js/biomes.js'); loadScript(sb, 'js/storage.js'); loadScript(sb, 'js/shop.js');
+  loadScript(sb, 'js/mathEngine.js'); loadScript(sb, 'js/world.js'); loadScript(sb, 'js/missions.js'); loadScript(sb, 'js/entities.js');
+  const Shop = sb.StarlightShop, E = sb.StarlightEntities, M = sb.StarlightMath, B = sb.StarlightBiomes;
+  // Balance: cheapest gear 20 coins; Meadow monsters drop 4-8 (+pet assist) => ~3-5 fights
+  const firstGear = Shop.SHOP_ITEMS.filter(i => i.tier === 1);
+  assert.ok(firstGear.length >= 4 && firstGear.every(i => i.price === 20), 'Tier 1 gear must cost 20');
+  const meadowCoins = B.getMonstersByBiome('windmill_meadow').filter(m => !m.isBoss).map(m => m.coins);
+  assert.ok(Math.min(...meadowCoins) >= 4 && 20 / (Math.min(...meadowCoins) + 1) <= 5, 'First upgrade within 5 fights');
+  // Recommended, not required: Arctic wants Tier 1 but entry is by stars only
+  assert.strictEqual(Shop.getRecommendedGear('arctic_pairs').recommendedTier, 1);
+  assert.strictEqual(Shop.getRecommendedGear('arctic_pairs').ready, false);
+  M.completeSession(1, 0); // 3 stars, no gear owned
+  assert.strictEqual(M.isBiomeUnlocked('arctic_pairs'), true, 'Map unlocks by mastery without gear');
+  // Earlier unlock: perfect x1+x2 = 6 stars opens Map 4 (needs 6) before clearing x3/x4 sessions
+  assert.strictEqual(M.isBiomeUnlocked('crystal_cave'), false);
+  M.completeSession(2, 0);
+  assert.strictEqual(M.isBiomeUnlocked('mushroom_forest'), true);
+  assert.strictEqual(M.isBiomeUnlocked('crystal_cave'), true, 'Total stars unlock Map 4 earlier, less grind');
+  // Buy + equip Tier 1 set, stats apply to live hero
+  sb.StarlightStorage.updateHero({ coins: 200 });
+  ['sword_meadow','shield_meadow','boots_meadow','armour_meadow'].forEach(id => {
+    const cat = id.split('_')[0];
+    assert.strictEqual(Shop.buyItem(id, cat).ok, true, id);
+  });
+  const gear = Shop.getGearStats();
+  assert.deepStrictEqual([gear.swordPower, gear.damageReductionPct, gear.speedPct, gear.maxHpBonus, gear.gearTier], [1, 10, 6, 20, 1]);
+  assert.strictEqual(Shop.getRecommendedGear('arctic_pairs').ready, true);
+  const st = E.createGameState(1, 'windmill_meadow');
+  assert.strictEqual(st.hero.maxHp, 140, 'Armour +20 max HP');
+  assert.ok(Math.abs(st.hero.speed - 0.105 * 1.06) < 1e-9, 'Boots +6% speed');
+  st.hero.hp = 140; E.hitHero(st, 10);
+  assert.strictEqual(st.hero.hp, 131, 'Shield reduces 10 dmg to 9');
+  // Sword never skips skip-count taps
+  const mob = st.monsters[0];
+  const prob = M.generateSessionProblem(1, 4);
+  E.chargeMonsterEncounter(st, mob, prob, {});
+  assert.strictEqual(mob.hitsTotal, prob.answer / mob.stepValue, 'Sword power must not reduce math taps');
+  // Higher-tier gear locked until its map explored
+  assert.strictEqual(Shop.buyItem('shield_castle', 'shield').ok, false, 'Castle gear locked before Dragon Castle');
+  // HTML gear tabs
+  const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+  ['shield','boots','armour'].forEach(c => assert.ok(html.includes(`data-shop-cat="${c}"`), c + ' tab'));
+});
+
+test('Save v2 migration: v1 save gains equipment slots and keeps progress', () => {
+  const sb = createSandbox();
+  sb.localStorage.setItem('starlight_save_v1', JSON.stringify({
+    schemaVersion: 1,
+    hero: { name: 'Eeson', level: 3, xp: 10, xpNext: 135, coins: 77, starCards: 2 },
+    math: { sessions: { activeSession: 2, unlockedMax: 3, starsBySession: { '1': 3, '2': 2 } } },
+    shop: { owned: ['sword_frost'], equipped: { sword: 'sword_frost', cape: 'default', hat: 'default', wing: 'default', pet: 'pet_dragon', sparky: 'default' }, consumables: { fiftyFifty: 1 } },
+  }));
+  loadScript(sb, 'js/storage.js');
+  const save = sb.StarlightStorage.getSave();
+  assert.strictEqual(save.schemaVersion, 2);
+  assert.strictEqual(save.hero.coins, 77);
+  assert.strictEqual(save.shop.equipped.sword, 'sword_frost');
+  assert.strictEqual(save.shop.equipped.shield, 'default');
+  assert.strictEqual(save.shop.equipped.boots, 'default');
+  assert.strictEqual(save.shop.equipped.armour, 'default');
+  assert.strictEqual(JSON.parse(sb.localStorage.getItem('starlight_save_v1')).schemaVersion, 2, 'Migrated save persisted');
 });
 
 console.log(`SUMMARY: ${passed} passed, ${failed} failed`);
