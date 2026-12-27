@@ -9,7 +9,7 @@ window.StarlightStorage = (function () {
   const ACTIVE_PROFILE_KEY = 'starlight_active_profile_v1';
   const LEGACY_MASTERY_KEY = 'starlight_math_mastery_v1';
   const LEGACY_SESSION_KEY = 'starlight_session_progress_v2';
-  const SCHEMA_VERSION = 3;
+  const SCHEMA_VERSION = 4;
   const PROFILE_IDS = [1, 2, 3];
 
   const listeners = new Set();
@@ -108,6 +108,7 @@ window.StarlightStorage = (function () {
         tutorialDone: false,
         tutorialStep: 0,
       },
+      resume: null,
     };
   }
 
@@ -156,6 +157,41 @@ window.StarlightStorage = (function () {
       out[id] = clampInt(raw[k], 0, 3, 0);
     });
     return out;
+  }
+
+  function clampFloat(val, min, max, fallback) {
+    const n = Number(val);
+    if (!Number.isFinite(n)) return fallback;
+    return Math.max(min, Math.min(max, n));
+  }
+
+  function sanitizeResume(raw) {
+    if (!isPlainObject(raw)) return null;
+    const phase = raw.phase === 'clue' ? 'clue' : raw.phase === 'battle' ? 'battle' : null;
+    if (!phase || !Array.isArray(raw.zones) || raw.zones.length < 5) return null;
+    const zones = raw.zones.slice(0, 6).map((z) => {
+      if (!isPlainObject(z) || !/^[A-F]$/.test(String(z.id || ''))) return null;
+      return {
+        id: String(z.id),
+        factor: clampInt(z.factor, 1, 10, 1),
+        state: ['locked', 'active', 'cleared'].includes(z.state) ? z.state : 'locked',
+      };
+    });
+    if (zones.some((z) => !z) || new Set(zones.map((z) => z.id)).size !== zones.length) return null;
+    return {
+      biomeId: typeof raw.biomeId === 'string' && raw.biomeId.trim() ? raw.biomeId.trim() : 'windmill_meadow',
+      multiplier: clampInt(raw.multiplier, 1, 10, 1),
+      questMode: raw.questMode === 'divide' ? 'divide' : 'multiply',
+      stageIndex: clampInt(raw.stageIndex, 0, 4, 0),
+      phase,
+      zones,
+      heroX: clampFloat(raw.heroX, 0.03, 0.97, 0.44),
+      heroY: clampFloat(raw.heroY, 0.04, 0.96, 0.72),
+      heroHp: clampInt(raw.heroHp, 1, 9999, 120),
+      chestOpened: !!raw.chestOpened,
+      retries: clampInt(raw.retries, 0, 999, 0),
+      factsMastered: Array.isArray(raw.factsMastered) ? raw.factsMastered.map((f) => String(f)).slice(0, 5) : [],
+    };
   }
 
   function sanitizeSave(raw) {
@@ -274,10 +310,11 @@ window.StarlightStorage = (function () {
       base.profile.tutorialStep = clampInt(raw.profile.tutorialStep, 0, 3, 0);
     }
 
+    base.resume = sanitizeResume(raw.resume);
     return base;
   }
 
-  // Forward schema migrations (v0 legacy -> v1 -> v2 equipment -> v3 profile & tutorial)
+  // Forward schema migrations (v0 legacy -> v1 -> v2 equipment -> v3 profile -> v4 resume)
   const MIGRATIONS = {
     0: function migrateV0ToV1(raw) {
       const next = createDefaultSave();
@@ -314,6 +351,12 @@ window.StarlightStorage = (function () {
         tutorialStep: hasProgress ? 3 : 0,
       };
       next.schemaVersion = 3;
+      return next;
+    },
+    3: function migrateV3ToV4(raw) {
+      const next = JSON.parse(JSON.stringify(raw));
+      if (!Object.prototype.hasOwnProperty.call(next, 'resume')) next.resume = null;
+      next.schemaVersion = 4;
       return next;
     },
   };
@@ -467,7 +510,7 @@ window.StarlightStorage = (function () {
 
   // Object patches are shallow-merged; use an updater callback for nested fields like shop.equipped.
   function updateSection(sectionKey, patchOrUpdater) {
-    if (!['collection', 'shop', 'daily', 'parent', 'profile'].includes(sectionKey)) {
+    if (!['collection', 'shop', 'daily', 'parent', 'profile', 'resume'].includes(sectionKey)) {
       throw new Error(`Unsupported save section: ${sectionKey}`);
     }
     const save = getSave();

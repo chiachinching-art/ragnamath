@@ -25,6 +25,7 @@
   let cursorWorld = null;
   let lastTs = 0;
   let playTimeBuffer = 0;
+  let resumeSaveTimer = 0;
 
   const keys = {};
 
@@ -86,14 +87,23 @@
       Audio.setBiomeBgm(biome.id);
     }
 
-    gameState = Entities.createGameState(safeMultiplier, biome ? biome.id : 'windmill_meadow', targetMode);
+    const resume = options.resume && options.resume.biomeId === (biome ? biome.id : 'windmill_meadow') &&
+      options.resume.multiplier === safeMultiplier && options.resume.questMode === targetMode
+      ? options.resume : null;
+    gameState = Entities.createGameState(safeMultiplier, biome ? biome.id : 'windmill_meadow', targetMode, resume);
+    if (Storage && Storage.updateSection) {
+      Storage.updateSection('resume', Entities.serializeResume ? Entities.serializeResume(gameState) : null);
+    }
+    if (document && biome) document.title = `Starlight Meadows — ${biome.name} ${targetMode === 'divide' ? '÷' : '×'}${safeMultiplier}`;
 
     const info = MathEngine.getSessionInfo(safeMultiplier);
     const firstZone = Missions.getActiveZone(gameState.mission);
     const biomeLabel = biome ? `${biome.icon} ${biome.name}` : info.title;
     const modeTag = targetMode === 'divide' ? `🔄 ÷${safeMultiplier} Reverse Quest` : `×${safeMultiplier}`;
     if (!options.silentToast) {
-      UI.showToast(`${biomeLabel} (${modeTag}) — Clear Signpost #${firstZone.number} to get your first clue!`);
+      UI.showToast(resume
+        ? `▶️ Welcome back to ${biomeLabel} (${modeTag}) — Stage ${gameState.mission.stageIndex + 1}/5 resumed!`
+        : `${biomeLabel} (${modeTag}) — Clear Signpost #${firstZone.number} to get your first clue!`);
     }
   }
 
@@ -504,14 +514,21 @@
     return { moveX: mx, moveY: my };
   }
 
+  function saveResumeNow() {
+    if (!gameState || !Storage || !Storage.updateSection || !Entities.serializeResume) return;
+    Storage.updateSection('resume', Entities.serializeResume(gameState));
+  }
+
   function loop(ts) {
     if (!lastTs) lastTs = ts;
     const rawDt = Math.min(0.05, Math.max(0.001, (ts - lastTs) / 1000));
     lastTs = ts;
 
-    const modalPaused = UI.isModalOpen();
     const mathSlowMo = UI.isMathActive();
-    const timeScale = modalPaused ? 0 : mathSlowMo ? 0.12 : 1.0;
+    // Menus, math questions and portrait rotate screen fully pause the world:
+    // no contact damage while a child is reading or choosing.
+    const modalPaused = UI.isModalOpen() || mathSlowMo;
+    const timeScale = modalPaused ? 0 : 1.0;
     const simDt = rawDt * timeScale;
 
     if (!modalPaused && !document.hidden && window.StarlightParent) {
@@ -526,6 +543,11 @@
     if (mathSlowMo) UI.tickMathTimer(rawDt);
 
     if (gameState) {
+      resumeSaveTimer += rawDt;
+      if (resumeSaveTimer >= 2) {
+        resumeSaveTimer = 0;
+        saveResumeNow();
+      }
       if (simDt > 0) {
         World.updateAmbient(simDt);
         Entities.update(gameState, simDt, getMoveInput(), {
@@ -653,7 +675,14 @@
       UI.setLoadingProgress(1, 1, 'ready');
     }
 
-    await startSession(MathEngine.getActiveSession(), { biomeId: MathEngine.getActiveBiome ? MathEngine.getActiveBiome() : 'windmill_meadow' });
+    const savedResume = Storage && Storage.getSave ? Storage.getSave().resume : null;
+    await startSession(MathEngine.getActiveSession(), {
+      biomeId: MathEngine.getActiveBiome ? MathEngine.getActiveBiome() : 'windmill_meadow',
+      questMode: MathEngine.getQuestMode ? MathEngine.getQuestMode() : 'multiply',
+      resume: savedResume,
+    });
+    window.addEventListener('beforeunload', saveResumeNow);
+    document.addEventListener('visibilitychange', () => { if (document.hidden) saveResumeNow(); });
 
     if (Storage && Storage.subscribe) {
       Storage.subscribe((save, reason) => {

@@ -32,13 +32,12 @@
       </div>
     </div>
 
-    <!-- Gentle Portrait Orientation Hint -->
-    <div id="rotateOverlay" class="rotate-overlay" aria-hidden="true">
+    <!-- Landscape-only gate: portrait HUD is intentionally unsupported -->
+    <div id="rotateOverlay" class="rotate-overlay" role="dialog" aria-modal="true" aria-labelledby="rotateTitle">
       <div class="wood-panel rotate-card">
-        <div class="rotate-icon">📱↻</div>
-        <h2>Rotate to Landscape!</h2>
-        <p>Starlight Meadows looks and plays best sideways on phones &amp; tablets.</p>
-        <button id="dismissRotateBtn" class="glossy-btn btn-green" type="button">Play Here Anyway</button>
+        <div class="rotate-icon" aria-hidden="true">📱↻</div>
+        <h2 id="rotateTitle">Rotate to Landscape!</h2>
+        <p>Starlight Meadows is landscape-only so the map, hero and buttons stay big and clear. Turn your phone or tablet sideways to continue — your progress is paused safely.</p>
       </div>
     </div>
 
@@ -298,6 +297,16 @@
             </button>
           </div>
         </div>
+      </div>
+    </div>
+
+    <!-- Bonus Chest Reward Modal -->
+    <div id="chestRewardModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Bonus Chest Reward">
+      <div class="wood-panel chest-reward-card">
+        <div class="chest-reward-icon" aria-hidden="true">🧰✨</div>
+        <h2>Treasure Unlocked!</h2>
+        <p id="chestRewardText" class="chest-reward-text">You found treasure!</p>
+        <button id="chestRewardDoneBtn" class="glossy-btn btn-green" type="button">Collect &amp; Continue</button>
       </div>
     </div>
 

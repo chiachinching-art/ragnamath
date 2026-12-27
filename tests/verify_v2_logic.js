@@ -479,10 +479,10 @@ test('Storage Versioning: default v2 schema, legacy migration, export/import, sa
   loadScript(sb1, 'js/storage.js');
   const S1 = sb1.StarlightStorage;
   assert.strictEqual(S1.STORAGE_KEY, 'starlight_save_v1');
-  assert.strictEqual(S1.SCHEMA_VERSION, 3);
+  assert.strictEqual(S1.SCHEMA_VERSION, 4);
 
   const def = S1.getSave();
-  assert.strictEqual(def.schemaVersion, 3);
+  assert.strictEqual(def.schemaVersion, 4);
   assert.deepStrictEqual(
     JSON.parse(JSON.stringify(def.hero)),
     { name: 'Star Knight', level: 1, xp: 0, xpNext: 100, coins: 0, starCards: 0 }
@@ -507,7 +507,7 @@ test('Storage Versioning: default v2 schema, legacy migration, export/import, sa
   loadScript(sb2, 'js/storage.js');
   const S2 = sb2.StarlightStorage;
   const migrated = S2.getSave();
-  assert.strictEqual(migrated.schemaVersion, 3);
+  assert.strictEqual(migrated.schemaVersion, 4);
   assert.strictEqual(migrated.math.mastery.x2.correct, 8);
   assert.strictEqual(migrated.math.mastery.x2.stars, 2);
   assert.strictEqual(migrated.math.sessions.activeSession, 3);
@@ -705,12 +705,12 @@ test('Storage Hardening: strict session keys, updateSection draft mutation, futu
 
   // 4. Future-version save in localStorage must never be overwritten by loadSave() or saveNow()
   const sbFuture = createSandbox();
-  const futureRaw = JSON.stringify({ schemaVersion: 4, hero: { coins: 999 } });
+  const futureRaw = JSON.stringify({ schemaVersion: 5, hero: { coins: 999 } });
   sbFuture.localStorage.setItem('starlight_save_v1', futureRaw);
   sbFuture.localStorage.setItem('starlight_session_progress_v2', JSON.stringify({ activeSession: 4 }));
   loadScript(sbFuture, 'js/storage.js');
   const SF = sbFuture.StarlightStorage;
-  assert.strictEqual(SF.getSave().schemaVersion, 3, 'In-memory fallback should be safe v3');
+  assert.strictEqual(SF.getSave().schemaVersion, 4, 'In-memory fallback should be safe v4');
   SF.updateHero({ coins: 5 });
   assert.strictEqual(SF.saveNow(), false, 'Write lock must prevent overwriting newer schemaVersion in localStorage');
   assert.strictEqual(
@@ -1734,7 +1734,7 @@ test('Equipment progression: gear tiers affect gameplay, first upgrade affordabl
   const st = E.createGameState(1, 'windmill_meadow');
   assert.strictEqual(st.hero.maxHp, 140, 'Armour +20 max HP');
   assert.ok(Math.abs(st.hero.speed - 0.105 * 1.12) < 1e-9, 'Boots +12% speed');
-  st.hero.hp = 140; E.hitHero(st, 10);
+  st.hero.hp = 140; st.hero.safeSpawnTimer = 0; E.hitHero(st, 10);
   assert.strictEqual(st.hero.hp, 131, 'Shield reduces 10 dmg to 9');
   assert.ok(st.hero.guardFlash > 0, 'Shield block triggers guardFlash visual');
   assert.ok(st.popups.some(p => p.text.includes('Blocked')), 'Shield block shows clear Blocked popup');
@@ -1806,14 +1806,14 @@ test('Save v3 migration & Local Kid Profiles: v1/v2 saves migrate cleanly, profi
   loadScript(sb, 'js/storage.js');
   const S = sb.StarlightStorage;
   const save = S.getSave();
-  assert.strictEqual(save.schemaVersion, 3);
+  assert.strictEqual(save.schemaVersion, 4);
   assert.strictEqual(save.hero.coins, 77);
   assert.strictEqual(save.shop.equipped.sword, 'sword_frost');
   assert.strictEqual(save.shop.equipped.shield, 'default');
   assert.strictEqual(save.shop.equipped.boots, 'default');
   assert.strictEqual(save.shop.equipped.armour, 'default');
   assert.strictEqual(save.profile.tutorialDone, true, 'Returning players with progress skip beginner tutorial');
-  assert.strictEqual(JSON.parse(sb.localStorage.getItem('starlight_save_v1')).schemaVersion, 3, 'Migrated save persisted');
+  assert.strictEqual(JSON.parse(sb.localStorage.getItem('starlight_save_v1')).schemaVersion, 4, 'Migrated save persisted');
 
   // Switch to Player 2 -> fresh isolated save with beginner tutorial enabled!
   const sw2 = S.switchProfile(2);
@@ -1899,6 +1899,82 @@ test('HUD mission plaque CSS never truncates signpost clue prompts with ellipsis
   assert.ok(titleRuleMatch, 'css/style.css must define .mission-session-title');
   assert.ok(/min-width\s*:\s*0/i.test(titleRuleMatch[1]), '.mission-session-title must shrink cleanly so fever pill never overflows plaque');
 });
+
+test('Landscape-only, resume, safe spawn, chest reward, HIT explanation & path polish', () => {
+  const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+  const css = fs.readFileSync(path.join(root, 'css/style.css'), 'utf8');
+  const main = fs.readFileSync(path.join(root, 'js/main.js'), 'utf8');
+  const ui = fs.readFileSync(path.join(root, 'js/ui.js'), 'utf8');
+  const worldCode = fs.readFileSync(path.join(root, 'js/world.js'), 'utf8');
+  assert.ok(!html.includes('Play Here Anyway'), 'Portrait Play Anyway must be removed');
+  assert.ok(/@media \(orientation: portrait\) \{\s*\.rotate-overlay \{\s*display: flex;/.test(css), 'Portrait rotate gate must cover all widths');
+  assert.ok(html.includes('id="chestRewardModal"'), 'Chest reward modal must exist');
+  assert.ok(main.includes('const modalPaused = UI.isModalOpen() || mathSlowMo;'), 'Math/menus must fully pause world damage');
+  assert.ok(ui.includes('isPortrait() ||'), 'Portrait gate must pause via isModalOpen');
+  assert.ok(ui.includes('Locked — earn ${reqStars} total mastery stars'), 'Locked map tooltip must explain unlock');
+  assert.ok(ui.includes('document.title = pageTitle'), 'Document title must follow biome');
+  assert.ok(worldCode.includes("drawEdgeBadge(target.x, target.y, '❓ CLUE'"), 'Clue guidance must show one target badge');
+  assert.ok(!worldCode.includes("drawEdgeBadge(z.x, z.y, `#${z.number}`"), 'Clue guidance must not spam every signpost tag');
+
+  const sb = createSandbox();
+  sb.StarlightAssets = { get: () => null, getAnchor: () => ({ cx: 0.5, footY: 0.9 }), getWhiteFlash: () => null, loadKeys: () => Promise.resolve([]) };
+  sb.StarlightAudio = { swordSwing(){}, hitPop(){}, boing(){}, coin(){}, apple(){}, starCard(){}, skillOpen(){}, skillBlast(){}, critFanfare(){}, wrongBonk(){}, hintChime(){}, chestOpen(){}, bossWarning(){}, levelUp(){}, petAttack(){}, petChirp(){}, footstep(){} };
+  loadScript(sb, 'js/biomes.js'); loadScript(sb, 'js/storage.js'); loadScript(sb, 'js/shop.js');
+  loadScript(sb, 'js/mathEngine.js'); loadScript(sb, 'js/world.js'); loadScript(sb, 'js/missions.js'); loadScript(sb, 'js/entities.js');
+  const S = sb.StarlightStorage, E = sb.StarlightEntities, W = sb.StarlightWorld, M = sb.StarlightMath;
+
+  // Safe spawn: contact damage and auto-encounter grace, then normal damage resumes.
+  const st = E.createGameState(2, 'arctic_pairs');
+  assert.ok(st.hero.safeSpawnTimer > 0, 'Spawn grace must start active');
+  const hp0 = st.hero.hp;
+  E.hitHero(st, 10);
+  assert.strictEqual(st.hero.hp, hp0, 'Safe spawn must block contact damage');
+  st.hero.safeSpawnTimer = 0;
+  E.hitHero(st, 10);
+  assert.ok(st.hero.hp < hp0, 'Damage resumes after safe spawn');
+
+  // HIT grouping explanation: 2x7 grouped into 3 taps, never unexplained.
+  const mob = st.monsters[0];
+  E.chargeMonsterEncounter(st, mob, M.generateSessionProblem(2, 7), {});
+  assert.strictEqual(mob.hitsTotal, 3);
+  assert.ok(/Grouped .* = 14 in 3 taps/.test(mob.hitExplanation), mob.hitExplanation);
+
+  // Chest grants directly and queues one clear reward modal payload.
+  const coins0 = st.hero.coins;
+  const reward = E.openIslandChest(st, false);
+  assert.ok(reward && reward.coins > 0 && reward.starCards === 1, 'Chest reward payload');
+  assert.strictEqual(st.hero.coins, coins0 + reward.coins, 'Chest coins granted immediately');
+  assert.strictEqual(st.pendingReward, reward, 'Chest reward queued for modal');
+  assert.strictEqual(E.openIslandChest(st, false), null, 'Chest cannot be farmed twice');
+
+  // Resume round-trip: stage/phase/zones/position/chest survive serialize -> create.
+  st.mission.stageIndex = 2;
+  st.mission.phase = 'clue';
+  st.mission.zones.forEach((z) => { z.state = z.stageIndex < 2 ? 'cleared' : z.stageIndex === 2 ? 'cleared' : 'locked'; });
+  st.hero.x = 0.44; st.hero.y = 0.72; st.hero.hp = 77;
+  const resume = E.serializeResume(st);
+  S.updateSection('resume', resume);
+  assert.strictEqual(S.getSave().schemaVersion, 4);
+  assert.strictEqual(S.getSave().resume.stageIndex, 2);
+  const restored = E.createGameState(2, 'arctic_pairs', 'multiply', S.getSave().resume);
+  assert.strictEqual(restored.resumed, true);
+  assert.strictEqual(restored.mission.stageIndex, 2);
+  assert.strictEqual(restored.mission.phase, 'clue');
+  assert.ok(restored.mission.activeClue && restored.mission.targetZoneId, 'Clue target restored');
+  assert.strictEqual(restored.chest.opened, true);
+  assert.strictEqual(restored.hero.hp, 77);
+
+  // Footprint-aware A* still routes spawn -> every mission zone in every biome.
+  sb.StarlightBiomes.getBiomeList().forEach((b) => {
+    W.setBiome(b.id);
+    const spawn = W.LANDMARKS.heroSpawn;
+    b.missionZones.forEach((z) => {
+      const path = W.findWalkablePath(spawn.x, spawn.y, z.x, z.y);
+      assert.ok(path && path.length > 0, `${b.id} spawn must route to zone ${z.id}`);
+    });
+  });
+});
+
 
 console.log(`SUMMARY: ${passed} passed, ${failed} failed`);
 if (failed > 0) process.exit(1);

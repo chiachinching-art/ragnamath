@@ -106,7 +106,7 @@ window.StarlightEntities = (function () {
     return Math.hypot(bx - ax, by - ay);
   }
 
-  function createGameState(multiplier, biomeId, questMode) {
+  function createGameState(multiplier, biomeId, questMode, resume) {
     const m = multiplier != null ? multiplier : MathEngine.getActiveSession();
     const resolvedBiomeId =
       biomeId ||
@@ -115,8 +115,54 @@ window.StarlightEntities = (function () {
       questMode ||
       (MathEngine.getQuestMode ? MathEngine.getQuestMode() : 'multiply');
     const activeBiome = World.setBiome ? World.setBiome(resolvedBiomeId) : null;
-    const spawn = World.LANDMARKS.heroSpawn;
+    const defaultSpawn = World.LANDMARKS.heroSpawn;
     const mission = Missions.createMissionState(m, resolvedBiomeId, resolvedMode);
+    const canResume = !!(
+      resume &&
+      resume.biomeId === mission.biomeId &&
+      resume.multiplier === mission.multiplier &&
+      resume.questMode === mission.questMode &&
+      Array.isArray(resume.zones)
+    );
+    let spawn = defaultSpawn;
+    if (canResume) {
+      const byId = {};
+      resume.zones.forEach((z) => { byId[z.id] = z; });
+      mission.zones.forEach((z) => {
+        const saved = byId[z.id];
+        if (!saved) return;
+        z.factor = saved.factor;
+        z.number = mission.questMode === 'divide' ? saved.factor : mission.multiplier * saved.factor;
+        z.state = saved.state;
+      });
+      mission.stageIndex = Math.max(0, Math.min(4, resume.stageIndex || 0));
+      mission.phase = resume.phase === 'clue' ? 'clue' : 'battle';
+      mission.retries = Math.max(0, resume.retries || 0);
+      mission.factsMastered = Array.isArray(resume.factsMastered) ? resume.factsMastered.slice(0, 5) : [];
+      const stageZone = mission.zones.find((z) => z.stageIndex === mission.stageIndex);
+      if (mission.phase === 'battle') {
+        if (stageZone) {
+          stageZone.state = 'active';
+          mission.activeZoneId = stageZone.id;
+        }
+        mission.activeClue = null;
+        mission.targetZoneId = null;
+      } else {
+        const nextZone = mission.zones.find((z) => z.stageIndex === mission.stageIndex + 1);
+        if (nextZone) {
+          nextZone.state = 'locked';
+          mission.targetZoneId = nextZone.id;
+          mission.activeClue = mission.questMode === 'divide' && MathEngine.generateDivisionProblem
+            ? MathEngine.generateDivisionProblem(mission.multiplier, nextZone.factor)
+            : MathEngine.generateSessionProblem(mission.multiplier, nextZone.factor);
+        } else {
+          mission.phase = 'battle';
+        }
+        if (stageZone) mission.activeZoneId = stageZone.id;
+      }
+      const safe = World.findNearestWalkable ? World.findNearestWalkable(resume.heroX, resume.heroY) : null;
+      if (safe) spawn = safe;
+    }
 
     const state = {
       time: 0,
@@ -157,6 +203,7 @@ window.StarlightEntities = (function () {
         hitFlash: 0,
         guardFlash: 0,
         shieldTimer: 0,
+        safeSpawnTimer: 3,
         bounceCooldown: 0,
         owlCooldown: 0,
         bounceArc: null,
@@ -223,6 +270,8 @@ window.StarlightEntities = (function () {
       afterimages: [],
       tapRipples: [],
       pendingToast: null,
+      pendingReward: null,
+      resumed: canResume,
     };
 
     World.CRATE_SPOTS.forEach((c) => {
@@ -238,17 +287,40 @@ window.StarlightEntities = (function () {
       });
     });
 
+    if (canResume) state.chest.opened = !!resume.chestOpened;
     const firstZone = Missions.getActiveZone(mission);
-    if (firstZone) {
-      spawnStageSquad(state, firstZone, Missions.getWaveTemplate(0, state.biomeId));
+    if (firstZone && mission.phase === 'battle') {
+      spawnStageSquad(state, firstZone, Missions.getWaveTemplate(mission.stageIndex, state.biomeId));
     }
 
     applySavedHero(state);
+    if (canResume && resume.heroHp) {
+      state.hero.hp = Math.max(1, Math.min(state.hero.maxHp, resume.heroHp));
+    }
 
     World.snapCamera(spawn.x, spawn.y);
     return state;
   }
 
+
+  function serializeResume(state) {
+    if (!state || !state.mission || state.mission.phase === 'victory') return null;
+    const mission = state.mission;
+    return {
+      biomeId: state.biomeId,
+      multiplier: mission.multiplier,
+      questMode: mission.questMode,
+      stageIndex: mission.stageIndex,
+      phase: mission.phase === 'clue' ? 'clue' : 'battle',
+      zones: mission.zones.map((z) => ({ id: z.id, factor: z.factor, state: z.state })),
+      heroX: state.hero.x,
+      heroY: state.hero.y,
+      heroHp: Math.round(state.hero.hp),
+      chestOpened: !!state.chest.opened,
+      retries: mission.retries || 0,
+      factsMastered: (mission.factsMastered || []).slice(0, 5),
+    };
+  }
 
   function getGearStats() {
     if (typeof window !== 'undefined' && window.StarlightShop && window.StarlightShop.getGearStats) {
@@ -426,6 +498,10 @@ window.StarlightEntities = (function () {
           sy = zone.y;
         }
         const m = createMonster(group.type, sx, sy, !!group.isBoss);
+        if (state.hero && dist(state.hero.x, state.hero.y, sx, sy) < 0.16) {
+          m.engageCooldown = Math.max(m.engageCooldown, 3);
+          m.atkCooldown = Math.max(m.atkCooldown, 3);
+        }
         state.monsters.push(m);
         if (m.isBoss) state.boss = m;
         spawnSparkles(state, sx, sy, m.isBoss ? '#ffe44d' : '#a8f7ff', m.isBoss ? 22 : 10, 0.09);
@@ -529,9 +605,13 @@ window.StarlightEntities = (function () {
       addPopup(state, h.x, h.y - 0.08, `⚡ SPEED CRIT! +${bonus}🪙`, '#ffe54d', 1.25);
     }
 
+    const groupSizes = milestones.map((v, i) => v - (i ? milestones[i - 1] : 0));
+    monster.hitExplanation = totalGroups === totalTaps
+      ? `${totalGroups} group${totalGroups === 1 ? '' : 's'} = ${totalTaps} tap${totalTaps === 1 ? '' : 's'}`
+      : `Grouped ${groupSizes.join(' + ')} = ${problem.answer} in ${totalTaps} taps`;
     const tapMsg = totalTaps === 1
-      ? '✨ 1 HIT FINISHER READY!'
-      : `⚔️ TAP HIT ${totalTaps}× → ${problem.answer}!`;
+      ? `✨ 1 HIT FINISHER! (${monster.hitExplanation})`
+      : `⚔️ TAP HIT ${totalTaps}× → ${problem.answer}! ${monster.hitExplanation}`;
     addPopup(state, monster.x, monster.y - 0.075, tapMsg, '#8ef5ff', 1.2);
     addBurst(state, monster.x, monster.y, 'strike', 0.065);
     spawnSparkles(state, monster.x, monster.y, '#ffe866', 14, 0.09);
@@ -543,11 +623,20 @@ window.StarlightEntities = (function () {
     if (!state || !state.hero || !World.findWalkablePath) return { ok: false };
     const path = World.findWalkablePath(state.hero.x, state.hero.y, tx, ty);
     if (!path || path.length === 0) return { ok: false };
+    const destX = path[path.length - 1].x;
+    const destY = path[path.length - 1].y;
     state.autoRoute = {
       waypoints: path,
       label: label || 'Destination',
-      destX: path[path.length - 1].x,
-      destY: path[path.length - 1].y,
+      destX,
+      destY,
+      requestedX: tx,
+      requestedY: ty,
+      snapped: Math.hypot(destX - tx, destY - ty) > 0.04,
+      stuckTimer: 0,
+      lastX: state.hero.x,
+      lastY: state.hero.y,
+      repaths: 0,
     };
     spawnSparkles(state, state.autoRoute.destX, state.autoRoute.destY, '#ffe866', 10, 0.06);
     return { ok: true, waypoints: path.length, label: state.autoRoute.label };
@@ -1349,18 +1438,25 @@ window.StarlightEntities = (function () {
 
   function openIslandChest(state, speedCrit) {
     const ch = state.chest;
+    if (ch.opened) return null;
     ch.opened = true;
-    ch.respawnTimer = 0; // Island Bonus Chest is once-per-run (no 45s farmable respawn!)
+    ch.respawnTimer = 0; // Island Bonus Chest is once-per-run (no farmable respawn)
     const bonus = speedCrit ? 1.4 : 1.0;
     const feverMult = state.hero.feverTimer > 0 ? 2 : 1;
-    const count = Math.round(5 * bonus);
-    for (let i = 0; i < count; i++) spawnLoot(state, ch.x, ch.y + 0.018, 'coin', 3 * feverMult);
-    spawnLoot(state, ch.x, ch.y + 0.018, 'star', 1);
-    spawnLoot(state, ch.x, ch.y + 0.018, 'apple', 30);
-    awardXp(state, Math.round(40 * bonus));
+    const coins = Math.round(5 * bonus) * 3 * feverMult;
+    const xp = Math.round(40 * bonus);
+    const heal = Math.min(30, Math.max(0, state.hero.maxHp - state.hero.hp));
+    state.hero.coins += coins;
+    state.hero.starCards += 1;
+    state.hero.hp += heal;
+    syncHeroToStorage(state);
+    awardXp(state, xp);
+    const reward = { coins, starCards: 1, heal, xp, speedCrit: !!speedCrit, fever: feverMult > 1 };
+    state.pendingReward = reward;
     spawnSparkles(state, ch.x, ch.y, '#ffe857', 24, 0.1);
     addPopup(state, ch.x, ch.y - 0.045, '🧰 TREASURE UNLOCKED!', '#ffe45c', 1.35);
     Audio.chestOpen();
+    return reward;
   }
 
   function update(state, simDt, input, callbacks) {
@@ -1394,6 +1490,7 @@ window.StarlightEntities = (function () {
     if (h.turnSquish > 0) h.turnSquish = Math.max(0, h.turnSquish - simDt * 5.0);
     if (h.landSquash > 0) h.landSquash = Math.max(0, h.landSquash - simDt * 4.2);
     if (h.shieldTimer > 0) h.shieldTimer = Math.max(0, h.shieldTimer - simDt);
+    if (h.safeSpawnTimer > 0) h.safeSpawnTimer = Math.max(0, h.safeSpawnTimer - simDt);
     if (h.bounceCooldown > 0) h.bounceCooldown = Math.max(0, h.bounceCooldown - simDt);
     if (h.owlCooldown > 0) h.owlCooldown = Math.max(0, h.owlCooldown - simDt);
     h.mp = Math.min(h.maxMp, h.mp + 6.5 * simDt);
@@ -1449,13 +1546,14 @@ window.StarlightEntities = (function () {
         const dx = wp.x - h.x;
         const dy = wp.y - h.y;
         const d = Math.hypot(dx, dy);
-        if (d < 0.022) {
+        if (d < 0.014) {
           state.autoRoute.waypoints.shift();
           if (state.autoRoute.waypoints.length === 0) {
             const arrivedLabel = state.autoRoute.label;
+            const snapped = !!state.autoRoute.snapped;
             state.autoRoute = null;
             spawnSparkles(state, h.x, h.y, '#ffe866', 12, 0.06);
-            addPopup(state, h.x, h.y - 0.06, `📍 Arrived!`, '#ffe966', 1.12);
+            addPopup(state, h.x, h.y - 0.06, snapped ? '📍 Closest safe spot!' : '📍 Arrived!', '#ffe966', 1.12);
             if (arrivedLabel && arrivedLabel.includes('Sage') && callbacks.onOpenSpellbook) {
               callbacks.onOpenSpellbook();
             }
@@ -1474,6 +1572,37 @@ window.StarlightEntities = (function () {
         const res = World.resolveMovement(h.x, h.y, h.x + nx * spd * simDt, h.y + ny * spd * simDt, 0.009);
         h.x = res.x;
         h.y = res.y;
+        if (state.autoRoute && mag === 1) {
+          const route = state.autoRoute;
+          const progressed = Math.hypot(h.x - route.lastX, h.y - route.lastY);
+          route.stuckTimer = progressed < spd * simDt * 0.25 ? (route.stuckTimer || 0) + simDt : 0;
+          route.lastX = h.x;
+          route.lastY = h.y;
+          if (route.stuckTimer > 0.45 && route.repaths < 4) {
+            const destX = route.destX;
+            const destY = route.destY;
+            const label = route.label;
+            const repaths = route.repaths + 1;
+            const nextPath = World.findWalkablePath(h.x, h.y, destX, destY);
+            if (nextPath && nextPath.length) {
+              state.autoRoute = {
+                waypoints: nextPath, label, destX, destY,
+                requestedX: route.requestedX, requestedY: route.requestedY,
+                snapped: route.snapped, stuckTimer: 0, lastX: h.x, lastY: h.y, repaths,
+              };
+            } else {
+              // Slide sideways around a post/edge, then repath on the next stuck check.
+              const side = repaths % 2 ? 1 : -1;
+              const slide = World.resolveMovement(h.x, h.y, h.x - ny * side * 0.018, h.y + nx * side * 0.018, 0.009);
+              h.x = slide.x;
+              h.y = slide.y;
+              route.stuckTimer = 0;
+              route.repaths = repaths;
+              route.lastX = h.x;
+              route.lastY = h.y;
+            }
+          }
+        }
         h.vx = nx;
         h.vy = ny;
 
@@ -1595,7 +1724,7 @@ window.StarlightEntities = (function () {
 
       // Meeting an Uncharged Monster -> Pop the "How many hits?" Question! (No Auto-Hit!)
       const activeCharged = getChargedMonster(state);
-      if (!activeCharged && callbacks.onMonsterEncounter) {
+      if (!activeCharged && h.safeSpawnTimer <= 0 && callbacks.onMonsterEncounter) {
         for (let i = 0; i < state.monsters.length; i++) {
           const m = state.monsters[i];
           if (!m.alive || m.charged || m.engageCooldown > 0) continue;
@@ -1928,7 +2057,7 @@ window.StarlightEntities = (function () {
 
   function hitHero(state, dmg) {
     const h = state.hero;
-    if (h.bounceArc) return;
+    if (h.bounceArc || h.safeSpawnTimer > 0) return;
     const rawDmg = Math.max(1, Math.round(dmg));
     let finalDmg = rawDmg;
     const gearReduction = (getGearStats().damageReductionPct || 0) / 100;
@@ -4156,6 +4285,7 @@ window.StarlightEntities = (function () {
   return {
     ACTION_SKILLS,
     createGameState,
+    serializeResume,
     applySavedHero,
     applyEquipment,
     getGearStats,
