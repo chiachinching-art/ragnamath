@@ -455,7 +455,7 @@ test('Storage Versioning: default v1 schema, legacy migration, export/import, sa
   assert.strictEqual(def.schemaVersion, 1);
   assert.deepStrictEqual(
     JSON.parse(JSON.stringify(def.hero)),
-    { level: 1, xp: 0, xpNext: 100, coins: 0, starCards: 0 }
+    { name: 'Star Knight', level: 1, xp: 0, xpNext: 100, coins: 0, starCards: 0 }
   );
   assert.strictEqual(def.math.sessions.activeSession, 1);
   assert.strictEqual(def.math.sessions.unlockedMax, 1);
@@ -1257,6 +1257,55 @@ test('Division Reverse Quests: Mastery-gated unlock, ÷M problem/hint generation
   assert.strictEqual(mon.stepValue, 1);
   assert.strictEqual(mon.hitsTotal, 4);
   assert.strictEqual(mon.questionLabel, '12 ÷ 3 = 4');
+});
+
+// ---------------- Phase 5: Printable Certificate & Complete Sticker Album ----------------
+test('Printable Certificate & Complete Sticker Album: 10-sticker set completion, child name persistence & SVG export', () => {
+  const sb = createSandbox();
+  loadScript(sb, 'js/biomes.js');
+  loadScript(sb, 'js/storage.js');
+  loadScript(sb, 'js/collection.js');
+  loadScript(sb, 'js/shop.js');
+  loadScript(sb, 'js/mathEngine.js');
+  loadScript(sb, 'js/certificate.js');
+
+  const Store = sb.StarlightStorage;
+  const Shop = sb.StarlightShop;
+  const M = sb.StarlightMath;
+  const Cert = sb.StarlightCertificate;
+
+  // 1. Complete Sticker Catalog has 10 stickers
+  const initStickers = Cert.getStickerSummary();
+  assert.strictEqual(initStickers.total, 10, 'Complete sticker set must have 10 stickers');
+  assert.strictEqual(initStickers.collected, 0);
+  assert.strictEqual(initStickers.completeSet, false);
+
+  // 2. Buying all 10 stickers marks completeSet === true
+  Store.updateHero({ coins: 500 });
+  const fakeState = { hero: { coins: 500 } };
+  Shop.getCatalog('sticker').forEach((s) => {
+    assert.strictEqual(Shop.buyItem(s.id, 'sticker', fakeState).ok, true);
+  });
+  const doneStickers = Cert.getStickerSummary();
+  assert.strictEqual(doneStickers.collected, 10);
+  assert.strictEqual(doneStickers.completeSet, true);
+
+  // 3. Child name persists and SVG certificate escapes XML cleanly
+  assert.strictEqual(Cert.setChildName('Eeson <Hero>'), 'Eeson Hero');
+  assert.strictEqual(Cert.getChildName(), 'Eeson Hero');
+  M.completeSession(1, 0);
+  M.completeSession(2, 0);
+
+  const data = Cert.buildCertificateData('December 27, 2026');
+  assert.strictEqual(data.childName, 'Eeson Hero');
+  assert.strictEqual(data.totalStars, 6);
+  assert.strictEqual(data.stickerSetComplete, true);
+
+  const svg = Cert.buildCertificateSvg(data);
+  assert.ok(svg.startsWith('<svg '), 'Must output valid SVG markup');
+  assert.ok(svg.includes('Eeson Hero'), 'SVG must include child name');
+  assert.ok(svg.includes('10/10'), 'SVG must show 10/10 stickers');
+  assert.ok(svg.includes('December 27, 2026'), 'SVG must include date');
 });
 
 console.log(`SUMMARY: ${passed} passed, ${failed} failed`);

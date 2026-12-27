@@ -63,6 +63,17 @@ window.StarlightUI = (function () {
       albumSummaryPill: document.getElementById('albumSummaryPill'),
       albumFilterTabs: document.getElementById('albumFilterTabs'),
       albumGrid: document.getElementById('albumGrid'),
+      openCertificateBtn: document.getElementById('openCertificateBtn'),
+      certificateModal: document.getElementById('certificateModal'),
+      closeCertificateBtn: document.getElementById('closeCertificateBtn'),
+      certNameInput: document.getElementById('certNameInput'),
+      printCertBtn: document.getElementById('printCertBtn'),
+      downloadCertBtn: document.getElementById('downloadCertBtn'),
+      certHeroNameDisplay: document.getElementById('certHeroNameDisplay'),
+      certRankDisplay: document.getElementById('certRankDisplay'),
+      certStatsRibbon: document.getElementById('certStatsRibbon'),
+      certTablesLine: document.getElementById('certTablesLine'),
+      certDateDisplay: document.getElementById('certDateDisplay'),
       dailyBtn: document.getElementById('dailyBtn'),
       hudDailyCount: document.getElementById('hudDailyCount'),
       dailyModal: document.getElementById('dailyModal'),
@@ -1018,10 +1029,18 @@ window.StarlightUI = (function () {
         const sub = summary.byBiome[b.id] || { discovered: 0, total: 0 };
         tabs.push({ id: b.id, label: `${b.icon} ${b.shortLabel} (${sub.discovered}/${sub.total})` });
       });
+      if (window.StarlightCertificate) {
+        const stk = window.StarlightCertificate.getStickerSummary();
+        tabs.push({
+          id: 'stickers',
+          label: `⭐ Stickers (${stk.collected}/${stk.total})`,
+        });
+      }
       tabs.forEach((t) => {
         const btn = document.createElement('button');
         btn.type = 'button';
         btn.className = `album-tab-btn${activeAlbumFilter === t.id ? ' active' : ''}`;
+        btn.dataset.albumTab = t.id;
         btn.textContent = t.label;
         btn.addEventListener('click', () => {
           activeAlbumFilter = t.id;
@@ -1031,10 +1050,34 @@ window.StarlightUI = (function () {
       });
     }
 
+    els.albumGrid.innerHTML = '';
+
+    if (activeAlbumFilter === 'stickers' && window.StarlightCertificate) {
+      const stk = window.StarlightCertificate.getStickerSummary();
+      stk.items.forEach((s) => {
+        const card = document.createElement('div');
+        card.className = `monster-card sticker-album-card${s.owned ? ' discovered shiny' : ' locked'}`;
+        card.dataset.stickerId = s.id;
+        card.innerHTML = `
+          <div class="mc-top-row">
+            <span class="mc-biome-tag">⭐ Sticker</span>
+            ${s.owned ? '<span class="mc-shiny-tag">COLLECTED</span>' : '<span class="mc-biome-tag">🛍️ Shop</span>'}
+          </div>
+          <div class="mc-art-wrap sticker-art-wrap">
+            <span class="sticker-big-icon">${s.icon}</span>
+          </div>
+          <div class="mc-name">${s.owned ? s.name : '???'}</div>
+          <div class="mc-bio">${s.owned ? s.desc : `Unlock in the Coin Shop for 🪙 ${s.price}!`}</div>
+          <div class="mc-footer">${s.owned ? '★ In Your Complete Set!' : `🪙 ${s.price} in Coin Shop`}</div>
+        `;
+        els.albumGrid.appendChild(card);
+      });
+      return;
+    }
+
     const catalog = Col.getCatalog().filter(
       (m) => activeAlbumFilter === 'all' || m.biomeId === activeAlbumFilter
     );
-    els.albumGrid.innerHTML = '';
 
     catalog.forEach((m) => {
       const prog = Col.getMonsterProgress(m.id);
@@ -1346,12 +1389,51 @@ window.StarlightUI = (function () {
     }
   }
 
+  /* ---------- Printable Achievement Certificate Modal ---------- */
+  function openCertificateModal() {
+    closeAllOverlays();
+    renderCertificateModal();
+    if (els.certificateModal) els.certificateModal.classList.remove('hidden');
+    Audio.hintChime();
+  }
+
+  function closeCertificateModal() {
+    if (els.certificateModal) els.certificateModal.classList.add('hidden');
+  }
+
+  function renderCertificateModal() {
+    const Cert = window.StarlightCertificate;
+    if (!Cert) return;
+    const d = Cert.buildCertificateData();
+    if (els.certNameInput && document.activeElement !== els.certNameInput) {
+      els.certNameInput.value = d.childName;
+    }
+    if (els.certHeroNameDisplay) els.certHeroNameDisplay.textContent = d.childName;
+    if (els.certRankDisplay) els.certRankDisplay.textContent = `Rank: ${d.rankTitle}`;
+    if (els.certDateDisplay) els.certDateDisplay.textContent = d.dateStr;
+    if (els.certStatsRibbon) {
+      els.certStatsRibbon.innerHTML = `
+        <div class="cert-stat"><strong>★ ${d.totalStars}/${d.maxStars}</strong><span>Table Stars</span></div>
+        <div class="cert-stat"><strong>🃏 ${d.discoveredMonsters}/${d.totalMonsters}</strong><span>Monster Cards</span></div>
+        <div class="cert-stat"><strong>⭐ ${d.stickersCollected}/${d.stickersTotal}</strong><span>Stickers${d.stickerSetComplete ? ' ✓' : ''}</span></div>
+        <div class="cert-stat"><strong>${d.petIcon} ${d.petTitle}</strong><span>Dragon Partner</span></div>
+      `;
+    }
+    if (els.certTablesLine) {
+      els.certTablesLine.textContent =
+        d.masteredTables.length > 0
+          ? `Tables Mastered: ${d.masteredTables.map((t) => `×${t.multiplier} ${'★'.repeat(t.stars)}`).join(' · ')}`
+          : 'Adventure Started — Keep collecting Stars across all 5 worlds!';
+    }
+  }
+
   function closeAllOverlays() {
     closeMathChallenge(true);
     closeSessionsModal();
     closeVictoryModal();
     closeSpellbook();
     closeAlbumModal();
+    closeCertificateModal();
     closeShopModal();
     closeDailyModal();
     closeParentModal();
@@ -1726,9 +1808,44 @@ window.StarlightUI = (function () {
     });
     els.practiceDoneBtn.addEventListener('click', closeSpellbook);
 
-    // Monster Card Album & Coin Shop
+    // Monster Card Album, Certificate & Coin Shop
     if (els.albumBtn) els.albumBtn.addEventListener('click', openAlbumModal);
     if (els.closeAlbumBtn) els.closeAlbumBtn.addEventListener('click', closeAlbumModal);
+    if (els.openCertificateBtn) els.openCertificateBtn.addEventListener('click', openCertificateModal);
+    if (els.closeCertificateBtn) els.closeCertificateBtn.addEventListener('click', closeCertificateModal);
+    if (els.certNameInput) {
+      els.certNameInput.addEventListener('input', () => {
+        if (!window.StarlightCertificate) return;
+        const nextName = window.StarlightCertificate.setChildName(els.certNameInput.value);
+        if (els.certHeroNameDisplay) els.certHeroNameDisplay.textContent = nextName;
+      });
+    }
+    if (els.printCertBtn) {
+      els.printCertBtn.addEventListener('click', () => {
+        if (typeof window.print === 'function') window.print();
+      });
+    }
+    if (els.downloadCertBtn) {
+      els.downloadCertBtn.addEventListener('click', () => {
+        if (!window.StarlightCertificate) return;
+        const svg = window.StarlightCertificate.buildCertificateSvg();
+        const safeName = window.StarlightCertificate.getChildName().toLowerCase().replace(/[^a-z0-9]+/g, '-') || 'hero';
+        try {
+          const blob = new Blob([svg], { type: 'image/svg+xml;charset=utf-8' });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = `starlight-certificate-${safeName}.svg`;
+          document.body.appendChild(a);
+          a.click();
+          document.body.removeChild(a);
+          setTimeout(() => URL.revokeObjectURL(url), 1000);
+          showToast('🏅 Certificate saved as printable SVG!');
+        } catch (_) {
+          showToast('🖨️ Use the Print button to print your Certificate!');
+        }
+      });
+    }
     if (els.shopBtn) els.shopBtn.addEventListener('click', openShopModal);
     if (els.closeShopBtn) els.closeShopBtn.addEventListener('click', closeShopModal);
     if (els.shopCategoryTabs) {
@@ -1957,6 +2074,8 @@ window.StarlightUI = (function () {
     closeSessionsModal,
     openAlbumModal,
     closeAlbumModal,
+    openCertificateModal,
+    closeCertificateModal,
     openShopModal,
     closeShopModal,
     openDailyModal,
@@ -1980,6 +2099,7 @@ window.StarlightUI = (function () {
         !els.sessionsModal.classList.contains('hidden') ||
         !els.victoryModal.classList.contains('hidden') ||
         (els.albumModal && !els.albumModal.classList.contains('hidden')) ||
+        (els.certificateModal && !els.certificateModal.classList.contains('hidden')) ||
         (els.shopModal && !els.shopModal.classList.contains('hidden')) ||
         (els.dailyModal && !els.dailyModal.classList.contains('hidden')) ||
         (els.parentModal && !els.parentModal.classList.contains('hidden'))

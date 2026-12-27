@@ -9,6 +9,10 @@
 - **Features:** Mastery-gated `÷M` Reverse Quests (unlocked once Session `×M` has `1+` star or via `Unlock All`), quotient signposts (`1..10`), division Path Clues, Sharing-Groups visual hint (`What × M = dividend?`), and 1-tap-per-group combat hits.
 - **Verification:** `24 passed, 0 failed` (`node tests/verify_v2_logic.js`), syntax clean, browser smoke check passed (`0` console errors, `0` failed requests, `16 ÷ 2 = 8` + sharing-groups hint + Sessions modal verified on desktop & mobile `844×390`).
 
+### Package 12: Printable Certificate & Complete Sticker Album (`js/certificate.js`, `js/shop.js`, `js/ui.js`)
+- **Features:** Expanded Complete Sticker Set to 10 collectible stickers with a dedicated `⭐ Stickers` Album tab, editable persisted hero name (`hero.name`), Printable Achievement Certificate modal (`@media print` clean paper output), and standalone `.svg` download for devices without a printer.
+- **Verification:** `25 passed, 0 failed` (`node tests/verify_v2_logic.js`), syntax clean, browser smoke check passed (`0` console errors, `0` failed requests, 10 stickers + live `"Eeson"` name update verified on desktop & mobile `844×390`).
+
 ## Merged on `main` (Safe & Pushed — `726292c`)
 - **Phase 2 — Save Versioning & Export/Import** (`01323e4` on `origin/main`):
   - `js/storage.js` (`starlight_save_v1`, `schemaVersion: 1`, legacy migration, strict clamping, atomic import/export, two-tap reset confirm).

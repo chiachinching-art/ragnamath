@@ -574,6 +574,7 @@
       daily: window.StarlightDaily,
       voice: window.StarlightVoice,
       parent: window.StarlightParent,
+      certificate: window.StarlightCertificate,
       storage: Storage,
       world: World,
       missions: Missions,

@@ -32,6 +32,7 @@ window.StarlightStorage = (function () {
       schemaVersion: SCHEMA_VERSION,
       updatedAt: new Date().toISOString(),
       hero: {
+        name: 'Star Knight',
         level: 1,
         xp: 0,
         xpNext: 100,
@@ -142,6 +143,10 @@ window.StarlightStorage = (function () {
         : new Date().toISOString();
 
     if (isPlainObject(raw.hero)) {
+      base.hero.name =
+        typeof raw.hero.name === 'string' && raw.hero.name.trim()
+          ? raw.hero.name.replace(/[<>]/g, '').trim().slice(0, 28)
+          : 'Star Knight';
       base.hero.level = clampInt(raw.hero.level, 1, 999, 1);
       base.hero.xp = clampInt(raw.hero.xp, 0, null, 0);
       base.hero.xpNext = clampInt(raw.hero.xpNext, 100, null, 100);

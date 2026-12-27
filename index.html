@@ -365,13 +365,48 @@
         <button id="closeAlbumBtn" class="modal-close-btn" type="button" aria-label="Close Album">✕</button>
         <div class="album-header">
           <div>
-            <h2 class="sessions-title">🃏 Monster Card Album</h2>
-            <p class="sessions-subtitle">Defeat monsters to unlock their coloured cards &amp; mastered math facts. Earn 3 stars to unlock Shiny cards!</p>
+            <h2 class="sessions-title">🃏 Monster Card &amp; Sticker Album</h2>
+            <p class="sessions-subtitle">Unlock coloured monster cards, complete all 10 stickers, and print your Achievement Certificate!</p>
           </div>
-          <div id="albumSummaryPill" class="album-summary-pill">0 / 8 Cards · ✨ 0 Shiny</div>
+          <div class="album-header-actions">
+            <div id="albumSummaryPill" class="album-summary-pill">0 / 20 Cards · ✨ 0 Shiny</div>
+            <button id="openCertificateBtn" class="glossy-btn btn-orange btn-small" type="button">🏅 Certificate</button>
+          </div>
         </div>
         <div id="albumFilterTabs" class="album-filter-tabs"></div>
         <div id="albumGrid" class="album-grid"></div>
+      </div>
+    </div>
+
+    <!-- Printable Achievement Certificate Modal -->
+    <div id="certificateModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Printable Achievement Certificate">
+      <div class="wood-panel cert-shell">
+        <button id="closeCertificateBtn" class="modal-close-btn no-print" type="button" aria-label="Close Certificate">✕</button>
+        <div class="cert-controls no-print">
+          <label class="cert-name-label">
+            <span>Hero Name:</span>
+            <input id="certNameInput" class="cert-name-input" type="text" maxlength="28" placeholder="Star Knight" />
+          </label>
+          <div class="cert-btn-group">
+            <button id="printCertBtn" class="glossy-btn btn-green btn-small" type="button">🖨️ Print</button>
+            <button id="downloadCertBtn" class="glossy-btn btn-blue btn-small" type="button">⬇️ Save .svg</button>
+          </div>
+        </div>
+        <div id="certPrintableArea" class="cert-paper">
+          <div class="cert-inner-border">
+            <div class="cert-kicker">✦ STARLIGHT MEADOWS MATH ADVENTURE ✦</div>
+            <h2 class="cert-heading">Certificate of Achievement</h2>
+            <p class="cert-presented">Proudly presented to</p>
+            <div id="certHeroNameDisplay" class="cert-hero-name">Star Knight</div>
+            <div id="certRankDisplay" class="cert-rank">Rank: Starlight Meadow Knight</div>
+            <div id="certStatsRibbon" class="cert-stats-ribbon"></div>
+            <div id="certTablesLine" class="cert-tables-line"></div>
+            <div class="cert-signatures">
+              <div><span id="certDateDisplay" class="cert-sig-val"></span><span class="cert-sig-lbl">Date</span></div>
+              <div><span class="cert-sig-val">🦉 Owl Sage &amp; 🐉 Sparky</span><span class="cert-sig-lbl">Starlight Meadows</span></div>
+            </div>
+          </div>
+        </div>
       </div>
     </div>
 
@@ -560,6 +595,7 @@
   <script src="js/shop.js"></script>
   <script src="js/daily.js"></script>
   <script src="js/parentReport.js"></script>
+  <script src="js/certificate.js"></script>
   <script src="js/mathEngine.js"></script>
   <script src="js/world.js"></script>
   <script src="js/missions.js"></script>
