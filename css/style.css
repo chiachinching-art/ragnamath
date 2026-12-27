@@ -220,7 +220,7 @@ body {
   display: none;
   position: fixed;
   inset: 0;
-  z-index: 120;
+  z-index: 300;
   background: rgba(24, 38, 22, 0.88);
   align-items: center;
   justify-content: center;
@@ -251,11 +251,20 @@ body {
   line-height: 1.4;
 }
 
-@media (orientation: portrait) and (max-width: 650px) {
-  .rotate-overlay:not(.dismissed) {
+@media (orientation: portrait) {
+  .rotate-overlay {
     display: flex;
   }
 }
+
+.chest-reward-card {
+  max-width: 360px;
+  padding: 24px 22px;
+  text-align: center;
+}
+.chest-reward-icon { font-size: 52px; line-height: 1; }
+.chest-reward-card h2 { margin: 8px 0; color: var(--wood-dark); }
+.chest-reward-text { margin: 0 0 18px; font-size: 17px; font-weight: 800; line-height: 1.55; color: var(--ink-muted); }
 
 /* ---------- HUD Layer ---------- */
 .hud-layer {

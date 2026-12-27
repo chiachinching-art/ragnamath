@@ -53,3 +53,12 @@ Gate: weak fact accuracy improves over 3 short sessions.
 - Vanilla JS, no build step, WebP assets, initial load <2MB
 - Wrong answer never punishes, no timer pressure default, no ads/accounts/chat/IAP
 - Commit small, push branch, never force-push main
+
+
+## Phase 7 — Landscape, resume & playtest polish
+- [x] Landscape-only rotate gate, no portrait Play Anyway
+- [x] Footprint-aware pathfinding, stuck repath/slide, honest snapped-tap arrival
+- [x] Pause damage in menus/math/portrait, safe-spawn grace
+- [x] Save v4 resume map/stage/position/chest after reload
+- [x] One-target clue arrow, chest reward modal, HIT grouping explanation
+- [ ] Browser playtest desktop + mobile landscape before merge

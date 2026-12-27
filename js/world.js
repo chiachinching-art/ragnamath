@@ -539,8 +539,10 @@ window.StarlightWorld = (function () {
       const rx = z.radius * camera.mapW;
       const ry = rx * 0.56;
       const isBlockedNow = mission.owlBlock && mission.owlBlock.zoneId === z.id && mission.owlBlock.timer > 0;
+      const isClueTarget = mission.phase === 'clue' && z.id === mission.targetZoneId;
 
       ctx.save();
+      if (mission.phase === 'clue' && z.state === 'locked' && !isClueTarget) ctx.globalAlpha = 0.55;
 
       if (z.state === 'cleared') {
         ctx.fillStyle = 'rgba(90, 232, 120, 0.14)';
@@ -839,10 +841,11 @@ window.StarlightWorld = (function () {
 
   function hasWalkableLineOfSight(ax, ay, bx, by) {
     const dist = Math.hypot(bx - ax, by - ay);
-    const steps = Math.max(2, Math.ceil(dist / 0.012));
-    for (let i = 1; i < steps; i++) {
+    const steps = Math.max(2, Math.ceil(dist / 0.006));
+    for (let i = 0; i < steps; i++) {
       const t = i / steps;
-      if (!isWalkable(ax + (bx - ax) * t, ay + (by - ay) * t)) return false;
+      // Footprint-aware line: smoothing must not cut through bridge posts/edges.
+      if (!isWalkable(ax + (bx - ax) * t, ay + (by - ay) * t, 0.006)) return false;
     }
     return true;
   }
@@ -850,13 +853,13 @@ window.StarlightWorld = (function () {
   function findNearestWalkable(tx, ty) {
     const cx = clampVal(tx, 0.04, 0.96);
     const cy = clampVal(ty, 0.06, 0.94);
-    if (isWalkable(cx, cy)) return { x: cx, y: cy };
-    for (let r = 0.015; r <= 0.18; r += 0.015) {
-      for (let k = 0; k < 16; k++) {
-        const a = (k * Math.PI * 2) / 16;
+    if (isWalkable(cx, cy, 0.006)) return { x: cx, y: cy };
+    for (let r = 0.01; r <= 0.24; r += 0.01) {
+      for (let k = 0; k < 24; k++) {
+        const a = (k * Math.PI * 2) / 24;
         const px = clampVal(cx + Math.cos(a) * r, 0.04, 0.96);
         const py = clampVal(cy + Math.sin(a) * r, 0.06, 0.94);
-        if (isWalkable(px, py)) return { x: px, y: py };
+        if (isWalkable(px, py, 0.006)) return { x: px, y: py };
       }
     }
     return null;
@@ -869,9 +872,9 @@ window.StarlightWorld = (function () {
       return [{ x: goal.x, y: goal.y }];
     }
 
-    // Fast 8-directional A* on 64x36 grid over World.isWalkable (handles rivers & bridges cleanly!)
-    const cols = 64;
-    const rows = 36;
+    // Fine 8-directional A* grid with hero footprint clearance for bridge posts/edges.
+    const cols = 96;
+    const rows = 54;
     const toCell = (x, y) => ({
       c: clampVal(Math.floor(x * cols), 1, cols - 2),
       r: clampVal(Math.floor(y * rows), 1, rows - 2),
@@ -888,7 +891,7 @@ window.StarlightWorld = (function () {
     for (let r = 0; r < rows; r++) {
       for (let c = 0; c < cols; c++) {
         const w = toWorld(c, r);
-        walkGrid[r * cols + c] = isWalkable(w.x, w.y) ? 1 : 0;
+        walkGrid[r * cols + c] = isWalkable(w.x, w.y, 0.006) ? 1 : 0;
       }
     }
     walkGrid[startCell.r * cols + startCell.c] = 1;
@@ -1179,12 +1182,28 @@ window.StarlightWorld = (function () {
     }
 
     if (mission.phase === 'clue' && Array.isArray(mission.zones)) {
-      // Show compact directional edge badges for off-screen unvisited signposts (#N)
-      // so kids solve the clue and immediately know which way to walk!
-      mission.zones.forEach((z) => {
-        if (z.state !== 'locked') return;
-        drawEdgeBadge(z.x, z.y, `#${z.number}`, '#9e5822', '#3f1c08', '#ffe985', false);
-      });
+      // One clear clue target only. The badge says CLUE, not the number, so the
+      // child still solves the equation and reads the signposts on arrival.
+      const target = mission.zones.find((z) => z.id === mission.targetZoneId);
+      if (target) {
+        const drewEdge = drawEdgeBadge(target.x, target.y, '❓ CLUE', '#ffb020', '#4c2309', '#4a1f05', true);
+        if (!drewEdge) {
+          const hp = worldToScreen(hero.x, hero.y);
+          const tp = worldToScreen(target.x, target.y);
+          const ang = Math.atan2(tp.y - hp.y, tp.x - hp.x);
+          const orbitR = compact ? 40 : 52;
+          const bob = Math.sin(time * 6) * 4;
+          ctx.save();
+          ctx.translate(hp.x + Math.cos(ang) * (orbitR + bob), hp.y - 12 + Math.sin(ang) * (orbitR + bob));
+          ctx.rotate(ang);
+          ctx.fillStyle = '#ffb020';
+          ctx.strokeStyle = '#4c2309';
+          ctx.lineWidth = 2.6;
+          ctx.beginPath();
+          ctx.moveTo(12, 0); ctx.lineTo(-7, -8); ctx.lineTo(-4, 0); ctx.lineTo(-7, 8); ctx.closePath();
+          ctx.fill(); ctx.stroke(); ctx.restore();
+        }
+      }
     }
   }
 

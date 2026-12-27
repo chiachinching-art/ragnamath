@@ -88,7 +88,6 @@ window.StarlightUI = (function () {
       loadingBarFill: document.getElementById('loadingBarFill'),
       loadingStatus: document.getElementById('loadingStatus'),
       rotateOverlay: document.getElementById('rotateOverlay'),
-      dismissRotateBtn: document.getElementById('dismissRotateBtn'),
       hudLayer: document.getElementById('hudLayer'),
 
       hudLevelBadge: document.getElementById('hudLevelBadge'),
@@ -239,6 +238,9 @@ window.StarlightUI = (function () {
       unlockAllToggle: document.getElementById('unlockAllToggle'),
       sessionsGrid: document.getElementById('sessionsGrid'),
 
+      chestRewardModal: document.getElementById('chestRewardModal'),
+      chestRewardText: document.getElementById('chestRewardText'),
+      chestRewardDoneBtn: document.getElementById('chestRewardDoneBtn'),
       victoryModal: document.getElementById('victoryModal'),
       victoryStars: document.getElementById('victoryStars'),
       victoryTitle: document.getElementById('victoryTitle'),
@@ -865,7 +867,7 @@ window.StarlightUI = (function () {
         btn.type = 'button';
         btn.className = `biome-pill-btn${isCurrent ? ' active' : ''}${unlocked ? '' : ' locked'}`;
         btn.dataset.biomeId = b.id;
-        btn.title = gearTip;
+        btn.title = unlocked ? gearTip : `Locked — earn ${reqStars} total mastery stars to unlock ${b.name}.`;
         btn.disabled = !unlocked;
         btn.innerHTML = `
           <span class="biome-pill-icon">${unlocked ? b.icon : '🔒'}</span>
@@ -932,6 +934,19 @@ window.StarlightUI = (function () {
       }
       els.sessionsGrid.appendChild(card);
     });
+  }
+
+  function openChestRewardModal(reward) {
+    if (!els.chestRewardModal || !reward) return;
+    const bits = [`🪙 +${reward.coins} coins`, `⭐ +${reward.starCards} Star Card`, `✨ +${reward.xp} XP`];
+    if (reward.heal > 0) bits.push(`🍎 +${reward.heal} HP`);
+    if (reward.speedCrit) bits.push('⚡ Speed Crit bonus included');
+    if (reward.fever) bits.push('🌈 Fever double coins included');
+    els.chestRewardText.textContent = bits.join(' · ');
+    els.chestRewardModal.classList.remove('hidden');
+  }
+  function closeChestRewardModal() {
+    if (els.chestRewardModal) els.chestRewardModal.classList.add('hidden');
   }
 
   /* ---------- Mission Victory Modal ---------- */
@@ -2254,8 +2269,13 @@ window.StarlightUI = (function () {
     return !!activeMath;
   }
 
+  function isPortrait() {
+    return typeof window !== 'undefined' && window.innerHeight > window.innerWidth;
+  }
   function isModalOpen() {
     return (
+      isPortrait() ||
+      (els.chestRewardModal && !els.chestRewardModal.classList.contains('hidden')) ||
       (els.spellbookModal && !els.spellbookModal.classList.contains('hidden')) ||
       (els.settingsModal && !els.settingsModal.classList.contains('hidden')) ||
       (els.sessionsModal && !els.sessionsModal.classList.contains('hidden')) ||
@@ -2274,6 +2294,7 @@ window.StarlightUI = (function () {
   function closeAllOverlays() {
     closeMathChallenge(true);
     closeSessionsModal();
+    closeChestRewardModal();
     closeVictoryModal();
     closeSpellbook();
     closeAlbumModal();
@@ -2304,6 +2325,13 @@ window.StarlightUI = (function () {
     const activeBiome = state.biome || (World.getBiome ? World.getBiome() : null);
     const shortMap = activeBiome ? `${activeBiome.icon} ${activeBiome.shortLabel || activeBiome.name}` : 'Map';
     els.hudSessionPill.textContent = `${shortMap} · ${modeSym}${mission.multiplier} ▾`;
+    const pageTitle = activeBiome ? `Starlight Meadows — ${activeBiome.name} ${modeSym}${mission.multiplier}` : 'Starlight Meadows';
+    if (document.title !== pageTitle) document.title = pageTitle;
+    if (state.pendingReward) {
+      const reward = state.pendingReward;
+      state.pendingReward = null;
+      openChestRewardModal(reward);
+    }
     els.hpBarFill.style.width = `${Math.max(0, Math.min(100, (h.hp / h.maxHp) * 100))}%`;
     els.hpBarText.textContent = `HP ${Math.round(h.hp)} / ${h.maxHp}`;
     els.mpBarFill.style.width = `${Math.max(0, Math.min(100, (h.mp / h.maxMp) * 100))}%`;
@@ -2380,8 +2408,8 @@ window.StarlightUI = (function () {
         const left = charged.hitsTotal - charged.hitsDone;
         battleText =
           left === 1
-            ? `✨ Tap FINISH! → ${charged.targetValue}`
-            : `⚔️ Hit ${charged.hitsDone}/${charged.hitsTotal} → ${charged.targetValue}`;
+            ? `✨ Tap FINISH! → ${charged.targetValue}${charged.hitExplanation ? ` (${charged.hitExplanation})` : ''}`
+            : `⚔️ Hit ${charged.hitsDone}/${charged.hitsTotal} → ${charged.targetValue}${charged.hitExplanation ? ` · ${charged.hitExplanation}` : ''}`;
       } else if (state.boss && state.boss.alive) {
         const ph = state.boss.bossPhase || 1;
         const maxP = state.boss.bossMaxPhases || 3;
@@ -2482,7 +2510,7 @@ window.StarlightUI = (function () {
         els.hitBtnBadge.textContent = `→ ${charged.targetValue}`;
         els.hitBtnEmoji.textContent = '⚔️';
         els.hitBtnLabel.textContent = 'HIT!';
-        els.hitBtnSub.textContent = `${charged.hitsDone}/${charged.hitsTotal} hits`;
+        els.hitBtnSub.textContent = `${charged.hitsDone}/${charged.hitsTotal} grouped hits`;
       }
     } else {
       const near = window.StarlightEntities && window.StarlightEntities.findNearestUnchargedMonster(state, 0.15);
@@ -2720,8 +2748,6 @@ window.StarlightUI = (function () {
         if (els.bgmBtn) els.bgmBtn.textContent = els.settingsBgmToggle.checked ? '🎵' : '🔇';
       });
     }
-
-    els.dismissRotateBtn.addEventListener('click', () => els.rotateOverlay.classList.add('dismissed'));
 
     // Manual HIT / Finisher + HEAL + Map-Unlocked Action Skills buttons
     els.hitActionBtn.addEventListener('click', () => callbacks.onHitAction());
@@ -3097,6 +3123,8 @@ window.StarlightUI = (function () {
       closeVictoryModal();
       openSessionsModal();
     });
+
+    if (els.chestRewardDoneBtn) els.chestRewardDoneBtn.addEventListener('click', closeChestRewardModal);
 
     // Spellbook Modal
     els.closeSpellbookBtn.addEventListener('click', closeSpellbook);
@@ -3513,6 +3541,9 @@ window.StarlightUI = (function () {
     closeParentModal,
     openProfileModal,
     closeProfileModal,
+    openChestRewardModal,
+    closeChestRewardModal,
+    isPortrait,
     openVictoryModal,
     closeVictoryModal,
     openSpellbook,

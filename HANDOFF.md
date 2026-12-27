@@ -2,7 +2,7 @@
 
 Current Branch: `main` (Phases 2–5 + Audit Hardening + Playtest UX Polish merged & verified)
 Live Public URL: `https://chiachinching-art.github.io/ragnamath/` (GitHub repo set to Public + GitHub Pages deployed from `main`)
-Tests: `36 passed, 0 failed` (`node tests/verify_v2_logic.js`), `16 screenshots captured, 0 issue(s)` (`node tests/visual_smoke.js`), `0` console/network errors on desktop (`1280×720`) & mobile landscape (`844×390`).
+Tests: `37 passed, 0 failed` (`node tests/verify_v2_logic.js`), `16 screenshots captured, 0 issue(s)` (`node tests/visual_smoke.js`), `0` console/network errors on desktop (`1280×720`) & mobile landscape (`844×390`).
 
 ## Completed & Merged on `main`
 - **Phase 2 — Core Progression & Retention:**
@@ -77,6 +77,18 @@ See [`AGENTS.md`](AGENTS.md) for the full always-on game development & session h
   - Widened `.hud-top-center` cleanly within the open top HUD space (`min(420px, max(260px, calc(100vw - 696px)))` desktop; `min(344px, max(206px, calc(100vw - 492px)))` mobile landscape) so `Walk to Signpost: <equation>` and `💡 HINT` fit on one line with zero HUD overlap.
   - Removed `white-space: nowrap` and `text-overflow: ellipsis` clipping from `.mission-clue-text`, wrapped the Clue Hunt math prompt in a non-breaking `.mission-clue-eq` highlight badge (cached via `dataset.clueKey` in `js/ui.js`), and added `flex: 1 1 auto; min-width: 0` on `.mission-session-title` with `flex-shrink: 0` on `.mission-stage-pips` / `.fever-pill` so `#feverBanner` never overflows `#missionPlaque`.
   - Bumped `sw.js` `CACHE_NAME` to `starlight-meadows-v10`, added a CSS regression test in `tests/verify_v2_logic.js` (`36 passed, 0 failed`), and added a Clue Hunt screenshot + `#missionPlaque` containment/truncation guard in `tests/visual_smoke.js` (`16 screenshots captured, 0 issue(s)`).
+
+
+## Landscape / Resume / Playtest Polish (local, not pushed)
+- **Landscape-only:** Removed portrait `Play Here Anyway`; rotate gate covers all portrait widths, pauses world, manifest already `orientation: landscape` (`index.html`, `css/style.css`, `js/ui.js`, `js/main.js`).
+- **Pathfinding:** Footprint-aware fine A* (`96×54`, radius `0.006`), LOS smoothing cannot cut bridge posts/edges, stuck auto-route repaths/slides around posts, snapped far taps say `Closest safe spot!` instead of false `Arrived!` (`js/world.js`, `js/entities.js`).
+- **Pause & safe spawn:** Menus, math questions and portrait fully pause simulation/contact damage; 3s safe-spawn grace blocks damage/auto-encounter, nearby squad engage/attack cooldowns extended (`js/main.js`, `js/entities.js`).
+- **Resume:** Save schema `v3 → v4` with sanitized `resume` section and migration; map/session/mode/stage/phase/zones/hero position/HP/chest restore on reload, saved every 2s + hide/unload, victory clears resume (`js/storage.js`, `js/entities.js`, `js/main.js`).
+- **Quest guidance:** Clue hunt shows one `❓ CLUE` target badge/arrow only, non-target locked zones de-emphasized; signpost numbers remain for solving (`js/world.js`).
+- **Chest/HUD:** Chest grants coins/star/heal/XP directly once and queues clear reward modal, avoiding clipped toast/loot-miss (`index.html`, `css/style.css`, `js/entities.js`, `js/ui.js`).
+- **HIT/title/tooltip:** Grouped HIT explanation shown in popup/plaque/button (e.g. `Grouped 4 + 5 + 5 = 14 in 3 taps`); document title follows biome/session; locked map tooltip explains star requirement (`js/entities.js`, `js/ui.js`, `js/main.js`).
+- **PWA:** Cache bumped `starlight-meadows-v10 → v11` (`sw.js`).
+- **Verification:** `37 passed, 0 failed` (`node tests/verify_v2_logic.js`), `node --check` clean on modified JS + `sw.js`, HTTP smoke 200 for index/manifest/sw/main/css. Visual smoke could not run in this workspace (no Chrome/Edge executable); needs desktop `1280×720` + mobile landscape `844×390` browser playtest before merge.
 
 ## Next Steps / Playtest Notes
 - Verified on `main`: `36 passed, 0 failed` (`node tests/verify_v2_logic.js`), `node --check` clean on modified JS files, and `node tests/visual_smoke.js` passed (`16 screenshots captured, 0 issue(s)`) at both `1280×720` and `844×390`.
