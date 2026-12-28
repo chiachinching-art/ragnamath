@@ -663,7 +663,7 @@ window.StarlightEntities = (function () {
       },
       tortoise: {
         id: isBoss ? 'elder_tortoise' : 'tortoise',
-        sprite: 'monster_tortoise',
+        sprite: isBoss ? 'boss_elder_tortoise' : 'monster_tortoise',
         name: isBoss ? 'Elder Pebble-Shell' : 'Crystal Pebble-Shell',
         hp: isBoss ? 290 : 96,
         speed: isBoss ? 0.04 : 0.044,

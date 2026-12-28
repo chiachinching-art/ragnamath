@@ -1,11 +1,11 @@
 /* ============================================================================
    sw.js — Starlight Meadows Offline PWA Service Worker (v2)
-   App-shell precache (<2MB) + stale-while-revalidate images so replaced art
+   App-shell precache (<3MB) + stale-while-revalidate images so replaced art
    refreshes automatically in the background without staying stale
    ============================================================================ */
 'use strict';
 
-const CACHE_NAME = 'starlight-meadows-v36';
+const CACHE_NAME = 'starlight-meadows-v37';
 
 const CORE_PRECACHE = [
   './',

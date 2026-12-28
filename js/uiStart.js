@@ -25,6 +25,7 @@
     let startAdultChallenge = null;
     let startReadyTimer = null;
     let startHeroAtkTimer = null;
+    let startHeroAtkKey = null;
     let activeTutorialHighlightEl = null;
 
     function escapeStartText(value) {
@@ -48,20 +49,32 @@
         els.hudHeroPortrait.setAttribute('alt', (cls && cls.name) || 'Hero');
       }
       if (els.startHeroArt) {
-        if (startHeroAtkTimer) {
-          clearTimeout(startHeroAtkTimer);
-          startHeroAtkTimer = null;
-        }
         const atkKey = `${spriteKey}_atk`;
         const flashAtk = !!(opts && opts.flashAtk && Assets && Assets.get && Assets.get(atkKey));
         if (flashAtk) {
+          if (startHeroAtkTimer) {
+            clearTimeout(startHeroAtkTimer);
+            startHeroAtkTimer = null;
+          }
+          startHeroAtkKey = atkKey;
+          const atkFlashMs = Math.round(((Ent && Ent.HERO_ATTACK_POSE_DURATION) || 0.62) * 1000);
           els.startHeroArt.setAttribute('src', `./assets/${atkKey}.webp`);
           startHeroAtkTimer = setTimeout(() => {
             startHeroAtkTimer = null;
+            startHeroAtkKey = null;
             if (els.startHeroArt) els.startHeroArt.setAttribute('src', url);
-          }, 350);
-        } else if (els.startHeroArt.getAttribute('src') !== url) {
-          els.startHeroArt.setAttribute('src', url);
+          }, atkFlashMs);
+        } else if (startHeroAtkTimer && startHeroAtkKey === atkKey) {
+          // Keep active _atk flash playing for the current hero across background updateHud ticks
+        } else {
+          if (startHeroAtkTimer) {
+            clearTimeout(startHeroAtkTimer);
+            startHeroAtkTimer = null;
+            startHeroAtkKey = null;
+          }
+          if (els.startHeroArt.getAttribute('src') !== url) {
+            els.startHeroArt.setAttribute('src', url);
+          }
         }
       }
     }
@@ -399,12 +412,15 @@
         return;
       }
       const prof = Store.getSave().profile || { tutorialDone: false, tutorialStep: 0 };
-      if (prof.tutorialDone || ctx.isModalOpen() || ctx.isMathActive()) {
+      const inBattleFocus = !!(ctx.isBattleFocusActive && ctx.isBattleFocusActive(state));
+      const bossAlive = !!(state.boss && state.boss.alive);
+      let step = Math.max(0, Math.min(TUTORIAL_STEPS.length - 1, prof.tutorialStep || 0));
+      const hideForBattle = bossAlive || (inBattleFocus && step >= 2);
+      if (prof.tutorialDone || ctx.isModalOpen() || ctx.isMathActive() || hideForBattle) {
         clearTutorialHighlight();
         els.tutorialCoachBanner.classList.add('hidden');
         return;
       }
-      let step = Math.max(0, Math.min(TUTORIAL_STEPS.length - 1, prof.tutorialStep || 0));
       const charged = window.StarlightEntities && window.StarlightEntities.getChargedMonster(state);
       // Gentle auto-advance for the first two action steps; the rest are
       // reading steps the child taps through with Next (or Skip anytime).

@@ -5357,6 +5357,63 @@ test('Final Review Fixes: single mixChance roll, pause/chest staleness guards & 
   assert.strictEqual(els.mathPromptText.textContent, 'Fallback prompt = ?');
 });
 
+test('Boss idle WebPs, footY pose sync, STORYBOOK_SVGS removal & Start Hero 620ms flash (v37)', () => {
+  const sb = createSandbox();
+  loadScript(sb, 'js/assets.js');
+  loadScript(sb, 'js/biomes.js');
+  const A = sb.StarlightAssets;
+  const swSrc = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
+  const assetsSrc = fs.readFileSync(path.join(root, 'js/assets.js'), 'utf8');
+  const uiStartSrc = fs.readFileSync(path.join(root, 'js/uiStart.js'), 'utf8');
+
+  // 1. STORYBOOK_SVGS dead fallback block removed
+  assert.ok(!assetsSrc.includes('STORYBOOK_SVGS'), 'Dead STORYBOOK_SVGS block must be removed from js/assets.js');
+
+  // 2. All 5 Stage-5 Boss idle sprites stay in EXTRA_MANIFEST (not CORE_PRECACHE), < 80 KB, and footY synced to ~0.91
+  const bosses = ['boss_elder_tortoise', 'boss_polar_bear', 'boss_mushroom_king', 'boss_crystal_wyrm', 'boss_dragon_lord'];
+  bosses.forEach((key) => {
+    const entry = A.EXTRA_MANIFEST[key];
+    assert.ok(entry && entry.anchor, `Missing EXTRA_MANIFEST entry for ${key}`);
+    assert.ok(!swSrc.includes(`./assets/${key}.webp`), `${key}.webp must stay lazy-loaded, not in sw.js CORE_PRECACHE`);
+    assert.ok(
+      entry.anchor.footY >= 0.905 && entry.anchor.footY <= 0.915,
+      `${key} footY (${entry.anchor.footY}) must match ~0.91 pose alignment`
+    );
+    const atkEntry = A.EXTRA_MANIFEST[`${key}_atk`];
+    const skillEntry = A.EXTRA_MANIFEST[`${key}_skill`];
+    assert.ok(Math.abs(entry.anchor.footY - atkEntry.anchor.footY) <= 0.005, `${key} idle vs _atk footY mismatch`);
+    assert.ok(Math.abs(entry.anchor.footY - skillEntry.anchor.footY) <= 0.005, `${key} idle vs _skill footY mismatch`);
+    const sz = fs.statSync(path.join(root, 'assets', `${key}.webp`)).size;
+    assert.ok(sz > 10 * 1024 && sz < 80 * 1024, `${key}.webp size ${(sz / 1024).toFixed(1)} KB out of budget`);
+  });
+
+  // 3. Start Page hero picker _atk flash aligned to HERO_ATTACK_POSE_DURATION (620ms) & guarded against updateHud stomp
+  assert.ok(uiStartSrc.includes('HERO_ATTACK_POSE_DURATION'), 'js/uiStart.js must reference HERO_ATTACK_POSE_DURATION');
+  assert.ok(uiStartSrc.includes('startHeroAtkKey === atkKey'), 'js/uiStart.js must preserve active _atk flash across background updateHud ticks');
+  assert.ok(!uiStartSrc.includes('}, 350);'), 'Legacy 350ms Start Page _atk flash timer must be removed');
+
+  // 4. sw.js header updated to <3MB and cache bumped to v37
+  assert.ok(swSrc.includes('(<3MB)'), 'sw.js header comment must reflect (<3MB)');
+  assert.ok(/CACHE_NAME = 'starlight-meadows-v37'/.test(swSrc), 'sw.js CACHE_NAME must be starlight-meadows-v37');
+
+  // 5. Monster bios refreshed (no legacy cute mismatches on fierce sprites)
+  const M = sb.StarlightBiomes.MONSTERS;
+  assert.ok(!/giggling harp seal pup/i.test(M.seal.bio), 'Snowball Seal bio must match fierce sprite');
+  assert.ok(!/toy knight helmet/i.test(M.knight_slime.bio), 'Sir Squishy Slime bio must match fierce sprite');
+  assert.ok(!/fluffy white fox/i.test(M.fox.bio), 'Frost Fox bio must match fierce sprite');
+  assert.ok(!/cozy scarf-wearing/i.test(M.penguin.bio), 'Waddle Penguin bio must match fierce sprite');
+
+  // 6. Battle-focus auto-hide for Mission Plaque, Emote Tray/Dock, Tutorial Coach & Dev Lab
+  const cssSrc = fs.readFileSync(path.join(root, 'css/style.css'), 'utf8');
+  const uiSrc = fs.readFileSync(path.join(root, 'js/ui.js'), 'utf8');
+  assert.ok(cssSrc.includes('.hud-layer.battle-focus #missionPlaque'), 'CSS must hide #missionPlaque during .battle-focus');
+  assert.ok(cssSrc.includes('.hud-layer.battle-focus .emote-dock'), 'CSS must hide .emote-dock during .battle-focus');
+  assert.ok(cssSrc.includes('.hud-layer.battle-focus .dev-hud-btn'), 'CSS must hide .dev-hud-btn during .battle-focus');
+  assert.ok(cssSrc.includes('env(safe-area-inset-left)) + 122px'), 'Mobile .emote-dock must account for safe-area-inset-left so it clears joystick');
+  assert.ok(uiSrc.includes('function isBattleFocusActive') && uiSrc.includes('closeEmoteTray'), 'js/ui.js must toggle battle-focus and auto-close emote tray');
+  assert.ok(uiStartSrc.includes('hideForBattle'), 'js/uiStart.js must auto-hide tutorial coach during boss/active battles');
+});
+
 Promise.all(asyncQueue).then(() => {
   console.log(`SUMMARY: ${passed} passed, ${failed} failed`);
   if (failed > 0) process.exit(1);

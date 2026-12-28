@@ -21,7 +21,7 @@ window.StarlightBiomes = (function () {
       behavior: 'hop',
       isBoss: false,
       factBadge: '×1–×5 Meadow',
-      bio: 'A bouncy woodland rascal who loves hiding shiny acorns in tall grass.',
+      bio: 'A feisty acorn-capped woodland imp who swings a gnarled twig club through the tall grass!',
     },
     turnip: {
       id: 'turnip',
@@ -37,7 +37,7 @@ window.StarlightBiomes = (function () {
       behavior: 'wobble',
       isBoss: false,
       factBadge: '×1–×5 Meadow',
-      bio: 'Wiggles out of the soil whenever someone forgets to skip-count!',
+      bio: 'A burly, vine-fisted root brawler that stomps out of the soil whenever someone forgets to skip-count!',
     },
     tortoise: {
       id: 'tortoise',
@@ -53,12 +53,12 @@ window.StarlightBiomes = (function () {
       behavior: 'charge',
       isBoss: false,
       factBadge: '×1–×10 Meadow',
-      bio: 'A sturdy crystal-backed tortoise that telegraphs a big roll before charging.',
+      bio: 'An iron-armored tortoise bristling with amber crystal spikes that revs up before charging!',
     },
     elder_tortoise: {
       id: 'elder_tortoise',
       biomeId: 'windmill_meadow',
-      sprite: 'monster_tortoise',
+      sprite: 'boss_elder_tortoise',
       atkSprite: 'boss_elder_tortoise_atk',
       skillSprite: 'boss_elder_tortoise_skill',
       bossMaxPhases: 3,
@@ -72,7 +72,7 @@ window.StarlightBiomes = (function () {
       behavior: 'charge',
       isBoss: true,
       factBadge: 'Meadow Boss',
-      bio: 'Guardian of Windmill Meadow with a shimmering Crystal Math Shield.',
+      bio: 'Ancient crystal-spiked guardian of Windmill Meadow with a shimmering Math Shield.',
       taunts: {
         intro: 'Heh! Crack my Crystal Shield!',
         phase1Hits: ['Whoa! My shield is wobbling!', 'Hey! Stop skip-counting so fast!', 'Oof! Almost cracked!'],
@@ -96,7 +96,7 @@ window.StarlightBiomes = (function () {
       behavior: 'hop',
       isBoss: false,
       factBadge: '×2 Doubles',
-      bio: 'Always travels in cozy scarf-wearing pairs across the snowy clearings.',
+      bio: 'A horned-helm frost warrior that charges across snowy clearings in pairs with an icicle blade!',
     },
     seal: {
       id: 'seal',
@@ -112,7 +112,7 @@ window.StarlightBiomes = (function () {
       behavior: 'wobble',
       isBoss: false,
       factBadge: '×2 Doubles',
-      bio: 'A giggling harp seal pup who slides on its belly and claps for good answers.',
+      bio: 'An ice-spined arctic seal that packs glittering frost snowballs and slides swiftly into battle!',
     },
     fox: {
       id: 'fox',
@@ -128,7 +128,7 @@ window.StarlightBiomes = (function () {
       behavior: 'charge',
       isBoss: false,
       factBadge: '×2 & ×4 Frost',
-      bio: 'A fluffy white fox that zips across snowdrifts after a bright telegraph!',
+      bio: 'A razor-swift snow fox crowned in jagged frost crystals that dashes across drifts after a telegraph!',
     },
     polar_bear: {
       id: 'polar_bear',
@@ -147,7 +147,7 @@ window.StarlightBiomes = (function () {
       behavior: 'charge',
       isBoss: true,
       factBadge: 'Arctic Boss',
-      bio: 'The cheerful crowned Polar Bear monarch of Arctic Pairs.',
+      bio: 'The mighty crowned Polar Bear monarch of Arctic Pairs, commanding icy winds and aurora storms!',
       taunts: {
         intro: 'Brrr! Can your ×2 doubles crack my Ice Shield?',
         phase1Hits: ['Ooh, frosty hits!', 'My ice shield is tingling!', 'Careful, I am getting chilly!'],
@@ -171,7 +171,7 @@ window.StarlightBiomes = (function () {
       behavior: 'hop',
       isBoss: false,
       factBadge: '×3 Triple Star',
-      bio: 'Blinks in groups of three along glowing forest paths.',
+      bio: 'An armored glowing beetle that darts in triples and launches golden lantern sparks!',
     },
     frog: {
       id: 'frog',
@@ -187,7 +187,7 @@ window.StarlightBiomes = (function () {
       behavior: 'hop',
       isBoss: false,
       factBadge: '×3 & ×6 Forest',
-      bio: 'Loves rhythm-hopping across giant polka-dot mushroom caps!',
+      bio: 'A spiked marsh-toad jumper that leaps across glowing mushroom caps in triple rhythms!',
     },
     snail: {
       id: 'snail',
@@ -203,7 +203,7 @@ window.StarlightBiomes = (function () {
       behavior: 'charge',
       isBoss: false,
       factBadge: '×3 & ×6 Forest',
-      bio: 'Tucks into its glowing spiral shell and zooms forward after a warning!',
+      bio: 'A crystal-spiked spiral snail that fires glowing spore rings and charges after a bright warning!',
     },
     boss_mushroom_king: {
       id: 'boss_mushroom_king',
@@ -222,7 +222,7 @@ window.StarlightBiomes = (function () {
       behavior: 'charge',
       isBoss: true,
       factBadge: 'Forest Boss',
-      bio: 'The bouncy toadstool monarch who guards the glowing Mushroom Forest.',
+      bio: 'The fierce caped toadstool monarch who guards the Mushroom Forest with swirling spore storms!',
       taunts: {
         intro: 'Boing! Can your ×3 triples pop my Spore Shield?',
         phase1Hits: ['Whoa, bouncy math!', 'My mushroom cap is wobbling!', 'Boing-boing! Almost popped!'],
@@ -246,7 +246,7 @@ window.StarlightBiomes = (function () {
       behavior: 'hop',
       isBoss: false,
       factBadge: '×4 Double-Double',
-      bio: 'Flutters through amethyst tunnels echoing double-double rhythms!',
+      bio: 'A crystal-winged cavern bat that blasts violet echo rings through amethyst tunnels!',
     },
     crystal_mole: {
       id: 'crystal_mole',
@@ -262,7 +262,7 @@ window.StarlightBiomes = (function () {
       behavior: 'wobble',
       isBoss: false,
       factBadge: '×4 & ×7 Cave',
-      bio: 'Wears a tiny lantern helmet and arranges shiny gems into neat rows!',
+      bio: 'An iron-clawed tunnel miner in a headlamp helm who guards glowing crystal veins in neat rows!',
     },
     crystal_golem: {
       id: 'crystal_golem',
@@ -278,7 +278,7 @@ window.StarlightBiomes = (function () {
       behavior: 'charge',
       isBoss: false,
       factBadge: '×7 & ×8 Cave',
-      bio: 'A chunky sparkling geode buddy that charges forward after a bright warning!',
+      bio: 'A crackling amethyst-armored stone titan that charges through the cavern after a bright warning!',
     },
     boss_crystal_wyrm: {
       id: 'boss_crystal_wyrm',
@@ -297,7 +297,7 @@ window.StarlightBiomes = (function () {
       behavior: 'charge',
       isBoss: true,
       factBadge: 'Cave Boss',
-      bio: 'Crowned Crystal Monarch of the sparkling subterranean cavern.',
+      bio: 'The towering crowned Crystal Monarch whose prism armor channels blinding subterranean beams!',
       taunts: {
         intro: 'Clink! Can your math arrays crack my Prism Shield?',
         phase1Hits: ['Ooh, sparkling combo!', 'My amethyst crystals are ringing!', 'Almost cracked my geode!'],
@@ -321,7 +321,7 @@ window.StarlightBiomes = (function () {
       behavior: 'hop',
       isBoss: false,
       factBadge: '×5 High-Five',
-      bio: 'A wobbly royal-blue slime wearing a shiny toy knight helmet!',
+      bio: 'A battle-ready royal-blue slime in a plumed steel helm charging behind a spiked shield!',
     },
     baby_wyvern: {
       id: 'baby_wyvern',
@@ -337,7 +337,7 @@ window.StarlightBiomes = (function () {
       behavior: 'wobble',
       isBoss: false,
       factBadge: '×5 & ×9 Castle',
-      bio: 'Sparky’s playful castle cousin who puffs glittery golden sparks!',
+      bio: 'Sparky’s fiery castle cousin who swoops overhead breathing bursts of golden flame!',
     },
     stone_guardian: {
       id: 'stone_guardian',
@@ -353,7 +353,7 @@ window.StarlightBiomes = (function () {
       behavior: 'charge',
       isBoss: false,
       factBadge: '×9 & ×10 Castle',
-      bio: 'A noble cobblestone sentry that rumbles across the courtyard with a bright telegraph!',
+      bio: 'A winged stone sentinel wielding a rune warhammer and fortress shield across the courtyard!',
     },
     boss_dragon_lord: {
       id: 'boss_dragon_lord',
@@ -372,7 +372,7 @@ window.StarlightBiomes = (function () {
       behavior: 'charge',
       isBoss: true,
       factBadge: 'Castle Finale Boss',
-      bio: 'The grand crowned Dragon Monarch awaiting true Starlight Math Heroes!',
+      bio: 'The grand crowned Dragon Monarch of Starfire Castle, awaiting true Starlight Math Heroes!',
       taunts: {
         intro: 'ROAR! Show me your best skip-counting against my Starfire Shield!',
         phase1Hits: ['Splendid math knight!', 'My starfire shield is glowing!', 'Almost shattered!'],
@@ -413,6 +413,7 @@ window.StarlightBiomes = (function () {
           'monster_acorn',
           'monster_turnip',
           'monster_tortoise',
+          'boss_elder_tortoise',
           'boss_elder_tortoise_atk',
           'boss_elder_tortoise_skill',
         ],

@@ -433,6 +433,7 @@ window.StarlightUI = (function () {
     isPortrait,
     isModalOpen,
     isMathActive: () => modalsPart.isMathActive(),
+    isBattleFocusActive,
     isStartPageOpen: () => startPart.isStartPageOpen(),
     syncHeroPortraitArt: () => startPart.syncHeroPortraitArt(),
     renderStartPage: () => startPart.renderStartPage(),
@@ -1031,6 +1032,9 @@ window.StarlightUI = (function () {
     if (inFever) els.feverTimerFill.style.width = `${(h.feverTimer / h.feverDuration) * 100}%`;
 
     // Boss Bar (Map-Scaled 3/3/4/4/5 Boss Duel!)
+    const chargedForHud = window.StarlightEntities && window.StarlightEntities.getChargedMonster
+      ? window.StarlightEntities.getChargedMonster(state)
+      : null;
     if (state.boss && state.boss.alive) {
       const wasHidden = els.bossHud.classList.contains('hidden');
       els.bossHud.classList.remove('hidden');
@@ -1041,7 +1045,13 @@ window.StarlightUI = (function () {
       els.bossHpFill.style.width = `${Math.max(4, (state.boss.hp / state.boss.maxHp) * 100)}%`;
       els.bossHpText.textContent = `Spell Round ${phase} of ${maxP}`;
       els.bossShieldTag.classList.remove('hidden');
-      if (state.boss.minionShieldActive) {
+      if (chargedForHud && chargedForHud.isBoss) {
+        const leftHits = chargedForHud.hitsTotal - chargedForHud.hitsDone;
+        els.bossShieldTag.textContent = leftHits <= 1
+          ? `✨ FINISH! → ${chargedForHud.targetValue}`
+          : `⚔️ HIT ${chargedForHud.hitsDone}/${chargedForHud.hitsTotal} → ${chargedForHud.targetValue}`;
+        els.bossShieldTag.classList.add('phase2');
+      } else if (state.boss.minionShieldActive) {
         els.bossShieldTag.textContent = '🛡️ MINION GUARD';
         els.bossShieldTag.classList.remove('phase2');
       } else if ((state.boss.counterTurnTimer || 0) > 0) {
@@ -1062,6 +1072,24 @@ window.StarlightUI = (function () {
       }
     } else {
       els.bossHud.classList.add('hidden');
+    }
+
+    // Auto-hide non-essential blocking HUD (Mission Plaque, Emote Tray, Dev Lab button, expanded mobile minimap)
+    // during active close-quarters / Boss combat so the center arena stays clear.
+    const inBattleFocus = isBattleFocusActive(state);
+    if (els.hudLayer) {
+      const prevBattleFocus = els.hudLayer.classList.contains('battle-focus');
+      els.hudLayer.classList.toggle('battle-focus', inBattleFocus);
+      if (inBattleFocus) {
+        closeEmoteTray();
+        if (els.hudTopRight && els.hudTopRight.classList.contains('minimap-expanded')) {
+          els.hudTopRight.classList.remove('minimap-expanded');
+          if (els.minimapToggleBtn) els.minimapToggleBtn.setAttribute('aria-expanded', 'false');
+        }
+      }
+      if (prevBattleFocus !== inBattleFocus && els.toastBanner && !els.toastBanner.classList.contains('hidden')) {
+        positionToastBelowHud();
+      }
     }
 
     updateClassSkillButton(state);
@@ -1552,16 +1580,56 @@ window.StarlightUI = (function () {
     return milestone;
   }
 
+  function closeEmoteTray() {
+    if (els.emoteTray) els.emoteTray.classList.add('hidden');
+    if (els.emoteToggleBtn) {
+      els.emoteToggleBtn.setAttribute('aria-expanded', 'false');
+      els.emoteToggleBtn.classList.remove('open');
+    }
+  }
+
+  function isBattleFocusActive(state) {
+    if (!state || !state.hero || !state.mission || state.mission.phase !== 'battle') return false;
+    const h = state.hero;
+    const bossAlive = !!(state.boss && state.boss.alive);
+    const chargedNow = window.StarlightEntities && window.StarlightEntities.getChargedMonster
+      ? window.StarlightEntities.getChargedMonster(state)
+      : null;
+    const hasActiveHazards = Array.isArray(state.hazards) && state.hazards.length > 0;
+    const wasFocused = !!(els.hudLayer && els.hudLayer.classList.contains('battle-focus'));
+    const bossRadius = wasFocused ? 0.40 : 0.34;
+    const bossDist = bossAlive ? Math.hypot(h.x - state.boss.x, h.y - state.boss.y) : Infinity;
+    const inBossCombat = bossAlive && (
+      !!chargedNow ||
+      (state.boss.counterTurnTimer || 0) > 0 ||
+      hasActiveHazards ||
+      state.engagedMonsterId != null ||
+      (state.encounterHoldTimer || 0) > 0 ||
+      bossDist < bossRadius
+    );
+    return !!(
+      inBossCombat ||
+      !!chargedNow ||
+      state.engagedMonsterId != null ||
+      hasActiveHazards
+    );
+  }
+
   function positionToastBelowHud() {
     if (!els.toastBanner) return;
     const bossVisible = els.bossHud && !els.bossHud.classList.contains('hidden');
-    const anchor = bossVisible ? els.bossHud : document.getElementById('missionPlaque');
+    const plaque = document.getElementById('missionPlaque');
+    const battleFocus = !!(els.hudLayer && els.hudLayer.classList.contains('battle-focus'));
+    const plaqueVisible = plaque && !plaque.classList.contains('hidden') && !battleFocus;
+    const anchor = bossVisible ? els.bossHud : plaqueVisible ? plaque : null;
     if (anchor && typeof anchor.getBoundingClientRect === 'function') {
       const rect = anchor.getBoundingClientRect();
       if (rect && rect.bottom > 0) {
-        els.toastBanner.style.top = `${Math.round(rect.bottom + 8)}px`;
+        els.toastBanner.style.top = `${Math.round(rect.bottom + (battleFocus ? 6 : 8))}px`;
+        return;
       }
     }
+    els.toastBanner.style.top = '12px';
   }
 
   function showToast(msg) {
@@ -1571,7 +1639,8 @@ window.StarlightUI = (function () {
     positionToastBelowHud();
     els.toastBanner.classList.remove('hidden');
     if (toastTimer) clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => els.toastBanner.classList.add('hidden'), 3400);
+    const battleFocus = !!(els.hudLayer && els.hudLayer.classList.contains('battle-focus'));
+    toastTimer = setTimeout(() => els.toastBanner.classList.add('hidden'), battleFocus ? 2000 : 3400);
   }
 
   function setLoadingProgress(done, total, lastKey) {
@@ -1725,10 +1794,14 @@ window.StarlightUI = (function () {
           }
           if (Audio.petChirp) Audio.petChirp();
           else Audio.hintChime();
-          els.emoteTray.classList.add('hidden');
-          els.emoteToggleBtn.setAttribute('aria-expanded', 'false');
-          els.emoteToggleBtn.classList.remove('open');
+          closeEmoteTray();
         });
+      });
+      document.addEventListener('pointerdown', (e) => {
+        if (!els.emoteTray || els.emoteTray.classList.contains('hidden')) return;
+        const dock = document.getElementById('emoteDock');
+        if (dock && dock.contains(e.target)) return;
+        closeEmoteTray();
       });
     }
 
