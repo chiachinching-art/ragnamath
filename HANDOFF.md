@@ -4,7 +4,7 @@
 - **PWA Cache (`sw.js`):** `starlight-meadows-v36` (`CORE_PRECACHE`: `42 files, < 3 MB`; PeerJS strictly lazy-loaded on demand)
 - **Save Schema (`js/storage.js`):** `schemaVersion: 8` (`starlight_save_v1`, 3 local player slots, forward migrations `v1 → v8`, adds per-profile `math.sessions.mixAddSub: true`; all existing v1–v7 saves & progress preserved)
 - **Live Public URL:** `https://chiachinching-art.github.io/ragnamath/` (GitHub Pages from `main`)
-- **Tests:** `65/66` logic tests pass (`node tests/verify_v2_logic.js` — all 3 new Surprise `+ / −` tests pass; the 1 failing guard is due to untracked user-added `assets/boss_*.png` files left untouched in working tree) · `30 screenshots captured, 0 issue(s)` (`node tests/visual_smoke.js`) · `node --check` clean on all modified `js/*.js` + `sw.js` · Live headless Chrome walkthrough passed at `1280×720` & `844×390` (`0` console errors, `0` page exceptions, `0` layout overlaps).
+- **Tests:** `66/67` logic tests pass (`node tests/verify_v2_logic.js` — all 4 new Surprise `+ / −` & final-review suites pass; the 1 failing guard is due to untracked user-added `assets/boss_*.png` files left untouched in working tree) · `30 screenshots captured, 0 issue(s)` (`node tests/visual_smoke.js`) · `node --check` clean on all modified `js/*.js` + `sw.js` · Live headless Chrome walkthrough passed at `1280×720` & `844×390` (`0` console errors, `0` page exceptions, `0` layout overlaps).
 
 ## Surprise `+ / −` in Adventures & Mode Alignment (`v36`)
 - **Schema v8 & Per-Profile Toggle (`js/storage.js`, `js/mathEngine.js`, `index.html`, `js/ui.js`, `js/uiModals.js`):**

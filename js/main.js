@@ -220,7 +220,8 @@
     const problemKey = isGoldenWanted
       ? `wanted:${monster.wantedFact.key}`
       : `${qMode}:${mult}:${monster.isBoss ? monster.bossPhase : 0}`;
-    const reusePaused = !!(monster.pausedProblem && monster.pausedProblemKey === problemKey);
+    const mixAllowedNow = !MathEngine.getMixAddSub || MathEngine.getMixAddSub();
+    const reusePaused = !!(monster.pausedProblem && monster.pausedProblemKey === problemKey && !(monster.pausedProblem.isMixSurprise && !mixAllowedNow));
     const problem = reusePaused
       ? monster.pausedProblem
       : isGoldenWanted
@@ -370,15 +371,21 @@
     if (!gameState || gameState.chest.opened || UI.isMathActive() || UI.isModalOpen()) return;
     Audio.unlock();
     const mCtx = getActiveMathContext();
-    const reuseChest = !!gameState.chestPausedProblem;
-    const chestProblem =
-      gameState.chestPausedProblem ||
-      MathEngine.generateAdventureProblem({
-        questMode: mCtx.questMode,
-        multiplier: mCtx.multiplier,
-        biomeId: mCtx.biomeId,
-        allowMix: true,
-      });
+    const chestKey = `${mCtx.questMode}:${mCtx.multiplier}`;
+    const mixAllowedNow = !MathEngine.getMixAddSub || MathEngine.getMixAddSub();
+    const reuseChest = !!(
+      gameState.chestPausedProblem &&
+      gameState.chestPausedProblemKey === chestKey &&
+      !(gameState.chestPausedProblem.isMixSurprise && !mixAllowedNow)
+    );
+    const chestProblem = reuseChest
+      ? gameState.chestPausedProblem
+      : MathEngine.generateAdventureProblem({
+          questMode: mCtx.questMode,
+          multiplier: mCtx.multiplier,
+          biomeId: mCtx.biomeId,
+          allowMix: true,
+        });
     if (Entities.setHeroThinking) Entities.setHeroThinking(gameState, true);
     UI.openMathChallenge({
       context: 'chest',
@@ -390,6 +397,7 @@
       onCancel: (pauseState) => {
         if (Entities.setHeroThinking) Entities.setHeroThinking(gameState, false);
         gameState.chestPausedProblem = chestProblem;
+        gameState.chestPausedProblemKey = chestKey;
         gameState.chestPausedState = pauseState || null;
         gameState.chestPausedHold = true;
         if (Entities.clearAutoRoute) Entities.clearAutoRoute(gameState);
@@ -398,6 +406,7 @@
       onSuccess: (answerMeta) => {
         if (Entities.setHeroThinking) Entities.setHeroThinking(gameState, false);
         gameState.chestPausedProblem = null;
+        gameState.chestPausedProblemKey = null;
         gameState.chestPausedState = null;
         gameState.chestPausedHold = false;
         Entities.openIslandChest(gameState, answerMeta || {});

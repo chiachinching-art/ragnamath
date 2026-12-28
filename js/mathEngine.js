@@ -932,12 +932,17 @@ window.StarlightMath = (function () {
     const mixChance = typeof o.mixChance === 'number' ? Math.max(0, Math.min(1, o.mixChance)) : 0.3;
     const rng = typeof o.rng === 'function' ? o.rng : Math.random;
     const opRng = typeof o.opRng === 'function' ? o.opRng : Math.random;
+    const doMix =
+      !(qMode === 'add' || qMode === 'sub') &&
+      allowMix &&
+      getMixAddSub() &&
+      rng() < mixChance;
 
     const buildOne = () => {
       if (qMode === 'add' || qMode === 'sub') {
         return generateAddSubProblem(qMode, mult);
       }
-      if (allowMix && getMixAddSub() && rng() < mixChance) {
+      if (doMix) {
         const subMode = opRng() < 0.5 ? 'add' : 'sub';
         const mixLevel = getMixAddSubLevelForBiome(biomeId);
         return Object.assign({}, generateAddSubProblem(subMode, mixLevel), { isMixSurprise: true });

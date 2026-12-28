@@ -5083,6 +5083,7 @@ test('Surprise + / - in Adventures: Schema v8 migration, biome caps & generateAd
       assert.ok(p.answer >= 0 && p.answer <= cap, `${biomeId} answer ${p.answer} must stay in [0..${cap}]`);
       assert.ok(p.a <= cap, `${biomeId} operand a=${p.a} must stay <= ${cap}`);
       assert.ok(p.choices.includes(p.answer), 'Exact answer must be in choices');
+      assert.ok(p.choices.every((c) => c >= 0 && c <= cap), `${biomeId} distractors must stay within [0..${cap}]`);
       assert.strictEqual(new Set(p.choices).size, p.choices.length, 'Choices must be unique');
       assert.ok(p.hint && p.hint.title, 'Surprise problem must include valid hint');
     }
@@ -5191,6 +5192,169 @@ test('Surprise + / - UI: styled operator badge, surprise cue & Settings toggle (
     modalsSrc.includes('problem.isMixSurprise') && modalsSrc.includes('settingsMixAddSubToggle'),
     'js/uiModals.js must announce isMixSurprise and sync/bind settingsMixAddSubToggle'
   );
+});
+
+test('Final Review Fixes: single mixChance roll, pause/chest staleness guards & runtime prompt rendering', () => {
+  // 1. Dedupe retry loop must evaluate rng() < mixChance only ONCE per call (never inflating mix rate on ×1)
+  const sbMath = createSandbox();
+  loadScript(sbMath, 'js/storage.js');
+  loadScript(sbMath, 'js/biomes.js');
+  loadScript(sbMath, 'js/mathEngine.js');
+  const M = sbMath.StarlightMath;
+  // Seed recentPromptKeys with ×1 prompts so dedupe retries happen frequently
+  for (let i = 0; i < 10; i++) {
+    M.generateAdventureProblem({ questMode: 'multiply', multiplier: 1, biomeId: 'windmill_meadow', allowMix: false });
+  }
+  for (let i = 0; i < 30; i++) {
+    let calls = 0;
+    const p = M.generateAdventureProblem({
+      questMode: 'multiply',
+      multiplier: 1,
+      biomeId: 'windmill_meadow',
+      allowMix: true,
+      mixChance: 0.3,
+      rng: () => {
+        calls += 1;
+        return calls === 1 ? 0.9 : 0.0; // Call 1 misses 0.3; any retry call would return 0.0 and falsely flip!
+      },
+    });
+    assert.strictEqual(calls, 1, 'rng() must be called exactly once per generateAdventureProblem call');
+    assert.strictEqual(p.op, '×', 'Dedupe retries must never flip a pure × roll into surprise +/−');
+    assert.ok(!p.isMixSurprise);
+  }
+
+  // 2. Paused battle & Bonus Chest staleness guards in main.js (Co-op key + mixAddSub opt-out)
+  const mainSrc = fs.readFileSync(path.join(root, 'js/main.js'), 'utf8');
+  assert.ok(
+    mainSrc.includes('chestPausedProblemKey') && mainSrc.includes('gameState.chestPausedProblemKey === chestKey'),
+    'triggerChestLock must key chestPausedProblem by active mode/multiplier so Co-op Pick My Own changes do not serve stale chest math'
+  );
+  assert.ok(
+    mainSrc.includes('isMixSurprise') && mainSrc.includes('MathEngine.getMixAddSub()'),
+    'main.js must discard paused surprise +/− problems when mixAddSub is turned OFF in Settings'
+  );
+
+  // 3. Runtime unit test of openMathChallenge + renderStyledMathPrompt across +, −, ×, ÷, HTML operands & fallback
+  const sbUi = createSandbox();
+  sbUi.StarlightAudio = { skillOpen() {}, hintChime() {}, coin() {}, wrongBonk() {}, answerCorrect() {} };
+  loadScript(sbUi, 'js/storage.js');
+  loadScript(sbUi, 'js/biomes.js');
+  loadScript(sbUi, 'js/mathEngine.js');
+  loadScript(sbUi, 'js/uiModals.js');
+
+  const mkEl = (tag) => {
+    const classes = new Set();
+    const el = {
+      tagName: String(tag || 'DIV').toUpperCase(),
+      className: '',
+      _text: '',
+      children: [],
+      style: {},
+      disabled: false,
+      dataset: {},
+      classList: {
+        add: (...c) => c.forEach((x) => classes.add(x)),
+        remove: (...c) => c.forEach((x) => classes.delete(x)),
+        toggle: (x, force) => {
+          const on = force !== undefined ? !!force : !classes.has(x);
+          if (on) classes.add(x); else classes.delete(x);
+        },
+        contains: (x) => classes.has(x),
+      },
+      appendChild(node) { this.children.push(node); return node; },
+      querySelectorAll() { return []; },
+      querySelector() { return null; },
+      get textContent() {
+        return this.children.length > 0
+          ? this.children.map((c) => c.textContent).join('')
+          : this._text;
+      },
+      set textContent(v) {
+        this._text = String(v == null ? '' : v);
+        this.children = [];
+      },
+    };
+    return el;
+  };
+  sbUi.document = {
+    createTextNode: (t) => ({ nodeType: 3, textContent: String(t) }),
+    createElement: (tag) => mkEl(tag),
+  };
+
+  const ansBtns = [0, 1, 2, 3].map(() => {
+    const b = mkEl('button');
+    const val = mkEl('span');
+    b.querySelector = () => val;
+    return b;
+  });
+  const els = {
+    mathSkillBadge: mkEl('div'),
+    mathPromptText: mkEl('div'),
+    mathSubHintLine: mkEl('div'),
+    mathFeedbackLine: mkEl('div'),
+    hintOwlBanner: mkEl('div'),
+    hintCard: mkEl('div'),
+    mathBar: mkEl('div'),
+    mathAnswersRow: Object.assign(mkEl('div'), { querySelectorAll: () => ansBtns }),
+    speedCritFill: mkEl('div'),
+    speedCritLabel: mkEl('span'),
+    hudLayer: mkEl('div'),
+    mathOverlayStack: mkEl('div'),
+  };
+  const modals = sbUi._StarlightUIParts.createModals({
+    els,
+    getCallbacks: () => ({}),
+    getGameState: () => null,
+    closeAllOverlays() {},
+    holdEncountersAfterModal() {},
+    showToast() {},
+    getDevModeEnabled: () => false,
+    saveDevModeFlag() {},
+  });
+
+  // 3a. Surprise '+' with no subHintText
+  modals.openMathChallenge({
+    problem: { a: 4, b: 6, op: '+', answer: 10, prompt: '4 + 6 = ?', choices: [8, 9, 10, 11], isMixSurprise: true, hint: { title: 't', subtitle: 's' } },
+  });
+  const addSpans = els.mathPromptText.children.filter((n) => n.tagName === 'SPAN');
+  assert.strictEqual(addSpans.length, 1);
+  assert.strictEqual(addSpans[0].className, 'math-op math-op-add');
+  assert.strictEqual(addSpans[0].textContent, '+');
+  assert.strictEqual(els.mathPromptText.textContent, '4 + 6 = ?');
+  assert.ok(els.mathSubHintLine.textContent.includes('Surprise Addition (+)'), 'Surprise + announces itself when subHintText omitted');
+  assert.strictEqual(els.mathSubHintLine.classList.contains('hidden'), false);
+
+  // 3b. Surprise '−' with subHintText already starting with Surprise (zero duplicate prefix)
+  modals.openMathChallenge({
+    subHintText: '✨ Surprise Subtraction (−) Spell! Watch the sign!',
+    problem: { a: 14, b: 5, op: '−', answer: 9, prompt: '14 − 5 = ?', choices: [7, 8, 9, 10], isMixSurprise: true, hint: { title: 't', subtitle: 's' } },
+  });
+  const subSpans = els.mathPromptText.children.filter((n) => n.tagName === 'SPAN');
+  assert.strictEqual(subSpans[0].className, 'math-op math-op-sub');
+  assert.strictEqual((els.mathSubHintLine.textContent.match(/Surprise/g) || []).length, 1, 'Must not duplicate Surprise prefix');
+
+  // 3c. '×' and '÷' operator classes
+  modals.openMathChallenge({
+    problem: { a: 3, b: 4, op: '×', answer: 12, prompt: '3 × 4 = ?', choices: [10, 11, 12, 13], hint: { title: 't', subtitle: 's' } },
+  });
+  assert.strictEqual(els.mathPromptText.children.filter((n) => n.tagName === 'SPAN')[0].className, 'math-op math-op-mul');
+  modals.openMathChallenge({
+    problem: { a: 12, b: 3, op: '÷', answer: 4, prompt: '12 ÷ 3 = ?', choices: [3, 4, 5, 6], hint: { title: 't', subtitle: 's' } },
+  });
+  assert.strictEqual(els.mathPromptText.children.filter((n) => n.tagName === 'SPAN')[0].className, 'math-op math-op-div');
+
+  // 3d. HTML-like operands stay safe text nodes (no injected elements) + missing operand fallback
+  modals.openMathChallenge({
+    problem: { a: '<img src=x>', b: '<b>2</b>', op: '+', answer: 2, prompt: '<img src=x> + <b>2</b> = ?', choices: [1, 2, 3, 4], hint: { title: 't', subtitle: 's' } },
+  });
+  const elemNodes = els.mathPromptText.children.filter((n) => n.nodeType !== 3);
+  assert.strictEqual(elemNodes.length, 1, 'Only the single .math-op span may be an element node');
+  assert.strictEqual(els.mathPromptText.textContent, '<img src=x> + <b>2</b> = ?');
+
+  modals.openMathChallenge({
+    problem: { prompt: 'Fallback prompt = ?', answer: 5, choices: [4, 5, 6, 7], hint: { title: 't', subtitle: 's' } },
+  });
+  assert.strictEqual(els.mathPromptText.textContent, 'Fallback prompt = ?');
 });
 
 Promise.all(asyncQueue).then(() => {
