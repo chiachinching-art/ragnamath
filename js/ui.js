@@ -1063,7 +1063,7 @@ window.StarlightUI = (function () {
     }
     if (els.cardDropText) {
       const progress = drop.discovered != null && drop.total != null
-        ? ` Album: ${drop.discovered}/${drop.total} cards.`
+        ? ` Album: ${drop.discovered} different cards found of ${drop.total}.`
         : '';
       const pity = drop.pityDrop ? ' Lucky pity drop — your patience paid off!' : '';
       els.cardDropText.textContent = drop.isDuplicate && drop.duplicateReward
@@ -1105,13 +1105,16 @@ window.StarlightUI = (function () {
   function renderVictorySummary(victoryRes, gameState) {
     const comp = victoryRes.completion;
     const stats = (gameState && gameState.sessionStats) || {};
+    const cardBreakdown = (stats.newCards || stats.duplicateCards)
+      ? `${stats.newCards || 0} new · ${stats.duplicateCards || 0} duplicate${(stats.duplicateCards || 0) === 1 ? '' : 's'}`
+      : 'Monster card drops';
     const tiles = [
-      ['🪙', `+${stats.coinsEarned || 0}`, 'Coins earned'],
+      ['🪙', `+${stats.coinsEarned || 0}`, 'Coins earned this quest'],
       ['🃏', `+${stats.cardsCollected || 0}`, stats.cardNames && stats.cardNames.length
-        ? `Cards: ${stats.cardNames.join(', ')}`
-        : 'Monster cards'],
-      ['★', `${comp.starsEarned}/3`, 'Map stars'],
-      ['⭐', `+${stats.starCardsEarned || 0}`, 'Star Cards'],
+        ? `Card drops (${cardBreakdown}): ${stats.cardNames.join(', ')}`
+        : cardBreakdown],
+      ['★', `${comp.starsEarned}/3`, 'Map stars this quest'],
+      ['⭐', `+${stats.starCardsEarned || 0}`, 'Star Cards earned'],
       ['⚔️', `${stats.monstersDefeated || 0}`, 'Monsters defeated'],
       ['✅', `${stats.correctAnswers || 0}`, 'Correct answers'],
       ['⚡', `${stats.fastAnswers || 0}`, 'Fast answers'],
@@ -1139,7 +1142,7 @@ window.StarlightUI = (function () {
         ? ` · ⚡ +${stats.speedBonusCoins} fast-answer bonus included`
         : '';
       els.victoryRewards.textContent =
-        `Wallet: 🪙 ${gameState.hero.coins} coins · ⭐ ${gameState.hero.starCards} Star Cards${bonus}`;
+        `Wallet now: 🪙 ${gameState.hero.coins} coins · ⭐ ${gameState.hero.starCards} Star Cards in wallet${bonus} (earned this quest is above — spending makes the wallet smaller)`;
     }
     if (els.victoryGearGoal && window.StarlightShop && window.StarlightShop.getNextEquipment) {
       const next = window.StarlightShop.getNextEquipment(gameState);
@@ -1672,6 +1675,7 @@ window.StarlightUI = (function () {
   }
 
   function closeAlbumModal() {
+    holdEncountersAfterModal();
     if (els.albumModal) els.albumModal.classList.add('hidden');
     reopenVictoryIfNeeded('album');
   }
@@ -1683,7 +1687,7 @@ window.StarlightUI = (function () {
 
     const summary = Col.getSummary();
     if (els.albumSummaryPill) {
-      els.albumSummaryPill.textContent = `${summary.discovered} / ${summary.total} Cards · ✨ ${summary.shinyCount} Shiny`;
+      els.albumSummaryPill.textContent = `${summary.discovered} different cards found of ${summary.total} · ✨ ${summary.shinyCount} Shiny`;
     }
 
     if (els.albumFilterTabs && Biomes) {
@@ -1928,6 +1932,7 @@ window.StarlightUI = (function () {
   }
 
   function closeShopModal() {
+    holdEncountersAfterModal();
     stopShopPreviewLoop();
     if (els.shopModal) els.shopModal.classList.add('hidden');
     reopenVictoryIfNeeded('shop');
@@ -2236,6 +2241,13 @@ window.StarlightUI = (function () {
     const state = getGameStateCb ? getGameStateCb() : null;
     const target = questObjective(state);
     if (!state || !target) return { ok: false };
+    if (window.StarlightEntities && window.StarlightEntities.clearEncounterHold) {
+      window.StarlightEntities.clearEncounterHold(state);
+    }
+    // Tapping GO is Tutorial Step 1's action — move the coach to Step 2 so
+    // the battle on arrival is expected, not a surprise pop-up.
+    const prof = window.StarlightStorage ? (window.StarlightStorage.getSave().profile || {}) : {};
+    if (!prof.tutorialDone && (prof.tutorialStep || 0) === 0) advanceTutorial();
     if (target.kind === 'done') {
       showToast('🏆 Quest complete — great job, hero!');
       return { ok: false, done: true };
@@ -2251,14 +2263,24 @@ window.StarlightUI = (function () {
       return { ok: false, hit: true };
     }
     if (Math.hypot(target.x - state.hero.x, target.y - state.hero.y) < 0.045) {
-      showToast('⭐ You are here! Look around, hero!');
+      if (target.kind === 'battle' || target.kind === 'boss') {
+        showToast('⭐ You are here! Tap the big FIGHT button to battle!');
+        if (els.hitActionBtn) {
+          els.hitActionBtn.classList.remove('tutorial-highlight');
+          void els.hitActionBtn.offsetWidth;
+          els.hitActionBtn.classList.add('tutorial-highlight');
+          setTimeout(() => els.hitActionBtn.classList.remove('tutorial-highlight'), 1600);
+        }
+      } else {
+        showToast('⭐ You are here! Look around, hero!');
+      }
       return { ok: true, here: true };
     }
     if (!window.StarlightEntities || !window.StarlightEntities.setAutoRoute) return { ok: false };
     const res = window.StarlightEntities.setAutoRoute(state, target.x, target.y, target.routeLabel);
     if (res && res.ok) {
       Audio.hintChime();
-      showToast(`${questArrow(state, target)} Walking to your quest… tap the ground anytime to stop.`);
+      showToast(`${questArrow(state, target)} Walking to your quest… 🛡️ GO shield on (no bump damage). Tap the ground anytime to stop.`);
     } else {
       showToast('🧭 Hmm, no path there — tap the minimap to look!');
     }
@@ -2273,6 +2295,7 @@ window.StarlightUI = (function () {
   }
 
   function closeStoryModal() {
+    holdEncountersAfterModal();
     if (els.storyModal) els.storyModal.classList.add('hidden');
   }
 
@@ -2363,6 +2386,7 @@ window.StarlightUI = (function () {
   }
 
   function closeDailyModal() {
+    holdEncountersAfterModal();
     if (els.dailyModal) els.dailyModal.classList.add('hidden');
   }
 
@@ -2662,7 +2686,7 @@ window.StarlightUI = (function () {
     const avatar = escapeStartText((save.profile && save.profile.avatar) || active.avatar || '⚔️');
     if (els.startSummary) {
       els.startSummary.innerHTML = progress
-        ? `${avatar} <strong>${name}</strong> · Lv ${active.level || 1}<br />${biome ? `${biome.icon} ${escapeStartText(biome.name)}` : '🌻 Windmill Meadow'} · ${mode}${multiplier}${stage}<br />⭐ ${active.totalStars || 0} stars · 🪙 ${active.coins || 0} coins · 🃏 ${active.starCards || 0} cards`
+        ? `${avatar} <strong>${name}</strong> · Lv ${active.level || 1}<br />${biome ? `${biome.icon} ${escapeStartText(biome.name)}` : '🌻 Windmill Meadow'} · ${mode}${multiplier}${stage}<br />★ ${active.totalStars || 0} map stars · 🪙 ${active.coins || 0} coins in wallet · ⭐ ${active.starCards || 0} Star Cards in wallet`
         : `${avatar} <strong>${name}</strong> is ready!<br />🌻 Windmill Meadow · ×1<br />A brand-new adventure is waiting.`;
     }
     if (els.startContinueBtn && !els.startContinueBtn.disabled) {
@@ -2679,7 +2703,7 @@ window.StarlightUI = (function () {
         card.innerHTML = `
           <span class="start-profile-avatar">${escapeStartText(profile.avatar)}</span>
           <span class="start-profile-name">${escapeStartText(profile.name)}</span>
-          <span class="start-profile-meta">${profile.hasProgress ? `Lv ${profile.level} · ⭐ ${profile.totalStars}` : 'New hero'}</span>`;
+          <span class="start-profile-meta">${profile.hasProgress ? `Lv ${profile.level} · ★ ${profile.totalStars} map stars` : 'New hero'}</span>`;
         card.addEventListener('click', () => switchStartProfile(profile.id));
         els.startProfileGrid.appendChild(card);
       });
@@ -2842,7 +2866,7 @@ window.StarlightUI = (function () {
         card.innerHTML = `
           <span class="profile-slot-icon">${p.avatar}</span>
           <span class="profile-slot-name">${p.name}</span>
-          <span class="profile-slot-meta">Lv ${p.level} · ⭐ ${p.totalStars} · 🪙 ${p.coins}</span>
+          <span class="profile-slot-meta">Lv ${p.level} · ★ ${p.totalStars} map stars · 🪙 ${p.coins}</span>
           <span class="profile-slot-tag">${p.active ? 'ACTIVE' : p.exists ? 'SWITCH ▶' : 'NEW SLOT'}</span>
         `;
         card.addEventListener('click', () => {
@@ -2967,6 +2991,15 @@ window.StarlightUI = (function () {
     );
   }
 
+  // Closing a menu while standing in a clearing must not auto-chain into
+  // a battle; hold auto-encounters until the hero walks away or taps GO.
+  function holdEncountersAfterModal() {
+    const gs = getGameStateCb ? getGameStateCb() : null;
+    if (gs && window.StarlightEntities && window.StarlightEntities.setEncounterHold) {
+      window.StarlightEntities.setEncounterHold(gs);
+    }
+  }
+
   function closeAllOverlays() {
     closeMathChallenge(true);
     closeSessionsModal();
@@ -2989,6 +3022,9 @@ window.StarlightUI = (function () {
 
   /* ---------- HUD & Numbered Circular Minimap ---------- */
   function updateHud(state) {
+    // Reveal the HUD only once real save state is being written into it,
+    // so default Lv 1 / 0 coins never flash behind the start page.
+    if (els.hudLayer) els.hudLayer.classList.add('hud-ready');
     const h = state.hero;
     const mission = state.mission;
 
@@ -3064,7 +3100,10 @@ window.StarlightUI = (function () {
     }
     if (els.hudAlbumCount && window.StarlightCollection) {
       const colSum = window.StarlightCollection.getSummary();
-      els.hudAlbumCount.textContent = `${colSum.discovered}/${colSum.total}`;
+      els.hudAlbumCount.textContent = `${colSum.discovered}/${colSum.total} found`;
+      if (els.albumBtn) {
+        els.albumBtn.title = `Monster Card Album — ${colSum.discovered} different cards found of ${colSum.total} (C)`;
+      }
     }
     if (els.hudDailyCount && els.dailyBtn && window.StarlightDaily) {
       const dSt = window.StarlightDaily.syncForToday();
@@ -3127,7 +3166,7 @@ window.StarlightUI = (function () {
         const maxP = state.boss.bossMaxPhases || 3;
         battleText = `👑 Boss Duel · Round ${ph}/${maxP}`;
       } else {
-        battleText = `⚔️ Clearing #${zNum} (${alive} critter${alive === 1 ? '' : 's'} left)`;
+        battleText = `⚔️ Stage ${mission.stageIndex + 1}/5 · Signpost #${zNum} (${alive} critter${alive === 1 ? '' : 's'} left)`;
       }
       if (els.missionClueText.dataset.clueKey !== battleText) {
         els.missionClueText.dataset.clueKey = battleText;
@@ -3263,6 +3302,14 @@ window.StarlightUI = (function () {
       const unlocked = Entities.isSkillUnlocked(item.id, state);
       if (unlocked) unlockedCount += 1;
       item.btn.classList.toggle('locked', !unlocked);
+      const sk = (Entities.ACTION_SKILLS || []).find((s) => s.id === item.id);
+      if (sk) {
+        item.btn.title = unlocked
+          ? `${sk.emoji} ${sk.fullName} (Key: ${sk.key}) — ${sk.desc}`
+          : `${sk.emoji} ${sk.fullName} (Key: ${sk.key}) — Unlocks at Map ${sk.unlockMap} (${sk.unlockBiomeName})`;
+        const sub = item.btn.querySelector('.skill-sub');
+        if (sub) sub.textContent = unlocked ? 'Ready!' : `Map ${sk.unlockMap}`;
+      }
       const cd = state.hero.cooldowns[item.id] || 0;
       updateSkillButton(item.btn, item.mask, unlocked ? cd : 0);
       item.btn.classList.toggle('charged-ready', !!(unlocked && cd <= 0.05 && charged));

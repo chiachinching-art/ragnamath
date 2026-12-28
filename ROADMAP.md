@@ -86,3 +86,8 @@ Gate: weak fact accuracy improves over 3 short sessions.
 - [x] Short Owl & Sparky story quest chain (6 steps, derived progress, sequential claim)
 - [x] Save v6 migration; PWA cache v14
 - [ ] Browser playtest desktop + mobile landscape before merge (plaque GO row height)
+
+## Full-run bug fixes (28 Dec 2026, local)
+- [x] Encounter hold/cancel exit, label clarity, HUD flash, stage/signpost + skill text, tutorial GO timing, coin breakdown, GO shield
+- [ ] Level-up stat choice (deferred by Cc — do not build yet)
+- [ ] Landscape playtest desktop + phone before merge

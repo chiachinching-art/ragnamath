@@ -181,6 +181,31 @@ window.StarlightEntities = (function () {
     return value;
   }
 
+  // After a defeat / cancel / boss phase, do not auto-chain straight into the
+  // next battle while the child is still standing in the clearing reading
+  // loot or a card. Auto-encounters stay held until the hero walks away
+  // (or taps GO / FIGHT / a critter, which clears the hold manually).
+  function setEncounterHold(state) {
+    if (!state || !state.hero) return;
+    state.encounterHold = { x: state.hero.x, y: state.hero.y };
+    (state.monsters || []).forEach((m) => {
+      if (m.alive) m.engageCooldown = Math.max(m.engageCooldown || 0, 2.5);
+    });
+  }
+
+  function clearEncounterHold(state) {
+    if (state) state.encounterHold = null;
+  }
+
+  function isEncounterHeld(state) {
+    if (!state || !state.encounterHold || !state.hero) return false;
+    if (dist(state.hero.x, state.hero.y, state.encounterHold.x, state.encounterHold.y) > 0.04) {
+      state.encounterHold = null;
+      return false;
+    }
+    return true;
+  }
+
   function createGameState(multiplier, biomeId, questMode, resume) {
     const m = multiplier != null ? multiplier : MathEngine.getActiveSession();
     const resolvedBiomeId =
@@ -315,6 +340,8 @@ window.StarlightEntities = (function () {
         cheer: null,
       },
       autoRoute: null,
+      encounterHold: null,
+      goShieldPopupTimer: 0,
       petProjectiles: [],
       owlNpc: {
         x: World.LANDMARKS.owlSage.x,
@@ -685,11 +712,15 @@ window.StarlightEntities = (function () {
     if (coinBonus > 0) {
       const bonus = coinBonus + (h.feverTimer > 0 ? 2 : 0);
       awardCoins(state, bonus, 'speed');
-      const label = opts.usedHint
-        ? `🦉 HINT BONUS! +${bonus}🪙`
+      const feverBonus = bonus - coinBonus;
+      const baseLabel = opts.usedHint
+        ? `🦉 Hint bonus +${coinBonus}🪙`
         : speedCrit
-        ? `⚡ FAST ANSWER! +${bonus}🪙`
-        : `✨ ANSWER BONUS! +${bonus}🪙`;
+        ? `⚡ Fast answer +${coinBonus}🪙`
+        : `✨ Answer bonus +${coinBonus}🪙`;
+      const label = feverBonus > 0
+        ? `${baseLabel} · 🌈 Fever +${feverBonus}🪙 = +${bonus}🪙`
+        : `${baseLabel}!`;
       addPopup(state, h.x, h.y - 0.08, label, '#ffe54d', 1.25);
     }
 
@@ -931,6 +962,7 @@ window.StarlightEntities = (function () {
         timer: 4.5,
       };
       state.engagedMonsterId = null;
+      setEncounterHold(state);
       state.hitStopTimer = 0.07;
 
       state.beams.push({ x: m.x, y: m.y, color: opts.color || (nextPhase === 2 ? '#6ee8ff' : '#ffd84d'), life: 0.78, maxLife: 0.78 });
@@ -1474,10 +1506,16 @@ window.StarlightEntities = (function () {
     state.hero.defeatedCount += 1;
     ensureSessionStats(state).monstersDefeated += 1;
 
+    setEncounterHold(state);
     const feverMult = state.hero.feverTimer > 0 ? 2 : 1;
     const baseDrops = m.type === 'acorn' ? 4 : m.isBoss ? 12 : 3;
     const coinVal = Math.max(1, Math.round((m.coins * feverMult) / baseDrops));
     for (let i = 0; i < baseDrops; i++) spawnLoot(state, m.x, m.y, 'coin', coinVal);
+    addPopup(
+      state, m.x, m.y - 0.13,
+      `🪙 Monster coins +${coinVal * baseDrops}${feverMult > 1 ? ' (🌈 Fever double!)' : ''} — collect them!`,
+      '#ffe97d', 1.05
+    );
     if (m.stolenCoins > 0) {
       for (let i = 0; i < Math.min(5, m.stolenCoins); i++) spawnLoot(state, m.x, m.y, 'coin', 2 * feverMult);
       m.stolenCoins = 0;
@@ -1637,6 +1675,7 @@ window.StarlightEntities = (function () {
     if (h.landSquash > 0) h.landSquash = Math.max(0, h.landSquash - simDt * 4.2);
     if (h.shieldTimer > 0) h.shieldTimer = Math.max(0, h.shieldTimer - simDt);
     if (h.safeSpawnTimer > 0) h.safeSpawnTimer = Math.max(0, h.safeSpawnTimer - simDt);
+    if (state.goShieldPopupTimer > 0) state.goShieldPopupTimer = Math.max(0, state.goShieldPopupTimer - simDt);
     if (h.bounceCooldown > 0) h.bounceCooldown = Math.max(0, h.bounceCooldown - simDt);
     if (h.owlCooldown > 0) h.owlCooldown = Math.max(0, h.owlCooldown - simDt);
     h.mp = Math.min(h.maxMp, h.mp + 6.5 * simDt);
@@ -1870,7 +1909,8 @@ window.StarlightEntities = (function () {
 
       // Meeting an Uncharged Monster -> Pop the "How many hits?" Question! (No Auto-Hit!)
       const activeCharged = getChargedMonster(state);
-      if (!activeCharged && h.safeSpawnTimer <= 0 && callbacks.onMonsterEncounter) {
+      if (!activeCharged && h.safeSpawnTimer <= 0 && !isEncounterHeld(state) &&
+          !(state.pendingCardDrops && state.pendingCardDrops.length > 0) && callbacks.onMonsterEncounter) {
         for (let i = 0; i < state.monsters.length; i++) {
           const m = state.monsters[i];
           if (!m.alive || m.charged || m.engageCooldown > 0) continue;
@@ -2102,7 +2142,7 @@ window.StarlightEntities = (function () {
           m.y = res.y;
 
           if (!h.bounceArc && dist(m.x, m.y, h.x, h.y) < (m.isBoss ? 0.056 : 0.04)) {
-            hitHero(state, m.atk * 1.15);
+            hitHero(state, m.atk * 1.15, m);
             m.chargeState = 'idle';
             m.chargeTimer = 3.2;
           } else if (m.isBoss && dist(m.x, m.y, m.homeX, m.homeY) > 0.15) {
@@ -2182,7 +2222,7 @@ window.StarlightEntities = (function () {
       const contactR = m.isBoss ? 0.052 : 0.036;
       if (!h.bounceArc && dHero < contactR && m.atkCooldown <= 0) {
         m.atkCooldown = 2.2;
-        hitHero(state, m.atk);
+        hitHero(state, m.atk, m);
       }
     }
   }
@@ -2202,9 +2242,17 @@ window.StarlightEntities = (function () {
     }
   }
 
-  function hitHero(state, dmg) {
+  function hitHero(state, dmg, sourceMonster) {
     const h = state.hero;
     if (h.bounceArc || h.safeSpawnTimer > 0) return;
+    // GO shield: critters cannot bump HP away while auto-walking to a quest.
+    if (state.autoRoute) {
+      if (!(state.goShieldPopupTimer > 0)) {
+        state.goShieldPopupTimer = 3;
+        addPopup(state, h.x, h.y - 0.06, '🛡️ GO shield — no bump damage!', '#8ef5ff', 1.05);
+      }
+      return;
+    }
     const rawDmg = Math.max(1, Math.round(dmg));
     let finalDmg = rawDmg;
     const gearReduction = (getGearStats().damageReductionPct || 0) / 100;
@@ -2221,7 +2269,8 @@ window.StarlightEntities = (function () {
       spawnSparkles(state, h.x, h.y - 0.02, '#8ef5ff', 8, 0.06);
     }
     Audio.hitPop();
-    const dmgLabel = blocked > 0 ? `🛡️ -${finalDmg} (-${blocked} Blocked)` : `-${finalDmg}`;
+    const bumpName = sourceMonster && sourceMonster.name ? `${sourceMonster.name} bump! ` : 'Critter bump! ';
+    const dmgLabel = blocked > 0 ? `🛡️ ${bumpName}-${finalDmg} HP (-${blocked} Blocked)` : `💥 ${bumpName}-${finalDmg} HP`;
     addPopup(state, h.x, h.y - 0.048, dmgLabel, blocked > 0 ? '#9be8ff' : '#ff7878', blocked > 0 ? 1.08 : 1.0);
 
     if (h.hp <= Math.round(h.maxHp * 0.18)) {
@@ -3859,8 +3908,11 @@ window.StarlightEntities = (function () {
               ctx.stroke();
             }
             ctx.restore();
-          } else {
-            // Uncharged monster friendly "?" combat prompt badge above head
+          } else if (m === (state.monsters || []).filter((x) => x.alive && !x.charged)
+              .sort((a, b) => Math.hypot(a.x - state.hero.x, a.y - state.hero.y) -
+                Math.hypot(b.x - state.hero.x, b.y - state.hero.y))[0]) {
+            // Only the nearest uncharged critter shows the prompt, so labels
+            // never stack/overlap in a crowded clearing.
             ctx.save();
             const topY = info.pos.y - info.size * 0.92 - info.zPx + Math.sin(state.time * 3 + m.id) * 2.5 * scale;
             ctx.font = `900 ${Math.max(11, Math.round(12 * scale))}px "Fredoka", sans-serif`;
@@ -4451,6 +4503,9 @@ window.StarlightEntities = (function () {
     performActionSkill,
     setAutoRoute,
     clearAutoRoute,
+    setEncounterHold,
+    clearEncounterHold,
+    isEncounterHeld,
     addTapRipple,
     petTheCompanion,
     triggerPetBattleAssist,
