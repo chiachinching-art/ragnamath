@@ -5173,6 +5173,26 @@ test('Surprise + / - wiring in main.js: battles, Boss Final guard, Heal & Bonus 
   assert.strictEqual(mob.questionLabel, `${surprise.a} ${surprise.op} ${surprise.b} = ${surprise.answer}`);
 });
 
+test('Surprise + / - UI: styled operator badge, surprise cue & Settings toggle (v8)', () => {
+  const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+  const css = fs.readFileSync(path.join(root, 'css/style.css'), 'utf8');
+  const uiSrc = fs.readFileSync(path.join(root, 'js/ui.js'), 'utf8');
+  const modalsSrc = fs.readFileSync(path.join(root, 'js/uiModals.js'), 'utf8');
+
+  assert.ok(html.includes('id="settingsMixAddSubToggle"'), 'index.html must include #settingsMixAddSubToggle in Settings');
+  assert.ok(html.includes('Save Backup &amp; Transfer (v8)'), 'index.html must label Save Backup & Transfer (v8)');
+  assert.ok(
+    css.includes('.math-op-add') && css.includes('.math-op-sub') && css.includes('.math-op-mul') && css.includes('.math-op-div'),
+    'css/style.css must style all four operator sign classes (.math-op-add/sub/mul/div)'
+  );
+  assert.ok(uiSrc.includes('settingsMixAddSubToggle'), 'js/ui.js must cache settingsMixAddSubToggle');
+  assert.ok(modalsSrc.includes('function renderStyledMathPrompt'), 'js/uiModals.js must define DOM-safe renderStyledMathPrompt');
+  assert.ok(
+    modalsSrc.includes('problem.isMixSurprise') && modalsSrc.includes('settingsMixAddSubToggle'),
+    'js/uiModals.js must announce isMixSurprise and sync/bind settingsMixAddSubToggle'
+  );
+});
+
 Promise.all(asyncQueue).then(() => {
   console.log(`SUMMARY: ${passed} passed, ${failed} failed`);
   if (failed > 0) process.exit(1);

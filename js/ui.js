@@ -344,6 +344,7 @@ window.StarlightUI = (function () {
       settingsSoundToggle: document.getElementById('settingsSoundToggle'),
       settingsBgmToggle: document.getElementById('settingsBgmToggle'),
       settingsDebugToggle: document.getElementById('settingsDebugToggle'),
+      settingsMixAddSubToggle: document.getElementById('settingsMixAddSubToggle'),
       settingsUnlockAllToggle: document.getElementById('settingsUnlockAllToggle'),
       settingsDevModeToggle: document.getElementById('settingsDevModeToggle'),
       settingsDevOpenWrap: document.getElementById('settingsDevOpenWrap'),

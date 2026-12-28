@@ -288,6 +288,30 @@
       return !!activeMath;
     }
 
+    function renderStyledMathPrompt(el, problem) {
+      if (!el) return;
+      el.textContent = '';
+      if (!problem) return;
+      if (problem.a != null && problem.b != null && problem.op) {
+        const opCls =
+          problem.op === '+'
+            ? 'math-op-add'
+            : problem.op === '−' || problem.op === '-'
+            ? 'math-op-sub'
+            : problem.op === '÷' || problem.op === '/'
+            ? 'math-op-div'
+            : 'math-op-mul';
+        el.appendChild(document.createTextNode(`${problem.a} `));
+        const opSpan = document.createElement('span');
+        opSpan.className = `math-op ${opCls}`;
+        opSpan.textContent = problem.op;
+        el.appendChild(opSpan);
+        el.appendChild(document.createTextNode(` ${problem.b} = ?`));
+        return;
+      }
+      el.textContent = String(problem.prompt || '');
+    }
+
     function openMathChallenge(opts) {
       const problem = opts.problem || MathEngine.generateProblem(opts.forcedRuleId);
       const ps = opts.pausedState || null;
@@ -319,11 +343,20 @@
       const b = badgeMap[opts.badgeKey || opts.skillType] || badgeMap.encounter;
       els.mathSkillBadge.textContent = b.text;
       els.mathSkillBadge.className = `math-skill-badge ${b.cls}`;
-      els.mathPromptText.textContent = problem.prompt;
+      renderStyledMathPrompt(els.mathPromptText, problem);
+      const surprisePrefix = problem.isMixSurprise
+        ? `✨ Surprise ${problem.op === '+' ? 'Addition (+)' : 'Subtraction (−)'} Spell! `
+        : '';
       if (opts.subHintText) {
+        const alreadySurprise = opts.subHintText.includes('Surprise ');
         els.mathSubHintLine.textContent = problem.isWeakReview
           ? `🌟 Practice Boost! ${opts.subHintText}`
-          : opts.subHintText;
+          : alreadySurprise
+          ? opts.subHintText
+          : `${surprisePrefix}${opts.subHintText}`;
+        els.mathSubHintLine.classList.remove('hidden');
+      } else if (problem.isMixSurprise) {
+        els.mathSubHintLine.textContent = `${surprisePrefix}Watch the sign!`;
         els.mathSubHintLine.classList.remove('hidden');
       } else if (problem.isWeakReview) {
         els.mathSubHintLine.textContent = '🌟 Practice Boost! You saw this fact earlier — you’ve got this!';
@@ -1178,7 +1211,7 @@
       practiceState.usedHint = false;
 
       els.practiceStepText.textContent = `Question ${practiceState.step + 1} / ${practiceState.total}`;
-      els.practicePromptText.textContent = prob.prompt;
+      renderStyledMathPrompt(els.practicePromptText, prob);
       els.practiceHintBox.classList.add('hidden');
       els.practiceFeedback.textContent = '';
 
@@ -1373,6 +1406,9 @@
             ? '🗣️ Voice Read-Aloud (EN)'
             : '🗣️ Voice Read-Aloud (Unavailable in this browser)';
         }
+      }
+      if (els.settingsMixAddSubToggle && MathEngine.getMixAddSub) {
+        els.settingsMixAddSubToggle.checked = MathEngine.getMixAddSub();
       }
       els.settingsDebugToggle.checked = !!isDebugOn;
       els.settingsUnlockAllToggle.checked = !!MathEngine.getSessionProgress().unlockAll;
@@ -2507,6 +2543,16 @@
           }
         });
       }
+      if (els.settingsMixAddSubToggle && MathEngine.setMixAddSub) {
+        els.settingsMixAddSubToggle.addEventListener('change', () => {
+          const on = MathEngine.setMixAddSub(els.settingsMixAddSubToggle.checked);
+          ctx.showToast(
+            on
+              ? '➕➖ Surprise + / − in Adventures ON'
+              : '✖️ Pure Table Mode ON (Surprise + / − OFF)'
+          );
+        });
+      }
       els.settingsDebugToggle.addEventListener('change', () => {
         const dbg = onDebugToggled();
         if (dbg) dbg(els.settingsDebugToggle.checked);
@@ -2577,6 +2623,9 @@
         }
         els.settingsUnlockAllToggle.checked = !!MathEngine.getSessionProgress().unlockAll;
         els.unlockAllToggle.checked = els.settingsUnlockAllToggle.checked;
+        if (els.settingsMixAddSubToggle && MathEngine.getMixAddSub) {
+          els.settingsMixAddSubToggle.checked = MathEngine.getMixAddSub();
+        }
         setSaveStatus('✅ Save restored! Progress & coins updated.', 'ok');
         ctx.showToast(`✨ Save restored! Welcome back to Session ×${MathEngine.getActiveSession()}!`);
       }
