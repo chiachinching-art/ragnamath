@@ -464,7 +464,12 @@
         const d = Math.hypot(dx, dy);
         if (d > 0.35) { rp.x = rp.targetX; rp.y = rp.targetY; }
         else { const k = Math.min(1, simDt * 12); rp.x += dx * k; rp.y += dy * k; }
-        if (rp.moving || d > 0.004) rp.walkPhase = (rp.walkPhase || 0) + simDt * 8.4;
+        if (rp.moving || d > 0.002) {
+          rp.walkPhase = (rp.walkPhase || 0) + simDt * 9.4;
+          rp.isVisuallyMoving = true;
+        } else {
+          rp.isVisuallyMoving = false;
+        }
         if ((rp.atkPoseTimer || 0) > 0) rp.atkPoseTimer = Math.max(0, rp.atkPoseTimer - simDt);
         if ((rp.shieldTimer || 0) > 0) rp.shieldTimer = Math.max(0, rp.shieldTimer - simDt);
         if (rp.emoteBubble) { rp.emoteBubble.timer -= simDt; if (rp.emoteBubble.timer <= 0) rp.emoteBubble = null; }

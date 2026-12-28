@@ -2971,9 +2971,17 @@ test('Milestone 2: 5 Hero Classes (WebP sprites, passives, balance guard, render
   // Rendering safety guards in entities.js & Profile picker in HTML/UI
   const entCode = readEntitiesSource();
   const htmlCode = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
-  assert.ok(entCode.includes("heroSpriteKey === 'hero_swordsman' && moving"), 'Leg-slicing walk must be Knight-only');
+  const cssCode = fs.readFileSync(path.join(root, 'css/style.css'), 'utf8');
+  const mainCode = fs.readFileSync(path.join(root, 'js/main.js'), 'utf8');
+  ['hero_swordsman', 'hero_silk_ranger', 'hero_astral_mystic', 'hero_sunstone_artificer', 'hero_jade_brawler'].forEach((sk) => {
+    assert.ok(entCode.includes(`${sk}: {`), `HERO_WALK_RIGS must define dedicated polygon walk rig for ${sk}`);
+  });
+  assert.ok(entCode.includes("clip('evenodd')"), 'Articulated hero walk must use evenodd leg mask so cloaks/gauntlets never clip');
   assert.ok(entCode.includes("activeHeroCls.id === 'knight' && hasCustomSword"), 'Sword overlay must skip non-Knight classes');
   assert.ok(htmlCode.includes('id="profileClassGrid"') && htmlCode.includes('id="startHeroArt"'), 'Profile 5-hero class picker & Start Page hero art hooks required');
+  assert.ok(htmlCode.includes('id="skillUnlockOverlay"') && htmlCode.includes('id="skillUnlockCloseBtn"'), 'New Skill Unlocked celebratory pop-out overlay required');
+  assert.ok(cssCode.includes('.boss-shield-tag.phase2') && /boss-shield-tag\.phase2[^}]*text-shadow:\s*0 1px 0 rgba\(255,255,255/.test(cssCode), 'Boss phase2 badge must override inherited dark text-shadow to prevent double-vision text');
+  assert.ok(mainCode.indexOf('World.LANDMARKS.bounceMushroom') < mainCode.indexOf('Entities.petTheCompanion'), 'Bounce Pad / Ice Slide tap check must run BEFORE tap-to-pet so Sparky never steals clicks');
 
   // 3. Interactive Map Toys for Maps 3-5 (walkability + live interactions)
   ['mushroom_forest', 'crystal_cave', 'dragon_castle'].forEach((biomeId) => {

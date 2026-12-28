@@ -1337,11 +1337,12 @@ window.StarlightEntities = (function () {
         // Natural grounded human walk cycle (feet stay planted, zero bunny-hopping!)
         const bootSpeedPct = (h.gear && h.gear.speedPct) || 0;
         const strideBoost = 1 + bootSpeedPct / 150;
-        const freq = (h.feverTimer > 0 ? 10.5 : 8.4) * strideBoost;
+        const freq = (h.feverTimer > 0 ? 11.4 : 9.4) * strideBoost;
         h.walkPhase += simDt * freq;
         h.zHeight = 0;
 
-        const curBeat = Math.floor(h.walkPhase / Math.PI);
+        // Trigger footstep dust + audio exactly at heel-strike peaks (sin(phase) = ±1)
+        const curBeat = Math.floor((h.walkPhase + Math.PI * 0.5) / Math.PI);
         if (curBeat !== h.lastStepBeat) {
           h.lastStepBeat = curBeat;
           const stepSide = curBeat % 2 === 0 ? -0.006 : 0.006;

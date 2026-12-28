@@ -211,6 +211,14 @@ window.StarlightUI = (function () {
       muteBtn: document.getElementById('muteBtn'),
       fullscreenBtn: document.getElementById('fullscreenBtn'),
       toastBanner: document.getElementById('toastBanner'),
+      skillUnlockOverlay: document.getElementById('skillUnlockOverlay'),
+      skillUnlockCard: document.getElementById('skillUnlockCard'),
+      skillUnlockEmoji: document.getElementById('skillUnlockEmoji'),
+      skillUnlockKey: document.getElementById('skillUnlockKey'),
+      skillUnlockTitle: document.getElementById('skillUnlockTitle'),
+      skillUnlockBiome: document.getElementById('skillUnlockBiome'),
+      skillUnlockDesc: document.getElementById('skillUnlockDesc'),
+      skillUnlockCloseBtn: document.getElementById('skillUnlockCloseBtn'),
 
       hitActionBtn: document.getElementById('hitActionBtn'),
       hitBtnBadge: document.getElementById('hitBtnBadge'),
@@ -741,7 +749,8 @@ window.StarlightUI = (function () {
       (els.profileModal && !els.profileModal.classList.contains('hidden')) ||
       (els.devModal && !els.devModal.classList.contains('hidden')) ||
       (els.bigMapModal && !els.bigMapModal.classList.contains('hidden')) ||
-      (els.coopModal && !els.coopModal.classList.contains('hidden'))
+      (els.coopModal && !els.coopModal.classList.contains('hidden')) ||
+      (els.skillUnlockOverlay && !els.skillUnlockOverlay.classList.contains('hidden'))
     );
   }
 
@@ -771,6 +780,7 @@ window.StarlightUI = (function () {
     closeBigMapModal();
     closeDevModal();
     closeSettings();
+    closeSkillUnlockPopup();
     if (coopPart) coopPart.closeCoopModal();
   }
 
@@ -1021,6 +1031,7 @@ window.StarlightUI = (function () {
 
     // Boss Bar (Map-Scaled 3/3/4/4/5 Boss Duel!)
     if (state.boss && state.boss.alive) {
+      const wasHidden = els.bossHud.classList.contains('hidden');
       els.bossHud.classList.remove('hidden');
       const phase = state.boss.bossPhase || 1;
       const maxP = state.boss.bossMaxPhases || 3;
@@ -1044,6 +1055,9 @@ window.StarlightUI = (function () {
       } else {
         els.bossShieldTag.textContent = `⚡ ROUND ${phase}/${maxP}`;
         els.bossShieldTag.classList.add('phase2');
+      }
+      if (wasHidden && els.toastBanner && !els.toastBanner.classList.contains('hidden')) {
+        positionToastBelowHud();
       }
     } else {
       els.bossHud.classList.add('hidden');
@@ -1148,6 +1162,102 @@ window.StarlightUI = (function () {
     }
   }
 
+  const SEEN_SKILLS_KEY = 'starlight_seen_skills_v1';
+  const skillUnlockHighlightTimers = {};
+  const newlyHighlightedSkills = new Set();
+
+  function getActiveProfileSlotKey() {
+    const Store = window.StarlightStorage;
+    return String((Store && Store.getActiveProfileId && Store.getActiveProfileId()) || 1);
+  }
+
+  function loadSeenSkillsMap() {
+    try {
+      const raw = typeof localStorage !== 'undefined' && localStorage.getItem(SEEN_SKILLS_KEY);
+      const parsed = raw ? JSON.parse(raw) : {};
+      return parsed && typeof parsed === 'object' ? parsed : {};
+    } catch (_) {
+      return {};
+    }
+  }
+
+  function getSeenSkillsForProfile() {
+    const map = loadSeenSkillsMap();
+    const list = map[getActiveProfileSlotKey()];
+    return new Set(Array.isArray(list) ? list : []);
+  }
+
+  function markSkillsSeenForProfile(skillIds) {
+    if (!Array.isArray(skillIds) || skillIds.length === 0) return;
+    try {
+      const map = loadSeenSkillsMap();
+      const k = getActiveProfileSlotKey();
+      const set = new Set(Array.isArray(map[k]) ? map[k] : []);
+      skillIds.forEach((id) => set.add(id));
+      map[k] = Array.from(set);
+      if (typeof localStorage !== 'undefined') localStorage.setItem(SEEN_SKILLS_KEY, JSON.stringify(map));
+    } catch (_) {}
+  }
+
+  function clearSkillHighlight(skillId) {
+    if (!skillId) return;
+    newlyHighlightedSkills.delete(skillId);
+    if (skillUnlockHighlightTimers[skillId]) {
+      clearTimeout(skillUnlockHighlightTimers[skillId]);
+      delete skillUnlockHighlightTimers[skillId];
+    }
+    const btnMap = {
+      frost_dash: els.skillFrostBtn,
+      star_whirlwind: els.skillSpinBtn,
+      prism_beam: els.skillBeamBtn,
+      dragon_meteor: els.skillMeteorBtn,
+    };
+    const btn = btnMap[skillId];
+    if (btn) btn.classList.remove('skill-just-unlocked');
+  }
+
+  function highlightUnlockedSkillOrb(skillId) {
+    const btnMap = {
+      frost_dash: els.skillFrostBtn,
+      star_whirlwind: els.skillSpinBtn,
+      prism_beam: els.skillBeamBtn,
+      dragon_meteor: els.skillMeteorBtn,
+    };
+    const btn = btnMap[skillId];
+    if (!btn) return;
+    newlyHighlightedSkills.add(skillId);
+    btn.classList.add('skill-just-unlocked');
+    if (skillUnlockHighlightTimers[skillId]) clearTimeout(skillUnlockHighlightTimers[skillId]);
+    skillUnlockHighlightTimers[skillId] = setTimeout(() => clearSkillHighlight(skillId), 10000);
+  }
+
+  function closeSkillUnlockPopup() {
+    if (!els.skillUnlockOverlay || els.skillUnlockOverlay.classList.contains('hidden')) return;
+    els.skillUnlockOverlay.classList.add('hidden');
+    holdEncountersAfterModal();
+  }
+
+  function showSkillUnlockPopup(skillId) {
+    const Entities = window.StarlightEntities;
+    const sk = Entities && Entities.ACTION_SKILLS
+      ? Entities.ACTION_SKILLS.find((s) => s.id === skillId)
+      : null;
+    if (!sk || !els.skillUnlockOverlay) return false;
+    if (els.skillUnlockCard) els.skillUnlockCard.style.setProperty('--skill-glow', sk.color || '#6ce8ff');
+    if (els.skillUnlockEmoji) els.skillUnlockEmoji.textContent = sk.emoji || '✨';
+    if (els.skillUnlockKey) els.skillUnlockKey.textContent = sk.key || '3';
+    if (els.skillUnlockTitle) els.skillUnlockTitle.textContent = sk.fullName || sk.name;
+    if (els.skillUnlockBiome) els.skillUnlockBiome.textContent = `${sk.unlockBiomeName} Skill · Press ${sk.key} or Tap Orb!`;
+    if (els.skillUnlockDesc) els.skillUnlockDesc.textContent = sk.desc || '';
+    els.skillUnlockOverlay.classList.remove('hidden');
+    highlightUnlockedSkillOrb(sk.id);
+    markSkillsSeenForProfile([sk.id]);
+    if (Audio && Audio.levelUp) Audio.levelUp();
+    else if (Audio && Audio.critFanfare) Audio.critFanfare();
+    if (els.skillUnlockCloseBtn) els.skillUnlockCloseBtn.focus();
+    return true;
+  }
+
   function updateActionSkillButtons(state) {
     const Entities = window.StarlightEntities;
     if (!Entities || !state || !state.hero) return;
@@ -1159,10 +1269,14 @@ window.StarlightUI = (function () {
       { id: 'dragon_meteor', btn: els.skillMeteorBtn, mask: els.cdMeteor },
     ];
     let unlockedCount = 0;
+    const unlockedIds = [];
     map.forEach((item) => {
       if (!item.btn) return;
       const unlocked = Entities.isSkillUnlocked(item.id, state);
-      if (unlocked) unlockedCount += 1;
+      if (unlocked) {
+        unlockedCount += 1;
+        unlockedIds.push(item.id);
+      }
       item.btn.classList.toggle('locked', !unlocked);
       const sk = (Entities.ACTION_SKILLS || []).find((s) => s.id === item.id);
       if (sk) {
@@ -1170,7 +1284,10 @@ window.StarlightUI = (function () {
           ? `${sk.emoji} ${sk.fullName} (Key: ${sk.key}) — ${sk.desc}`
           : `${sk.emoji} ${sk.fullName} (Key: ${sk.key}) — Unlocks at Map ${sk.unlockMap} (${sk.unlockBiomeName})`;
         const sub = item.btn.querySelector('.skill-sub');
-        if (sub) sub.textContent = unlocked ? 'Ready!' : `Map ${sk.unlockMap}`;
+        if (sub) {
+          sub.textContent = unlocked ? 'Ready!' : `Map ${sk.unlockMap}`;
+          if (unlocked && newlyHighlightedSkills.has(item.id)) sub.textContent = '✨ NEW!';
+        }
       }
       const cd = state.hero.cooldowns[item.id] || 0;
       updateSkillButton(item.btn, item.mask, unlocked ? cd : 0);
@@ -1178,6 +1295,25 @@ window.StarlightUI = (function () {
     });
     if (els.actionSkillsRack) {
       els.actionSkillsRack.classList.toggle('hidden', unlockedCount === 0);
+    }
+
+    // Celebrate newly unlocked Biome Skill with a kid-friendly pop-out + glowing orb!
+    const MathEngine = window.StarlightMath;
+    const prog = MathEngine && MathEngine.getSessionProgress ? MathEngine.getSessionProgress() : null;
+    const isBulkDevUnlock = !!((prog && prog.unlockAll) || (Entities.isDevUnlockAllSkills && Entities.isDevUnlockAllSkills()));
+    if (unlockedIds.length > 0 && !isBulkDevUnlock && !isModalOpen() && !isMathActive()) {
+      const seen = getSeenSkillsForProfile();
+      const unseen = unlockedIds.filter((id) => !seen.has(id));
+      if (unseen.length > 0) {
+        const curOrder = (state.biome && state.biome.order) || 1;
+        const preferred =
+          unseen.find((id) => {
+            const sk = (Entities.ACTION_SKILLS || []).find((s) => s.id === id);
+            return sk && sk.unlockMap === curOrder;
+          }) || unseen[unseen.length - 1];
+        markSkillsSeenForProfile(unseen);
+        showSkillUnlockPopup(preferred);
+      }
     }
   }
 
@@ -1415,10 +1551,8 @@ window.StarlightUI = (function () {
     return milestone;
   }
 
-  function showToast(msg) {
-    els.toastBanner.textContent = msg;
-    // Always position the toast cleanly below the Mission Plaque (and Boss bar)
-    // so it NEVER covers the GO or STORY buttons.
+  function positionToastBelowHud() {
+    if (!els.toastBanner) return;
     const bossVisible = els.bossHud && !els.bossHud.classList.contains('hidden');
     const anchor = bossVisible ? els.bossHud : document.getElementById('missionPlaque');
     if (anchor && typeof anchor.getBoundingClientRect === 'function') {
@@ -1427,6 +1561,13 @@ window.StarlightUI = (function () {
         els.toastBanner.style.top = `${Math.round(rect.bottom + 8)}px`;
       }
     }
+  }
+
+  function showToast(msg) {
+    els.toastBanner.textContent = msg;
+    // Always position the toast cleanly below the Mission Plaque (and Boss bar)
+    // so it NEVER covers the GO, STORY, or Boss HP bars.
+    positionToastBelowHud();
     els.toastBanner.classList.remove('hidden');
     if (toastTimer) clearTimeout(toastTimer);
     toastTimer = setTimeout(() => els.toastBanner.classList.add('hidden'), 3400);
@@ -1491,9 +1632,21 @@ window.StarlightUI = (function () {
     [els.skillFrostBtn, els.skillSpinBtn, els.skillBeamBtn, els.skillMeteorBtn].forEach((btn) => {
       if (!btn) return;
       btn.addEventListener('click', () => {
+        clearSkillHighlight(btn.dataset.actionSkill);
         if (onActionSkillCb) onActionSkillCb(btn.dataset.actionSkill);
       });
     });
+    if (els.skillUnlockCloseBtn) {
+      els.skillUnlockCloseBtn.addEventListener('click', () => {
+        if (Audio && Audio.hintChime) Audio.hintChime();
+        closeSkillUnlockPopup();
+      });
+    }
+    if (els.skillUnlockOverlay) {
+      els.skillUnlockOverlay.addEventListener('click', (e) => {
+        if (e.target === els.skillUnlockOverlay) closeSkillUnlockPopup();
+      });
+    }
 
     // Clue Plaque 💡 HINT & GO buttons
     els.clueHintBtn.addEventListener('click', () => {
@@ -1698,6 +1851,8 @@ window.StarlightUI = (function () {
     closeCoopModal: () => coopPart && coopPart.closeCoopModal(),
     updateCoopHud: () => coopPart && coopPart.updateCoopHud(),
     checkJoinLinkOnBoot: () => (coopPart && coopPart.checkJoinLinkOnBoot ? coopPart.checkJoinLinkOnBoot() : false),
+    showSkillUnlockPopup,
+    closeSkillUnlockPopup,
     closeAllOverlays,
     isMathActive,
     isModalOpen,

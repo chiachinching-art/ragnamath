@@ -1364,77 +1364,171 @@
     ctx.globalAlpha = 1;
   }
 
+  // Per-hero anatomical leg cutouts (normalized 0..1 sprite coords) + hip pivots
+  // Torso draws with even-odd exclusion of legL/legR so capes, starry cloaks,
+  // golden gauntlets, silk ribbons & crystal fists stay 100% intact while legs stride!
+  const HERO_WALK_RIGS = {
+    hero_swordsman: {
+      hipL: [0.38, 0.72],
+      hipR: [0.56, 0.73],
+      legL: [[0.23, 0.69], [0.44, 0.69], [0.48, 0.77], [0.48, 0.96], [0.22, 0.96]],
+      legR: [[0.48, 0.72], [0.69, 0.69], [0.70, 0.96], [0.48, 0.96]],
+      strideAmp: 0.34,
+      shiftAmp: 1.9,
+      liftAmp: 5.0,
+    },
+    hero_silk_ranger: {
+      hipL: [0.42, 0.69],
+      hipR: [0.55, 0.69],
+      legL: [[0.33, 0.68], [0.49, 0.68], [0.49, 0.97], [0.32, 0.97]],
+      legR: [[0.49, 0.68], [0.66, 0.68], [0.66, 0.97], [0.49, 0.97]],
+      strideAmp: 0.44,
+      shiftAmp: 2.6,
+      liftAmp: 5.4,
+    },
+    hero_astral_mystic: {
+      hipL: [0.45, 0.75],
+      hipR: [0.56, 0.75],
+      // Carefully hugs inside the flowing starry cloak tails (left cloak x<=0.41, right cloak x>=0.64)
+      legL: [[0.43, 0.74], [0.51, 0.74], [0.51, 0.96], [0.35, 0.96], [0.35, 0.85], [0.41, 0.81]],
+      legR: [[0.51, 0.74], [0.62, 0.74], [0.65, 0.84], [0.65, 0.96], [0.51, 0.96]],
+      strideAmp: 0.42,
+      shiftAmp: 2.4,
+      liftAmp: 5.0,
+    },
+    hero_sunstone_artificer: {
+      hipL: [0.47, 0.71],
+      hipR: [0.59, 0.71],
+      // Clears both golden sun gauntlets (left stops y<=0.72 x<=0.45, right stops y<=0.70 x>=0.64)
+      legL: [[0.44, 0.70], [0.53, 0.70], [0.53, 0.96], [0.35, 0.96], [0.35, 0.74]],
+      legR: [[0.53, 0.70], [0.64, 0.70], [0.69, 0.74], [0.69, 0.96], [0.53, 0.96]],
+      strideAmp: 0.37,
+      shiftAmp: 2.0,
+      liftAmp: 4.8,
+    },
+    hero_jade_brawler: {
+      hipL: [0.45, 0.73],
+      hipR: [0.58, 0.73],
+      // Clears both emerald crystal fists (left x<=0.37 y<=0.76, right x>=0.64 y<=0.77)
+      legL: [[0.38, 0.72], [0.52, 0.72], [0.52, 0.96], [0.32, 0.96], [0.32, 0.78]],
+      legR: [[0.52, 0.72], [0.64, 0.72], [0.70, 0.78], [0.70, 0.96], [0.52, 0.96]],
+      strideAmp: 0.40,
+      shiftAmp: 2.4,
+      liftAmp: 5.0,
+    },
+  };
+
+  function traceNormPoly(ctx, pts, drawX, drawY, size) {
+    if (!pts || pts.length < 3) return;
+    ctx.moveTo(drawX + pts[0][0] * size, drawY + pts[0][1] * size);
+    for (let i = 1; i < pts.length; i++) {
+      ctx.lineTo(drawX + pts[i][0] * size, drawY + pts[i][1] * size);
+    }
+    ctx.closePath();
+  }
+
   function drawWalkingHeroSprite(ctx, nx, ny, baseSizePx, walkPhase, opts = {}) {
     const Assets = typeof window !== 'undefined' ? window.StarlightAssets : null;
     const World = typeof window !== 'undefined' ? window.StarlightWorld : null;
-    const img = Assets && Assets.get('hero_swordsman');
-    if (!img || !World) return null;
-    const anchor = Assets.getAnchor('hero_swordsman');
+    const spriteKey = opts.spriteKey || 'hero_swordsman';
+    const rig = HERO_WALK_RIGS[spriteKey];
+    const img = Assets && Assets.get(spriteKey);
+    if (!img || !rig || !World) return null;
+    const anchor = Assets.getAnchor(spriteKey);
     const scale = World.getScale();
     const pos = World.worldToScreen(nx, ny);
     const size = baseSizePx * scale;
     const zPx = (opts.zHeight || 0) * World.camera.mapH;
 
-    // Grounded steady shadow directly under Hero's feet
-    ctx.save();
-    ctx.fillStyle = 'rgba(22, 34, 18, 0.34)';
-    ctx.beginPath();
-    ctx.ellipse(pos.x, pos.y + 2 * scale, size * 0.34, size * 0.13, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
-
-    const iw = img.naturalWidth || 512;
-    const ih = img.naturalHeight || 512;
     const drawX = -size * anchor.cx;
     const drawY = -size * anchor.footY;
 
-    const swing = Math.sin(walkPhase);
-    const liftL = Math.max(0, Math.cos(walkPhase)) * 2.8 * scale;
-    const liftR = Math.max(0, -Math.cos(walkPhase)) * 2.8 * scale;
-    // Gentle realistic 2px human head/hip rise as weight passes over planted leg
-    const bodyBob = Math.abs(swing) * 2.2 * scale;
-    const bodySway = swing * 0.032;
+    // True human walk biomechanics:
+    // stride = sin(phase): -1 (back push-off) -> +1 (forward reach)
+    // lift   = cos(phase)+: lifts ONLY while swinging forward, flat when planted pushing back!
+    // passPeak = |cos(phase)|: body is HIGHEST over planted leg, settles on heel strike!
+    const strideL = Math.sin(walkPhase);
+    const strideR = -strideL;
+    const liftL = Math.pow(Math.max(0, Math.cos(walkPhase)), 1.25);
+    const liftR = Math.pow(Math.max(0, -Math.cos(walkPhase)), 1.25);
+    const passPeak = Math.abs(Math.cos(walkPhase));
+    const bodyBob = passPeak * 3.0 * scale;
+    const torsoLean = 0.026 + strideL * 0.032;
 
-    const drawPart = (srcX, srcY, srcW, srcH, pivotX, pivotY, legAngle, offX, offY) => {
+    // Dynamic grounded shadow (widens slightly at stride extension, tightens at passing)
+    ctx.save();
+    ctx.fillStyle = 'rgba(22, 34, 18, 0.34)';
+    ctx.beginPath();
+    const shRx = size * (0.33 + Math.abs(strideL) * 0.035 - passPeak * 0.02);
+    const shRy = size * (0.125 - passPeak * 0.008);
+    ctx.ellipse(pos.x, pos.y + 2 * scale, shRx, shRy, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    const baseFacing = opts.facing === -1 ? -1 : 1;
+    const baseSx = baseFacing * (opts.scaleX || 1);
+    const baseSy = opts.scaleY || 1;
+
+    const drawLeg = (poly, hip, stride, lift) => {
       ctx.save();
       ctx.translate(pos.x, pos.y - zPx);
       if (opts.rotation) ctx.rotate(opts.rotation);
-      const sx = (opts.facing === -1 ? -1 : 1) * (opts.scaleX || 1);
-      const sy = opts.scaleY || 1;
-      ctx.scale(sx, sy);
+      ctx.scale(baseSx, baseSy);
 
-      const px = drawX + pivotX * size;
-      const py = drawY + pivotY * size;
+      const px = drawX + hip[0] * size;
+      const py = drawY + hip[1] * size;
+      // Rotate counter-clockwise (-angle) to swing foot FORWARD (+X) in local facing space!
+      const legAngle = -stride * rig.strideAmp;
+      const offX = stride * rig.shiftAmp * scale;
+      const offY = -lift * rig.liftAmp * scale - bodyBob * 0.35;
+      const legScaleY = 1 - lift * 0.16; // natural bent-knee lift foreshortening
+
       ctx.translate(px + offX, py + offY);
-      if (legAngle) ctx.rotate(legAngle);
-      ctx.drawImage(
-        img,
-        srcX * iw,
-        srcY * ih,
-        srcW * iw,
-        srcH * ih,
-        (srcX - pivotX) * size,
-        (srcY - pivotY) * size,
-        srcW * size,
-        srcH * size
-      );
+      ctx.rotate(legAngle);
+      ctx.scale(1, legScaleY);
+      ctx.translate(-px, -py);
+
+      ctx.beginPath();
+      traceNormPoly(ctx, poly, drawX, drawY, size);
+      ctx.clip();
+      ctx.drawImage(img, drawX, drawY, size, size);
       ctx.restore();
     };
 
-    // 1. Back / Left Leg striding from hip (cleanly isolated in x: 0.21..0.47, y: 0.72..0.95)
-    drawPart(0.21, 0.72, 0.26, 0.23, 0.37, 0.74, swing * 0.28, swing * 3.8 * scale, -liftL);
-    // 2. Front / Right Leg striding in exact opposite phase (x: 0.47..0.70, y: 0.72..0.95)
-    drawPart(0.47, 0.72, 0.23, 0.23, 0.56, 0.74, -swing * 0.28, -swing * 3.8 * scale, -liftR);
-    // 3. Upper Body & Tunic overlapping hips seamlessly (y: 0..0.76) with subtle human sway
-    drawPart(0, 0, 1.0, 0.76, 0.50, 0.72, bodySway, 0, -bodyBob);
+    // 1 & 2. Dynamic stride Z-order: draw trailing leg behind, forward-striding leg on top!
+    if (strideL < strideR) {
+      drawLeg(rig.legL, rig.hipL, strideL, liftL);
+      drawLeg(rig.legR, rig.hipR, strideR, liftR);
+    } else {
+      drawLeg(rig.legR, rig.hipR, strideR, liftR);
+      drawLeg(rig.legL, rig.hipL, strideL, liftL);
+    }
+
+    // 3. Upper Body + Cloaks/Weapons/Gauntlets (even-odd mask removes ONLY static legs)
+    ctx.save();
+    ctx.translate(pos.x, pos.y - zPx);
+    if (opts.rotation) ctx.rotate(opts.rotation);
+    ctx.scale(baseSx, baseSy);
+    const hipMidX = drawX + ((rig.hipL[0] + rig.hipR[0]) * 0.5) * size;
+    const hipMidY = drawY + ((rig.hipL[1] + rig.hipR[1]) * 0.5) * size;
+    ctx.translate(hipMidX, hipMidY - bodyBob);
+    ctx.rotate(torsoLean);
+    ctx.translate(-hipMidX, -hipMidY);
+
+    ctx.beginPath();
+    ctx.rect(drawX - 2, drawY - 2, size + 4, size + 4);
+    traceNormPoly(ctx, rig.legL, drawX, drawY, size);
+    traceNormPoly(ctx, rig.legR, drawX, drawY, size);
+    ctx.clip('evenodd');
+    ctx.drawImage(img, drawX, drawY, size, size);
+    ctx.restore();
 
     if (opts.hitFlash > 0) {
-      const flash = Assets.getWhiteFlash('hero_swordsman');
+      const flash = Assets.getWhiteFlash(spriteKey);
       if (flash) {
         ctx.save();
         ctx.translate(pos.x, pos.y - zPx - bodyBob);
-        const sx = (opts.facing === -1 ? -1 : 1) * (opts.scaleX || 1);
-        ctx.scale(sx, opts.scaleY || 1);
+        ctx.scale(baseSx, baseSy);
         ctx.globalAlpha = Math.min(0.85, opts.hitFlash * 5.2);
         ctx.drawImage(flash, drawX, drawY, size, size);
         ctx.restore();
@@ -1559,23 +1653,24 @@
     const heroSpriteKey = usingAtkPose ? data.getActiveHeroAttackSpriteKey() : data.getActiveHeroSpriteKey();
     const sporeHopZ = h.sporeHopTimer > 0 ? Math.sin((h.sporeHopTimer / 0.42) * Math.PI) * 0.055 : 0;
     const isArticulatedWalk =
-      !usingAtkPose && heroSpriteKey === 'hero_swordsman' && moving && !h.bounceArc && h.spinTimer <= 0 && h.attackLunge <= 0;
+      !usingAtkPose && !!HERO_WALK_RIGS[heroSpriteKey] && moving && !h.bounceArc && h.spinTimer <= 0 && h.attackLunge <= 0;
     const smoothWalkBob =
       !usingAtkPose && !isArticulatedWalk && moving && !h.bounceArc && h.spinTimer <= 0
-        ? Math.abs(Math.sin(h.walkPhase)) * 0.0085
+        ? Math.abs(Math.cos(h.walkPhase)) * 0.0085
         : 0;
     const smoothWalkRot =
       !usingAtkPose && !isArticulatedWalk && moving && !h.bounceArc && h.spinTimer <= 0 && h.attackLunge <= 0
-        ? Math.sin(h.walkPhase) * 0.065
+        ? Math.sin(h.walkPhase) * 0.055
         : 0;
     const drawZ = (h.zHeight || 0) + sporeHopZ + smoothWalkBob;
     const drawRot = rot + smoothWalkRot;
 
     const info = isArticulatedWalk
       ? drawWalkingHeroSprite(ctx, h.x + lungeX, h.y, 78, h.walkPhase, {
+          spriteKey: heroSpriteKey,
           facing: h.facing,
           zHeight: drawZ,
-          rotation: rot,
+          rotation: 0,
           scaleX: sx,
           scaleY: sy,
           hitFlash: h.hitFlash,
@@ -1764,15 +1859,16 @@
       : null;
     const spread = getHeroCosmeticSpread(cls.id, false);
     const facing = rp.facing < 0 ? -1 : 1;
-    const moving = !!rp.moving;
+    const moving = !!(rp.moving || rp.isVisuallyMoving);
     const usingAtk = (rp.atkPoseTimer || 0) > 0;
     const atkU = usingAtk ? Math.min(1, rp.atkPoseTimer / 0.35) : 0;
     const lungeX = usingAtk ? facing * ((7 * scale) / Math.max(400, World.camera.mapW || 1600)) * Math.sin(atkU * Math.PI) : 0;
-    const walkBob = !usingAtk && moving ? Math.abs(Math.sin(rp.walkPhase || 0)) * 0.0085 : 0;
-    const rot = usingAtk ? facing * 0.08 * Math.sin(atkU * Math.PI) : (moving ? Math.sin(rp.walkPhase || 0) * 0.065 : 0);
     const baseKey = rp.heroSprite || cls.sprite || 'hero_swordsman';
     const atkKey = `${baseKey}_atk`;
     const spriteKey = usingAtk && Assets && Assets.get(atkKey) ? atkKey : (Assets && Assets.get(baseKey) ? baseKey : 'hero_swordsman');
+    const isRemoteArticulated = !usingAtk && moving && !!HERO_WALK_RIGS[spriteKey];
+    const walkBob = !usingAtk && !isRemoteArticulated && moving ? Math.abs(Math.cos(rp.walkPhase || 0)) * 0.0085 : 0;
+    const rot = usingAtk ? facing * 0.08 * Math.sin(atkU * Math.PI) : (isRemoteArticulated ? 0 : (moving ? Math.sin(rp.walkPhase || 0) * 0.055 : 0));
     const pos = World.worldToScreen(rp.x + lungeX, rp.y);
     const drawSize = 76 * scale;
     const hasCape = !!(shopVis && shopVis.cape && (shopVis.cape.color || shopVis.cape.rainbow));
@@ -1784,13 +1880,17 @@
     }
     if (hasCape) drawCapeVisual(ctx, pos.x, pos.y, scale, facing, state.time, moving, shopVis.cape, spread);
 
-    const info = drawAnimatedSprite(ctx, spriteKey, rp.x + lungeX, rp.y, 76, {
-      facing, zHeight: walkBob, rotation: rot, scaleX: usingAtk ? 1.04 : 1, scaleY: 1,
-    });
+    const info = isRemoteArticulated
+      ? drawWalkingHeroSprite(ctx, rp.x + lungeX, rp.y, 76, rp.walkPhase || 0, {
+          spriteKey, facing, zHeight: 0, rotation: rot, scaleX: 1, scaleY: 1,
+        })
+      : drawAnimatedSprite(ctx, spriteKey, rp.x + lungeX, rp.y, 76, {
+          facing, zHeight: walkBob, rotation: rot, scaleX: usingAtk ? 1.04 : 1, scaleY: 1,
+        });
     if (!info) return;
     if (hasCape) drawCapeFrontClasp(ctx, info.pos.x, info.pos.y - info.zPx, info.size, scale, facing, rot, shopVis.cape);
     if (shopVis && shopVis.armour) drawHeroArmourOverlay(ctx, info.pos.x, info.pos.y - info.zPx, info.size, scale, facing, rot, state.time, shopVis.armour);
-    if (shopVis && shopVis.boots) drawHeroBootsOverlay(ctx, info.pos.x, info.pos.y - info.zPx, info.size, scale, facing, rot, state.time, shopVis.boots);
+    if (!isRemoteArticulated && shopVis && shopVis.boots) drawHeroBootsOverlay(ctx, info.pos.x, info.pos.y - info.zPx, info.size, scale, facing, rot, state.time, shopVis.boots);
     if (!usingAtk && shopVis && shopVis.shield) drawHeroShieldOverlay(ctx, info.pos.x, info.pos.y - info.zPx, info.size, scale, facing, rot, state.time, shopVis.shield, spread);
     if (!usingAtk && cls.id === 'knight' && hasSword) drawSwordOverlay(ctx, info.pos.x, info.pos.y - info.zPx, info.size, scale, facing, rot, state.time, shopVis.sword);
     if (shopVis && shopVis.hat && shopVis.hat.style && shopVis.hat.style !== 'none') drawHeroHatOverlay(ctx, info.pos.x, info.pos.y - info.zPx, info.size, scale, facing, rot, state.time, shopVis.hat);

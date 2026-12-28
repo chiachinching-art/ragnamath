@@ -434,19 +434,6 @@
       const wpt = World.screenToWorld(e.clientX - rect.left, e.clientY - rect.top);
       cursorWorld = wpt;
 
-      // 0. Tap Companion Pet -> Happy Flip, Hop, Hearts & Chirp! (Checks both ground & floating body!)
-      if (gameState.pet) {
-        const petBodyY = gameState.pet.y - (gameState.pet.zHeight || 0.024);
-        const dPet = Math.min(
-          Math.hypot(wpt.x - gameState.pet.x, wpt.y - gameState.pet.y),
-          Math.hypot(wpt.x - gameState.pet.x, wpt.y - petBodyY)
-        );
-        if (dPet < 0.068) {
-          if (Entities.petTheCompanion) Entities.petTheCompanion(gameState);
-          return;
-        }
-      }
-
       // 1. Tap Biome NPC -> Open Spellbook if nearby, else auto-walk over to them!
       const owl = World.LANDMARKS.owlSage;
       if (Math.hypot(wpt.x - owl.x, wpt.y - owl.y) < 0.055) {
@@ -459,13 +446,14 @@
         return;
       }
 
-      // 1b. Tap Island Return Pad (SLIDE BACK / HOP BACK) -> leave island reliably!
+      // 1b. Tap Island Return Pad (SLIDE BACK / HOP BACK, pad or floating pill) -> leave island reliably!
       const rp = World.LANDMARKS.islandReturnPad;
+      const dRp = rp ? Math.min(Math.hypot(wpt.x - rp.x, wpt.y - rp.y), Math.hypot(wpt.x - rp.x, wpt.y - (rp.y - 0.042))) : 99;
       if (
         rp &&
         World.pointInIsland &&
         World.pointInIsland(gameState.hero.x, gameState.hero.y) &&
-        Math.hypot(wpt.x - rp.x, wpt.y - rp.y) < 0.068
+        dRp < 0.068
       ) {
         if (Entities.triggerIslandReturn) {
           Entities.triggerIslandReturn(gameState);
@@ -474,12 +462,13 @@
         return;
       }
 
-      // 1c. Tap Bounce Pad / Ice Slide Ramp from mainland -> route with allowBounce!
+      // 1c. Tap Bounce Pad / Ice Slide Ramp (pad or floating pill) from mainland -> route with allowBounce!
       const mbTap = World.LANDMARKS.bounceMushroom;
+      const dMb = mbTap ? Math.min(Math.hypot(wpt.x - mbTap.x, wpt.y - mbTap.y), Math.hypot(wpt.x - mbTap.x, wpt.y - (mbTap.y - 0.042))) : 99;
       if (
         mbTap &&
         (!World.pointInIsland || !World.pointInIsland(gameState.hero.x, gameState.hero.y)) &&
-        Math.hypot(wpt.x - mbTap.x, wpt.y - mbTap.y) < 0.06
+        dMb < 0.062
       ) {
         if (Entities.setAutoRoute) {
           Entities.setAutoRoute(gameState, mbTap.x, mbTap.y, mbTap.label || 'Bounce Pad', { allowBounce: true });
@@ -525,6 +514,20 @@
           if (Entities.addTapRipple) Entities.addTapRipple(gameState, tappedMob.x, tappedMob.y, '#ff8e72');
         }
         return;
+      }
+
+      // 4. Tap Companion Pet -> Happy Flip, Hop, Hearts & Chirp!
+      // Checked AFTER interactive landmarks & monsters with a tight body radius so Sparky never steals clicks!
+      if (gameState.pet) {
+        const petBodyY = gameState.pet.y - (gameState.pet.zHeight || 0.024);
+        const dPet = Math.min(
+          Math.hypot(wpt.x - gameState.pet.x, wpt.y - gameState.pet.y),
+          Math.hypot(wpt.x - gameState.pet.x, wpt.y - petBodyY)
+        );
+        if (dPet < 0.042) {
+          if (Entities.petTheCompanion) Entities.petTheCompanion(gameState);
+          return;
+        }
       }
 
       // Open-ground tap-to-walk is intentionally disabled to prevent accidental misclicks near joystick/skills.

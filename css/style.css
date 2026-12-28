@@ -89,8 +89,9 @@ html,body {margin: 0;padding: 0;width: 100%;height: 100%;overflow: hidden;backgr
 .hint-owl-banner {margin-bottom: 4px;padding: 3px 9px;border-radius: 9px;background: #ffe8a3;border: 1.5px solid #c98a2c;font-size: 12px;font-weight: 900;color: #5b2808;}
 .boss-hud {width: 100%;padding: 6px 12px 8px;border-radius: 16px;}
 .boss-header {display: flex;align-items: center;justify-content: space-between;gap: 6px;margin-bottom: 4px;font-size: 12px;font-weight: 900;color: #ffe999;text-shadow: 0 2px 0 #3f1d08;}
-.boss-shield-tag {padding: 1px 7px;border-radius: 999px;background: linear-gradient(180deg,#7be4ff,#2386e0);color: #fff;border: 1.5px solid var(--wood-dark);font-size: 10px;}
-.boss-shield-tag.phase2 {background: linear-gradient(180deg,#ffe26a,#f07b18);color: #4b1d05;}
+.boss-name {flex: 1 1 auto;min-width: 0;overflow: hidden;text-overflow: ellipsis;white-space: nowrap;text-align: center;}
+.boss-shield-tag {flex-shrink: 0;white-space: nowrap;padding: 2px 8px;border-radius: 999px;background: linear-gradient(180deg,#7be4ff,#2386e0);color: #fff;border: 1.5px solid var(--wood-dark);font-size: 10px;text-shadow: 0 1px 0 rgba(0,0,0,0.55);}
+.boss-shield-tag.phase2 {background: linear-gradient(180deg,#ffe26a,#f07b18);color: #4b1d05;text-shadow: 0 1px 0 rgba(255,255,255,0.45);}
 .boss-hp-track {position: relative;height: 16px;background: #36180a;border: 2px solid #240f05;border-radius: 999px;overflow: hidden;}
 .boss-hp-fill {height: 100%;background: linear-gradient(180deg,#ffb84d 0%,#e8453c 65%,#a1171f 100%);transition: width 0.2s ease;}
 .hud-top-right {position: absolute;top: max(10px,env(safe-area-inset-top));right: max(12px,env(safe-area-inset-right));display: flex;flex-direction: column;align-items: flex-end;gap: 6px;}
@@ -1086,4 +1087,32 @@ to {transform: translate(-50%,-50%) scale(1.05);}
 .cp-slot {padding: 6px 8px;}
 .cp-slot.is-empty {min-height: 56px;}
 .cp-port {width: 32px;height: 32px;}
+}
+.skill-unlock-overlay {position: absolute;inset: 0;z-index: 62;display: flex;align-items: center;justify-content: center;padding: 12px;background: rgba(18,12,6,0.56);backdrop-filter: blur(2px);pointer-events: auto;}
+.skill-unlock-overlay.hidden {display: none;}
+.skill-unlock-card {position: relative;width: min(410px,calc(100% - 20px));padding: 16px 20px 18px;border-radius: 24px;text-align: center;display: flex;flex-direction: column;align-items: center;gap: 8px;background: linear-gradient(180deg,#fffaf0 0%,#fae5b4 100%);border: 4px solid var(--wood-dark);box-shadow: 0 14px 36px rgba(0,0,0,0.45),0 0 28px var(--skill-glow,rgba(108,232,255,0.65)),inset 0 3px 0 #fff;animation: skillUnlockPop 0.36s cubic-bezier(0.22,1.35,0.36,1);}
+.skill-unlock-ribbon {padding: 3px 13px;border-radius: 999px;background: linear-gradient(180deg,#ffe46b,#f29b1d);border: 2.5px solid var(--wood-dark);color: #4b1d05;font-size: 12px;font-weight: 950;letter-spacing: 0.4px;}
+.skill-unlock-stage {position: relative;width: 92px;height: 92px;display: flex;align-items: center;justify-content: center;margin: 2px 0;}
+.skill-unlock-rays {position: absolute;inset: -8px;border-radius: 50%;background: repeating-conic-gradient(from 0deg,rgba(255,224,96,0.55) 0deg 15deg,transparent 15deg 30deg);animation: skillRaySpin 8s linear infinite;pointer-events: none;}
+.skill-unlock-orb {position: relative;z-index: 2;width: 78px;height: 78px;border-radius: 50%;border: 4px solid var(--wood-dark);display: flex;flex-direction: column;align-items: center;justify-content: center;background: radial-gradient(circle at 35% 28%,#fff 0%,var(--skill-glow,#6ce8ff) 55%,#1f639a 100%);box-shadow: 0 0 20px var(--skill-glow,#6ce8ff),0 5px 0 var(--wood-dark),inset 0 3px 0 rgba(255,255,255,0.75);animation: skillOrbPulse 1.4s ease-in-out infinite alternate;}
+.skill-unlock-emoji {font-size: 34px;line-height: 1;}
+.skill-unlock-key {position: absolute;top: -6px;right: -6px;min-width: 22px;height: 22px;padding: 0 5px;border-radius: 999px;background: #fff8d6;border: 2.5px solid var(--wood-dark);color: #4b1d05;font-size: 11px;font-weight: 950;display: flex;align-items: center;justify-content: center;}
+.skill-unlock-title {font-size: 21px;font-weight: 950;color: #4a2008;line-height: 1.15;}
+.skill-unlock-biome {font-size: 12px;font-weight: 900;color: #1f6b99;background: #e2f6ff;border: 1.5px solid #6ec2eb;border-radius: 999px;padding: 2px 10px;}
+.skill-unlock-desc {font-size: 13.5px;font-weight: 800;color: #5c2d0c;line-height: 1.35;margin: 2px 0 4px;}
+.skill-unlock-btn {min-width: 190px;padding: 9px 18px;font-size: 15px;}
+.skill-action.skill-just-unlocked {border-color: #fff278;box-shadow: 0 0 0 3px #ffe85c,0 0 22px #ffe85c,inset 0 3px 0 rgba(255,255,255,0.75),0 4px 0 var(--wood-dark);animation: skillOrbBounce 0.72s ease-in-out infinite alternate;}
+.skill-action.skill-just-unlocked .skill-sub {color: #fff69e;font-weight: 950;}
+@keyframes skillUnlockPop {0% {opacity: 0;transform: scale(0.65) translateY(20px);} 100% {opacity: 1;transform: scale(1) translateY(0);}}
+@keyframes skillRaySpin {to {transform: rotate(360deg);}}
+@keyframes skillOrbPulse {0% {transform: scale(0.97);} 100% {transform: scale(1.06);}}
+@keyframes skillOrbBounce {0% {transform: translateY(0) scale(1);} 100% {transform: translateY(-6px) scale(1.09);}}
+@media (max-height: 520px),(max-width: 920px) {
+.skill-unlock-card {padding: 10px 14px 12px;gap: 5px;border-radius: 18px;}
+.skill-unlock-stage {width: 66px;height: 66px;}
+.skill-unlock-orb {width: 58px;height: 58px;}
+.skill-unlock-emoji {font-size: 26px;}
+.skill-unlock-title {font-size: 17px;}
+.skill-unlock-desc {font-size: 12px;margin: 0 0 2px;}
+.skill-unlock-btn {padding: 6px 14px;font-size: 13px;}
 }

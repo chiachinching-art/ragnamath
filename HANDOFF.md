@@ -1,7 +1,7 @@
 # Handoff — Starlight Meadows (`main`)
 
 - **Current Branch:** `main` (Co-op presence, PeerJS handshake, mid-game rejoin & hero-class name hardening complete & live-verified)
-- **PWA Cache (`sw.js`):** `starlight-meadows-v31` (`CORE_PRECACHE`: `42 files, 2056.4 KB` on Windows CRLF disk / `2029.4 KB` LF-normalized, `< 3 MB`; PeerJS strictly lazy-loaded on demand)
+- **PWA Cache (`sw.js`):** `starlight-meadows-v32` (`CORE_PRECACHE`: `42 files, 2072.2 KB` on Windows CRLF disk / `2044.9 KB` LF-normalized, `< 3 MB`; PeerJS strictly lazy-loaded on demand)
 - **Save Schema (`js/storage.js`):** `schemaVersion: 7` (`starlight_save_v1`, 3 local player slots, forward migrations `v1 → v7`, all existing v7 saves & progress preserved)
 - **Live Public URL:** `https://chiachinching-art.github.io/ragnamath/` (GitHub Pages from `main`)
 - **Tests:** `62 passed, 0 failed` (`node tests/verify_v2_logic.js`) · `30 screenshots captured, 0 issue(s)` (`node tests/visual_smoke.js`) · `node --check` clean on all modified `js/*.js` + `sw.js` · Live 4-profile Chrome Co-op E2E passed (`1280×720` Host/G1/G2 + `844×390` Mobile G3, real PeerJS `0.peerjs.com`, `0` console errors, `0` page exceptions).
@@ -20,7 +20,12 @@
   - **`js/uiCoop.js`:** Separated `connecting` from actually joined (`lobby`/`playing` + `players.length > 0`) so guests see honest `⏳ Connecting…` state, `#hudCoopPill` stays hidden until connected and always matches `${playerCount}/4`, Ready stays hidden until joined and gives immediate toggle + toast + synced feedback, and roster cards display both hero name and class icon/label.
   - **`js/entities.js`, `js/uiStart.js`, `js/ui.js`, `js/main.js`:** `setHeroClass` updates default class name & icon while 100% preserving custom child names, coins, cards, and equipment; `createGameState` supports mid-game `coopStageIndex` rejoin; `sw.js` bumped to `starlight-meadows-v30`.
   - **`css/style.css`, `sw.js` (`v31`):** Fixed `#mathBar` top-row overlap on compact/narrow desktop (`<= 960px`) and mobile viewports by widening `.math-overlay-stack` from `440px` to `min(540px, calc(100% - 16px))`, fixing the `.math-top-row` selector typo (`.math-bar-top`), and adding `justify-content: safe center` + `flex-wrap: wrap` + `min-width: 0` bounds on `.math-prompt-wrap` and `.math-skill-badge` (verified 0 overlaps across `1280×720`, `880×700`, `844×390`, `640×360` including `50/50` wand worst-case).
-  - **`tests/verify_v2_logic.js`:** Added `Co-op Presence Hardening` regression test (`62 passed, 0 failed`) and fixed legacy `v2\d+` regex for `v30+`.
+  - **All-Hero Walk, Boss Pill, Skill Unlock Pop-Out & Tap Priority (`v32` — `js/entitiesCosmetics.js`, `js/entities.js`, `js/entitiesBoss.js`, `js/ui.js`, `js/main.js`, `css/style.css`, `index.html`, `sw.js`):**
+    - Replaced Knight-only rectangular leg-slice with per-hero anatomical polygon rigs (`HERO_WALK_RIGS` + `clip('evenodd')`) for **all 5 heroes** (local + remote Co-op players), fixing inverted leg rotation/bob biomechanics while preserving capes, starry cloaks, golden gauntlets, silk ribbons, and emerald fists; synced footstep dust/audio to heel-strike peaks.
+    - Fixed double-vision dark text-shadow on `.boss-shield-tag.phase2` (`👑 FINAL ROUND!` / `⚠️ DODGE SKILL!`) and auto-repositioned `#toastBanner` below `#bossHud` when a boss spawns.
+    - Added celebratory `#skillUnlockOverlay` pop-out (sunburst + glowing elemental orb + key badge + `✨ Awesome! Try It!`) and pulsing `✨ NEW!` orb highlight on unlocking Maps 2–5 Biome Skills (persisted per profile in `starlight_seen_skills_v1`, skipped on Dev Unlock All).
+    - Reordered canvas tap priority in `js/main.js` so `ICE SLIDE!` / Bounce Pad, Return Pad (including floating labels), Owl Sage, Bonus Chest, and Monsters take priority before tap-to-pet (`dPet < 0.042`).
+  - **`tests/verify_v2_logic.js`:** Added `Co-op Presence Hardening` regression test (`62 passed, 0 failed`), verified all 5 hero walk rigs, Boss pill shadow, Skill Unlock overlay, and tap priority guards.
 - **Live 4-Profile Verification Passed:** 4 independent Chrome profiles (Host Desktop `1280×720` Star Knight ×1, Guest 1 Silk Ranger, Guest 2 Astral Mystic `Pick My Own` ×3, Guest 3 Mobile Landscape `844×390` Sunstone Artificer) over live `0.peerjs.com` verified: bogus code rejection (`ZZZZ`), `4/4 Heroes` + `4/4` HUD pill with distinct hero names & classes on all 4 screens, 2-way Ready sync, `Start Party Adventure` pulling all 4 into Windmill Meadow, smooth remote movement + cyan minimap dots, live `🎉` emote visibility, `Thinking Shield` bump immunity + remote indicator, combat & coin sync, `✨ TEAM ASSIST!` never force-closing Guest 2's math modal, and Guest 3 disconnect + mid-game rejoin returning cleanly to `4/4` (`0` console errors, `0` page exceptions).
 
 ## Milestones 1–3 Summary (`23a06df`, `7a5eeea`, `e96bfa9`, `a9bba29`)
@@ -28,7 +33,7 @@
 - **Milestone 2–3 (`v28–v29`):** Zero-backend 4-player Co-op (`js/coop.js`, `js/uiCoop.js`), remote hero/pet/cosmetics/Lucky Card rendering, `Thinking Shield`, party-scaled waves & multi-seal raids, `✨ TEAM ASSIST!`, party skill ripples, seeded personal-level signposts, and graceful disconnects.
 
 ## Module Size Snapshot (All `< 120 KB`)
-- `js/uiModals.js`: `119.0 KB` · `js/entities.js`: `113.9 KB` · `js/entitiesCombat.js`: `88.5 KB` · `js/ui.js`: `79.0 KB` · `js/entitiesCosmetics.js`: `72.5 KB` · `js/entitiesBoss.js`: `39.8 KB` · `js/coop.js` + `js/uiCoop.js`: `57.9 KB` (`< 60 KB`).
+- `js/uiModals.js`: `119.0 KB` · `js/entities.js`: `113.9 KB` · `js/entitiesCombat.js`: `88.5 KB` · `js/ui.js`: `85.4 KB` · `js/entitiesCosmetics.js`: `76.7 KB` · `js/entitiesBoss.js`: `39.8 KB` · `js/coop.js` + `js/uiCoop.js`: `57.9 KB` (`< 60 KB`).
 
 ## Known Issues & Remaining Unverified Items
 - **Restrictive NAT / UDP-blocked networks (environmental limit of zero-backend P2P):** Co-op uses direct WebRTC DataChannels with Google + Cloudflare STUN (zero backend / zero paid TURN relay). On networks/sandboxes/VPNs that block both local mDNS and UDP STUN hairpinning, WebRTC cannot form a direct P2P channel; guests now time out cleanly after `15s` with an honest network/firewall message instead of sticking at fake `"Joined Room"` `0/4`.
