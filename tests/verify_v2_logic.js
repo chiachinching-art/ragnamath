@@ -5122,6 +5122,57 @@ test('Surprise + / - in Adventures: Schema v8 migration, biome caps & generateAd
   }
 });
 
+test('Surprise + / - wiring in main.js: battles, Boss Final guard, Heal & Bonus Chest mode alignment', () => {
+  const mainSrc = fs.readFileSync(path.join(root, 'js/main.js'), 'utf8');
+  assert.ok(mainSrc.includes('function getActiveMathContext'), 'main.js must define getActiveMathContext() helper');
+  assert.ok(
+    mainSrc.includes('MathEngine.generateAdventureProblem') && mainSrc.includes('allowMix: !isBossFinal'),
+    'openMonsterEncounter must call generateAdventureProblem with allowMix: !isBossFinal'
+  );
+  assert.ok(
+    mainSrc.includes('problem.isMixSurprise'),
+    'openMonsterEncounter must provide surprise + / - subHintText when problem.isMixSurprise is true'
+  );
+  const healMatch = mainSrc.match(/function triggerHeal\(\)[\s\S]*?function triggerChestLock\(\)/);
+  assert.ok(
+    healMatch && healMatch[0].includes('generateAdventureProblem') && healMatch[0].includes('problem: healProblem'),
+    'triggerHeal must generate and pass healProblem via generateAdventureProblem matching active mode'
+  );
+  const chestMatch = mainSrc.match(/function triggerChestLock\(\)[\s\S]*?function setupJoystick\(\)/);
+  assert.ok(
+    chestMatch && chestMatch[0].includes('generateAdventureProblem') && !chestMatch[0].includes('MathEngine.generateProblem()'),
+    'triggerChestLock must use generateAdventureProblem instead of bare MathEngine.generateProblem()'
+  );
+
+  // Runtime check: charging a monster in a ×1 mission with a surprise +/− problem builds 1–3 HIT milestones cleanly
+  const sb = createSandbox();
+  sb.StarlightAudio = {
+    swordSwing() {}, hitPop() {}, boing() {}, coin() {}, apple() {}, starCard() {},
+    skillOpen() {}, skillBlast() {}, critFanfare() {}, wrongBonk() {}, hintChime() {},
+    chestOpen() {}, bossWarning() {}, levelUp() {}, petAttack() {}, petChirp() {},
+    frostDash() {}, whirlwind() {}, prismBeam() {}, meteorCrash() {},
+  };
+  loadScript(sb, 'js/assets.js');
+  loadScript(sb, 'js/biomes.js');
+  loadScript(sb, 'js/storage.js');
+  loadScript(sb, 'js/shop.js');
+  loadScript(sb, 'js/mathEngine.js');
+  loadScript(sb, 'js/world.js');
+  loadScript(sb, 'js/missions.js');
+  loadScript(sb, 'js/entities.js');
+
+  const st = sb.StarlightEntities.createGameState(1, 'windmill_meadow', 'multiply');
+  const mob = st.monsters[0];
+  const surprise = sb.StarlightMath.generateAdventureProblem({
+    questMode: 'multiply', multiplier: 1, biomeId: 'windmill_meadow', allowMix: true, mixChance: 1, rng: () => 0,
+  });
+  sb.StarlightEntities.chargeMonsterEncounter(st, mob, surprise, { speedCrit: false });
+  assert.strictEqual(mob.charged, true);
+  assert.ok(mob.hitsTotal >= 1 && mob.hitsTotal <= 3, 'Surprise +/− hit milestones must stay within 1–3 taps');
+  assert.strictEqual(mob.targetValue, surprise.answer);
+  assert.strictEqual(mob.questionLabel, `${surprise.a} ${surprise.op} ${surprise.b} = ${surprise.answer}`);
+});
+
 Promise.all(asyncQueue).then(() => {
   console.log(`SUMMARY: ${passed} passed, ${failed} failed`);
   if (failed > 0) process.exit(1);
