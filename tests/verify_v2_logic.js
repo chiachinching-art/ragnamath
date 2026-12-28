@@ -2037,7 +2037,7 @@ test('Guidance & rewards: tutorial, fast bonus, gear reminder, 30% cards/pity, s
   assert.ok(css.includes('.tutorial-highlight') && css.includes('@keyframes cardDropFlip') &&
     css.includes('.victory-summary-grid') && css.includes('.shop-affordable-badge'),
     'Tutorial highlight, card flip, summary grid and gear badge CSS required');
-  assert.ok(sw.includes('starlight-meadows-v14'), 'PWA cache must bump for guidance/rewards + kid quests');
+  assert.ok(sw.includes('starlight-meadows-v15'), 'PWA cache must bump for full-run bug fixes');
 
   // v4 -> v5 migration preserves cards unlocked under the old always-drop rule.
   const sbMig = createSandbox();
@@ -2242,6 +2242,46 @@ test('Kid quests: GO auto-walk, picture guide, daily stars 1/3/5, Owl/Sparky sto
   assert.strictEqual(story.quests[2].unlocked, false, 'Later story stays locked in order');
 });
 
+
+// ---------------- Full-run bug fixes (28 Dec 2026) ----------------
+test('Full-run fixes: encounter hold, GO shield, labels, HUD flash, tutorial GO', () => {
+  const fsx = require('fs'); const pathx = require('path');
+  const read = (f) => fsx.readFileSync(pathx.join(root, f), 'utf8');
+  const entities = read('js/entities.js'), ui = read('js/ui.js'),
+    main = read('js/main.js'), html = read('index.html'), css = read('css/style.css');
+  // Battle auto-chain / cancel exit / modal close hold
+  assert.ok(entities.includes('function setEncounterHold') && entities.includes('isEncounterHeld(state)'),
+    'Auto-encounters must be held after defeat/cancel');
+  assert.ok(main.includes('Entities.setEncounterHold(gameState)') && main.includes('Battle paused'),
+    'Cancel must exit and hold all auto-encounters');
+  assert.ok(ui.includes('holdEncountersAfterModal'), 'Closing menus must not auto-chain battles');
+  assert.ok(entities.includes("filter((x) => x.alive && !x.charged)"),
+    'Only nearest critter shows Meet to Battle label');
+  // Labels: total vs unique, earned vs wallet
+  assert.ok(ui.includes('different cards found of') && ui.includes('Coins earned this quest') &&
+    ui.includes('Wallet now:') && ui.includes('map stars') && ui.includes('Star Cards in wallet'),
+    'Star/card/coin labels must distinguish unique/earned/wallet');
+  assert.ok(html.includes('Star Cards in your wallet'), 'HUD star pill must say wallet');
+  // Load HUD flash
+  assert.ok(css.includes('.hud-layer.hud-ready') && ui.includes("classList.add('hud-ready')"),
+    'HUD must stay hidden until real save state is written');
+  // Arctic clearing / FROST text
+  assert.ok(ui.includes('Stage ${mission.stageIndex + 1}/5 · Signpost #${zNum}'),
+    'Plaque must separate stage from signpost number');
+  assert.ok(ui.includes("sub.textContent = unlocked ? 'Ready!'"),
+    'Unlocked skill must not still say Map 2');
+  // Tutorial GO timing
+  assert.ok(main.includes('tutorialStep') && main.includes('manual'),
+    'Auto-battle must not pre-empt Tutorial Step 1 GO');
+  assert.ok(ui.includes('advanceTutorial()') && ui.includes('Tap the big FIGHT button'),
+    'GO tap advances tutorial and close target points to FIGHT');
+  // Coin breakdown + HP auto-walk protection/explanation
+  assert.ok(entities.includes('Fever +${feverBonus}') && entities.includes('Monster coins +'),
+    'Coin popups must break down fast/fever/monster coins');
+  assert.ok(entities.includes('GO shield — no bump damage') && entities.includes('if (state.autoRoute)'),
+    'Auto-walk must not lose HP to contact bumps');
+  assert.ok(ui.includes('GO shield on (no bump damage)'), 'GO toast must explain shield');
+});
 
 console.log(`SUMMARY: ${passed} passed, ${failed} failed`);
 if (failed > 0) process.exit(1);

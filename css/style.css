@@ -272,6 +272,12 @@ body {
   inset: 0;
   z-index: 20;
   pointer-events: none;
+  /* Hidden until first updateHud writes real save state (no Lv1/0 flash). */
+  opacity: 0;
+  transition: opacity 0.18s ease;
+}
+.hud-layer.hud-ready {
+  opacity: 1;
 }
 
 .hud-layer button,

@@ -120,3 +120,14 @@ See [`AGENTS.md`](AGENTS.md) for the full always-on game development & session h
 - Suggested next playtest: end-to-end Map 1 → Map 2 Victory auto-advance and multi-profile sibling switching on a tablet/phone.
   - Added automated **Asset & PWA Budget Guard** in `tests/verify_v2_logic.js` (`35 passed, 0 failed`) asserting all non-map WebP sprites/props stay `< 80 KB`, biome maps stay `< 600 KB`, no stray raw `.png`/`.jpg` sprites remain in `assets/` (outside `icon-192.png` and `icon-512.png`), and every `CORE_PRECACHE` entry in `sw.js` exists on disk with total initial shell `< 2 MB`.
   - Added zero-dependency **Visual-Regression Smoke Script** (`tests/visual_smoke.js`, `.visual-smoke/` ignored in `.gitignore`, commit `950900c`) — boots an ephemeral local server and headless Chrome/Edge via CDP to verify zero console/network/image/HUD-overlap/modal-overflow errors and generate a Desktop (`1280×720`) vs. Mobile Landscape (`844×390`) HTML contact sheet across the HUD, Coin Shop, Parent Report, and all 5 Biomes (`14 screenshots captured, 0 issue(s)`).
+## Full-Run Bug Fixes (local, not pushed — 28 Dec 2026)
+- **No level-up stat choice** (Cc deferred it); bugs only, based on latest `main` `2ebad8e`.
+- **Battle auto-chain/cancel/overlap:** encounter hold after defeat, boss phase, ✕ cancel and shop/story/album/daily close — auto-battles stay held until hero walks away or taps GO/FIGHT/critter; ✕ shows "Battle paused" toast; only nearest critter shows "Meet to Battle!"; pending card drops block auto-encounters.
+- **Labels:** map stars vs Star Cards in wallet vs different monster cards found (`3/20 found`); victory summary separates coins/card drops (new vs duplicate)/Star Cards earned this quest from wallet now, noting spending shrinks wallet.
+- **Load HUD flash:** HUD opacity 0 until first `updateHud` adds `.hud-ready` with real save state.
+- **Arctic/FROST:** plaque reads `Stage X/5 · Signpost #N`; unlocked skills show `Ready!` + real description title instead of stale "Unlocks at Map N".
+- **Tutorial GO timing:** auto-encounters suppressed during Tutorial Step 1 (manual FIGHT/tap still works); tapping GO advances coach to Step 2; GO at close critter highlights FIGHT.
+- **Coin breakdown:** answer popup splits fast/hint + Fever bonus = total; defeat popup states monster coin total to collect.
+- **HP auto-walk:** GO shield — no contact/charge bump damage while auto-routing, explained in GO toast + throttled popup; manual bumps name the critter and HP lost.
+- PWA cache `starlight-meadows-v15`. Tests `41 passed, 0 failed`. Visual smoke not run here (no Chrome/Edge) — needs desktop 1280×720 + mobile landscape 844×390 playtest before merge.
+

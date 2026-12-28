@@ -103,12 +103,23 @@
     if (!options.silentToast) {
       UI.showToast(resume
         ? `▶️ Welcome back to ${biomeLabel} (${modeTag}) — Stage ${gameState.mission.stageIndex + 1}/5 resumed!`
-        : `${biomeLabel} (${modeTag}) — Clear Signpost #${firstZone.number} to get your first clue!`);
+        : `${biomeLabel} (${modeTag}) — Stage ${gameState.mission.stageIndex + 1}/5 at Signpost #${firstZone.number}: clear the critters for your first clue!`);
     }
   }
 
-  function openMonsterEncounter(monster) {
+  function openMonsterEncounter(monster, opts) {
     if (!gameState || !monster || !monster.alive || UI.isMathActive() || UI.isModalOpen()) return;
+    const manual = !!(opts && opts.manual);
+    // Tutorial Step 1 teaches the GO button first: never auto-pop a battle
+    // before the child has had the chance to tap GO (manual FIGHT/tap works).
+    if (!manual && Storage && Storage.getSave) {
+      const prof = Storage.getSave().profile || {};
+      if (!prof.tutorialDone && (prof.tutorialStep || 0) === 0) {
+        monster.engageCooldown = Math.max(monster.engageCooldown || 0, 1.5);
+        return;
+      }
+    }
+    if (manual && Entities.clearEncounterHold) Entities.clearEncounterHold(gameState);
     Audio.unlock();
     if (Audio.battleStart) Audio.battleStart();
     else Audio.skillOpen();
@@ -148,7 +159,11 @@
       problem,
       onWrong: () => Missions.recordWrongMath(gameState.mission),
       onCancel: () => {
-        monster.engageCooldown = 2.6;
+        // ✕ really exits: hold ALL auto-encounters until the hero walks
+        // away or taps GO/FIGHT, instead of rolling the next critter.
+        if (Entities.setEncounterHold) Entities.setEncounterHold(gameState);
+        monster.engageCooldown = Math.max(monster.engageCooldown || 0, 4);
+        UI.showToast('👋 Battle paused — walk away, or tap GO / FIGHT when ready!');
       },
       onSuccess: (answerMeta) => {
         Entities.chargeMonsterEncounter(gameState, monster, problem, answerMeta || {});
@@ -161,7 +176,7 @@
     Audio.unlock();
     const res = Entities.performManualHit(gameState);
     if (res && res.promptMonster) {
-      openMonsterEncounter(res.promptMonster);
+      openMonsterEncounter(res.promptMonster, { manual: true });
     }
   }
 
@@ -333,7 +348,7 @@
         if (tappedMob.charged) {
           handleHitAction();
         } else if (Math.hypot(gameState.hero.x - tappedMob.x, gameState.hero.y - tappedMob.y) < 0.14) {
-          openMonsterEncounter(tappedMob);
+          openMonsterEncounter(tappedMob, { manual: true });
         } else if (Entities.setAutoRoute) {
           Entities.setAutoRoute(gameState, tappedMob.x, tappedMob.y, tappedMob.name);
           if (Entities.addTapRipple) Entities.addTapRipple(gameState, tappedMob.x, tappedMob.y, '#ff8e72');
