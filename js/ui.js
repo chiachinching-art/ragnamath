@@ -1326,6 +1326,38 @@ window.StarlightUI = (function () {
       ctx.restore();
     }
 
+    // Co-op Teammate Dots (blue/teal markers on Minimap & Big Map)
+    const remotes = state.remotePlayers ? Object.values(state.remotePlayers) : [];
+    for (let i = 0; i < remotes.length; i++) {
+      const rp = remotes[i];
+      if (!rp) continue;
+      const rx = rp.x * w, ry = rp.y * h;
+      if (rp.thinking) {
+        ctx.strokeStyle = 'rgba(125, 242, 255, 0.9)';
+        ctx.lineWidth = isBig ? 3.5 : 2;
+        ctx.beginPath();
+        ctx.arc(rx, ry, isBig ? 16 : 9, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      ctx.fillStyle = '#22d3ee';
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = isBig ? 3.5 : 2.2;
+      ctx.beginPath();
+      ctx.arc(rx, ry, isBig ? 11 : 6.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      if (isBig && rp.name) {
+        ctx.font = 'bold 13px "Fredoka", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'top';
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = '#113a54';
+        ctx.fillStyle = '#d8fbff';
+        ctx.strokeText(rp.name, rx, ry + 13);
+        ctx.fillText(rp.name, rx, ry + 13);
+      }
+    }
+
     // Hero Beacon
     const hx = state.hero.x * w;
     const hy = state.hero.y * h;
@@ -1517,6 +1549,9 @@ window.StarlightUI = (function () {
               showToast('⭐ Collect a sticker in the Coin Shop first to stamp it overhead!');
             } else if (gs && window.StarlightEntities && window.StarlightEntities.triggerHeroEmote) {
               window.StarlightEntities.triggerHeroEmote(gs, activeSt.icon, 2.8, { isSticker: true, stickerName: activeSt.name });
+              if (window.StarlightCoop && window.StarlightCoop.isInCoop && window.StarlightCoop.isInCoop()) {
+                window.StarlightCoop.sendSticker(activeSt.id);
+              }
               if (window.StarlightEntities.spawnSparkles) {
                 window.StarlightEntities.spawnSparkles(gs, gs.hero.x, gs.hero.y - 0.04, '#ffe866', 14, 0.09);
               }
@@ -1526,6 +1561,9 @@ window.StarlightUI = (function () {
             const emoji = btn.dataset.emote || '❤️';
             if (gs && window.StarlightEntities && window.StarlightEntities.triggerHeroEmote) {
               window.StarlightEntities.triggerHeroEmote(gs, emoji, 2.5);
+              if (window.StarlightCoop && window.StarlightCoop.isInCoop && window.StarlightCoop.isInCoop()) {
+                window.StarlightCoop.sendEmote(emoji);
+              }
             }
           }
           if (Audio.petChirp) Audio.petChirp();

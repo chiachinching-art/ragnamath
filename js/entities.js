@@ -44,6 +44,8 @@ window.StarlightEntities = (function () {
   const {
     drawPetAuraOverlay,
     drawPetFriendshipOverlay,
+    drawRemotePlayerWorld,
+    drawRemotePetWorld,
     drawHeroWorld,
     drawShopPreview,
   } = cosmetics;
@@ -68,6 +70,14 @@ window.StarlightEntities = (function () {
     addPopup: (...a) => combat.addPopup(...a),
     addBurst: (...a) => combat.addBurst(...a),
     spawnSparkles: (...a) => combat.spawnSparkles(...a),
+    triggerEntityEmote: (...a) => combat.triggerEntityEmote(...a),
+    advanceBossRound: (...a) => combat.advanceBossRound(...a),
+    killMonster: (...a) => combat.killMonster(...a),
+    awardCoins,
+    syncHeroToStorage,
+    serializeResume,
+    setEncounterHold,
+    spawnStageSquad,
     getChargedMonster,
     isEncounterHeld,
   });
@@ -81,6 +91,19 @@ window.StarlightEntities = (function () {
     launchBossSignatureAttack,
     startBossCounterTurn,
     summonBossMinions,
+    applyCoopBossSync: applyBossSyncInner,
+    scaleWaveForCoop,
+    setHeroThinking,
+    syncRemotePlayers,
+    updateRemotePlayers,
+    applyCoopEmote,
+    applyCoopSticker,
+    applyCoopSealBreak,
+    applyCoopTeamCombo,
+    applyCoopSkillRipple,
+    applyCoopZoneUnlock,
+    applyCoopWorldSync,
+    handleCoopEnded,
     spawnBossKoGhost,
     updateBossSystems,
     drawBossHazards,
@@ -92,6 +115,7 @@ window.StarlightEntities = (function () {
     triggerEntityEmote,
     triggerHeroEmote,
     chargeMonsterEncounter,
+    awardTeamAssist,
     addTapRipple,
     petTheCompanion,
     triggerPetBattleAssist,
@@ -170,7 +194,7 @@ window.StarlightEntities = (function () {
     return true;
   }
 
-  function createGameState(multiplier, biomeId, questMode, resume) {
+  function createGameState(multiplier, biomeId, questMode, resume, opts) {
     const m = multiplier != null ? multiplier : MathEngine.getActiveSession();
     const resolvedBiomeId =
       biomeId ||
@@ -180,7 +204,10 @@ window.StarlightEntities = (function () {
       (MathEngine.getQuestMode ? MathEngine.getQuestMode() : 'multiply');
     const activeBiome = World.setBiome ? World.setBiome(resolvedBiomeId) : null;
     const defaultSpawn = World.LANDMARKS.heroSpawn;
-    const mission = Missions.createMissionState(m, resolvedBiomeId, resolvedMode);
+    const coopSeed = opts && opts.coopSeed != null ? opts.coopSeed : null;
+    const Coop = typeof window !== 'undefined' ? window.StarlightCoop : null;
+    const partySize = (opts && opts.partySize) || (Coop && Coop.isInCoop && Coop.isInCoop() ? Coop.getPlayerCount() : 1) || 1;
+    const mission = Missions.createMissionState(m, resolvedBiomeId, resolvedMode, coopSeed != null ? { seed: coopSeed } : null);
     const canResume = !!(
       resume &&
       resume.biomeId === mission.biomeId &&
@@ -285,6 +312,8 @@ window.StarlightEntities = (function () {
         hitFlash: 0,
         guardFlash: 0,
         shieldTimer: 0,
+        isThinking: false,
+        thinkingShieldTimer: 0,
         safeSpawnTimer: 3,
         idleSafeTimer: 0,
         bounceCooldown: 0,
@@ -340,6 +369,9 @@ window.StarlightEntities = (function () {
       petProjectiles: [],
       hazards: [],
       koGhosts: [],
+      remotePlayers: {},
+      coopSeed,
+      partySize,
       owlNpc: {
         x: World.LANDMARKS.owlSage.x,
         y: World.LANDMARKS.owlSage.y,
@@ -408,7 +440,7 @@ window.StarlightEntities = (function () {
     if (canResume) state.chest.opened = !!resume.chestOpened;
     const firstZone = Missions.getActiveZone(mission);
     if (firstZone && mission.phase === 'battle') {
-      spawnStageSquad(state, firstZone, Missions.getWaveTemplate(mission.stageIndex, state.biomeId));
+      spawnStageSquad(state, firstZone, Missions.getWaveTemplate(mission.stageIndex, state.biomeId), { partySize });
       if (canResume && state.boss && state.boss.alive && resume.bossPhase >= 1) {
         const maxP = state.boss.bossMaxPhases || getBossMaxPhases(state.biomeId, state.boss.monsterId);
         const restoredPhase = Math.max(1, Math.min(maxP, Math.round(resume.bossPhase)));
@@ -691,16 +723,21 @@ window.StarlightEntities = (function () {
     };
   }
 
-  function spawnStageSquad(state, zone, waveTemplate) {
+  function spawnStageSquad(state, zone, waveTemplate, opts) {
     state.monsters = [];
     state.boss = null;
     state.engagedMonsterId = null;
     state.stageStats = { critters: 0, coins: 0, cards: 0 };
 
-    let idx = 0;
-    const totalCount = waveTemplate.reduce((sum, g) => sum + g.count, 0);
+    const Coop = typeof window !== 'undefined' ? window.StarlightCoop : null;
+    const pSize = (opts && opts.partySize) || (Coop && Coop.isInCoop && Coop.isInCoop() ? Coop.getPlayerCount() : state.partySize || 1) || 1;
+    const scaledWave = scaleWaveForCoop(waveTemplate, state.biomeId, pSize);
+    const stIdx = state.mission ? state.mission.stageIndex : 0;
 
-    waveTemplate.forEach((group) => {
+    let idx = 0;
+    const totalCount = scaledWave.reduce((sum, g) => sum + g.count, 0);
+
+    scaledWave.forEach((group) => {
       for (let k = 0; k < group.count; k++) {
         const ang = (idx / Math.max(1, totalCount)) * Math.PI * 2 + 0.5;
         const r = group.isBoss ? 0.012 : 0.042;
@@ -712,6 +749,9 @@ window.StarlightEntities = (function () {
         }
         const m = createMonster(group.type, sx, sy, !!group.isBoss);
         m.spawnIndex = idx;
+        m.coopUid = m.isBoss ? `s${stIdx}_boss` : `s${stIdx}_i${idx}`;
+        m.sealsTotal = Coop && Coop.getCoopSealCount ? Coop.getCoopSealCount(state.biomeId, m.type, m.isBoss, pSize) : 1;
+        m.sealsBroken = 0;
         if (m.isBoss) {
           m.bossMaxPhases = getBossMaxPhases(state.biomeId, m.monsterId);
           preloadBossPoses(m);
@@ -1071,6 +1111,7 @@ window.StarlightEntities = (function () {
     if (h.turnSquish > 0) h.turnSquish = Math.max(0, h.turnSquish - simDt * 5.0);
     if (h.landSquash > 0) h.landSquash = Math.max(0, h.landSquash - simDt * 4.2);
     if (h.shieldTimer > 0) h.shieldTimer = Math.max(0, h.shieldTimer - simDt);
+    if ((h.thinkingShieldTimer || 0) > 0) h.thinkingShieldTimer = Math.max(0, h.thinkingShieldTimer - simDt);
     if (h.safeSpawnTimer > 0) h.safeSpawnTimer = Math.max(0, h.safeSpawnTimer - simDt);
     if (state.goShieldPopupTimer > 0) state.goShieldPopupTimer = Math.max(0, state.goShieldPopupTimer - simDt);
     if (h.bounceCooldown > 0) h.bounceCooldown = Math.max(0, h.bounceCooldown - simDt);
@@ -1315,6 +1356,9 @@ window.StarlightEntities = (function () {
           spawnStageSquad(state, zEvent.zone, zEvent.wave);
           setEncounterHold(state);
           state.pendingToast = `✨ Stage ${zEvent.stageNumber}/5 Unlocked at Signpost #${zEvent.zone.number}! Tap GO or walk to a critter when ready!`;
+          if (typeof window !== 'undefined' && window.StarlightCoop && window.StarlightCoop.isInCoop && window.StarlightCoop.isInCoop()) {
+            window.StarlightCoop.sendZoneUnlock(zEvent.zone.id, state.mission.stageIndex);
+          }
           if (callbacks.onZoneUnlocked) callbacks.onZoneUnlocked(zEvent);
         }
       }
@@ -1424,6 +1468,9 @@ window.StarlightEntities = (function () {
           state.pendingStageSummary = null;
           addPopup(state, h.x, h.y - 0.10, `🎉 Stage ${clearedStageNum}/5 Clear!`, '#ffe85c', 1.42);
           state.stageStats = { critters: 0, coins: 0, cards: 0 };
+          if (typeof window !== 'undefined' && window.StarlightCoop && window.StarlightCoop.isHost && window.StarlightCoop.isHost()) {
+            window.StarlightCoop.sendWorldSync({ stageIndex: state.mission.stageIndex, phase: 'clue', targetZoneId: state.mission.targetZoneId });
+          }
           if (callbacks.onClueRevealed) callbacks.onClueRevealed(res);
         } else if (res.phase === 'victory') {
           collectRemainingLoot(state);
@@ -1437,12 +1484,16 @@ window.StarlightEntities = (function () {
           }
           Audio.levelUp();
           spawnSparkles(state, h.x, h.y, '#ffeb5c', 36, 0.13);
+          if (typeof window !== 'undefined' && window.StarlightCoop && window.StarlightCoop.isHost && window.StarlightCoop.isHost()) {
+            window.StarlightCoop.sendWorldSync({ stageIndex: state.mission.stageIndex, phase: 'victory', targetZoneId: null });
+          }
           if (callbacks.onMissionVictory) callbacks.onMissionVictory(res);
         }
       }
     }
 
     state.owlNpc.bobPhase += simDt * 2.2;
+    updateRemotePlayers(state, simDt);
     updatePet(state, simDt);
     updateMonsters(state, simDt);
     updateBossSystems(state, simDt, { createMonster, hitHero, getChargedMonster });
@@ -1559,6 +1610,7 @@ window.StarlightEntities = (function () {
     if (!state || !state.hero) return true;
     const h = state.hero;
     if (h.bounceArc || h.safeSpawnTimer > 0) return true;
+    if (h.isThinking || (h.thinkingShieldTimer || 0) > 0) return true;
     if (isEncounterHeld(state)) return true;
     if (state.autoRoute || (state.time || 0) < (state.goShieldUntil || 0)) return true;
     if (state.pendingCardDrops && state.pendingCardDrops.length > 0) return true;
@@ -1647,7 +1699,7 @@ window.StarlightEntities = (function () {
           if (m.chargeTimer <= 0) {
             m.chargeState = 'charge';
             m.chargeTimer = 0.85;
-            if (m.isBoss) setBossPose(m, 'atk', 0.85);
+            if (m.isBoss) setBossPose(m, 'atk', 0.85, true);
             spawnDustPuff(state, m.x, m.y, 3, 0.015);
             Audio.swordSwing();
           }
@@ -1769,6 +1821,8 @@ window.StarlightEntities = (function () {
       }
     }
   }
+
+  const applyCoopBossSync = (state, pkt) => applyBossSyncInner(state, pkt, { createMonster });
 
   function hitHero(state, dmg, sourceMonster, opts) {
     const h = state.hero;
@@ -2496,6 +2550,29 @@ window.StarlightEntities = (function () {
             );
           }
 
+          if ((m.sealsTotal || 1) > 1) {
+            const remSeals = Math.max(0, m.sealsTotal - (m.sealsBroken || 0));
+            const gems = '🔮'.repeat(remSeals) + '✨'.repeat(Math.max(0, m.sealsTotal - remSeals));
+            drawClampedPillLabel(
+              ctx,
+              `${gems} ${m.sealsBroken || 0}/${m.sealsTotal} Seals`,
+              info.pos.x,
+              info.pos.y - info.size * (m.isBoss ? 1.12 : 1.22) - info.zPx,
+              {
+                fontSize: Math.max(9.5, Math.round(11 * scale)),
+                fill: '#e6fbff',
+                strokeWidth: 0,
+                bg: 'rgba(26, 68, 122, 0.88)',
+                border: '#7cf5ff',
+                borderWidth: 2 * scale,
+                padX: 7,
+                padY: 3,
+              },
+              placedLabels,
+              labelBounds
+            );
+          }
+
           if (m.isBoss) {
             ctx.save();
             const crownY = info.pos.y - info.size * 0.84 - info.zPx + Math.sin(state.time * 3) * 3 * scale;
@@ -2656,6 +2733,23 @@ window.StarlightEntities = (function () {
         },
       });
     });
+
+    // Remote Co-op Teammates & their Companion Pets (Y-sorted seamlessly!)
+    const remotes = state.remotePlayers ? Object.values(state.remotePlayers) : [];
+    for (let i = 0; i < remotes.length; i++) {
+      const rp = remotes[i];
+      if (!rp) continue;
+      renderList.push({
+        y: rp.y,
+        draw: () => drawRemotePlayerWorld(ctx, state, rp, { drawAnimatedSprite, drawClampedPillLabel, placedLabels, labelBounds, scale }),
+      });
+      if (rp.petX != null) {
+        renderList.push({
+          y: rp.petY + 0.005,
+          draw: () => drawRemotePetWorld(ctx, state, rp, { drawAnimatedSprite, scale }),
+        });
+      }
+    }
 
     // Hero Swordsman
     renderList.push({
@@ -2867,9 +2961,23 @@ window.StarlightEntities = (function () {
     hitHero,
     syncHeroToStorage,
     spawnStageSquad,
+    scaleWaveForCoop,
     getChargedMonster,
     findNearestUnchargedMonster,
     chargeMonsterEncounter,
+    awardTeamAssist,
+    setHeroThinking,
+    syncRemotePlayers,
+    updateRemotePlayers,
+    applyCoopEmote,
+    applyCoopSticker,
+    applyCoopSealBreak,
+    applyCoopTeamCombo,
+    applyCoopSkillRipple,
+    applyCoopBossSync,
+    applyCoopZoneUnlock,
+    applyCoopWorldSync,
+    handleCoopEnded,
     calculateAnswerCoinBonus,
     recordSessionAnswer,
     awardCoins,

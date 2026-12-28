@@ -1690,6 +1690,10 @@
       ctx.restore();
     }
 
+    if (info && (h.isThinking || (h.thinkingShieldTimer || 0) > 0)) {
+      drawThinkingShield(ctx, info.pos.x, info.pos.y - info.size * 0.44 - info.zPx, info.size, scale, state.time, !!h.isThinking);
+    }
+
     // Classic RO Overhead Emote Bubble raised cleanly above hero sprite + equipped hat/horns
     if (info && h.emoteBubble) {
       const hatStyle = shopVis && shopVis.hat && shopVis.hat.style && shopVis.hat.style !== 'none'
@@ -1708,6 +1712,140 @@
     }
   }
 
+  function drawThinkingShield(ctx, cx, cy, size, scale, time, showThoughtBubble) {
+    const pulse = 0.5 + 0.5 * Math.sin(time * 5.2);
+    const r = size * (0.56 + pulse * 0.04);
+    ctx.save();
+    ctx.fillStyle = `rgba(56, 189, 248, ${(0.16 + pulse * 0.08).toFixed(2)})`;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#4c2b1a';
+    ctx.lineWidth = 4.2 * scale;
+    ctx.stroke();
+    ctx.strokeStyle = `rgba(125, 242, 255, ${(0.82 + pulse * 0.18).toFixed(2)})`;
+    ctx.lineWidth = 2.6 * scale;
+    ctx.setLineDash([7 * scale, 4 * scale]);
+    ctx.lineDashOffset = -time * 18 * scale;
+    ctx.stroke();
+    ctx.setLineDash([]);
+    for (let k = 0; k < 3; k++) {
+      const a = time * 2.2 + (k * Math.PI * 2) / 3;
+      ctx.fillStyle = k % 2 === 0 ? '#fff7b2' : '#9ef6ff';
+      ctx.beginPath();
+      ctx.arc(cx + Math.cos(a) * (r + 3 * scale), cy + Math.sin(a) * (r + 3 * scale), 3 * scale, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    if (showThoughtBubble) {
+      const by = cy - r - 15 * scale + Math.sin(time * 4) * 2.5 * scale;
+      ctx.fillStyle = '#f0f9ff';
+      ctx.strokeStyle = '#1e5b8a';
+      ctx.lineWidth = 2.2 * scale;
+      ctx.beginPath();
+      ctx.roundRect(cx - 17 * scale, by - 13 * scale, 34 * scale, 24 * scale, 11 * scale);
+      ctx.fill();
+      ctx.stroke();
+      ctx.font = `${Math.max(12, Math.round(15 * scale))}px sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('💭', cx, by - 0.5 * scale);
+    }
+    ctx.restore();
+  }
+
+  function drawRemotePlayerWorld(ctx, state, rp, helpers) {
+    const World = typeof window !== 'undefined' ? window.StarlightWorld : null;
+    const Assets = typeof window !== 'undefined' ? window.StarlightAssets : null;
+    if (!World || !rp) return;
+    const { drawAnimatedSprite, drawClampedPillLabel, placedLabels, labelBounds, scale } = helpers;
+    const cls = data.getHeroClass(rp.heroClass);
+    const shopVis = typeof window !== 'undefined' && window.StarlightShop && window.StarlightShop.getEquippedVisuals
+      ? window.StarlightShop.getEquippedVisuals(rp.cosmetics || {})
+      : null;
+    const spread = getHeroCosmeticSpread(cls.id, false);
+    const facing = rp.facing < 0 ? -1 : 1;
+    const moving = !!rp.moving;
+    const usingAtk = (rp.atkPoseTimer || 0) > 0;
+    const atkU = usingAtk ? Math.min(1, rp.atkPoseTimer / 0.35) : 0;
+    const lungeX = usingAtk ? facing * ((7 * scale) / Math.max(400, World.camera.mapW || 1600)) * Math.sin(atkU * Math.PI) : 0;
+    const walkBob = !usingAtk && moving ? Math.abs(Math.sin(rp.walkPhase || 0)) * 0.0085 : 0;
+    const rot = usingAtk ? facing * 0.08 * Math.sin(atkU * Math.PI) : (moving ? Math.sin(rp.walkPhase || 0) * 0.065 : 0);
+    const baseKey = rp.heroSprite || cls.sprite || 'hero_swordsman';
+    const atkKey = `${baseKey}_atk`;
+    const spriteKey = usingAtk && Assets && Assets.get(atkKey) ? atkKey : (Assets && Assets.get(baseKey) ? baseKey : 'hero_swordsman');
+    const pos = World.worldToScreen(rp.x + lungeX, rp.y);
+    const drawSize = 76 * scale;
+    const hasCape = !!(shopVis && shopVis.cape && (shopVis.cape.color || shopVis.cape.rainbow));
+    const hasSword = !!(shopVis && shopVis.equipped && shopVis.equipped.sword && shopVis.equipped.sword !== 'default' && shopVis.sword);
+
+    if (shopVis && shopVis.wing && shopVis.wing.style !== 'none') {
+      drawWingLayer(ctx, pos.x, pos.y, drawSize, scale, facing, rot, state.time, moving, shopVis.wing, 'back', spread);
+      drawWingLayer(ctx, pos.x, pos.y, drawSize, scale, facing, rot, state.time, moving, shopVis.wing, 'front', spread);
+    }
+    if (hasCape) drawCapeVisual(ctx, pos.x, pos.y, scale, facing, state.time, moving, shopVis.cape, spread);
+
+    const info = drawAnimatedSprite(ctx, spriteKey, rp.x + lungeX, rp.y, 76, {
+      facing, zHeight: walkBob, rotation: rot, scaleX: usingAtk ? 1.04 : 1, scaleY: 1,
+    });
+    if (!info) return;
+    if (hasCape) drawCapeFrontClasp(ctx, info.pos.x, info.pos.y - info.zPx, info.size, scale, facing, rot, shopVis.cape);
+    if (shopVis && shopVis.armour) drawHeroArmourOverlay(ctx, info.pos.x, info.pos.y - info.zPx, info.size, scale, facing, rot, state.time, shopVis.armour);
+    if (shopVis && shopVis.boots) drawHeroBootsOverlay(ctx, info.pos.x, info.pos.y - info.zPx, info.size, scale, facing, rot, state.time, shopVis.boots);
+    if (!usingAtk && shopVis && shopVis.shield) drawHeroShieldOverlay(ctx, info.pos.x, info.pos.y - info.zPx, info.size, scale, facing, rot, state.time, shopVis.shield, spread);
+    if (!usingAtk && cls.id === 'knight' && hasSword) drawSwordOverlay(ctx, info.pos.x, info.pos.y - info.zPx, info.size, scale, facing, rot, state.time, shopVis.sword);
+    if (shopVis && shopVis.hat && shopVis.hat.style && shopVis.hat.style !== 'none') drawHeroHatOverlay(ctx, info.pos.x, info.pos.y - info.zPx, info.size, scale, facing, rot, state.time, shopVis.hat);
+    if (rp.luckyCard && rp.luckyCard.sprite) {
+      const petSide = (rp.petX != null ? rp.petX : rp.x - facing * 0.04) >= rp.x ? -1 : 1;
+      drawLuckyCharmMedallion(ctx, info.pos.x + petSide * info.size * 0.44, info.pos.y - info.size * 0.78 - info.zPx, scale, state.time, {
+        monster: { name: rp.luckyCard.name, sprite: rp.luckyCard.sprite, isBoss: !!rp.luckyCard.isBoss },
+        shiny: !!rp.luckyCard.shiny,
+      });
+    }
+    if ((rp.shieldTimer || 0) > 0) {
+      ctx.save();
+      ctx.strokeStyle = 'rgba(116, 255, 160, 0.85)';
+      ctx.fillStyle = 'rgba(116, 255, 160, 0.14)';
+      ctx.lineWidth = 2.8 * scale;
+      ctx.beginPath();
+      ctx.arc(info.pos.x, info.pos.y - info.size * 0.42 - info.zPx, info.size * 0.52, 0, Math.PI * 2);
+      ctx.fill(); ctx.stroke();
+      ctx.restore();
+    }
+    if (rp.thinking) drawThinkingShield(ctx, info.pos.x, info.pos.y - info.size * 0.44 - info.zPx, info.size, scale, state.time, true);
+    if (rp.emoteBubble) {
+      const by = Math.max(30, info.pos.y - info.size * (rp.thinking ? 1.66 : 1.44) - info.zPx);
+      drawOverheadEmoteBubble(ctx, info.pos.x, by, scale, rp.emoteBubble, state.time);
+    }
+    if (drawClampedPillLabel) {
+      const tag = `${rp.isHost ? '👑 ' : ''}${rp.name || 'Friend'}`;
+      drawClampedPillLabel(ctx, tag, info.pos.x, info.pos.y + 14 * scale, {
+        fontSize: Math.max(10, Math.round(11 * scale)),
+        fill: '#fff9e6', stroke: '#3f1e08', strokeWidth: 2.2,
+        bg: 'rgba(18, 92, 128, 0.84)', border: '#8ce8ff', borderWidth: 1.8, padX: 7, padY: 2.5, preferDown: true,
+      }, placedLabels, labelBounds);
+    }
+  }
+
+  function drawRemotePetWorld(ctx, state, rp, helpers) {
+    const Assets = typeof window !== 'undefined' ? window.StarlightAssets : null;
+    if (!rp || rp.petX == null) return;
+    const { drawAnimatedSprite, scale } = helpers;
+    const shopVis = typeof window !== 'undefined' && window.StarlightShop && window.StarlightShop.getEquippedVisuals
+      ? window.StarlightShop.getEquippedVisuals(rp.cosmetics || {})
+      : null;
+    const petSpec = shopVis && shopVis.pet ? shopVis.pet : null;
+    const petKey = (petSpec && petSpec.sprite) || 'pet_dragon';
+    const drawKey = Assets && Assets.get(petKey) ? petKey : 'pet_dragon';
+    const zH = 0.022 + Math.sin(rp.petHoverPhase || 0) * 0.008;
+    const info = drawAnimatedSprite(ctx, drawKey, rp.petX, rp.petY, 50 * ((petSpec && petSpec.scale) || 1), {
+      facing: rp.petFacing || 1, zHeight: zH, rotation: Math.sin(rp.petHoverPhase || 0) * 0.08, shadowWidth: 0.26,
+    });
+    const skId = shopVis && shopVis.equipped ? shopVis.equipped.sparky : 'default';
+    if (info && shopVis && shopVis.sparky && shopVis.sparky.auraColor && skId !== 'default') {
+      drawPetAuraOverlay(ctx, info.pos.x, info.pos.y - info.size * 0.44 - info.zPx, info.size, scale, state.time, shopVis.sparky, skId);
+    }
+  }
+
   parts.cosmetics = {
     getHeroCosmeticSpread,
     drawWingLayer,
@@ -1722,6 +1860,9 @@
     drawPetFriendshipOverlay,
     drawOverheadEmoteBubble,
     drawLuckyCharmMedallion,
+    drawThinkingShield,
+    drawRemotePlayerWorld,
+    drawRemotePetWorld,
     drawWalkingHeroSprite,
     drawHeroWorld,
     drawShopPreview,

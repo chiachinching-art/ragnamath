@@ -181,8 +181,8 @@ window.StarlightCoop = (function () {
       case 'thinking': return { type: t, playerId: pid, thinking: !!r.thinking };
       case 'emote': return { type: t, playerId: pid, emoji: ALLOWED_EMOTES.has(r.emoji) ? r.emoji : '⭐' };
       case 'sticker': return { type: t, playerId: pid, stickerId: idStr(r.stickerId, 32) };
-      case 'monster_hit': return { type: t, playerId: pid, monsterUid: idStr(r.monsterUid, 40), monsterType: idStr(r.monsterType, 32), isBoss: !!r.isBoss, totalSeals: int(r.totalSeals, 1, 3, 1), coins: int(r.coins, 0, 100, 0) };
-      case 'seal_break': return { type: t, monsterUid: idStr(r.monsterUid, 40), playerId: pid, broken: int(r.broken, 1, 3, 1), total: int(r.total, 1, 3, 1), defeated: !!r.defeated, teamBreak: !!r.teamBreak, bonusCoins: r.teamBreak ? 5 : 0 };
+      case 'monster_hit': return { type: t, playerId: pid, monsterUid: idStr(r.monsterUid, 40), monsterType: idStr(r.monsterType, 32), isBoss: !!r.isBoss, bossPhase: int(r.bossPhase, 0, 5, 0), totalSeals: int(r.totalSeals, 1, 3, 1), coins: int(r.coins, 0, 100, 0) };
+      case 'seal_break': return { type: t, monsterUid: idStr(r.monsterUid, 40), playerId: pid, bossPhase: int(r.bossPhase, 0, 5, 0), broken: int(r.broken, 1, 3, 1), total: int(r.total, 1, 3, 1), defeated: !!r.defeated, teamBreak: !!r.teamBreak, bonusCoins: r.teamBreak ? 5 : 0 };
       case 'team_combo': return { type: t, playerIds: Array.isArray(r.playerIds) ? r.playerIds.slice(0, MAX_PLAYERS).map((x) => idStr(x)) : [], bonusCoins: 5 };
       case 'zone_unlock': return { type: t, playerId: pid, zoneId: idStr(r.zoneId, 24), stageIndex: int(r.stageIndex, 0, 4, 0) };
       case 'skill_ripple': return { type: t, playerId: pid, kind: ['heal', 'star_guard', 'silk_trap'].includes(r.kind) ? r.kind : 'heal', x: clamp(r.x, 0, 1, 0.5), y: clamp(r.y, 0, 1, 0.5) };
@@ -232,13 +232,14 @@ window.StarlightCoop = (function () {
 
     function processHit(pkt) {
       const now = Date.now(), uid = pkt.monsterUid || 'mob';
+      const sealKey = pkt.isBoss && pkt.bossPhase ? `${uid}_p${pkt.bossPhase}` : uid;
       const total = int(pkt.totalSeals || getCoopSealCount(st.partyConfig.biomeId, pkt.monsterType, pkt.isBoss, st.players.length), 1, 3, 1);
-      let e = st.activeSeals[uid];
-      if (!e || e.defeated) e = (st.activeSeals[uid] = { total, broken: 0, breakers: [], defeated: false });
+      let e = st.activeSeals[sealKey];
+      if (!e || e.defeated) e = (st.activeSeals[sealKey] = { total, broken: 0, breakers: [], defeated: false });
       e.broken = Math.min(e.total, e.broken + 1);
       if (pkt.playerId && e.breakers.indexOf(pkt.playerId) === -1) e.breakers.push(pkt.playerId);
       e.defeated = e.broken >= e.total;
-      const seal = sanitizePacket({ type: 'seal_break', monsterUid: uid, playerId: pkt.playerId, broken: e.broken, total: e.total, defeated: e.defeated, teamBreak: e.defeated && e.breakers.length >= 2 });
+      const seal = sanitizePacket({ type: 'seal_break', monsterUid: uid, playerId: pkt.playerId, bossPhase: pkt.bossPhase || 0, broken: e.broken, total: e.total, defeated: e.defeated, teamBreak: e.defeated && e.breakers.length >= 2 });
       broadcast(seal); emit('seal_break', seal);
       st.recentHits = st.recentHits.filter((h) => now - h.ts <= TEAM_COMBO_WINDOW_MS);
       if (pkt.playerId) st.recentHits.push({ playerId: pkt.playerId, ts: now });
@@ -439,13 +440,15 @@ window.StarlightCoop = (function () {
       setTransport: (t) => { customTransport = t || null; }, resetTransport: () => { customTransport = null; },
       hostRoom, joinRoom, leaveParty, setPartyConfig, startPartyAdventure, refreshLocalProfile,
       setReady, toggleReady: () => setReady(!localReady), setMathPreference, getEffectiveMathConfig, sendPacket,
-      sendHeroState: (h) => !!h && sendPacket({ type: 'hero_state', x: h.x, y: h.y, facing: h.facing, moving: Math.hypot(h.vx || 0, h.vy || 0) > 0.004, atkTimer: h.atkPoseTimer || 0, hpPct: h.maxHp ? h.hp / h.maxHp : 1 }),
+      sendHeroState: (h) => !!h && sendPacket({ type: 'hero_state', x: h.x, y: h.y, facing: h.facing, moving: Math.hypot(h.vx || 0, h.vy || 0) > 0.004, atkTimer: h.attackPoseTimer || h.atkPoseTimer || 0, hpPct: h.maxHp ? h.hp / h.maxHp : 1 }),
       sendThinking: (v) => { const me = st.players.find((p) => p.id === st.localId); if (me) me.thinking = !!v; return sendPacket({ type: 'thinking', thinking: !!v }); },
       sendEmote: (emoji) => sendPacket({ type: 'emote', emoji }),
       sendSticker: (stickerId) => sendPacket({ type: 'sticker', stickerId }),
       sendMonsterHit: (pl) => sendPacket(Object.assign({ type: 'monster_hit' }, pl || {})),
       sendZoneUnlock: (zoneId, stageIndex) => sendPacket({ type: 'zone_unlock', zoneId, stageIndex }),
       sendSkillRipple: (kind, x, y) => sendPacket({ type: 'skill_ripple', kind, x, y }),
+      sendBossSync: (pl) => sendPacket(Object.assign({ type: 'boss_sync' }, pl || {})),
+      sendWorldSync: (pl) => sendPacket(Object.assign({ type: 'world_sync' }, pl || {})),
       subscribe,
       isHost: () => st.role === 'host', isGuest: () => st.role === 'guest',
       isInCoop: () => st.role === 'host' || st.role === 'guest',

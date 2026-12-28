@@ -73,12 +73,15 @@
     if (missing.length > 0) Assets.loadKeys(missing);
   }
 
-  function setBossPose(monster, pose, duration) {
+  function setBossPose(monster, pose, duration, syncToCoop) {
     if (!monster || !monster.isBoss) return;
     const dur = Math.max(0.2, Number(duration) || 0.4);
     monster.poseState = pose === 'skill' ? 'skill' : pose === 'atk' ? 'atk' : 'idle';
     monster.poseTimer = pose === 'idle' ? 0 : Math.max(monster.poseTimer || 0, dur);
     preloadBossPoses(monster);
+    if (syncToCoop && typeof window !== 'undefined' && window.StarlightCoop && window.StarlightCoop.isHost && window.StarlightCoop.isHost() && window.StarlightCoop.sendBossSync) {
+      window.StarlightCoop.sendBossSync({ bossPhase: monster.bossPhase || 1, poseState: monster.poseState, summonedMinions: !!monster.minionsSummoned, hazards: [] });
+    }
   }
 
   function getMonsterDrawSpriteKey(monster) {
@@ -254,6 +257,17 @@
       return created;
     }
 
+    function broadcastBossSync(state, boss, hazards) {
+      const Coop = typeof window !== 'undefined' ? window.StarlightCoop : null;
+      if (!Coop || !Coop.isHost || !Coop.isHost() || !Coop.sendBossSync || !boss) return;
+      Coop.sendBossSync({
+        bossPhase: boss.bossPhase || 1,
+        poseState: boss.poseState || 'idle',
+        summonedMinions: !!boss.minionsSummoned,
+        hazards: (hazards || []).map((hz) => ({ x: hz.x, y: hz.y, r: hz.radius || 0.06, kind: hz.style || 'quake' })),
+      });
+    }
+
     function startBossCounterTurn(state, boss, opts) {
       if (!state || !boss || !boss.alive || !boss.isBoss) return [];
       const h = state.hero;
@@ -286,6 +300,7 @@
       boss.taunt = { text: `⚡ ${firstLbl}! Step clear!`, timer: 2.3 };
       deps.addPopup(state, boss.x, boss.y - 0.1, `⚠️ DODGE ${firstLbl.toUpperCase()}!`, '#ffe066', 1.28);
       if (Audio && Audio.bossWarning) Audio.bossWarning();
+      broadcastBossSync(state, boss, hazards);
       return hazards;
     }
 
@@ -306,11 +321,14 @@
         { dx: -0.072, dy: 0.028 },
         { dx: 0.072, dy: -0.024 },
       ];
-      offsets.forEach((off) => {
+      offsets.forEach((off, idx) => {
         const pt = clampHazardPos(boss.x + off.dx, boss.y + off.dy, boss.x, boss.y);
         const minion = createMonsterFn(helperType, pt.x, pt.y, false);
         minion.isSummonedMinion = true;
         minion.summonedByBossId = boss.id;
+        minion.coopUid = `s${state.mission ? state.mission.stageIndex : 4}_min${idx}`;
+        minion.sealsTotal = 1;
+        minion.sealsBroken = 0;
         minion.engageCooldown = 0.8;
         minion.atkCooldown = 1.6;
         state.monsters.push(minion);
@@ -320,7 +338,277 @@
 
       deps.addPopup(state, boss.x, boss.y - 0.11, '🛡️ MINION GUARD! Clear 2 Helpers!', '#e8a8ff', 1.32);
       state.pendingToast = `🛡️ ${boss.name} summoned 2 helpers! Clear them first to lower Minion Guard!`;
+      broadcastBossSync(state, boss, []);
       return summoned;
+    }
+
+    const SYNC_HAZARD_META = {
+      quake: { icon: '🪨', label: 'Pebble Quake', color: '#f5b841', kind: 'ring' },
+      icicle: { icon: '❄️', label: 'Frost Icicle', color: '#76e8ff', kind: 'circle' },
+      spore: { icon: '🍄', label: 'Bouncy Spore Ring', color: '#d482ff', kind: 'circle' },
+      crystal: { icon: '💎', label: 'Prism Crystal Burst', color: '#c78cff', kind: 'circle' },
+      meteor: { icon: '☄️', label: 'Starfire Meteor', color: '#ff8c38', kind: 'circle' },
+    };
+
+    function applyCoopBossSync(state, pkt, hooks) {
+      const boss = state && state.boss && state.boss.alive ? state.boss : null;
+      if (!boss || !pkt) return false;
+      if (pkt.bossPhase) {
+        boss.bossPhase = Math.max(boss.bossPhase || 1, Math.min(boss.bossMaxPhases || 5, pkt.bossPhase));
+        boss.shieldActive = boss.bossPhase === 1;
+      }
+      if (pkt.summonedMinions && !boss.minionsSummoned && hooks && hooks.createMonster) {
+        summonBossMinions(state, boss, hooks.createMonster);
+      }
+      if (pkt.poseState) setBossPose(boss, pkt.poseState, pkt.poseState === 'skill' ? 1.95 : 0.65);
+      if (Array.isArray(pkt.hazards) && pkt.hazards.length > 0) {
+        if (!Array.isArray(state.hazards)) state.hazards = [];
+        const waveId = nextId();
+        boss.counterTurnTimer = Math.max(boss.counterTurnTimer || 0, 2.5);
+        pkt.hazards.forEach((hSpec) => {
+          const meta = SYNC_HAZARD_META[hSpec.kind] || SYNC_HAZARD_META.quake;
+          state.hazards.push({
+            id: nextId(), waveId, bossId: boss.id, bossName: boss.name || 'Boss',
+            kind: meta.kind, style: hSpec.kind || 'quake', icon: meta.icon, label: meta.label, color: meta.color,
+            x: hSpec.x, y: hSpec.y, radius: hSpec.r || 0.062, delay: 1.6, maxDelay: 1.6,
+            detonated: false, flashTimer: 0, waveResolved: false,
+          });
+        });
+        deps.addPopup(state, boss.x, boss.y - 0.1, `⚠️ DODGE ${((SYNC_HAZARD_META[pkt.hazards[0].kind] || SYNC_HAZARD_META.quake).label).toUpperCase()}!`, '#ffe066', 1.25);
+        if (Audio && Audio.bossWarning) Audio.bossWarning();
+      }
+      return true;
+    }
+
+    const COOP_HEAVY_TYPES = new Set(['snail', 'crystal_golem', 'stone_guardian']);
+    const COOP_EARLY_BIOMES = new Set(['windmill_meadow', 'arctic_pairs']);
+
+    function scaleWaveForCoop(waveTemplate, biomeId, partySize) {
+      const list = Array.isArray(waveTemplate) ? waveTemplate : [];
+      const n = Math.max(1, Math.min(4, Math.round(Number(partySize) || 1)));
+      const scaled = list.map((g) => Object.assign({}, g));
+      if (n <= 1 || scaled.some((g) => g.isBoss)) return scaled;
+      const mates = n - 1;
+      const extra = COOP_EARLY_BIOMES.has(biomeId) ? mates : Math.max(1, Math.min(2, Math.ceil(mates * 0.67)));
+      const targets = scaled.filter((g) => !COOP_HEAVY_TYPES.has(g.type));
+      const pool = targets.length ? targets : scaled;
+      for (let i = 0; i < extra; i++) pool[i % pool.length].count += 1;
+      return scaled;
+    }
+
+    function setHeroThinking(state, active) {
+      if (!state || !state.hero) return;
+      const h = state.hero, on = !!active;
+      if (on) h.isThinking = true;
+      else { if (h.isThinking) h.thinkingShieldTimer = Math.max(h.thinkingShieldTimer || 0, 2.0); h.isThinking = false; }
+      const Coop = typeof window !== 'undefined' ? window.StarlightCoop : null;
+      if (Coop && Coop.isInCoop && Coop.isInCoop() && Coop.sendThinking) Coop.sendThinking(on);
+    }
+
+    function syncRemotePlayers(state, mapOverride) {
+      if (!state) return;
+      const w = typeof window !== 'undefined' ? window : {};
+      const Assets = w.StarlightAssets, Coop = w.StarlightCoop, Shop = w.StarlightShop;
+      const src = mapOverride || (Coop && Coop.getRemotePlayers ? Coop.getRemotePlayers() : {}) || {};
+      if (!state.remotePlayers) state.remotePlayers = {};
+      const keep = new Set(Object.keys(src));
+      Object.keys(state.remotePlayers).forEach((id) => { if (!keep.has(id)) delete state.remotePlayers[id]; });
+      const toLoad = [];
+      const req = (k) => { if (k && k !== 'hero_swordsman' && k !== 'pet_dragon' && Assets && Assets.loadKeys && !Assets.get(k) && !toLoad.includes(k)) toLoad.push(k); };
+      keep.forEach((id) => {
+        const p = src[id]; if (!p) return;
+        const cur = state.remotePlayers[id];
+        const tx = Number.isFinite(p.x) ? p.x : (state.hero ? state.hero.x - 0.04 : 0.5);
+        const ty = Number.isFinite(p.y) ? p.y : (state.hero ? state.hero.y : 0.5);
+        if (!cur) {
+          state.remotePlayers[id] = Object.assign({}, p, {
+            x: tx, y: ty, targetX: tx, targetY: ty, walkPhase: 0, atkPoseTimer: Math.max(0, Number(p.atkTimer) || 0),
+            shieldTimer: 0, emoteBubble: null, petX: tx - 0.04, petY: ty + 0.015, petFacing: p.facing || 1, petHoverPhase: Math.random() * 6,
+          });
+        } else {
+          Object.assign(cur, {
+            name: p.name || cur.name, isHost: !!p.isHost, level: p.level || cur.level, heroClass: p.heroClass || cur.heroClass,
+            heroSprite: p.heroSprite || cur.heroSprite, cosmetics: p.cosmetics || cur.cosmetics,
+            luckyCard: p.luckyCard !== undefined ? p.luckyCard : cur.luckyCard, thinking: !!p.thinking,
+            facing: p.facing < 0 ? -1 : 1, moving: !!p.moving, targetX: tx, targetY: ty, hpPct: p.hpPct != null ? p.hpPct : cur.hpPct,
+          });
+          if (Number(p.atkTimer) > (cur.atkPoseTimer || 0)) cur.atkPoseTimer = Number(p.atkTimer);
+        }
+        const sp = p.heroSprite || data.getHeroClass(p.heroClass).sprite || 'hero_swordsman';
+        req(sp);
+        if (Assets && Assets.loadKeys && !Assets.get(`${sp}_atk`) && !toLoad.includes(`${sp}_atk`)) toLoad.push(`${sp}_atk`);
+        const pid = p.cosmetics && p.cosmetics.pet;
+        if (pid) {
+          const pi = Shop && Shop.getItemById ? Shop.getItemById(pid, 'pet') : null;
+          req((pi && pi.visual && pi.visual.sprite) || pid);
+        }
+        if (p.luckyCard && p.luckyCard.sprite) req(p.luckyCard.sprite);
+      });
+      if (toLoad.length > 0 && Assets && Assets.loadKeys) Assets.loadKeys(toLoad);
+      const pCount = 1 + keep.size;
+      if (Coop && Coop.getCoopSealCount && Array.isArray(state.monsters)) {
+        state.monsters.forEach((m) => {
+          if (!m.alive || (m.sealsTotal || 1) <= 1) return;
+          const cap = Coop.getCoopSealCount(state.biomeId, m.type, m.isBoss, pCount);
+          if (m.sealsTotal > cap) m.sealsTotal = Math.max((m.sealsBroken || 0) + 1, cap);
+        });
+      }
+    }
+
+    function updateRemotePlayers(state, simDt) {
+      if (!state || !state.remotePlayers) return;
+      Object.keys(state.remotePlayers).forEach((id) => {
+        const rp = state.remotePlayers[id]; if (!rp) return;
+        const dx = (rp.targetX != null ? rp.targetX : rp.x) - rp.x;
+        const dy = (rp.targetY != null ? rp.targetY : rp.y) - rp.y;
+        const d = Math.hypot(dx, dy);
+        if (d > 0.35) { rp.x = rp.targetX; rp.y = rp.targetY; }
+        else { const k = Math.min(1, simDt * 12); rp.x += dx * k; rp.y += dy * k; }
+        if (rp.moving || d > 0.004) rp.walkPhase = (rp.walkPhase || 0) + simDt * 8.4;
+        if ((rp.atkPoseTimer || 0) > 0) rp.atkPoseTimer = Math.max(0, rp.atkPoseTimer - simDt);
+        if ((rp.shieldTimer || 0) > 0) rp.shieldTimer = Math.max(0, rp.shieldTimer - simDt);
+        if (rp.emoteBubble) { rp.emoteBubble.timer -= simDt; if (rp.emoteBubble.timer <= 0) rp.emoteBubble = null; }
+        rp.petHoverPhase = (rp.petHoverPhase || 0) + simDt * 2.9;
+        const pgx = rp.x - (rp.facing || 1) * 0.042, pgy = rp.y - 0.015 + Math.sin(rp.petHoverPhase * 0.6) * 0.007;
+        if (rp.petX == null) { rp.petX = pgx; rp.petY = pgy; }
+        const pdx = pgx - rp.petX, pdy = pgy - rp.petY;
+        rp.petX += pdx * Math.min(1, simDt * 6); rp.petY += pdy * Math.min(1, simDt * 6);
+        if (Math.abs(pdx) > 0.004) rp.petFacing = pdx > 0 ? 1 : -1;
+      });
+    }
+
+    function applyCoopEmote(state, pkt) {
+      const rp = state && pkt && state.remotePlayers && state.remotePlayers[pkt.playerId];
+      if (!rp) return false;
+      deps.triggerEntityEmote(state, rp, pkt.emoji || '⭐', 2.6);
+      if (Audio && Audio.petChirp) Audio.petChirp();
+      return true;
+    }
+
+    function applyCoopSticker(state, pkt) {
+      const rp = state && pkt && state.remotePlayers && state.remotePlayers[pkt.playerId];
+      if (!rp) return false;
+      const Shop = typeof window !== 'undefined' ? window.StarlightShop : null;
+      const st = Shop && Shop.getItemById ? Shop.getItemById(pkt.stickerId, 'sticker') : null;
+      deps.triggerEntityEmote(state, rp, (st && st.icon) || '⭐', 2.8, { isSticker: true, stickerName: (st && st.name) || 'Star Sticker' });
+      deps.spawnSparkles(state, rp.x, rp.y - 0.04, '#ffe866', 12, 0.08);
+      if (Audio && Audio.hintChime) Audio.hintChime();
+      return true;
+    }
+
+    function applyCoopSealBreak(state, pkt) {
+      if (!state || !pkt) return false;
+      const m = (state.monsters || []).find((x) => x.alive && (x.coopUid === pkt.monsterUid || (x.isBoss && String(pkt.monsterUid || '').includes('_boss'))));
+      if (!m) return false;
+      m.sealsTotal = Math.max(1, pkt.total || m.sealsTotal || 1);
+      m.sealsBroken = Math.min(m.sealsTotal, pkt.broken || (m.sealsBroken || 0) + 1);
+      m.hitFlash = 0.22; m.hitSquash = 0.28;
+      deps.addBurst(state, m.x, m.y, 'shieldBreak', 0.14);
+      deps.spawnSparkles(state, m.x, m.y, '#7cf5ff', 18, 0.11);
+      if (pkt.teamBreak) {
+        deps.awardCoins(state, pkt.bonusCoins || 5, 'team_break');
+        deps.addPopup(state, state.hero.x, state.hero.y - 0.095, '🤝 TEAM BREAK! +5🪙', '#ffe85c', 1.35);
+        state.pendingToast = '🤝 TEAM BREAK! +5🪙 — Awesome teamwork!';
+        if (Audio && Audio.critFanfare) Audio.critFanfare();
+      }
+      if (!pkt.defeated) {
+        const rem = Math.max(0.15, (m.sealsTotal - m.sealsBroken) / m.sealsTotal);
+        m.hp = Math.max(1, Math.round(m.maxHp * (m.isBoss ? (((m.bossMaxPhases || 3) - (m.bossPhase || 1)) + rem) / (m.bossMaxPhases || 3) : rem)));
+        deps.addPopup(state, m.x, m.y - 0.08, `🔮 SEAL ${m.sealsBroken}/${m.sealsTotal} BROKEN!`, '#8ef5ff', 1.25);
+        if (Audio && Audio.hitPop) Audio.hitPop();
+        return true;
+      }
+      const Coop = typeof window !== 'undefined' ? window.StarlightCoop : null;
+      if (m.isBoss && m.bossPhase < (m.bossMaxPhases || 3)) {
+        deps.advanceBossRound(state, m, { fromCoopSeal: true, skipCounterTurn: !!(Coop && Coop.isGuest && Coop.isGuest()) });
+        return true;
+      }
+      const hc = data.getActiveHeroClass(), cp = data.getEquippedCardPerk(), gs = data.getGearStats();
+      deps.killMonster(state, m, { swordBonus: gs.swordPower || 0, petBonus: Math.max(1, gs.petPower || 1), cardBonus: (cp && cp.finisherCoinBonus) || 0, classBonus: hc.finisherCoinBonus || 0 });
+      return true;
+    }
+
+    function applyCoopTeamCombo(state, pkt) {
+      if (!state || !state.hero) return false;
+      const bonus = (pkt && pkt.bonusCoins) || 5;
+      deps.awardCoins(state, bonus, 'team_combo');
+      deps.spawnSparkles(state, state.hero.x, state.hero.y - 0.02, '#ff82eb', 22, 0.12);
+      deps.addPopup(state, state.hero.x, state.hero.y - 0.11, `🌈 TEAM COMBO! +${bonus}🪙`, '#ff9ef0', 1.38);
+      state.pendingToast = `🌈 TEAM COMBO! +${bonus}🪙 — Party spell sync!`;
+      if (Audio && Audio.critFanfare) Audio.critFanfare();
+      return true;
+    }
+
+    function applyCoopSkillRipple(state, pkt) {
+      if (!state || !state.hero || !pkt) return false;
+      const h = state.hero, rp = state.remotePlayers && state.remotePlayers[pkt.playerId], who = (rp && rp.name) || 'Teammate';
+      const sx = Number.isFinite(pkt.x) ? pkt.x : (rp ? rp.x : h.x), sy = Number.isFinite(pkt.y) ? pkt.y : (rp ? rp.y : h.y);
+      if (pkt.kind === 'heal') {
+        deps.addBurst(state, sx, sy, 'heal', 0.18); deps.spawnSparkles(state, sx, sy, '#70ff8d', 18, 0.11);
+        if (rp) rp.shieldTimer = Math.max(rp.shieldTimer || 0, 4.0);
+        if (dist(h.x, h.y, sx, sy) <= 0.40) {
+          const amt = Math.round(h.maxHp * 0.25);
+          h.hp = Math.min(h.maxHp, h.hp + amt); h.shieldTimer = Math.max(h.shieldTimer || 0, 4.5);
+          deps.addBurst(state, h.x, h.y, 'heal', 0.1); deps.addPopup(state, h.x, h.y - 0.075, `💚 ${who} HEAL +${amt} HP 🛡️`, '#7aff95', 1.2);
+          if (Audio && Audio.skillBlast) Audio.skillBlast('heal');
+        }
+        return true;
+      }
+      if (pkt.kind === 'star_guard') {
+        deps.addBurst(state, sx, sy, 'shieldBreak', 0.18); deps.spawnSparkles(state, sx, sy, '#ffe866', 18, 0.11);
+        if (rp) rp.shieldTimer = Math.max(rp.shieldTimer || 0, 4.5);
+        if (dist(h.x, h.y, sx, sy) <= 0.40) {
+          h.shieldTimer = Math.max(h.shieldTimer || 0, 4.5); h.guardFlash = 0.55;
+          deps.addPopup(state, h.x, h.y - 0.075, `🛡️ ${who} STAR GUARD!`, '#ffe866', 1.2);
+          if (Audio && Audio.hintChime) Audio.hintChime();
+        }
+        return true;
+      }
+      if (pkt.kind === 'silk_trap') {
+        state.classEffects.push({ kind: 'silk_trap', sx, sy, tx: sx, ty: sy, life: 0.72, maxLife: 0.72 });
+        deps.spawnSparkles(state, sx, sy, '#96f2ff', 20, 0.12);
+        (state.monsters || []).forEach((mob) => { if (mob.alive && dist(sx, sy, mob.x, mob.y) <= 0.28) { mob.slowTimer = Math.max(mob.slowTimer || 0, 4.0); mob.stunTimer = Math.max(mob.stunTimer || 0, 0.65); } });
+        deps.addPopup(state, sx, sy - 0.06, `🕸️ ${who} SILK TRAP!`, '#8cf4ff', 1.2);
+        if (Audio && Audio.frostDash) Audio.frostDash();
+        return true;
+      }
+      return false;
+    }
+
+    function applyCoopZoneUnlock(state, pkt) {
+      const Missions = typeof window !== 'undefined' ? window.StarlightMissions : null;
+      if (!state || !state.mission || !pkt || !Missions || !Missions.unlockZoneById) return { event: 'none' };
+      const zEvent = Missions.unlockZoneById(state.mission, pkt.zoneId, pkt.stageIndex);
+      if (zEvent.event !== 'unlock') return zEvent;
+      const rp = state.remotePlayers && state.remotePlayers[pkt.playerId], who = (rp && rp.name) || 'Teammate';
+      state.autoRoute = null;
+      deps.addBurst(state, zEvent.zone.x, zEvent.zone.y, 'strike', zEvent.zone.radius * 1.1);
+      deps.spawnSparkles(state, zEvent.zone.x, zEvent.zone.y, '#ffe857', 22, 0.11);
+      deps.addPopup(state, zEvent.zone.x, zEvent.zone.y - 0.055, `✨ ${who} UNLOCKED SIGNPOST #${zEvent.zone.number}!`, '#ffe95c', 1.32);
+      deps.spawnStageSquad(state, zEvent.zone, zEvent.wave);
+      deps.setEncounterHold(state);
+      state.pendingToast = `✨ ${who} unlocked Stage ${zEvent.stageNumber}/5 at Signpost #${zEvent.zone.number}!`;
+      if (Audio && Audio.critFanfare) Audio.critFanfare();
+      return zEvent;
+    }
+
+    function applyCoopWorldSync(state, pkt) {
+      const Missions = typeof window !== 'undefined' ? window.StarlightMissions : null;
+      if (!state || !state.mission || !pkt || pkt.phase !== 'clue' || !pkt.targetZoneId || !Missions || !Missions.alignTargetZone) return false;
+      if (state.mission.stageIndex === pkt.stageIndex && state.mission.phase === 'clue' && state.mission.targetZoneId !== pkt.targetZoneId) {
+        Missions.alignTargetZone(state.mission, pkt.targetZoneId);
+      }
+      return true;
+    }
+
+    function handleCoopEnded(state) {
+      if (!state) return;
+      state.remotePlayers = {}; state.partySize = 1;
+      (state.monsters || []).forEach((m) => { if (m.alive) { m.sealsTotal = 1; m.sealsBroken = 0; } });
+      deps.syncHeroToStorage(state);
+      if (typeof window !== 'undefined' && window.StarlightStorage && window.StarlightStorage.updateSection) {
+        window.StarlightStorage.updateSection('resume', deps.serializeResume(state));
+      }
     }
 
     function spawnBossKoGhost(state, boss) {
@@ -419,16 +707,17 @@
           }
         }
 
+        const isCoopGuest = !!(typeof window !== 'undefined' && window.StarlightCoop && window.StarlightCoop.isGuest && window.StarlightCoop.isGuest());
         if ((boss.counterTurnTimer || 0) > 0) {
           boss.counterTurnTimer = Math.max(0, boss.counterTurnTimer - simDt);
           if (boss.counterTurnTimer <= 0) {
             boss.periodicSkillTimer = 5.5;
             // Maps 3–5: at start of Round 2 (right after Round 1's counter-turn), summon 2 helpers!
-            if (boss.bossPhase === 2 && !boss.minionsSummoned && BOSS_MINION_BY_BIOME[state.biomeId] && hooks && hooks.createMonster) {
+            if (!isCoopGuest && boss.bossPhase === 2 && !boss.minionsSummoned && BOSS_MINION_BY_BIOME[state.biomeId] && hooks && hooks.createMonster) {
               summonBossMinions(state, boss, hooks.createMonster);
             }
           }
-        } else if (canTriggerPeriodicBossSkill(state, boss)) {
+        } else if (!isCoopGuest && canTriggerPeriodicBossSkill(state, boss)) {
           boss.periodicSkillTimer = (boss.periodicSkillTimer != null ? boss.periodicSkillTimer : 5.5) - simDt;
           if (boss.periodicSkillTimer <= 0) {
             boss.periodicSkillTimer = 5.5;
@@ -587,6 +876,19 @@
       launchBossSignatureAttack,
       startBossCounterTurn,
       summonBossMinions,
+      applyCoopBossSync,
+      scaleWaveForCoop,
+      setHeroThinking,
+      syncRemotePlayers,
+      updateRemotePlayers,
+      applyCoopEmote,
+      applyCoopSticker,
+      applyCoopSealBreak,
+      applyCoopTeamCombo,
+      applyCoopSkillRipple,
+      applyCoopZoneUnlock,
+      applyCoopWorldSync,
+      handleCoopEnded,
       spawnBossKoGhost,
       updateBossSystems,
       drawBossHazards,

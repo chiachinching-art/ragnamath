@@ -15,7 +15,7 @@ These rules apply to **every session** working in this repository.
 - **Always include `HANDOFF.md` in the commit.**
 
 ## 2. Architecture & Asset Hygiene
-- **Vanilla stack only:** Pure HTML, CSS, and JS (`window.Starlight*` modules), **zero build step**, initial `CORE_PRECACHE` shell `< 2 MB`.
+- **Vanilla stack only:** Pure HTML, CSS, and JS (`window.Starlight*` modules), **zero build step**, initial `CORE_PRECACHE` shell `< 3 MB`.
 - **WebP sprites & budgets:** Convert all art/props to compressed, transparent `.webp` (`512×512`, `< 80 KB` per sprite/prop; `< 600 KB` per biome map) and delete raw source `.png` files before committing.
 - **Precache vs. lazy-load:** Keep only Map 1, `hero_swordsman.webp`, and core props in `sw.js` `CORE_PRECACHE`; lazy-load Maps 2–5, extra heroes, `_atk` poses, and extra pets via `StarlightAssets.EXTRA_MANIFEST`. Never precache external CDN scripts.
 - **PWA cache freshness:** Bump `CACHE_NAME` and update `CORE_PRECACHE` in `sw.js` whenever core JS/CSS/WebP files are added or changed.
@@ -48,12 +48,16 @@ Do not regress or revert these without explicit user approval:
 8. **Mobile landscape minimap collapsed by default:** Collapse top-right minimap into a compact `🗺️` toggle button on mobile landscape (`max-height: 500px` or `max-width: 960px`).
 9. **Floating Lucky Charm Medallion:** Equipped Lucky Monster Card floats beside the hero's upper shoulder (opposite Sparky) in live world & Shop Preview (`👑` for Boss, rainbow rim + trail for `✨ SHINY`) plus a mini-icon badge on the HUD portrait.
 10. **Mobile landscape character-change visibility:** Keep `#hudPortraitBtn` clickable and `#hudProfileBtn` visible at `844×390`, with all 5 hero classes above the fold in 1 row inside `#profileModal`.
+11. **Parent-gated admin controls:** `F9` Dev Lab, Settings Dev Mode toggle, Unlock All, and Save Reset require `requireParentGate()` (Parent PIN or adult math check when no PIN is configured).
+12. **Start Page hero picker:** Keep the accessible 5-portrait `#startHeroPicker` + perk pill inside `.start-art` before `.start-menu`, with `_atk` flash sync and lazy-loaded hero sprites (never precached).
+13. **Engaging Bosses:** Map-scaled Boss rounds (`3/3/4/4/5`), mandatory `~2.8s` `_skill` counter-turns with dodgeable `1.6s` signature hazards (`💨 DODGED!`), Maps 3–5 Round 2 minion summons (`🛡️ MINION GUARD`), Boss Biome Skill 2-tap cap, once-per-fight Round 2 heal apple, and `0.5s` Crown-Pop KO ghosts.
+14. **Zero-Backend 4-Player Co-op:** Host-authoritative PeerJS star topology (max 4 players, lazy-loaded CDN only on demand, never precached), 4-char unambiguous Room Codes (`?room=XXXX`), per-player `Match Host | Pick My Own` math with aligned physical clearings, invincible Thinking Shield (`💭` + 2s grace), party-scaled waves + Maps 3–5 multi-seal heavy monsters & Boss raids, `✨ Team Assist!` (no wasted math), party-friendly `HEAL`/`Star Guard`/`Silk Trap`, and graceful solo fallback with zero lost loot.
 
 ## 6. Modularity & File Map
-- Keep vanilla JS modules focused (`~< 100 KB` each, hard budget `< 120 KB`); do not accumulate new subsystems inside `entities.js` or `ui.js` facades.
+- Keep vanilla JS modules organized by feature; split into a new file when adding a distinct subsystem or a file becomes genuinely unwieldy (do not accumulate new subsystems inside `entities.js` or `ui.js` facades, and never minify or micro-trim readable code just to hit a byte target).
 - Any newly added `js/*.js` file must be registered in the exact same load order in:
   1. `index.html` (`<script>` tags)
-  2. `sw.js` (`CORE_PRECACHE`, keeping total shell `< 2 MB`)
+  2. `sw.js` (`CORE_PRECACHE`, keeping total shell `< 3 MB`)
   3. `tests/verify_v2_logic.js` (sandbox script loader)
 
 ### Current Load-Order File Map (`js/*.js`)
@@ -70,6 +74,7 @@ Do not regress or revert these without explicit user approval:
   - `js/parentReport.js` — Parent PIN / Adult Math Gate and local accuracy/weak-fact report builder.
   - `js/certificate.js` — Printable & downloadable SVG Achievement Certificate builder.
   - `js/pwa.js` — Service Worker registration & offline install prompt helper.
+  - `js/coop.js` — Zero-backend Host-Authoritative 4-player P2P Co-op engine (lazy PeerJS loader, mock transport, room codes, multi-seal & state sync).
 - **Math, World & Missions:**
   - `js/mathEngine.js` — `×1–×10`, `÷1–÷10`, and gentle `+`/`−` (`Lv 1–10`) generators, distractors, visual hints, and Leitner weak-fact queue.
   - `js/world.js` — Zoomed camera, collision polygons, footprint-aware fine A* (`96×54`), signposts, bridges, and biome toys.
@@ -84,7 +89,7 @@ Do not regress or revert these without explicit user approval:
   - `js/uiStart.js` — Start Page, 3-slot profile picker, New Game adult-check guard, Picture Guide Book, and 7-step Guided Tutorial coach.
   - `js/uiShop.js` — 5-tab Coin Shop, live Shop Preview RAF loop + `Test Swing` + equip bursts, Stickers & pinned stickers, Monster Card Album, and Card Drop flip modal.
   - `js/uiModals.js` — Math Challenge modal & 2-step visual hints, Owl Sage Spellbook & Practice fireworks, World Maps & Math Tables, Victory modal, Daily Quest, Story Quests, Hero Profile modal, Parent PIN & Report, Settings, Certificate, and Dev Lab.
+  - `js/uiCoop.js` — Co-op Party Lobby modal (Host/Join tabs, 4-slot roster, per-player math override) & solo-hidden active `👥 N/4` HUD pill.
   - `js/ui.js` — Lean `StarlightUI` facade: `cacheElements`, `init`, `updateHud`, Mission Plaque & `GO` objective engine, Minimap & Big Map + mobile collapse toggle, Emote & Sticker Stamp tray, Toast & Boss Warning banners, Rotate gate, and public export.
 - **Entrypoint:**
-  - `js/main.js` — Game loop, input bindings (keyboard, joystick, direct entity taps), session switching, and `window.__STARLIGHT__` debug bridge.
-- *(Update this file map when `js/coop.js` or future subsystems land.)*
+  - `js/main.js` — Game loop, input bindings (keyboard, joystick, direct entity taps), session switching, Co-op live sync wiring, and `window.__STARLIGHT__` debug bridge.

@@ -1075,30 +1075,30 @@ window.StarlightShop = (function () {
     return buyItem('pet_treat_starlight', 'treat', gameState);
   }
 
-  function getEquippedVisuals() {
-    const st = getShopState();
-    const capeItem = getItem('cape', st.equipped.cape) || getItem('cape', 'default');
-    const wingItem = getItem('wing', st.equipped.wing) || getItem('wing', 'default');
-    const swordItem = getItem('sword', st.equipped.sword) || getItem('sword', 'default');
-    const hatItem = getItem('hat', st.equipped.hat) || getItem('hat', 'default');
-    const petItem = getItem('pet', st.equipped.pet) || getItem('pet', 'pet_dragon');
-    const sparkyItem = getItem('sparky', st.equipped.sparky) || getItem('sparky', 'default');
-    const shieldItem = getItem('shield', st.equipped.shield) || getItem('shield', 'default');
-    const bootsItem = getItem('boots', st.equipped.boots) || getItem('boots', 'default');
-    const armourItem = getItem('armour', st.equipped.armour) || getItem('armour', 'default');
+  function getEquippedVisuals(equippedOverride) {
+    const eq = (equippedOverride && typeof equippedOverride === 'object') ? equippedOverride : getShopState().equipped;
+    const capeItem = getItem('cape', eq.cape) || getItem('cape', 'default');
+    const wingItem = getItem('wing', eq.wing) || getItem('wing', 'default');
+    const swordItem = getItem('sword', eq.sword) || getItem('sword', 'default');
+    const hatItem = getItem('hat', eq.hat) || getItem('hat', 'default');
+    const petItem = getItem('pet', eq.pet) || getItem('pet', 'pet_dragon');
+    const sparkyItem = getItem('sparky', eq.sparky) || getItem('sparky', 'default');
+    const shieldItem = getItem('shield', eq.shield) || getItem('shield', 'default');
+    const bootsItem = getItem('boots', eq.boots) || getItem('boots', 'default');
+    const armourItem = getItem('armour', eq.armour) || getItem('armour', 'default');
     return {
       cape: capeItem ? capeItem.visual : null,
       wing: wingItem ? wingItem.visual : null,
       sword: swordItem ? swordItem.visual : null,
       hat: hatItem ? hatItem.visual : null,
       pet: petItem ? Object.assign({ id: petItem.id, name: petItem.name, shortName: petItem.shortName || petItem.name }, petItem.visual) : null,
-      petFriendship: getPetFriendship(st.equipped.pet || 'pet_dragon'),
+      petFriendship: equippedOverride ? null : getPetFriendship(eq.pet || 'pet_dragon'),
       sparky: sparkyItem ? sparkyItem.visual : null,
       shield: shieldItem ? Object.assign({ id: shieldItem.id, name: shieldItem.name, tier: shieldItem.tier || 0 }, shieldItem.visual) : null,
       boots: bootsItem ? Object.assign({ id: bootsItem.id, name: bootsItem.name, tier: bootsItem.tier || 0 }, bootsItem.visual) : null,
       armour: armourItem ? Object.assign({ id: armourItem.id, name: armourItem.name, tier: armourItem.tier || 0 }, armourItem.visual) : null,
-      gear: getGearStats(),
-      equipped: st.equipped,
+      gear: equippedOverride ? null : getGearStats(),
+      equipped: eq,
     };
   }
 

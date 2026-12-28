@@ -1,1165 +1,1064 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <meta name="apple-mobile-web-app-capable" content="yes" />
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <meta name="mobile-web-app-capable" content="yes" />
-  <meta name="theme-color" content="#6b3e1f" />
-  <title>Starlight Meadows — Windmill Meadow</title>
-  <link rel="manifest" href="manifest.json" />
-  <link rel="apple-touch-icon" sizes="192x192" href="./assets/icon-192.png" />
-  <link rel="icon" type="image/png" sizes="192x192" href="./assets/icon-192.png" />
-  <link rel="icon" type="image/webp" href="./assets/hero_swordsman.webp" />
-  <link rel="stylesheet" href="css/style.css" />
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+<meta name="mobile-web-app-capable" content="yes" />
+<meta name="theme-color" content="#6b3e1f" />
+<title>Starlight Meadows — Windmill Meadow</title>
+<link rel="manifest" href="manifest.json" />
+<link rel="apple-touch-icon" sizes="192x192" href="./assets/icon-192.png" />
+<link rel="icon" type="image/png" sizes="192x192" href="./assets/icon-192.png" />
+<link rel="icon" type="image/webp" href="./assets/hero_swordsman.webp" />
+<link rel="stylesheet" href="css/style.css" />
 </head>
 <body>
-  <div id="gameContainer">
-    <!-- Main 60fps Action RPG Canvas -->
-    <canvas id="gameCanvas" aria-label="Starlight Meadows Game World"></canvas>
-
-    <!-- Loading Screen Overlay -->
-    <div id="loadingOverlay" class="overlay-backdrop">
-      <div class="wood-panel loading-card">
-        <div class="loading-emblem">✦</div>
-        <h1 class="game-title">Starlight Meadows</h1>
-        <p class="game-subtitle">Windmill Meadow · Guided Multiplier Adventure</p>
-        <div class="loading-bar-track">
-          <div id="loadingBarFill" class="loading-bar-fill"></div>
-        </div>
-        <p id="loadingStatus" class="loading-status">Summoning heroes &amp; meadows…</p>
-      </div>
-    </div>
-
-    <!-- Landscape-only gate: portrait HUD is intentionally unsupported -->
-    <div id="rotateOverlay" class="rotate-overlay" role="dialog" aria-modal="true" aria-labelledby="rotateTitle">
-      <div class="wood-panel rotate-card">
-        <div class="rotate-icon" aria-hidden="true">📱↻</div>
-        <h2 id="rotateTitle">Rotate to Landscape!</h2>
-        <p>Starlight Meadows is landscape-only so the map, hero and buttons stay big and clear. Turn your phone or tablet sideways to continue — your progress is paused safely.</p>
-      </div>
-    </div>
-
-
-    <!-- Start Page: shown before entering the world; game stays paused behind it -->
-    <section id="startPage" class="start-page" role="dialog" aria-modal="true" aria-labelledby="startTitle">
-      <div class="start-art">
-        <div class="start-art-scene" aria-hidden="true">
-          <img id="startHeroArt" class="start-hero-art" src="./assets/hero_swordsman.webp" alt="" />
-          <img class="start-pet-art" src="./assets/pet_dragon.webp" alt="" />
-          <img class="start-owl-art" src="./assets/npc_owl.webp" alt="" />
-          <img class="start-monster-art" src="./assets/monster_acorn.webp" alt="" />
-          <div class="start-sparkles">✦ ✧ ⭐ ✦</div>
-        </div>
-        <div id="startHeroPicker" class="start-hero-picker" role="group" aria-label="Choose your hero class">
-          <div id="startHeroPickerRow" class="start-hero-picker-row"></div>
-          <div id="startHeroPickerInfo" class="start-hero-picker-info" aria-live="polite"></div>
-        </div>
-      </div>
-      <div class="start-menu wood-panel">
-        <p class="start-eyebrow">A math RPG adventure</p>
-        <h1 id="startTitle" class="start-title">Starlight<br />Meadows</h1>
-        <div id="startSummary" class="start-summary" aria-live="polite">Loading your adventure…</div>
-        <div id="startPinnedStickers" class="start-pinned-stickers hidden" aria-label="Pinned Hero Stickers"></div>
-
-        <div class="start-profile-label">👧👦 Who is playing?</div>
-        <div id="startProfileGrid" class="start-profile-grid" role="group" aria-label="Choose player profile"></div>
-
-        <div class="start-actions">
-          <div class="start-primary-row">
-            <button id="startContinueBtn" class="glossy-btn btn-green start-continue" type="button">▶ Continue Adventure</button>
-            <button id="startCoopBtn" class="glossy-btn btn-purple start-coop-btn" type="button" title="Play with up to 4 friends using a Room Code">👥 Co-op</button>
-          </div>
-          <button id="startNewGameBtn" class="glossy-btn btn-orange" type="button">🌱 New Game</button>
-          <button id="startHowBtn" class="glossy-btn btn-blue" type="button">🦉 Picture Guide</button>
-          <button id="startParentBtn" class="glossy-btn btn-blue" type="button">👨‍👩‍👧 Parent</button>
-          <button id="startSettingsBtn" class="glossy-btn btn-orange" type="button">⚙️ Settings</button>
-        </div>
-        <p class="start-safe-note">🔒 Progress stays on this device. New Game asks a grown-up first.</p>
-      </div>
-
-      <div id="startHowPanel" class="start-subpanel wood-panel hidden" role="dialog" aria-modal="true" aria-labelledby="startHowTitle">
-        <button id="startHowCloseBtn" class="modal-close-btn" type="button" aria-label="Close Picture Guide Book">✕</button>
-        <h2 id="startHowTitle">🦉 Picture Guide Book</h2>
-        <p class="guide-intro">Tap a picture to go straight there!</p>
-        <div class="guide-grid" role="group" aria-label="Picture Guide Book">
-          <button class="guide-card" type="button" data-guide-action="quest">
-            <img src="./assets/hero_swordsman.webp" alt="" />
-            <span class="guide-card-title">➡️ GO! Quest</span>
-            <span class="guide-card-text">Tap GO and your hero walks to the quest.</span>
-          </button>
-          <button class="guide-card" type="button" data-guide-action="battle">
-            <img src="./assets/monster_acorn.webp" alt="" />
-            <span class="guide-card-title">⚔️ Battle &amp; Hint</span>
-            <span class="guide-card-text">Solve, then tap HIT. 💡 Hint is always safe.</span>
-          </button>
-          <button class="guide-card" type="button" data-guide-action="map">
-            <img src="./assets/map_windmill_meadow.webp" alt="" />
-            <span class="guide-card-title">🗺️ Minimap</span>
-            <span class="guide-card-text">Tap the little map, then tap a place to walk there.</span>
-          </button>
-          <button class="guide-card" type="button" data-guide-action="book">
-            <img src="./assets/npc_owl.webp" alt="" />
-            <span class="guide-card-title">📖 Learn with Owl</span>
-            <span class="guide-card-text">Fact tricks and gentle practice.</span>
-          </button>
-          <button class="guide-card" type="button" data-guide-action="shop">
-            <img src="./assets/prop_chest_open.webp" alt="" />
-            <span class="guide-card-title">🪙 Coin Shop</span>
-            <span class="guide-card-text">Fast answers earn extra coins for gear.</span>
-          </button>
-          <button class="guide-card" type="button" data-guide-action="cards">
-            <img src="./assets/monster_turnip.webp" alt="" />
-            <span class="guide-card-title">🃏 Monster Cards</span>
-            <span class="guide-card-text">Cards sometimes drop. See your Album!</span>
-          </button>
-          <button class="guide-card" type="button" data-guide-action="daily">
-            <img src="./assets/pet_dragon.webp" alt="" />
-            <span class="guide-card-title">⭐ Daily Stars</span>
-            <span class="guide-card-text">Solve 1, 3, then 5 spells for star treats.</span>
-          </button>
-          <button class="guide-card" type="button" data-guide-action="story">
-            <img src="./assets/pet_owl_chick.webp" alt="" />
-            <span class="guide-card-title">📜 Owl &amp; Sparky</span>
-            <span class="guide-card-text">Short story quests with friendly rewards.</span>
-          </button>
-        </div>
-        <button id="startHowDoneBtn" class="glossy-btn btn-green" type="button">Got it — Play!</button>
-      </div>
-
-      <div id="startNewPanel" class="start-subpanel wood-panel hidden" role="dialog" aria-modal="true" aria-labelledby="startNewTitle">
-        <h2 id="startNewTitle">🌱 Start a New Game?</h2>
-        <p id="startNewWarning" class="start-new-warning">A grown-up must confirm first.</p>
-        <p id="startAdultPrompt" class="parent-adult-prompt">Adult Check</p>
-        <input id="startAdultInput" class="parent-pin-input" type="password" inputmode="numeric" maxlength="6" placeholder="Grown-up answer" autocomplete="off" aria-label="Grown-up confirmation answer" />
-        <p id="startNewError" class="save-status-text is-error" aria-live="polite"></p>
-        <div class="start-new-actions">
-          <button id="startNewCancelBtn" class="glossy-btn btn-blue" type="button">Keep My Game</button>
-          <button id="startNewConfirmBtn" class="glossy-btn btn-orange" type="button">Erase &amp; Start New</button>
-        </div>
-      </div>
-    </section>
-
-    <!-- In-Game HUD Layer -->
-    <div id="hudLayer" class="hud-layer">
-      <!-- Top-Left: Hero Portrait, Level, HP/MP/XP, Coins & Session Selector Pill -->
-      <div class="hud-top-left">
-        <div class="hero-card wood-frame">
-          <button id="hudPortraitBtn" class="hero-portrait-wrap hero-portrait-btn" type="button" title="Hero Profile &amp; Change Character" aria-label="Hero Profile and Change Character">
-            <img id="hudHeroPortrait" class="hero-portrait" src="./assets/hero_swordsman.webp" alt="Hero Swordsman" />
-            <span id="hudLevelBadge" class="level-badge">Lv 1</span>
-            <span id="hudLuckyCardBadge" class="hud-lucky-card-badge hidden" title="Equipped Lucky Monster Card"><img id="hudLuckyCardImg" alt="" /></span>
-          </button>
-          <div class="hero-bars">
-            <div class="hero-name-row">
-              <button id="hudProfileBtn" class="hero-name hero-profile-btn" type="button" title="Hero Profile &amp; Kid Slots">⚔️ Star Knight</button>
-              <button id="hudSessionPill" class="mode-pill" type="button" title="Switch World Map &amp; Math Table">🌻 Meadow · ×1 ▾</button>
-            </div>
-            <div class="stat-bar hp-bar">
-              <div id="hpBarFill" class="stat-bar-fill" style="width: 100%"></div>
-              <span id="hpBarText" class="stat-bar-text">HP 120 / 120</span>
-            </div>
-            <div class="stat-bar mp-bar">
-              <div id="mpBarFill" class="stat-bar-fill" style="width: 100%"></div>
-              <span id="mpBarText" class="stat-bar-text">MP 100 / 100</span>
-            </div>
-            <div class="xp-bar-track" title="Experience">
-              <div id="xpBarFill" class="xp-bar-fill" style="width: 0%"></div>
-            </div>
-          </div>
-        </div>
-        <div class="currency-row">
-          <button id="shopBtn" class="currency-pill wood-pill hud-pill-btn" type="button" title="Coin Shop — Capes, Swords, Sparky &amp; Stickers (P)">
-            <span class="currency-icon">🪙</span>
-            <span id="hudCoins">0</span>
-            <span class="pill-shop-tag">🛍️</span>
-            <span id="shopAffordableBadge" class="shop-affordable-badge hidden" aria-label="New gear affordable">!</span>
-          </button>
-          <div class="currency-pill wood-pill" title="Star Cards in your wallet (total collected — different from Monster Album cards)">
-            <span class="currency-icon">⭐</span>
-            <span id="hudStars">0</span>
-          </div>
-          <button id="albumBtn" class="currency-pill wood-pill hud-pill-btn" type="button" title="Monster Card Album — different cards found (C)">
-            <span class="currency-icon">🃏</span>
-            <span id="hudAlbumCount">–/– found</span>
-          </button>
-          <button id="dailyBtn" class="currency-pill wood-pill hud-pill-btn daily-pill-btn" type="button" title="Daily Quest &amp; Gentle Streak (J)">
-            <span class="currency-icon">🎯</span>
-            <span id="hudDailyCount">0/6</span>
-          </button>
-          <button id="hudGearPill" class="currency-pill wood-pill hud-pill-btn hud-gear-pill hidden" type="button" title="Active Equipment Boosts — Open Coin Shop (P)"></button>
-        </div>
-      </div>
-
-      <!-- Top-Center: Guided Mission Clue Plaque, Stage Pips, Fever Combo & Boss Bar -->
-      <div class="hud-top-center">
-        <div id="missionPlaque" class="mission-plaque wood-frame">
-          <div class="mission-top-row">
-            <span id="missionSessionTitle" class="mission-session-title">🪞 ×1 Mirror Meadow</span>
-            <div id="missionStagePips" class="mission-stage-pips" aria-label="Mission Stage Progress">
-              <span class="stage-pip active">1</span>
-              <span class="stage-pip">2</span>
-              <span class="stage-pip">3</span>
-              <span class="stage-pip">4</span>
-              <span class="stage-pip">👑</span>
-            </div>
-            <div id="feverBanner" class="fever-pill" data-level="0" title="Fever Combo — answer 3 spells in a row for double coins">
-              <span id="feverText">★ 0/3</span>
-            </div>
-          </div>
-          <div class="mission-clue-row">
-            <span id="missionClueText" class="mission-clue-text">⚔️ Clear Zone #1 Squad!</span>
-          </div>
-          <div class="quest-go-row">
-            <button id="clueHintBtn" class="clue-hint-btn hidden" type="button" title="Show Owl Sage Visual Hint (H)">💡 HINT</button>
-            <button id="questGoBtn" class="quest-go-btn" type="button" title="Walk to your quest">➡️ GO!</button>
-            <button id="storyQuestBtn" class="story-quest-btn" type="button" title="Owl &amp; Sparky story quests">📜 STORY<span id="storyQuestBadge" class="story-quest-badge hidden">!</span></button>
-          </div>
-        <div id="feverTimerTrack" class="fever-timer-track hidden">
-            <div id="feverTimerFill" class="fever-timer-fill"></div>
-          </div>
-        </div>
-
-        <div id="bossHud" class="boss-hud wood-frame hidden">
-          <div class="boss-header">
-            <span class="boss-crown">👑</span>
-            <span id="bossName" class="boss-name">Elder Pebble-Shell (Boss)</span>
-            <span id="bossShieldTag" class="boss-shield-tag">🛡️ MATH SHIELD</span>
-          </div>
-          <div class="boss-hp-track">
-            <div id="bossHpFill" class="boss-hp-fill" style="width: 100%"></div>
-            <span id="bossHpText" class="stat-bar-text">290 / 290</span>
-          </div>
-        </div>
-      </div>
-
-      <!-- Top-Right: SESSIONS + BOOK + Settings + Sound + Numbered Minimap -->
-      <div class="hud-top-right">
-        <div class="utility-buttons">
-          <button id="sessionsBtn" class="wood-action-btn sessions-btn" type="button" title="Choose World Map &amp; Math Table (×1–×10)">
-            <span>🗺️</span>
-            <span>MAPS</span>
-          </button>
-          <button id="bookBtn" class="wood-action-btn book-btn" type="button" title="Quick Facts Spellbook (B)">
-            <img class="btn-owl-mini" src="./assets/npc_owl.webp" alt="" />
-            <span>BOOK</span>
-          </button>
-          <button id="minimapToggleBtn" class="wood-icon-btn minimap-toggle-btn" type="button" title="Toggle Minimap Preview (M for Big Map)" aria-expanded="false" aria-label="Toggle Minimap">🗺️</button>
-          <button id="settingsBtn" class="wood-icon-btn" type="button" title="Settings">⚙️</button>
-          <button id="bgmBtn" class="wood-icon-btn" type="button" title="Toggle Background Music">🎵</button>
-          <button id="muteBtn" class="wood-icon-btn" type="button" title="Toggle All Sound">🔊</button>
-          <button id="fullscreenBtn" class="wood-icon-btn" type="button" title="Toggle Fullscreen">⛶</button>
-        </div>
-        <button id="hudCoopPill" class="wood-action-btn coop-hud-pill hidden" type="button" title="Co-op Party Status &amp; Room Code">
-          <span>👥</span>
-          <span id="hudCoopCount">1/4</span>
-        </button>
-        <button id="minimapBtn" class="minimap-frame" type="button" title="Tap to Expand World Map (M)">
-          <canvas id="minimapCanvas" width="448" height="252"></canvas>
-          <span id="minimapLabel" class="minimap-label">🗺️ Meadow · 🔍</span>
-        </button>
-        <button id="devToolsBtn" class="wood-action-btn dev-hud-btn hidden" type="button" title="Developer &amp; Test Lab (F9)">
-          <span>🛠️</span>
-          <span>DEV LAB (F9)</span>
-        </button>
-      </div>
-
-      <!-- Toast Banner -->
-      <div id="toastBanner" class="toast-banner hidden"></div>
-
-      <!-- Dramatic Stage 5 Boss Approaching Warning Banner (non-blocking) -->
-      <div id="bossWarningBanner" class="boss-warning-banner hidden" role="status" aria-live="polite"></div>
-
-      <!-- Guided tutorial: minimap, hint, learn, shop, cards (skip/replay) -->
-      <div id="tutorialCoachBanner" class="tutorial-coach-banner hidden" role="status" aria-live="polite">
-        <span id="tutorialCoachText" class="tutorial-coach-text">🦉 Step 1/7: Tap anywhere on the ground (or use WASD / Joystick) to walk to a critter!</span>
-        <button id="tutorialCoachNextBtn" class="tutorial-coach-btn" type="button">Next ▶</button>
-        <button id="tutorialCoachDismissBtn" class="tutorial-coach-btn tutorial-skip-btn" type="button">Skip</button>
-      </div>
-
-      <!-- Bottom-Left: Virtual Joystick & Control Hint -->
-      <div id="joystickZone" class="joystick-zone" aria-label="Movement Joystick">
-        <div id="joystickBase" class="joystick-base">
-          <div id="joystickKnob" class="joystick-knob"></div>
-        </div>
-      </div>
-      <!-- Compact Toggleable RO Overhead Emotes (Co-op Ready, Zero-Clutter Mobile Landscape) -->
-      <div id="emoteDock" class="emote-dock" aria-label="Hero Emotes">
-        <button id="emoteToggleBtn" class="emote-toggle-btn" type="button" aria-expanded="false" aria-controls="emoteTray" aria-label="Show Hero Emotes" title="Show Hero Emotes">😊</button>
-        <div id="emoteTray" class="emote-tray hidden" role="toolbar" aria-label="Choose an emote">
-          <button type="button" class="emote-pick-btn" data-emote="❤️" aria-label="Heart emote">❤️</button>
-          <button type="button" class="emote-pick-btn" data-emote="⭐" aria-label="Star emote">⭐</button>
-          <button type="button" class="emote-pick-btn" data-emote="👍" aria-label="Thumbs up emote">👍</button>
-          <button type="button" class="emote-pick-btn" data-emote="🎉" aria-label="Celebrate emote">🎉</button>
-          <button type="button" class="emote-pick-btn" data-emote="💧" aria-label="Sweatdrop emote">💧</button>
-          <button type="button" id="emoteStickerBtn" class="emote-pick-btn emote-sticker-btn" data-sticker-stamp="true" aria-label="Stamp active sticker" title="Stamp your active sticker overhead!">⭐</button>
-        </div>
-      </div>
-      <div class="controls-hint" id="controlsHint">
-        Joystick / WASD / GO · Space / HIT! · Q Skill · 2 Heal · P Shop · B Book · M Map
-      </div>
-
-      <!-- Bottom-Right: Map-Unlocked Action Skills + Friendly HEAL + Giant Manual HIT / FINISHER -->
-      <div class="skills-cluster" id="skillsCluster">
-        <div class="action-skills-rack" id="actionSkillsRack" aria-label="Map-Unlocked Action Skills">
-          <button id="skillFrostBtn" class="skill-orb skill-action skill-frost locked" type="button" data-action-skill="frost_dash" title="Frost Dash (Key: 3) — Unlocks at Map 2">
-            <span class="skill-key">3</span>
-            <span class="skill-emoji">❄️</span>
-            <span class="skill-name">FROST</span>
-            <span class="skill-sub">Map 2</span>
-            <div class="skill-cd-mask" id="cdFrost"></div>
-            <div class="skill-lock-mask">🔒 M2</div>
-          </button>
-          <button id="skillSpinBtn" class="skill-orb skill-action skill-spin locked" type="button" data-action-skill="star_whirlwind" title="Star Whirlwind (Key: 4) — Unlocks at Map 3">
-            <span class="skill-key">4</span>
-            <span class="skill-emoji">🌪️</span>
-            <span class="skill-name">SPIN</span>
-            <span class="skill-sub">Map 3</span>
-            <div class="skill-cd-mask" id="cdSpin"></div>
-            <div class="skill-lock-mask">🔒 M3</div>
-          </button>
-          <button id="skillBeamBtn" class="skill-orb skill-action skill-beam locked" type="button" data-action-skill="prism_beam" title="Prism Beam (Key: 5) — Unlocks at Map 4">
-            <span class="skill-key">5</span>
-            <span class="skill-emoji">💎</span>
-            <span class="skill-name">BEAM</span>
-            <span class="skill-sub">Map 4</span>
-            <div class="skill-cd-mask" id="cdBeam"></div>
-            <div class="skill-lock-mask">🔒 M4</div>
-          </button>
-          <button id="skillMeteorBtn" class="skill-orb skill-action skill-meteor locked" type="button" data-action-skill="dragon_meteor" title="Dragon Meteor (Key: 6) — Unlocks at Map 5">
-            <span class="skill-key">6</span>
-            <span class="skill-emoji">☄️</span>
-            <span class="skill-name">METEOR</span>
-            <span class="skill-sub">Map 5</span>
-            <div class="skill-cd-mask" id="cdMeteor"></div>
-            <div class="skill-lock-mask">🔒 M5</div>
-          </button>
-        </div>
-        <div class="core-skills-row">
-          <button id="skillClassBtn" class="skill-orb skill-class" type="button" data-skill="class_skill" title="Star Guard (Key: Q) — Brief golden shield + light counter-burst">
-            <span class="skill-key">Q</span>
-            <span class="skill-emoji" id="classSkillEmoji">🛡️</span>
-            <span class="skill-name" id="classSkillName">GUARD</span>
-            <span class="skill-sub" id="classSkillSub">Ready!</span>
-            <div class="skill-cd-mask" id="cdClass"></div>
-          </button>
-          <button id="skillHealBtn" class="skill-orb skill-heal" type="button" data-skill="heal">
-            <span class="skill-key">2</span>
-            <span class="skill-emoji">✚</span>
-            <span class="skill-name">HEAL</span>
-            <span class="skill-sub">+40%</span>
-            <div class="skill-cd-mask" id="cdHeal"></div>
-          </button>
-          <button id="hitActionBtn" class="skill-orb skill-hit-main" type="button">
-            <span class="skill-key" id="hitBtnBadge">SPACE</span>
-            <span class="skill-emoji" id="hitBtnEmoji">⚔️</span>
-            <span class="skill-name" id="hitBtnLabel">HIT!</span>
-            <span class="skill-sub" id="hitBtnSub">Meet Critter</span>
-          </button>
-        </div>
-      </div>
-
-      <!-- Bottom-Center: Floating Visual Hint Card (works standalone for Owl Sage clues OR above Math Bar!) -->
-      <div id="mathOverlayStack" class="math-overlay-stack hidden">
-        <!-- Cream-Parchment Visual Hint Card -->
-        <div id="hintCard" class="parchment-card hint-card hidden" role="region" aria-label="Visual Math Hint">
-          <div class="hint-owl-col">
-            <img class="hint-owl-img" src="./assets/npc_owl.webp" alt="Owl Wizard Sage" />
-          </div>
-          <div class="hint-body">
-            <div id="hintOwlBanner" class="hint-owl-banner hidden"></div>
-            <div class="hint-header">
-              <span id="hintRuleTitle" class="hint-rule-title">🪞 ×1 Mirror!</span>
-              <span id="hintRuleSubtitle" class="hint-rule-subtitle">Same number!</span>
-            </div>
-            <div id="hintVisual" class="hint-visual"></div>
-            <div id="hintFooterText" class="hint-footer-text"></div>
-          </div>
-          <button id="closeHintBtn" class="parchment-close-btn" type="button" aria-label="Hide hint">✕</button>
-        </div>
-
-        <!-- Wooden Bullet-Time Math Skill Bar -->
-        <div id="mathBar" class="wood-frame math-bar hidden" role="dialog" aria-label="Math Skill Challenge">
-          <div class="math-bar-top">
-            <div id="mathSkillBadge" class="math-skill-badge badge-strike">✦ STAR STRIKE</div>
-            <div class="math-prompt-wrap">
-              <div id="mathPromptText" class="math-prompt-text">1 × 4 = ?</div>
-              <button id="voiceSpeakBtn" class="voice-speak-btn" type="button" title="Read question aloud (V)">
-                🗣️
-              </button>
-              <button id="fiftyFiftyBtn" class="wand-5050-btn hidden" type="button" title="Use 50/50 Star Wand to hide 1 wrong choice">
-                <span>🪄 50/50</span>
-                <span id="fiftyFiftyCount">0</span>
-              </button>
-              <button id="hintToggleBtn" class="hint-bulb-btn" type="button" title="Show Visual Hint (H)">
-                <span>💡</span>
-                <span>HINT</span>
-              </button>
-            </div>
-            <button id="cancelMathBtn" class="math-cancel-btn" type="button" title="Pause battle and walk away (Esc)" aria-label="Pause battle and walk away">✕ Pause</button>
-          </div>
-
-          <div class="speed-crit-row">
-            <div class="speed-crit-track">
-              <div id="speedCritFill" class="speed-crit-fill" style="width: 100%"></div>
-            </div>
-            <span id="speedCritLabel" class="speed-crit-label">⚡ SPEED CRIT 1.6×</span>
-          </div>
-
-          <div id="mathSubHintLine" class="math-subhint-line hidden"></div>
-          <div id="mathFeedbackLine" class="math-feedback-line hidden"></div>
-
-          <div class="math-answers-row" id="mathAnswersRow">
-            <button class="answer-btn ans-orange" data-idx="0" type="button">
-              <span class="ans-key">1</span>
-              <span class="ans-val">4</span>
-            </button>
-            <button class="answer-btn ans-green" data-idx="1" type="button">
-              <span class="ans-key">2</span>
-              <span class="ans-val">5</span>
-            </button>
-            <button class="answer-btn ans-blue" data-idx="2" type="button">
-              <span class="ans-key">3</span>
-              <span class="ans-val">3</span>
-            </button>
-            <button class="answer-btn ans-purple" data-idx="3" type="button">
-              <span class="ans-key">4</span>
-              <span class="ans-val">6</span>
-            </button>
-          </div>
-        </div>
-      </div>
-    </div>
-
-    <!-- Monster Card Drop Reveal -->
-    <div id="cardDropModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Monster Card Collected">
-      <div class="wood-panel card-drop-shell">
-        <div class="card-drop-sparkles" aria-hidden="true">✦ ⭐ ✧ 🃏 ✦</div>
-        <h2 id="cardDropTitle">New Monster Card!</h2>
-        <div id="cardDropCard" class="card-drop-card">
-          <div class="card-drop-card-inner">
-            <div class="card-drop-card-face card-drop-card-back" aria-hidden="true">🃏<span>Starlight<br />Meadows</span></div>
-            <div class="card-drop-card-face card-drop-card-front">
-              <img id="cardDropImg" src="./assets/monster_acorn.webp" alt="Monster card" />
-              <div id="cardDropName" class="card-drop-name">Acorn Rascal</div>
-              <div id="cardDropTag" class="card-drop-tag">NEW CARD!</div>
-            </div>
-          </div>
-        </div>
-        <p id="cardDropText" class="card-drop-text">Added to your Album!</p>
-        <div class="card-drop-actions">
-          <button id="cardDropAlbumBtn" class="glossy-btn btn-blue" type="button">🃏 View Album</button>
-          <button id="cardDropDoneBtn" class="glossy-btn btn-green" type="button">Continue ▶</button>
-        </div>
-      </div>
-    </div>
-
-    <!-- Bonus Chest Reward Modal -->
-    <div id="chestRewardModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Bonus Chest Reward">
-      <div class="wood-panel chest-reward-card">
-        <div class="chest-reward-icon" aria-hidden="true">🧰✨</div>
-        <h2>Treasure Unlocked!</h2>
-        <p id="chestRewardText" class="chest-reward-text">You found treasure!</p>
-        <button id="chestRewardDoneBtn" class="glossy-btn btn-green" type="button">Collect &amp; Continue</button>
-      </div>
-    </div>
-
-    <!-- Stage Clear Summary Modal (Stages 1–4) -->
-    <div id="stageSummaryModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Stage Clear Summary">
-      <div class="wood-panel stage-summary-card">
-        <div class="stage-summary-badge" id="stageSummaryBadge">🎉 STAGE 1/5 CLEAR!</div>
-        <h2 class="stage-summary-title" id="stageSummaryTitle">Awesome Job, Hero!</h2>
-        <div class="stage-summary-stats" id="stageSummaryStats"></div>
-        <div class="stage-summary-clue" id="stageSummaryClue">🧭 Next Clue: Walk to Signpost</div>
-        <div class="stage-summary-actions">
-          <button id="stageSummaryGoBtn" class="glossy-btn btn-green" type="button">➡️ GO to Next Clue!</button>
-          <button id="stageSummaryExploreBtn" class="glossy-btn btn-blue" type="button">Keep Exploring</button>
-        </div>
-      </div>
-    </div>
-
-    <!-- 10-Session Multiplier Campaign Selector Modal -->
-    <div id="sessionsModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Multiplier Sessions">
-      <div class="wood-panel sessions-shell">
-        <button id="closeSessionsBtn" class="modal-close-btn" type="button" aria-label="Close Sessions">✕</button>
-        <div class="sessions-header">
-          <div>
-            <h2 class="sessions-title">🗺️ World Maps &amp; Math Tables</h2>
-            <p class="sessions-subtitle">Step 1: Pick a World Map (1–5) · Step 2: Pick a Math Quest (×, ÷, + or −)!</p>
-          </div>
-          <div class="sessions-header-actions">
-            <button id="sessionsCoopBtn" class="glossy-btn btn-purple btn-small" type="button">👥 Co-op</button>
-            <label class="unlock-all-pill">
-              <input type="checkbox" id="unlockAllToggle" />
-              <span>🔓 Unlock All</span>
-            </label>
-          </div>
-        </div>
-        <div id="biomeSelectorRow" class="biome-selector-row" aria-label="Choose World Biome"></div>
-        <div id="sessionsModeTabs" class="sessions-mode-tabs" role="tablist" aria-label="Choose Math Mode">
-          <button type="button" class="sessions-mode-tab active" data-quest-tab="muldiv" role="tab" aria-selected="true">✖️ Multiply &amp; Divide (× / ÷)</button>
-          <button type="button" class="sessions-mode-tab" data-quest-tab="add" role="tab" aria-selected="false">➕ Addition (+)</button>
-          <button type="button" class="sessions-mode-tab" data-quest-tab="sub" role="tab" aria-selected="false">➖ Subtraction (−)</button>
-        </div>
-        <div id="sessionsConfirmBar" class="sessions-confirm-bar hidden" role="alert">
-          <span id="sessionsConfirmText" class="sessions-confirm-text"></span>
-          <div class="sessions-confirm-actions">
-            <button id="sessionsConfirmGoBtn" class="glossy-btn btn-green btn-small" type="button">Switch &amp; Start Fresh</button>
-            <button id="sessionsConfirmCancelBtn" class="glossy-btn btn-blue btn-small" type="button">Keep Run</button>
-          </div>
-        </div>
-        <div id="sessionsGrid" class="sessions-grid"></div>
-      </div>
-    </div>
-
-    <!-- Mission Complete Celebration Modal -->
-    <div id="victoryModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Mission Complete">
-      <div class="wood-panel victory-shell">
-        <div class="victory-stars" id="victoryStars">★★★</div>
-        <h2 class="victory-title" id="victoryTitle">×1 Mirror Meadow Complete!</h2>
-        <p class="victory-subtitle" id="victorySubtitle">You followed every clue in order and defeated the Session Boss!</p>
-        <div id="victoryFactsList" class="victory-facts-list"></div>
-        <div id="victorySummaryGrid" class="victory-summary-grid" aria-label="Session rewards summary"></div>
-        <div class="victory-rewards" id="victoryRewards">🪙 80 Gold · ⭐ 4 Star Cards</div>
-        <div id="victoryGearGoal" class="victory-gear-goal"></div>
-        <div class="victory-pet-evolution" id="victoryPetEvolution"></div>
-        <div class="victory-actions">
-          <button id="victoryShopBtn" class="glossy-btn btn-orange" type="button">🛍️ Shop</button>
-          <button id="victoryAlbumBtn" class="glossy-btn btn-blue" type="button">🃏 Album</button>
-          <button id="victoryNextBtn" class="glossy-btn btn-green" type="button">NEXT MAP: ❄️ Arctic Pairs (×2) ▶</button>
-        </div>
-        <div class="victory-secondary-actions">
-          <button id="victoryReplayBtn" class="glossy-btn btn-orange btn-small" type="button">Replay Map</button>
-          <button id="victoryMapBtn" class="glossy-btn btn-blue btn-small" type="button">All Maps</button>
-        </div>
-      </div>
-    </div>
-
-    <!-- Illustrated Quick Facts Spellbook Modal -->
-    <div id="spellbookModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Quick Facts Spellbook">
-      <div class="spellbook-shell">
-        <button id="closeSpellbookBtn" class="modal-close-btn" type="button" aria-label="Close Spellbook">✕</button>
-        <div class="spellbook-header">
-          <div class="spellbook-owl-wrap">
-            <img class="spellbook-owl-img" src="./assets/npc_owl.webp" alt="Owl Wizard Sage" />
-          </div>
-          <div class="spellbook-title-col">
-            <h2 class="spellbook-title">Owl Sage's Quick Facts Spellbook</h2>
-            <div class="owl-speech-bubble" id="owlSpeechBubble">
-              “Multiplication is repeated addition! Pick any spell below to see its secret trick or practice for gold coins!”
-            </div>
-          </div>
-          <button id="spellbookPracticeAllBtn" class="glossy-btn btn-orange practice-hero-btn" type="button">
-            PRACTICE! ▶
-          </button>
-        </div>
-
-        <div id="weakFactsBanner" class="weak-facts-banner hidden">
-          <div class="wf-left">
-            <span class="wf-title">🌟 Practice Boost — Tricky Facts Queue:</span>
-            <div id="weakFactsChips" class="wf-chips"></div>
-          </div>
-          <button id="practiceWeakBtn" class="glossy-btn btn-green btn-small" type="button">Practice These! ▶</button>
-        </div>
-
-        <div class="spellbook-tabs">
-          <button class="book-tab active" data-tab="quick" type="button">⚡ Quick Facts (×0,1,2,3,5,10)</button>
-          <button class="book-tab" data-tab="master" type="button">👑 Master Tables (×4,6–9, +/−)</button>
-        </div>
-
-        <div id="spellbookGrid" class="spellbook-grid"></div>
-
-        <div id="practicePanel" class="practice-panel hidden">
-          <div class="practice-top-bar">
-            <button id="practiceBackBtn" class="wood-mini-btn" type="button">← Back to Spells</button>
-            <div class="practice-progress-wrap">
-              <span id="practiceRuleBadge" class="practice-rule-badge">×1 Mirror</span>
-              <span id="practiceStepText" class="practice-step-text">Question 1 / 5</span>
-              <div id="practiceStarsTrack" class="practice-stars-track" aria-label="Practice progress stars">☆☆☆☆☆</div>
-            </div>
-            <div class="practice-reward-pill">🪙 <span id="practiceCoinsEarned">0</span>/5</div>
-          </div>
-
-          <div id="practiceQuestionCard" class="practice-question-card">
-            <div class="practice-owl-row">
-              <img id="practiceOwlMascot" class="practice-owl-mascot" src="./assets/npc_owl.webp" alt="Owl Sage" />
-              <div id="practiceOwlCheer" class="practice-owl-cheer">🦉 Solve 5 spells to win +5 🪙 coins &amp; fireworks!</div>
-            </div>
-            <div class="practice-prompt-row">
-              <span id="practicePromptText" class="practice-prompt-text">1 × 4 = ?</span>
-              <button id="practiceVoiceBtn" class="voice-speak-btn" type="button" title="Read question aloud">🗣️</button>
-              <button id="practiceFiftyFiftyBtn" class="wand-5050-btn hidden" type="button" title="Use 50/50 Star Wand">
-                <span>🪄</span>
-                <span id="practiceFiftyFiftyCount">0</span>
-              </button>
-              <button id="practiceHintBtn" class="hint-bulb-btn" type="button">💡 HINT</button>
-            </div>
-            <div id="practiceHintBox" class="practice-hint-box hidden">
-              <div id="practiceHintTitle" class="hint-rule-title"></div>
-              <div id="practiceHintVisual" class="hint-visual"></div>
-              <div id="practiceHintFooter" class="hint-footer-text"></div>
-            </div>
-            <div id="practiceFeedback" class="practice-feedback"></div>
-            <div id="practiceAnswers" class="math-answers-row">
-              <button class="answer-btn ans-orange" data-pidx="0" type="button"><span class="ans-val">4</span></button>
-              <button class="answer-btn ans-green" data-pidx="1" type="button"><span class="ans-val">5</span></button>
-              <button class="answer-btn ans-blue" data-pidx="2" type="button"><span class="ans-val">3</span></button>
-              <button class="answer-btn ans-purple" data-pidx="3" type="button"><span class="ans-val">6</span></button>
-            </div>
-          </div>
-
-          <div id="practiceSummary" class="practice-summary hidden">
-            <canvas id="practiceFireworksCanvas" class="practice-fireworks-canvas" width="560" height="230"></canvas>
-            <div class="practice-summary-content">
-              <div class="summary-stars" id="summaryStars">★★★★★</div>
-              <h3 id="summaryHeadline">🎆 5/5 Practice Complete!</h3>
-              <p id="summaryDetail">You solved all 5 spells and earned +5 gold coins!</p>
-              <div class="summary-actions">
-                <button id="practiceAgainBtn" class="glossy-btn btn-green" type="button">Practice 5 More ▶</button>
-                <button id="practiceDoneBtn" class="glossy-btn btn-blue" type="button">Back to Adventure</button>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
-
-    <!-- Monster Card Album Modal -->
-    <div id="albumModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Monster Card Album">
-      <div class="wood-panel album-shell">
-        <button id="closeAlbumBtn" class="modal-close-btn" type="button" aria-label="Close Album">✕</button>
-        <div class="album-header">
-          <div>
-            <h2 class="sessions-title">🃏 Monster Card &amp; Sticker Album</h2>
-            <p class="sessions-subtitle">Unlock coloured monster cards, complete all 10 stickers, and print your Achievement Certificate!</p>
-          </div>
-          <div class="album-header-actions">
-            <div id="albumSummaryPill" class="album-summary-pill">0 / 20 Cards · ✨ 0 Shiny</div>
-            <button id="openCertificateBtn" class="glossy-btn btn-orange btn-small" type="button">🏅 Certificate</button>
-          </div>
-        </div>
-        <div id="albumEquippedBar" class="album-equipped-bar"></div>
-        <div id="albumFilterTabs" class="album-filter-tabs"></div>
-        <div id="albumGrid" class="album-grid"></div>
-      </div>
-    </div>
-
-    <!-- Printable Achievement Certificate Modal -->
-    <div id="certificateModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Printable Achievement Certificate">
-      <div class="wood-panel cert-shell">
-        <button id="closeCertificateBtn" class="modal-close-btn no-print" type="button" aria-label="Close Certificate">✕</button>
-        <div class="cert-controls no-print">
-          <label class="cert-name-label">
-            <span>Hero Name:</span>
-            <input id="certNameInput" class="cert-name-input" type="text" maxlength="28" placeholder="Star Knight" />
-          </label>
-          <div class="cert-btn-group">
-            <button id="printCertBtn" class="glossy-btn btn-green btn-small" type="button">🖨️ Print</button>
-            <button id="downloadCertBtn" class="glossy-btn btn-blue btn-small" type="button">⬇️ Save .svg</button>
-          </div>
-        </div>
-        <div id="certPrintableArea" class="cert-paper">
-          <div class="cert-inner-border">
-            <div class="cert-kicker">✦ STARLIGHT MEADOWS MATH ADVENTURE ✦</div>
-            <h2 class="cert-heading">Certificate of Achievement</h2>
-            <p class="cert-presented">Proudly presented to</p>
-            <div id="certHeroNameDisplay" class="cert-hero-name">Star Knight</div>
-            <div id="certRankDisplay" class="cert-rank">Rank: Starlight Meadow Knight</div>
-            <div id="certStatsRibbon" class="cert-stats-ribbon"></div>
-            <div id="certTablesLine" class="cert-tables-line"></div>
-            <div class="cert-signatures">
-              <div><span id="certDateDisplay" class="cert-sig-val"></span><span class="cert-sig-lbl">Date</span></div>
-              <div><span class="cert-sig-val">🦉 Owl Sage &amp; 🐉 Sparky</span><span class="cert-sig-lbl">Starlight Meadows</span></div>
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
-
-    <!-- Coin Shop Modal -->
-    <div id="shopModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Starlight Coin Shop">
-      <div class="wood-panel shop-shell">
-        <button id="closeShopBtn" class="modal-close-btn" type="button" aria-label="Close Shop">✕</button>
-        <div class="album-header">
-          <div>
-            <h2 class="sessions-title">🛍️ Starlight Coin Shop</h2>
-            <p class="sessions-subtitle">Fight monsters, earn coins, buy stronger gear for the next map — plus capes, pets &amp; stickers!</p>
-          </div>
-          <div id="shopBalancePill" class="album-summary-pill">🪙 0 Gold · 🪄 0 Wands</div>
-        </div>
-        <div class="shop-preview-banner">
-          <div class="shop-preview-stage">
-            <canvas id="shopPreviewCanvas" width="320" height="148"></canvas>
-            <button id="shopTestSwingBtn" class="glossy-btn btn-orange btn-tiny shop-swing-btn" type="button">⚔️ Test Swing!</button>
-          </div>
-          <div id="shopLoadoutBar" class="shop-loadout-bar"></div>
-        </div>
-        <div id="shopCategoryTabs" class="album-filter-tabs">
-          <button class="album-tab-btn active" data-shop-group="gear" type="button">⚔️ Battle Gear</button>
-          <button class="album-tab-btn" data-shop-group="style" type="button">✨ Hero Style</button>
-          <button class="album-tab-btn" data-shop-group="pets" type="button">🐾 Pets</button>
-          <button class="album-tab-btn" data-shop-group="sticker" type="button">⭐ Stickers</button>
-          <button class="album-tab-btn" data-shop-group="consumable" type="button">🪄 Helpers</button>
-        </div>
-        <div id="shopSubFilterRow" class="shop-subfilter-row"></div>
-        <div id="shopGrid" class="shop-grid"></div>
-        <div id="shopStickersTray" class="shop-stickers-tray hidden"></div>
-      </div>
-    </div>
-
-    <!-- Daily Quest & Gentle Streak Modal -->
-    <div id="dailyModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Daily Quest">
-      <div class="wood-panel daily-shell">
-        <button id="closeDailyBtn" class="modal-close-btn" type="button" aria-label="Close Daily Quest">✕</button>
-        <div class="album-header">
-          <div>
-            <h2 id="dailyQuestTitle" class="sessions-title">🎯 Daily Quest</h2>
-            <p id="dailyQuestDesc" class="sessions-subtitle">Solve spells, earn ⭐ at 1, 3 and 5, then claim the big prize at 6!</p>
-          </div>
-          <div id="dailyStreakPill" class="album-summary-pill">🔥 0-Day Streak · 🛡️ Grace Day</div>
-        </div>
-        <div class="daily-progress-card">
-          <div class="daily-progress-top">
-            <span id="dailyProgressLabel" class="daily-progress-label">Today's Progress: 0 / 6 spells</span>
-            <span id="dailyGraceHint" class="daily-grace-hint">🛡️ Missing 1 day never breaks your streak!</span>
-          </div>
-          <div class="daily-bar-track">
-            <div id="dailyBarFill" class="daily-bar-fill" style="width: 0%"></div>
-          </div>
-          <div class="daily-stars-title">⭐ Daily Stars — solve 1, 3, then 5 spells!</div>
-          <div id="dailyStarsRow" class="daily-stars-row" role="group" aria-label="Daily stars"></div>
-        </div>
-        <div class="daily-reward-section">
-          <h3 class="settings-heading">🎁 Choose Your Reward Goal:</h3>
-          <div id="dailyRewardsGrid" class="daily-rewards-grid"></div>
-        </div>
-        <div class="daily-footer">
-          <button id="claimDailyBtn" class="glossy-btn btn-green" type="button" disabled>Solve 6 Spells to Claim!</button>
-        </div>
-      </div>
-    </div>
-
-
-    <!-- Owl & Sparky Story Quests Modal -->
-    <div id="storyModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Owl and Sparky Story Quests">
-      <div class="wood-panel story-shell">
-        <button id="closeStoryBtn" class="modal-close-btn" type="button" aria-label="Close Story Quests">✕</button>
-        <div class="album-header">
-          <div>
-            <h2 class="sessions-title">📜 Owl &amp; Sparky</h2>
-            <p class="sessions-subtitle">Short story quests — play, help your friends, claim treats!</p>
-          </div>
-          <div id="storyProgressPill" class="album-summary-pill">0/6 done</div>
-        </div>
-        <div id="storyQuestList" class="story-quest-list"></div>
-        <div class="daily-footer">
-          <button id="claimStoryBtn" class="glossy-btn btn-green" type="button" disabled>Keep Playing!</button>
-        </div>
-      </div>
-    </div>
-
-    <!-- Expanded Full-Screen World Map Modal (Tap Minimap or Press M) -->
-    <div id="bigMapModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Full World Map">
-      <div class="wood-panel big-map-shell">
-        <button id="closeBigMapBtn" class="modal-close-btn" type="button" aria-label="Close World Map">✕</button>
-        <div class="big-map-header">
-          <h2 id="bigMapTitle" class="sessions-title">🗺️ Windmill Meadow — World Map</h2>
-          <p id="bigMapClueLine" class="sessions-subtitle">🧭 Tap ANY spot or signpost on the map to auto-walk there! Blue = Active · Green ✓ = Cleared</p>
-        </div>
-        <div class="big-map-canvas-wrap">
-          <canvas id="bigMapCanvas" width="960" height="540"></canvas>
-        </div>
-        <div class="big-map-legend">
-          <span>⭐ You</span>
-          <span>🔵 Active Zone</span>
-          <span>🟢 Cleared</span>
-          <span>🟤 Signpost</span>
-          <span>🟠 Bounce / Slide</span>
-          <span>🟡 Bonus Chest</span>
-        </div>
-      </div>
-    </div>
-
-    <!-- Hero Profile & Local Kid Slots Modal -->
-    <div id="profileModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Hero Profile">
-      <div class="wood-panel profile-shell">
-        <button id="closeProfileBtn" class="modal-close-btn" type="button" aria-label="Close Profile">✕</button>
-        <div class="album-header">
-          <div>
-            <h2 class="sessions-title">🪪 Hero Profile &amp; Players</h2>
-            <p class="sessions-subtitle">Pick your hero name, badge, or switch between 3 local player slots on this device!</p>
-          </div>
-        </div>
-        <h3 class="settings-heading profile-class-heading" style="margin:6px 0 6px">🌟 Hero Class (Free to Switch Anytime!)</h3>
-        <div id="profileClassGrid" class="profile-class-grid" role="group" aria-label="Choose Hero Class"></div>
-        <div class="profile-edit-card">
-          <label class="cert-name-label" style="width:100%">
-            <span>Hero Name:</span>
-            <input id="profileNameInput" class="cert-name-input" type="text" maxlength="28" placeholder="Star Knight" />
-          </label>
-          <div class="profile-avatar-row" id="profileAvatarRow" aria-label="Choose Hero Badge">
-            <button type="button" class="profile-avatar-btn" data-avatar="⚔️">⚔️</button>
-            <button type="button" class="profile-avatar-btn" data-avatar="🌟">🌟</button>
-            <button type="button" class="profile-avatar-btn" data-avatar="🐉">🐉</button>
-            <button type="button" class="profile-avatar-btn" data-avatar="🦄">🦄</button>
-            <button type="button" class="profile-avatar-btn" data-avatar="🦊">🦊</button>
-            <button type="button" class="profile-avatar-btn" data-avatar="🦉">🦉</button>
-            <button type="button" class="profile-avatar-btn" data-avatar="👑">👑</button>
-            <button type="button" class="profile-avatar-btn" data-avatar="🚀">🚀</button>
-          </div>
-          <div id="profileLuckyCardBadge" class="profile-lucky-card-badge"></div>
-          <div id="profilePinnedStickers" class="profile-pinned-stickers"></div>
-        </div>
-        <h3 class="settings-heading" style="margin:10px 0 6px">👧👦 Local Player Slots (100% Private on Device)</h3>
-        <div id="profileSlotsGrid" class="profile-slots-grid"></div>
-        <div class="settings-footer" style="margin-top:12px">
-          <button id="openGuideBtn" class="glossy-btn btn-blue btn-small" type="button">🦉 Picture Guide</button>
-          <button id="replayTutorialBtn" class="glossy-btn btn-blue btn-small" type="button">🦉 Replay Guided Tour</button>
-          <button id="saveProfileDoneBtn" class="glossy-btn btn-green" type="button">Save &amp; Play!</button>
-        </div>
-      </div>
-    </div>
-
-    <!-- Settings Modal -->
-    <div id="settingsModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Adventure Settings">
-      <div class="wood-panel settings-shell">
-        <button id="closeSettingsBtn" class="modal-close-btn" type="button" aria-label="Close Settings">✕</button>
-        <h2 class="settings-title">⚙️ Adventure Settings</h2>
-
-        <div class="settings-section settings-toggles">
-          <label class="toggle-row">
-            <span>🔊 Sound Effects</span>
-            <input type="checkbox" id="settingsSoundToggle" checked />
-          </label>
-          <label class="toggle-row">
-            <span>🎵 Cozy Biome Music (BGM)</span>
-            <input type="checkbox" id="settingsBgmToggle" checked />
-          </label>
-          <label class="toggle-row" id="settingsVoiceRow">
-            <span id="settingsVoiceLabel">🗣️ Voice Read-Aloud (EN)</span>
-            <input type="checkbox" id="settingsVoiceToggle" />
-          </label>
-          <label class="toggle-row">
-            <span>🗺️ Calibration Debug Overlay (Key: F8)</span>
-            <input type="checkbox" id="settingsDebugToggle" />
-          </label>
-          <label class="toggle-row">
-            <span>🔓 Unlock All Multiplier Sessions (×1–×10)</span>
-            <input type="checkbox" id="settingsUnlockAllToggle" />
-          </label>
-          <label class="toggle-row dev-toggle-row">
-            <span>🛠️ Developer &amp; Test Mode (HUD Button &amp; Key: F9)</span>
-            <input type="checkbox" id="settingsDevModeToggle" />
-          </label>
-          <div id="settingsDevOpenWrap" class="backup-btn-row hidden" style="margin-top:6px">
-            <button id="openDevPanelFromSettingsBtn" class="glossy-btn btn-orange btn-small" type="button">🛠️ Open Developer &amp; Test Lab</button>
-          </div>
-        </div>
-
-        <div class="settings-section settings-backup">
-          <h3 class="settings-heading">💾 Save Backup &amp; Transfer (v2)</h3>
-          <div class="backup-btn-row">
-            <button id="exportSaveFileBtn" class="glossy-btn btn-blue btn-small" type="button">⬇️ Download .json</button>
-            <button id="importSaveFileBtn" class="glossy-btn btn-blue btn-small" type="button">⬆️ Load .json</button>
-            <input type="file" id="importSaveFileInput" accept=".json,application/json" hidden />
-          </div>
-          <textarea
-            id="saveCodeInput"
-            class="save-code-input"
-            rows="2"
-            spellcheck="false"
-            placeholder="Paste a save code here to import, or tap Copy Code to back up…"
-          ></textarea>
-          <div class="backup-btn-row">
-            <button id="copySaveCodeBtn" class="glossy-btn btn-green btn-small" type="button">📋 Copy Code</button>
-            <button id="importSaveCodeBtn" class="glossy-btn btn-orange btn-small" type="button">📥 Import Code</button>
-          </div>
-          <p id="saveStatusText" class="save-status-text" aria-live="polite"></p>
-        </div>
-
-        <div id="pwaInstallSection" class="settings-section settings-pwa">
-          <div class="pwa-row">
-            <div>
-              <h3 class="settings-heading" style="margin:0 0 2px">📲 Offline App Install</h3>
-              <p id="pwaStatusText" class="save-status-text" style="margin:0">Offline cache ready — play anytime without Wi-Fi!</p>
-            </div>
-            <button id="pwaInstallBtn" class="glossy-btn btn-green btn-small hidden" type="button">📲 Install App</button>
-          </div>
-        </div>
-
-        <div class="settings-footer">
-          <button id="openParentReportBtn" class="glossy-btn btn-blue btn-small" type="button">👨‍👩‍👧 Parent Report (PIN)</button>
-          <button id="settingsCoopBtn" class="glossy-btn btn-purple btn-small" type="button">👥 Co-op</button>
-          <button id="openStartPageBtn" class="glossy-btn btn-green btn-small" type="button">🏠 Start Page</button>
-          <button id="resetProgressBtn" class="glossy-btn btn-orange btn-small" type="button">Reset Progress &amp; Stars</button>
-          <button id="closeSettingsDoneBtn" class="glossy-btn btn-green" type="button">Back to Adventure!</button>
-        </div>
-      </div>
-    </div>
-
-    <!-- Developer & Test Lab Modal (F9 or HUD 🛠️ DEV when Developer Mode is ON) -->
-    <div id="devModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Developer &amp; Test Lab">
-      <div class="wood-panel dev-shell">
-        <button id="closeDevBtn" class="modal-close-btn" type="button" aria-label="Close Developer Lab">✕</button>
-        <div class="album-header">
-          <div>
-            <h2 class="sessions-title">🛠️ Developer &amp; Test Lab</h2>
-            <p class="sessions-subtitle">Instant sandbox controls to test the Coin Shop, Pets, Action Skills, all 5 Maps, Bosses &amp; Album!</p>
-          </div>
-          <div id="devStatusPill" class="album-summary-pill">🪙 0 Gold · Skills: 0/4</div>
-        </div>
-
-        <div class="dev-sections-grid">
-          <div class="dev-card">
-            <h3 class="settings-heading">🛍️ Coin Shop &amp; Economy</h3>
-            <div class="dev-btn-grid">
-              <button id="devAdd100CoinsBtn" class="glossy-btn btn-orange btn-small" type="button">+100 🪙 Gold</button>
-              <button id="devAdd500CoinsBtn" class="glossy-btn btn-orange btn-small" type="button">+500 🪙 Gold</button>
-              <button id="devAddWandsBtn" class="glossy-btn btn-blue btn-small" type="button">+5 🪄 Wands</button>
-              <button id="devOpenShopBtn" class="glossy-btn btn-green btn-small" type="button">🛍️ Open Shop</button>
-              <button id="devUnlockAllShopBtn" class="glossy-btn btn-green btn-small" type="button">🎁 Unlock All Shop &amp; Pets</button>
-              <button id="devResetShopBtn" class="glossy-btn btn-blue btn-small" type="button">🧹 Reset Shop Items</button>
-            </div>
-          </div>
-
-          <div class="dev-card">
-            <h3 class="settings-heading">⚡ Action Skills &amp; Combat</h3>
-            <label class="toggle-row" style="margin-bottom:8px">
-              <span>⚡ Unlock All 4 Map Skills (3–6)</span>
-              <input type="checkbox" id="devUnlockSkillsToggle" />
-            </label>
-            <div class="dev-btn-grid">
-              <button id="devResetCdsBtn" class="glossy-btn btn-blue btn-small" type="button">🔄 Reset Cooldowns</button>
-              <button id="devFeverBtn" class="glossy-btn btn-orange btn-small" type="button">🌟 Rainbow Fever</button>
-              <button id="devFullHealBtn" class="glossy-btn btn-green btn-small" type="button">❤️ Full Heal + Shield</button>
-              <button id="devSpawnBossBtn" class="glossy-btn btn-orange btn-small" type="button">👑 Spawn Stage 5 Boss</button>
-              <button id="devClearStageBtn" class="glossy-btn btn-green btn-small" type="button">✅ Clear Current Squad</button>
-              <button id="devLevelUpBtn" class="glossy-btn btn-blue btn-small" type="button">⬆️ Hero +1 Level</button>
-            </div>
-          </div>
-
-          <div class="dev-card">
-            <h3 class="settings-heading">🗺️ Warp to Any Map (All 5 Biomes)</h3>
-            <div class="dev-btn-grid">
-              <button class="glossy-btn btn-green btn-small dev-warp-btn" data-dev-biome="windmill_meadow" data-dev-mult="1" type="button">🌻 Map 1 Meadow</button>
-              <button class="glossy-btn btn-blue btn-small dev-warp-btn" data-dev-biome="arctic_pairs" data-dev-mult="2" type="button">❄️ Map 2 Arctic</button>
-              <button class="glossy-btn btn-green btn-small dev-warp-btn" data-dev-biome="mushroom_forest" data-dev-mult="3" type="button">🍄 Map 3 Forest</button>
-              <button class="glossy-btn btn-blue btn-small dev-warp-btn" data-dev-biome="crystal_cave" data-dev-mult="4" type="button">💎 Map 4 Cave</button>
-              <button class="glossy-btn btn-orange btn-small dev-warp-btn" data-dev-biome="dragon_castle" data-dev-mult="5" type="button">🏰 Map 5 Castle</button>
-              <button id="devUnlockAllMapsBtn" class="glossy-btn btn-orange btn-small" type="button">🔓 Unlock All Maps &amp; ×1–×10</button>
-            </div>
-          </div>
-
-          <div class="dev-card">
-            <h3 class="settings-heading">🃏 Album, Daily &amp; Overlay</h3>
-            <div class="dev-btn-grid">
-              <button id="devUnlockAlbumBtn" class="glossy-btn btn-orange btn-small" type="button">✨ Unlock 20 Shiny Cards</button>
-              <button id="devCompleteDailyBtn" class="glossy-btn btn-green btn-small" type="button">🎯 Complete Daily Quest</button>
-              <button id="devToggleDebugBtn" class="glossy-btn btn-blue btn-small" type="button">🗺️ Toggle Collision Debug</button>
-              <button id="devGiveStarsBtn" class="glossy-btn btn-orange btn-small" type="button">⭐ Max Pet Evolution</button>
-            </div>
-          </div>
-        </div>
-
-        <div class="settings-footer" style="margin-top:10px">
-          <button id="closeDevDoneBtn" class="glossy-btn btn-green" type="button">Back to Testing!</button>
-        </div>
-      </div>
-    </div>
-
-    <!-- Parent PIN Gate & Progress Report Modal -->
-    <div id="parentModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Parent Progress Report">
-      <div class="wood-panel parent-shell">
-        <button id="closeParentBtn" class="modal-close-btn" type="button" aria-label="Close Parent Report">✕</button>
-
-        <!-- Step 1A: Existing Parent 4-Digit PIN Entry -->
-        <div id="parentPinGate" class="parent-pin-gate hidden">
-          <h2 class="sessions-title">👨‍👩‍👧 Parent Corner</h2>
-          <p class="sessions-subtitle">Enter your private 4-digit Parent PIN to view accuracy, weak facts, study time, and table mastery.</p>
-          <div class="parent-pin-box">
-            <input
-              id="parentPinInput"
-              class="parent-pin-input"
-              type="password"
-              inputmode="numeric"
-              maxlength="4"
-              placeholder="••••"
-              autocomplete="off"
-            />
-            <button id="parentPinUnlockBtn" class="glossy-btn btn-green btn-small" type="button">Unlock ▶</button>
-          </div>
-          <button id="parentForgotPinBtn" class="parent-link-btn" type="button">Forgot PIN? Reset with Adult Check</button>
-          <p id="parentPinError" class="save-status-text is-error"></p>
-        </div>
-
-        <!-- Step 1B: First-Time Setup / PIN Reset via Adult Math Gate -->
-        <div id="parentSetupGate" class="parent-pin-gate hidden">
-          <h2 class="sessions-title">👨‍👩‍👧 Parent Setup</h2>
-          <p class="sessions-subtitle">Solve this quick adult check and choose your private 4-digit Parent PIN.</p>
-          <div id="parentAdultPrompt" class="parent-adult-prompt">Adult Check: What is 14 × 6?</div>
-          <div class="parent-setup-inputs">
-            <input
-              id="parentAdultAnswerInput"
-              class="parent-pin-input small"
-              type="text"
-              inputmode="numeric"
-              maxlength="4"
-              placeholder="Answer"
-              autocomplete="off"
-            />
-            <input
-              id="parentSetupPinInput"
-              class="parent-pin-input small"
-              type="password"
-              inputmode="numeric"
-              maxlength="4"
-              placeholder="New 4-digit PIN"
-              autocomplete="off"
-            />
-          </div>
-          <div>
-            <button id="parentSetupUnlockBtn" class="glossy-btn btn-green btn-small" type="button">Set PIN &amp; Open ▶</button>
-          </div>
-          <p id="parentSetupError" class="save-status-text is-error"></p>
-        </div>
-
-        <!-- Step 2: Unlocked Parent Dashboard -->
-        <div id="parentDashboard" class="parent-dashboard hidden">
-          <div class="album-header">
-            <div>
-              <h2 class="sessions-title">📊 Parent Learning Report</h2>
-              <p id="parentLastPlayed" class="sessions-subtitle">100% private &amp; local on this device.</p>
-            </div>
-            <button id="parentExportBtn" class="glossy-btn btn-blue btn-small" type="button">⬇️ Export Save</button>
-          </div>
-
-          <div id="parentKpiGrid" class="parent-kpi-grid"></div>
-
-          <div class="parent-section">
-            <h3 class="settings-heading">🎯 Weak Facts to Practice Together</h3>
-            <div id="parentWeakFactsList" class="parent-weak-list"></div>
-          </div>
-
-          <div class="parent-section">
-            <h3 class="settings-heading">⭐ Per-Table Stars &amp; Accuracy (×1–×10)</h3>
-            <div id="parentTablesGrid" class="parent-tables-grid"></div>
-            <div id="parentAddSubRow" class="parent-addsub-row"></div>
-          </div>
-
-          <div class="parent-section parent-pin-change">
-            <h3 class="settings-heading">🔐 Change Parent PIN</h3>
-            <div class="parent-pin-change-row">
-              <input
-                id="parentNewPinInput"
-                class="parent-pin-input small"
-                type="password"
-                inputmode="numeric"
-                maxlength="4"
-                placeholder="New 4 digits"
-                autocomplete="off"
-              />
-              <button id="parentSavePinBtn" class="glossy-btn btn-orange btn-small" type="button">Save PIN</button>
-              <span id="parentPinSaveStatus" class="save-status-text"></span>
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
-
-    <!-- Zero-Backend 4-Player Room-Code Co-op Lobby Modal -->
-    <div id="coopModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="coopModalTitle">
-      <div class="wood-panel cp-shell">
-        <button id="closeCoopBtn" class="modal-close-btn" type="button" aria-label="Close Co-op Party">✕</button>
-        <div class="cp-hd">
-          <div>
-            <h2 id="coopModalTitle" class="sessions-title">👥 Co-op Party (Up to 4 Heroes)</h2>
-            <p class="sessions-subtitle">Private 4-letter Room Code — zero accounts, zero chat, 100% kid-safe!</p>
-          </div>
-          <span id="coopRosterCountBadge" class="album-summary-pill">Preview · 1/4</span>
-        </div>
-        <div class="cp-tabs" role="tablist" aria-label="Co-op Party Mode">
-          <button id="coopTabHost" class="cp-tab" type="button" role="tab" aria-selected="true" data-coop-tab="host">🏠 Host Party</button>
-          <button id="coopTabJoin" class="cp-tab" type="button" role="tab" aria-selected="false" tabindex="-1" data-coop-tab="join">🤝 Join Party</button>
-        </div>
-        <div class="cp-body">
-          <div id="coopPanelHost" role="tabpanel" aria-labelledby="coopTabHost">
-            <div class="cp-box">
-              <div class="cp-code-row">
-                <div class="cp-code-box"><span class="cp-code-lbl">ROOM CODE</span><span id="coopRoomCodeDisplay" class="cp-code-val">----</span></div>
-                <div class="cp-flex">
-                  <button id="coopHostCreateBtn" class="glossy-btn btn-green btn-small" type="button">🏠 Create Room</button>
-                  <span class="cp-copy-wrap"><button id="coopCopyLinkBtn" class="glossy-btn btn-blue btn-small cp-copy-btn" type="button" disabled>📋 Copy Join Link</button><span id="coopCopyTip" class="cp-copy-tip" role="status"></span></span>
-                  <button id="coopHostLeaveBtn" class="glossy-btn btn-orange btn-small hidden" type="button">🚪 End Party</button>
-                </div>
-              </div>
-              <p id="coopHostStatus" class="cp-status" aria-live="polite">Tap Create Room to get a 4-letter code for up to 3 friends!</p>
-              <div class="cp-pickers">
-                <label class="cp-field"><span>🗺️ World Map</span><select id="coopHostBiomeSelect" class="cp-sel"></select></label>
-                <label class="cp-field"><span>🔢 Party Math</span><select id="coopHostModeSelect" class="cp-sel"><option value="multiply">✖️ Multiply (×)</option><option value="divide">➗ Divide (÷)</option><option value="add">➕ Addition (+)</option><option value="sub">➖ Subtraction (−)</option></select></label>
-                <label class="cp-field"><span>⭐ Table / Level</span><select id="coopHostLevelSelect" class="cp-sel"></select></label>
-              </div>
-              <div class="cp-start"><button id="coopStartPartyBtn" class="glossy-btn btn-green" type="button" disabled>▶ Start Party Adventure! (1/4)</button></div>
-            </div>
-          </div>
-          <div id="coopPanelJoin" role="tabpanel" aria-labelledby="coopTabJoin" hidden>
-            <div class="cp-box">
-              <div class="cp-flex">
-                <label class="cp-lbl" for="coopJoinCodeInput">4-Letter Room Code</label>
-                <input id="coopJoinCodeInput" class="cp-jinput" type="text" maxlength="4" placeholder="K7M9" autocomplete="off" spellcheck="false" />
-                <button id="coopJoinRoomBtn" class="glossy-btn btn-green btn-small" type="button">🤝 Join Room</button>
-                <button id="coopGuestReadyBtn" class="glossy-btn btn-green btn-small hidden" type="button">🙋 Tap When Ready!</button>
-                <button id="coopGuestLeaveBtn" class="glossy-btn btn-orange btn-small hidden" type="button">🚪 Leave Party</button>
-              </div>
-              <p id="coopJoinStatus" class="cp-status" aria-live="polite">Ask the Host for their 4-letter code (no I, O, 0, or 1).</p>
-            </div>
-          </div>
-          <div class="cp-math">
-            <div class="cp-flex">
-              <span class="cp-lbl">🧮 My Math Level:</span>
-              <div class="cp-seg" role="group" aria-label="Choose your personal math level mode">
-                <button id="coopMathMatchBtn" class="cp-seg-btn active" type="button" aria-pressed="true">Match Host</button>
-                <button id="coopMathCustomBtn" class="cp-seg-btn" type="button" aria-pressed="false">Pick My Own</button>
-              </div>
-              <div id="coopCustomMathControls" class="cp-flex hidden">
-                <select id="coopCustomModeSelect" class="cp-sel" aria-label="My math operation"><option value="multiply">✖️ Multiply (×)</option><option value="divide">➗ Divide (÷)</option><option value="add">➕ Add (+)</option><option value="sub">➖ Subtract (−)</option></select>
-                <select id="coopCustomLevelSelect" class="cp-sel" aria-label="My math table or level"></select>
-              </div>
-            </div>
-          </div>
-          <div id="coopPartyRoster" class="cp-roster" aria-label="Party Roster (4 slots)"></div>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <!-- Modular Game Scripts (no build step required) -->
-  <script src="js/biomes.js"></script>
-  <script src="js/assets.js"></script>
-  <script src="js/audio.js"></script>
-  <script src="js/voice.js"></script>
-  <script src="js/storage.js"></script>
-  <script src="js/collection.js"></script>
-  <script src="js/shop.js"></script>
-  <script src="js/daily.js"></script>
-  <script src="js/story.js"></script>
-  <script src="js/parentReport.js"></script>
-  <script src="js/certificate.js"></script>
-  <script src="js/pwa.js"></script>
-  <script src="js/coop.js"></script>
-  <script src="js/mathEngine.js"></script>
-  <script src="js/world.js"></script>
-  <script src="js/missions.js"></script>
-  <script src="js/entitiesData.js"></script>
-  <script src="js/entitiesCosmetics.js"></script>
-  <script src="js/entitiesCombat.js"></script>
-  <script src="js/entitiesBoss.js"></script>
-  <script src="js/entities.js"></script>
-  <script src="js/uiStart.js"></script>
-  <script src="js/uiShop.js"></script>
-  <script src="js/uiModals.js"></script>
-  <script src="js/uiCoop.js"></script>
-  <script src="js/ui.js"></script>
-  <script src="js/main.js"></script>
+<div id="gameContainer">
+<canvas id="gameCanvas" aria-label="Starlight Meadows Game World"></canvas>
+<div id="loadingOverlay" class="overlay-backdrop">
+<div class="wood-panel loading-card">
+<div class="loading-emblem">✦</div>
+<h1 class="game-title">Starlight Meadows</h1>
+<p class="game-subtitle">Windmill Meadow · Guided Multiplier Adventure</p>
+<div class="loading-bar-track">
+<div id="loadingBarFill" class="loading-bar-fill"></div>
+</div>
+<p id="loadingStatus" class="loading-status">Summoning heroes &amp; meadows…</p>
+</div>
+</div>
+<div id="rotateOverlay" class="rotate-overlay" role="dialog" aria-modal="true" aria-labelledby="rotateTitle">
+<div class="wood-panel rotate-card">
+<div class="rotate-icon" aria-hidden="true">📱↻</div>
+<h2 id="rotateTitle">Rotate to Landscape!</h2>
+<p>Starlight Meadows is landscape-only so the map, hero and buttons stay big and clear. Turn your phone or tablet sideways to continue — your progress is paused safely.</p>
+</div>
+</div>
+<section id="startPage" class="start-page" role="dialog" aria-modal="true" aria-labelledby="startTitle">
+<div class="start-art">
+<div class="start-art-scene" aria-hidden="true">
+<img id="startHeroArt" class="start-hero-art" src="./assets/hero_swordsman.webp" alt="" />
+<img class="start-pet-art" src="./assets/pet_dragon.webp" alt="" />
+<img class="start-owl-art" src="./assets/npc_owl.webp" alt="" />
+<img class="start-monster-art" src="./assets/monster_acorn.webp" alt="" />
+<div class="start-sparkles">✦ ✧ ⭐ ✦</div>
+</div>
+<div id="startHeroPicker" class="start-hero-picker" role="group" aria-label="Choose your hero class">
+<div id="startHeroPickerRow" class="start-hero-picker-row"></div>
+<div id="startHeroPickerInfo" class="start-hero-picker-info" aria-live="polite"></div>
+</div>
+</div>
+<div class="start-menu wood-panel">
+<p class="start-eyebrow">A math RPG adventure</p>
+<h1 id="startTitle" class="start-title">Starlight<br />Meadows</h1>
+<div id="startSummary" class="start-summary" aria-live="polite">Loading your adventure…</div>
+<div id="startPinnedStickers" class="start-pinned-stickers hidden" aria-label="Pinned Hero Stickers"></div>
+<div class="start-profile-label">👧👦 Who is playing?</div>
+<div id="startProfileGrid" class="start-profile-grid" role="group" aria-label="Choose player profile"></div>
+<div class="start-actions">
+<div class="start-primary-row">
+<button id="startContinueBtn" class="glossy-btn btn-green start-continue" type="button">▶ Continue Adventure</button>
+<button id="startCoopBtn" class="glossy-btn btn-purple start-coop-btn" type="button" title="Play with up to 4 friends using a Room Code">👥 Co-op</button>
+</div>
+<button id="startNewGameBtn" class="glossy-btn btn-orange" type="button">🌱 New Game</button>
+<button id="startHowBtn" class="glossy-btn btn-blue" type="button">🦉 Picture Guide</button>
+<button id="startParentBtn" class="glossy-btn btn-blue" type="button">👨‍👩‍👧 Parent</button>
+<button id="startSettingsBtn" class="glossy-btn btn-orange" type="button">⚙️ Settings</button>
+</div>
+<p class="start-safe-note">🔒 Progress stays on this device. New Game asks a grown-up first.</p>
+</div>
+<div id="startHowPanel" class="start-subpanel wood-panel hidden" role="dialog" aria-modal="true" aria-labelledby="startHowTitle">
+<button id="startHowCloseBtn" class="modal-close-btn" type="button" aria-label="Close Picture Guide Book">✕</button>
+<h2 id="startHowTitle">🦉 Picture Guide Book</h2>
+<p class="guide-intro">Tap a picture to go straight there!</p>
+<div class="guide-grid" role="group" aria-label="Picture Guide Book">
+<button class="guide-card" type="button" data-guide-action="quest">
+<img src="./assets/hero_swordsman.webp" alt="" />
+<span class="guide-card-title">➡️ GO! Quest</span>
+<span class="guide-card-text">Tap GO and your hero walks to the quest.</span>
+</button>
+<button class="guide-card" type="button" data-guide-action="battle">
+<img src="./assets/monster_acorn.webp" alt="" />
+<span class="guide-card-title">⚔️ Battle &amp; Hint</span>
+<span class="guide-card-text">Solve, then tap HIT. 💡 Hint is always safe.</span>
+</button>
+<button class="guide-card" type="button" data-guide-action="map">
+<img src="./assets/map_windmill_meadow.webp" alt="" />
+<span class="guide-card-title">🗺️ Minimap</span>
+<span class="guide-card-text">Tap the little map, then tap a place to walk there.</span>
+</button>
+<button class="guide-card" type="button" data-guide-action="book">
+<img src="./assets/npc_owl.webp" alt="" />
+<span class="guide-card-title">📖 Learn with Owl</span>
+<span class="guide-card-text">Fact tricks and gentle practice.</span>
+</button>
+<button class="guide-card" type="button" data-guide-action="shop">
+<img src="./assets/prop_chest_open.webp" alt="" />
+<span class="guide-card-title">🪙 Coin Shop</span>
+<span class="guide-card-text">Fast answers earn extra coins for gear.</span>
+</button>
+<button class="guide-card" type="button" data-guide-action="cards">
+<img src="./assets/monster_turnip.webp" alt="" />
+<span class="guide-card-title">🃏 Monster Cards</span>
+<span class="guide-card-text">Cards sometimes drop. See your Album!</span>
+</button>
+<button class="guide-card" type="button" data-guide-action="daily">
+<img src="./assets/pet_dragon.webp" alt="" />
+<span class="guide-card-title">⭐ Daily Stars</span>
+<span class="guide-card-text">Solve 1, 3, then 5 spells for star treats.</span>
+</button>
+<button class="guide-card" type="button" data-guide-action="story">
+<img src="./assets/pet_owl_chick.webp" alt="" />
+<span class="guide-card-title">📜 Owl &amp; Sparky</span>
+<span class="guide-card-text">Short story quests with friendly rewards.</span>
+</button>
+</div>
+<button id="startHowDoneBtn" class="glossy-btn btn-green" type="button">Got it — Play!</button>
+</div>
+<div id="startNewPanel" class="start-subpanel wood-panel hidden" role="dialog" aria-modal="true" aria-labelledby="startNewTitle">
+<h2 id="startNewTitle">🌱 Start a New Game?</h2>
+<p id="startNewWarning" class="start-new-warning">A grown-up must confirm first.</p>
+<p id="startAdultPrompt" class="parent-adult-prompt">Adult Check</p>
+<input id="startAdultInput" class="parent-pin-input" type="password" inputmode="numeric" maxlength="6" placeholder="Grown-up answer" autocomplete="off" aria-label="Grown-up confirmation answer" />
+<p id="startNewError" class="save-status-text is-error" aria-live="polite"></p>
+<div class="start-new-actions">
+<button id="startNewCancelBtn" class="glossy-btn btn-blue" type="button">Keep My Game</button>
+<button id="startNewConfirmBtn" class="glossy-btn btn-orange" type="button">Erase &amp; Start New</button>
+</div>
+</div>
+</section>
+<div id="hudLayer" class="hud-layer">
+<div class="hud-top-left">
+<div class="hero-card wood-frame">
+<button id="hudPortraitBtn" class="hero-portrait-wrap hero-portrait-btn" type="button" title="Hero Profile &amp; Change Character" aria-label="Hero Profile and Change Character">
+<img id="hudHeroPortrait" class="hero-portrait" src="./assets/hero_swordsman.webp" alt="Hero Swordsman" />
+<span id="hudLevelBadge" class="level-badge">Lv 1</span>
+<span id="hudLuckyCardBadge" class="hud-lucky-card-badge hidden" title="Equipped Lucky Monster Card"><img id="hudLuckyCardImg" alt="" /></span>
+</button>
+<div class="hero-bars">
+<div class="hero-name-row">
+<button id="hudProfileBtn" class="hero-name hero-profile-btn" type="button" title="Hero Profile &amp; Kid Slots">⚔️ Star Knight</button>
+<button id="hudSessionPill" class="mode-pill" type="button" title="Switch World Map &amp; Math Table">🌻 Meadow · ×1 ▾</button>
+</div>
+<div class="stat-bar hp-bar">
+<div id="hpBarFill" class="stat-bar-fill" style="width: 100%"></div>
+<span id="hpBarText" class="stat-bar-text">HP 120 / 120</span>
+</div>
+<div class="stat-bar mp-bar">
+<div id="mpBarFill" class="stat-bar-fill" style="width: 100%"></div>
+<span id="mpBarText" class="stat-bar-text">MP 100 / 100</span>
+</div>
+<div class="xp-bar-track" title="Experience">
+<div id="xpBarFill" class="xp-bar-fill" style="width: 0%"></div>
+</div>
+</div>
+</div>
+<div class="currency-row">
+<button id="shopBtn" class="currency-pill wood-pill hud-pill-btn" type="button" title="Coin Shop — Capes, Swords, Sparky &amp; Stickers (P)">
+<span class="currency-icon">🪙</span>
+<span id="hudCoins">0</span>
+<span class="pill-shop-tag">🛍️</span>
+<span id="shopAffordableBadge" class="shop-affordable-badge hidden" aria-label="New gear affordable">!</span>
+</button>
+<div class="currency-pill wood-pill" title="Star Cards in your wallet (total collected — different from Monster Album cards)">
+<span class="currency-icon">⭐</span>
+<span id="hudStars">0</span>
+</div>
+<button id="albumBtn" class="currency-pill wood-pill hud-pill-btn" type="button" title="Monster Card Album — different cards found (C)">
+<span class="currency-icon">🃏</span>
+<span id="hudAlbumCount">–/– found</span>
+</button>
+<button id="dailyBtn" class="currency-pill wood-pill hud-pill-btn daily-pill-btn" type="button" title="Daily Quest &amp; Gentle Streak (J)">
+<span class="currency-icon">🎯</span>
+<span id="hudDailyCount">0/6</span>
+</button>
+<button id="hudGearPill" class="currency-pill wood-pill hud-pill-btn hud-gear-pill hidden" type="button" title="Active Equipment Boosts — Open Coin Shop (P)"></button>
+</div>
+</div>
+<div class="hud-top-center">
+<div id="missionPlaque" class="mission-plaque wood-frame">
+<div class="mission-top-row">
+<span id="missionSessionTitle" class="mission-session-title">🪞 ×1 Mirror Meadow</span>
+<div id="missionStagePips" class="mission-stage-pips" aria-label="Mission Stage Progress">
+<span class="stage-pip active">1</span>
+<span class="stage-pip">2</span>
+<span class="stage-pip">3</span>
+<span class="stage-pip">4</span>
+<span class="stage-pip">👑</span>
+</div>
+<div id="feverBanner" class="fever-pill" data-level="0" title="Fever Combo — answer 3 spells in a row for double coins">
+<span id="feverText">★ 0/3</span>
+</div>
+</div>
+<div class="mission-clue-row">
+<span id="missionClueText" class="mission-clue-text">⚔️ Clear Zone #1 Squad!</span>
+</div>
+<div class="quest-go-row">
+<button id="clueHintBtn" class="clue-hint-btn hidden" type="button" title="Show Owl Sage Visual Hint (H)">💡 HINT</button>
+<button id="questGoBtn" class="quest-go-btn" type="button" title="Walk to your quest">➡️ GO!</button>
+<button id="storyQuestBtn" class="story-quest-btn" type="button" title="Owl &amp; Sparky story quests">📜 STORY<span id="storyQuestBadge" class="story-quest-badge hidden">!</span></button>
+</div>
+<div id="feverTimerTrack" class="fever-timer-track hidden">
+<div id="feverTimerFill" class="fever-timer-fill"></div>
+</div>
+</div>
+<div id="bossHud" class="boss-hud wood-frame hidden">
+<div class="boss-header">
+<span class="boss-crown">👑</span>
+<span id="bossName" class="boss-name">Elder Pebble-Shell (Boss)</span>
+<span id="bossShieldTag" class="boss-shield-tag">🛡️ MATH SHIELD</span>
+</div>
+<div class="boss-hp-track">
+<div id="bossHpFill" class="boss-hp-fill" style="width: 100%"></div>
+<span id="bossHpText" class="stat-bar-text">290 / 290</span>
+</div>
+</div>
+</div>
+<div class="hud-top-right">
+<div class="utility-buttons">
+<button id="sessionsBtn" class="wood-action-btn sessions-btn" type="button" title="Choose World Map &amp; Math Table (×1–×10)">
+<span>🗺️</span>
+<span>MAPS</span>
+</button>
+<button id="bookBtn" class="wood-action-btn book-btn" type="button" title="Quick Facts Spellbook (B)">
+<img class="btn-owl-mini" src="./assets/npc_owl.webp" alt="" />
+<span>BOOK</span>
+</button>
+<button id="minimapToggleBtn" class="wood-icon-btn minimap-toggle-btn" type="button" title="Toggle Minimap Preview (M for Big Map)" aria-expanded="false" aria-label="Toggle Minimap">🗺️</button>
+<button id="settingsBtn" class="wood-icon-btn" type="button" title="Settings">⚙️</button>
+<button id="bgmBtn" class="wood-icon-btn" type="button" title="Toggle Background Music">🎵</button>
+<button id="muteBtn" class="wood-icon-btn" type="button" title="Toggle All Sound">🔊</button>
+<button id="fullscreenBtn" class="wood-icon-btn" type="button" title="Toggle Fullscreen">⛶</button>
+</div>
+<button id="hudCoopPill" class="wood-action-btn coop-hud-pill hidden" type="button" title="Co-op Party Status &amp; Room Code">
+<span>👥</span>
+<span id="hudCoopCount">1/4</span>
+</button>
+<button id="minimapBtn" class="minimap-frame" type="button" title="Tap to Expand World Map (M)">
+<canvas id="minimapCanvas" width="448" height="252"></canvas>
+<span id="minimapLabel" class="minimap-label">🗺️ Meadow · 🔍</span>
+</button>
+<button id="devToolsBtn" class="wood-action-btn dev-hud-btn hidden" type="button" title="Developer &amp; Test Lab (F9)">
+<span>🛠️</span>
+<span>DEV LAB (F9)</span>
+</button>
+</div>
+<div id="toastBanner" class="toast-banner hidden"></div>
+<div id="bossWarningBanner" class="boss-warning-banner hidden" role="status" aria-live="polite"></div>
+<div id="tutorialCoachBanner" class="tutorial-coach-banner hidden" role="status" aria-live="polite">
+<span id="tutorialCoachText" class="tutorial-coach-text">🦉 Step 1/7: Tap anywhere on the ground (or use WASD / Joystick) to walk to a critter!</span>
+<button id="tutorialCoachNextBtn" class="tutorial-coach-btn" type="button">Next ▶</button>
+<button id="tutorialCoachDismissBtn" class="tutorial-coach-btn tutorial-skip-btn" type="button">Skip</button>
+</div>
+<div id="joystickZone" class="joystick-zone" aria-label="Movement Joystick">
+<div id="joystickBase" class="joystick-base">
+<div id="joystickKnob" class="joystick-knob"></div>
+</div>
+</div>
+<div id="emoteDock" class="emote-dock" aria-label="Hero Emotes">
+<button id="emoteToggleBtn" class="emote-toggle-btn" type="button" aria-expanded="false" aria-controls="emoteTray" aria-label="Show Hero Emotes" title="Show Hero Emotes">😊</button>
+<div id="emoteTray" class="emote-tray hidden" role="toolbar" aria-label="Choose an emote">
+<button type="button" class="emote-pick-btn" data-emote="❤️" aria-label="Heart emote">❤️</button>
+<button type="button" class="emote-pick-btn" data-emote="⭐" aria-label="Star emote">⭐</button>
+<button type="button" class="emote-pick-btn" data-emote="👍" aria-label="Thumbs up emote">👍</button>
+<button type="button" class="emote-pick-btn" data-emote="🎉" aria-label="Celebrate emote">🎉</button>
+<button type="button" class="emote-pick-btn" data-emote="💧" aria-label="Sweatdrop emote">💧</button>
+<button type="button" id="emoteStickerBtn" class="emote-pick-btn emote-sticker-btn" data-sticker-stamp="true" aria-label="Stamp active sticker" title="Stamp your active sticker overhead!">⭐</button>
+</div>
+</div>
+<div class="controls-hint" id="controlsHint">
+Joystick / WASD / GO · Space / HIT! · Q Skill · 2 Heal · P Shop · B Book · M Map
+</div>
+<div class="skills-cluster" id="skillsCluster">
+<div class="action-skills-rack" id="actionSkillsRack" aria-label="Map-Unlocked Action Skills">
+<button id="skillFrostBtn" class="skill-orb skill-action skill-frost locked" type="button" data-action-skill="frost_dash" title="Frost Dash (Key: 3) — Unlocks at Map 2">
+<span class="skill-key">3</span>
+<span class="skill-emoji">❄️</span>
+<span class="skill-name">FROST</span>
+<span class="skill-sub">Map 2</span>
+<div class="skill-cd-mask" id="cdFrost"></div>
+<div class="skill-lock-mask">🔒 M2</div>
+</button>
+<button id="skillSpinBtn" class="skill-orb skill-action skill-spin locked" type="button" data-action-skill="star_whirlwind" title="Star Whirlwind (Key: 4) — Unlocks at Map 3">
+<span class="skill-key">4</span>
+<span class="skill-emoji">🌪️</span>
+<span class="skill-name">SPIN</span>
+<span class="skill-sub">Map 3</span>
+<div class="skill-cd-mask" id="cdSpin"></div>
+<div class="skill-lock-mask">🔒 M3</div>
+</button>
+<button id="skillBeamBtn" class="skill-orb skill-action skill-beam locked" type="button" data-action-skill="prism_beam" title="Prism Beam (Key: 5) — Unlocks at Map 4">
+<span class="skill-key">5</span>
+<span class="skill-emoji">💎</span>
+<span class="skill-name">BEAM</span>
+<span class="skill-sub">Map 4</span>
+<div class="skill-cd-mask" id="cdBeam"></div>
+<div class="skill-lock-mask">🔒 M4</div>
+</button>
+<button id="skillMeteorBtn" class="skill-orb skill-action skill-meteor locked" type="button" data-action-skill="dragon_meteor" title="Dragon Meteor (Key: 6) — Unlocks at Map 5">
+<span class="skill-key">6</span>
+<span class="skill-emoji">☄️</span>
+<span class="skill-name">METEOR</span>
+<span class="skill-sub">Map 5</span>
+<div class="skill-cd-mask" id="cdMeteor"></div>
+<div class="skill-lock-mask">🔒 M5</div>
+</button>
+</div>
+<div class="core-skills-row">
+<button id="skillClassBtn" class="skill-orb skill-class" type="button" data-skill="class_skill" title="Star Guard (Key: Q) — Brief golden shield + light counter-burst">
+<span class="skill-key">Q</span>
+<span class="skill-emoji" id="classSkillEmoji">🛡️</span>
+<span class="skill-name" id="classSkillName">GUARD</span>
+<span class="skill-sub" id="classSkillSub">Ready!</span>
+<div class="skill-cd-mask" id="cdClass"></div>
+</button>
+<button id="skillHealBtn" class="skill-orb skill-heal" type="button" data-skill="heal">
+<span class="skill-key">2</span>
+<span class="skill-emoji">✚</span>
+<span class="skill-name">HEAL</span>
+<span class="skill-sub">+40%</span>
+<div class="skill-cd-mask" id="cdHeal"></div>
+</button>
+<button id="hitActionBtn" class="skill-orb skill-hit-main" type="button">
+<span class="skill-key" id="hitBtnBadge">SPACE</span>
+<span class="skill-emoji" id="hitBtnEmoji">⚔️</span>
+<span class="skill-name" id="hitBtnLabel">HIT!</span>
+<span class="skill-sub" id="hitBtnSub">Meet Critter</span>
+</button>
+</div>
+</div>
+<div id="mathOverlayStack" class="math-overlay-stack hidden">
+<div id="hintCard" class="parchment-card hint-card hidden" role="region" aria-label="Visual Math Hint">
+<div class="hint-owl-col">
+<img class="hint-owl-img" src="./assets/npc_owl.webp" alt="Owl Wizard Sage" />
+</div>
+<div class="hint-body">
+<div id="hintOwlBanner" class="hint-owl-banner hidden"></div>
+<div class="hint-header">
+<span id="hintRuleTitle" class="hint-rule-title">🪞 ×1 Mirror!</span>
+<span id="hintRuleSubtitle" class="hint-rule-subtitle">Same number!</span>
+</div>
+<div id="hintVisual" class="hint-visual"></div>
+<div id="hintFooterText" class="hint-footer-text"></div>
+</div>
+<button id="closeHintBtn" class="parchment-close-btn" type="button" aria-label="Hide hint">✕</button>
+</div>
+<div id="mathBar" class="wood-frame math-bar hidden" role="dialog" aria-label="Math Skill Challenge">
+<div class="math-bar-top">
+<div id="mathSkillBadge" class="math-skill-badge badge-strike">✦ STAR STRIKE</div>
+<div class="math-prompt-wrap">
+<div id="mathPromptText" class="math-prompt-text">1 × 4 = ?</div>
+<button id="voiceSpeakBtn" class="voice-speak-btn" type="button" title="Read question aloud (V)">
+🗣️
+</button>
+<button id="fiftyFiftyBtn" class="wand-5050-btn hidden" type="button" title="Use 50/50 Star Wand to hide 1 wrong choice">
+<span>🪄 50/50</span>
+<span id="fiftyFiftyCount">0</span>
+</button>
+<button id="hintToggleBtn" class="hint-bulb-btn" type="button" title="Show Visual Hint (H)">
+<span>💡</span>
+<span>HINT</span>
+</button>
+</div>
+<button id="cancelMathBtn" class="math-cancel-btn" type="button" title="Pause battle and walk away (Esc)" aria-label="Pause battle and walk away">✕ Pause</button>
+</div>
+<div class="speed-crit-row">
+<div class="speed-crit-track">
+<div id="speedCritFill" class="speed-crit-fill" style="width: 100%"></div>
+</div>
+<span id="speedCritLabel" class="speed-crit-label">⚡ SPEED CRIT 1.6×</span>
+</div>
+<div id="mathSubHintLine" class="math-subhint-line hidden"></div>
+<div id="mathFeedbackLine" class="math-feedback-line hidden"></div>
+<div class="math-answers-row" id="mathAnswersRow">
+<button class="answer-btn ans-orange" data-idx="0" type="button">
+<span class="ans-key">1</span>
+<span class="ans-val">4</span>
+</button>
+<button class="answer-btn ans-green" data-idx="1" type="button">
+<span class="ans-key">2</span>
+<span class="ans-val">5</span>
+</button>
+<button class="answer-btn ans-blue" data-idx="2" type="button">
+<span class="ans-key">3</span>
+<span class="ans-val">3</span>
+</button>
+<button class="answer-btn ans-purple" data-idx="3" type="button">
+<span class="ans-key">4</span>
+<span class="ans-val">6</span>
+</button>
+</div>
+</div>
+</div>
+</div>
+<div id="cardDropModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Monster Card Collected">
+<div class="wood-panel card-drop-shell">
+<div class="card-drop-sparkles" aria-hidden="true">✦ ⭐ ✧ 🃏 ✦</div>
+<h2 id="cardDropTitle">New Monster Card!</h2>
+<div id="cardDropCard" class="card-drop-card">
+<div class="card-drop-card-inner">
+<div class="card-drop-card-face card-drop-card-back" aria-hidden="true">🃏<span>Starlight<br />Meadows</span></div>
+<div class="card-drop-card-face card-drop-card-front">
+<img id="cardDropImg" src="./assets/monster_acorn.webp" alt="Monster card" />
+<div id="cardDropName" class="card-drop-name">Acorn Rascal</div>
+<div id="cardDropTag" class="card-drop-tag">NEW CARD!</div>
+</div>
+</div>
+</div>
+<p id="cardDropText" class="card-drop-text">Added to your Album!</p>
+<div class="card-drop-actions">
+<button id="cardDropAlbumBtn" class="glossy-btn btn-blue" type="button">🃏 View Album</button>
+<button id="cardDropDoneBtn" class="glossy-btn btn-green" type="button">Continue ▶</button>
+</div>
+</div>
+</div>
+<div id="chestRewardModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Bonus Chest Reward">
+<div class="wood-panel chest-reward-card">
+<div class="chest-reward-icon" aria-hidden="true">🧰✨</div>
+<h2>Treasure Unlocked!</h2>
+<p id="chestRewardText" class="chest-reward-text">You found treasure!</p>
+<button id="chestRewardDoneBtn" class="glossy-btn btn-green" type="button">Collect &amp; Continue</button>
+</div>
+</div>
+<div id="stageSummaryModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Stage Clear Summary">
+<div class="wood-panel stage-summary-card">
+<div class="stage-summary-badge" id="stageSummaryBadge">🎉 STAGE 1/5 CLEAR!</div>
+<h2 class="stage-summary-title" id="stageSummaryTitle">Awesome Job, Hero!</h2>
+<div class="stage-summary-stats" id="stageSummaryStats"></div>
+<div class="stage-summary-clue" id="stageSummaryClue">🧭 Next Clue: Walk to Signpost</div>
+<div class="stage-summary-actions">
+<button id="stageSummaryGoBtn" class="glossy-btn btn-green" type="button">➡️ GO to Next Clue!</button>
+<button id="stageSummaryExploreBtn" class="glossy-btn btn-blue" type="button">Keep Exploring</button>
+</div>
+</div>
+</div>
+<div id="sessionsModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Multiplier Sessions">
+<div class="wood-panel sessions-shell">
+<button id="closeSessionsBtn" class="modal-close-btn" type="button" aria-label="Close Sessions">✕</button>
+<div class="sessions-header">
+<div>
+<h2 class="sessions-title">🗺️ World Maps &amp; Math Tables</h2>
+<p class="sessions-subtitle">Step 1: Pick a World Map (1–5) · Step 2: Pick a Math Quest (×, ÷, + or −)!</p>
+</div>
+<div class="sessions-header-actions">
+<button id="sessionsCoopBtn" class="glossy-btn btn-purple btn-small" type="button">👥 Co-op</button>
+<label class="unlock-all-pill">
+<input type="checkbox" id="unlockAllToggle" />
+<span>🔓 Unlock All</span>
+</label>
+</div>
+</div>
+<div id="biomeSelectorRow" class="biome-selector-row" aria-label="Choose World Biome"></div>
+<div id="sessionsModeTabs" class="sessions-mode-tabs" role="tablist" aria-label="Choose Math Mode">
+<button type="button" class="sessions-mode-tab active" data-quest-tab="muldiv" role="tab" aria-selected="true">✖️ Multiply &amp; Divide (× / ÷)</button>
+<button type="button" class="sessions-mode-tab" data-quest-tab="add" role="tab" aria-selected="false">➕ Addition (+)</button>
+<button type="button" class="sessions-mode-tab" data-quest-tab="sub" role="tab" aria-selected="false">➖ Subtraction (−)</button>
+</div>
+<div id="sessionsConfirmBar" class="sessions-confirm-bar hidden" role="alert">
+<span id="sessionsConfirmText" class="sessions-confirm-text"></span>
+<div class="sessions-confirm-actions">
+<button id="sessionsConfirmGoBtn" class="glossy-btn btn-green btn-small" type="button">Switch &amp; Start Fresh</button>
+<button id="sessionsConfirmCancelBtn" class="glossy-btn btn-blue btn-small" type="button">Keep Run</button>
+</div>
+</div>
+<div id="sessionsGrid" class="sessions-grid"></div>
+</div>
+</div>
+<div id="victoryModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Mission Complete">
+<div class="wood-panel victory-shell">
+<div class="victory-stars" id="victoryStars">★★★</div>
+<h2 class="victory-title" id="victoryTitle">×1 Mirror Meadow Complete!</h2>
+<p class="victory-subtitle" id="victorySubtitle">You followed every clue in order and defeated the Session Boss!</p>
+<div id="victoryFactsList" class="victory-facts-list"></div>
+<div id="victorySummaryGrid" class="victory-summary-grid" aria-label="Session rewards summary"></div>
+<div class="victory-rewards" id="victoryRewards">🪙 80 Gold · ⭐ 4 Star Cards</div>
+<div id="victoryGearGoal" class="victory-gear-goal"></div>
+<div class="victory-pet-evolution" id="victoryPetEvolution"></div>
+<div class="victory-actions">
+<button id="victoryShopBtn" class="glossy-btn btn-orange" type="button">🛍️ Shop</button>
+<button id="victoryAlbumBtn" class="glossy-btn btn-blue" type="button">🃏 Album</button>
+<button id="victoryNextBtn" class="glossy-btn btn-green" type="button">NEXT MAP: ❄️ Arctic Pairs (×2) ▶</button>
+</div>
+<div class="victory-secondary-actions">
+<button id="victoryReplayBtn" class="glossy-btn btn-orange btn-small" type="button">Replay Map</button>
+<button id="victoryMapBtn" class="glossy-btn btn-blue btn-small" type="button">All Maps</button>
+</div>
+</div>
+</div>
+<div id="spellbookModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Quick Facts Spellbook">
+<div class="spellbook-shell">
+<button id="closeSpellbookBtn" class="modal-close-btn" type="button" aria-label="Close Spellbook">✕</button>
+<div class="spellbook-header">
+<div class="spellbook-owl-wrap">
+<img class="spellbook-owl-img" src="./assets/npc_owl.webp" alt="Owl Wizard Sage" />
+</div>
+<div class="spellbook-title-col">
+<h2 class="spellbook-title">Owl Sage's Quick Facts Spellbook</h2>
+<div class="owl-speech-bubble" id="owlSpeechBubble">
+“Multiplication is repeated addition! Pick any spell below to see its secret trick or practice for gold coins!”
+</div>
+</div>
+<button id="spellbookPracticeAllBtn" class="glossy-btn btn-orange practice-hero-btn" type="button">
+PRACTICE! ▶
+</button>
+</div>
+<div id="weakFactsBanner" class="weak-facts-banner hidden">
+<div class="wf-left">
+<span class="wf-title">🌟 Practice Boost — Tricky Facts Queue:</span>
+<div id="weakFactsChips" class="wf-chips"></div>
+</div>
+<button id="practiceWeakBtn" class="glossy-btn btn-green btn-small" type="button">Practice These! ▶</button>
+</div>
+<div class="spellbook-tabs">
+<button class="book-tab active" data-tab="quick" type="button">⚡ Quick Facts (×0,1,2,3,5,10)</button>
+<button class="book-tab" data-tab="master" type="button">👑 Master Tables (×4,6–9, +/−)</button>
+</div>
+<div id="spellbookGrid" class="spellbook-grid"></div>
+<div id="practicePanel" class="practice-panel hidden">
+<div class="practice-top-bar">
+<button id="practiceBackBtn" class="wood-mini-btn" type="button">← Back to Spells</button>
+<div class="practice-progress-wrap">
+<span id="practiceRuleBadge" class="practice-rule-badge">×1 Mirror</span>
+<span id="practiceStepText" class="practice-step-text">Question 1 / 5</span>
+<div id="practiceStarsTrack" class="practice-stars-track" aria-label="Practice progress stars">☆☆☆☆☆</div>
+</div>
+<div class="practice-reward-pill">🪙 <span id="practiceCoinsEarned">0</span>/5</div>
+</div>
+<div id="practiceQuestionCard" class="practice-question-card">
+<div class="practice-owl-row">
+<img id="practiceOwlMascot" class="practice-owl-mascot" src="./assets/npc_owl.webp" alt="Owl Sage" />
+<div id="practiceOwlCheer" class="practice-owl-cheer">🦉 Solve 5 spells to win +5 🪙 coins &amp; fireworks!</div>
+</div>
+<div class="practice-prompt-row">
+<span id="practicePromptText" class="practice-prompt-text">1 × 4 = ?</span>
+<button id="practiceVoiceBtn" class="voice-speak-btn" type="button" title="Read question aloud">🗣️</button>
+<button id="practiceFiftyFiftyBtn" class="wand-5050-btn hidden" type="button" title="Use 50/50 Star Wand">
+<span>🪄</span>
+<span id="practiceFiftyFiftyCount">0</span>
+</button>
+<button id="practiceHintBtn" class="hint-bulb-btn" type="button">💡 HINT</button>
+</div>
+<div id="practiceHintBox" class="practice-hint-box hidden">
+<div id="practiceHintTitle" class="hint-rule-title"></div>
+<div id="practiceHintVisual" class="hint-visual"></div>
+<div id="practiceHintFooter" class="hint-footer-text"></div>
+</div>
+<div id="practiceFeedback" class="practice-feedback"></div>
+<div id="practiceAnswers" class="math-answers-row">
+<button class="answer-btn ans-orange" data-pidx="0" type="button"><span class="ans-val">4</span></button>
+<button class="answer-btn ans-green" data-pidx="1" type="button"><span class="ans-val">5</span></button>
+<button class="answer-btn ans-blue" data-pidx="2" type="button"><span class="ans-val">3</span></button>
+<button class="answer-btn ans-purple" data-pidx="3" type="button"><span class="ans-val">6</span></button>
+</div>
+</div>
+<div id="practiceSummary" class="practice-summary hidden">
+<canvas id="practiceFireworksCanvas" class="practice-fireworks-canvas" width="560" height="230"></canvas>
+<div class="practice-summary-content">
+<div class="summary-stars" id="summaryStars">★★★★★</div>
+<h3 id="summaryHeadline">🎆 5/5 Practice Complete!</h3>
+<p id="summaryDetail">You solved all 5 spells and earned +5 gold coins!</p>
+<div class="summary-actions">
+<button id="practiceAgainBtn" class="glossy-btn btn-green" type="button">Practice 5 More ▶</button>
+<button id="practiceDoneBtn" class="glossy-btn btn-blue" type="button">Back to Adventure</button>
+</div>
+</div>
+</div>
+</div>
+</div>
+</div>
+<div id="albumModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Monster Card Album">
+<div class="wood-panel album-shell">
+<button id="closeAlbumBtn" class="modal-close-btn" type="button" aria-label="Close Album">✕</button>
+<div class="album-header">
+<div>
+<h2 class="sessions-title">🃏 Monster Card &amp; Sticker Album</h2>
+<p class="sessions-subtitle">Unlock coloured monster cards, complete all 10 stickers, and print your Achievement Certificate!</p>
+</div>
+<div class="album-header-actions">
+<div id="albumSummaryPill" class="album-summary-pill">0 / 20 Cards · ✨ 0 Shiny</div>
+<button id="openCertificateBtn" class="glossy-btn btn-orange btn-small" type="button">🏅 Certificate</button>
+</div>
+</div>
+<div id="albumEquippedBar" class="album-equipped-bar"></div>
+<div id="albumFilterTabs" class="album-filter-tabs"></div>
+<div id="albumGrid" class="album-grid"></div>
+</div>
+</div>
+<div id="certificateModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Printable Achievement Certificate">
+<div class="wood-panel cert-shell">
+<button id="closeCertificateBtn" class="modal-close-btn no-print" type="button" aria-label="Close Certificate">✕</button>
+<div class="cert-controls no-print">
+<label class="cert-name-label">
+<span>Hero Name:</span>
+<input id="certNameInput" class="cert-name-input" type="text" maxlength="28" placeholder="Star Knight" />
+</label>
+<div class="cert-btn-group">
+<button id="printCertBtn" class="glossy-btn btn-green btn-small" type="button">🖨️ Print</button>
+<button id="downloadCertBtn" class="glossy-btn btn-blue btn-small" type="button">⬇️ Save .svg</button>
+</div>
+</div>
+<div id="certPrintableArea" class="cert-paper">
+<div class="cert-inner-border">
+<div class="cert-kicker">✦ STARLIGHT MEADOWS MATH ADVENTURE ✦</div>
+<h2 class="cert-heading">Certificate of Achievement</h2>
+<p class="cert-presented">Proudly presented to</p>
+<div id="certHeroNameDisplay" class="cert-hero-name">Star Knight</div>
+<div id="certRankDisplay" class="cert-rank">Rank: Starlight Meadow Knight</div>
+<div id="certStatsRibbon" class="cert-stats-ribbon"></div>
+<div id="certTablesLine" class="cert-tables-line"></div>
+<div class="cert-signatures">
+<div><span id="certDateDisplay" class="cert-sig-val"></span><span class="cert-sig-lbl">Date</span></div>
+<div><span class="cert-sig-val">🦉 Owl Sage &amp; 🐉 Sparky</span><span class="cert-sig-lbl">Starlight Meadows</span></div>
+</div>
+</div>
+</div>
+</div>
+</div>
+<div id="shopModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Starlight Coin Shop">
+<div class="wood-panel shop-shell">
+<button id="closeShopBtn" class="modal-close-btn" type="button" aria-label="Close Shop">✕</button>
+<div class="album-header">
+<div>
+<h2 class="sessions-title">🛍️ Starlight Coin Shop</h2>
+<p class="sessions-subtitle">Fight monsters, earn coins, buy stronger gear for the next map — plus capes, pets &amp; stickers!</p>
+</div>
+<div id="shopBalancePill" class="album-summary-pill">🪙 0 Gold · 🪄 0 Wands</div>
+</div>
+<div class="shop-preview-banner">
+<div class="shop-preview-stage">
+<canvas id="shopPreviewCanvas" width="320" height="148"></canvas>
+<button id="shopTestSwingBtn" class="glossy-btn btn-orange btn-tiny shop-swing-btn" type="button">⚔️ Test Swing!</button>
+</div>
+<div id="shopLoadoutBar" class="shop-loadout-bar"></div>
+</div>
+<div id="shopCategoryTabs" class="album-filter-tabs">
+<button class="album-tab-btn active" data-shop-group="gear" type="button">⚔️ Battle Gear</button>
+<button class="album-tab-btn" data-shop-group="style" type="button">✨ Hero Style</button>
+<button class="album-tab-btn" data-shop-group="pets" type="button">🐾 Pets</button>
+<button class="album-tab-btn" data-shop-group="sticker" type="button">⭐ Stickers</button>
+<button class="album-tab-btn" data-shop-group="consumable" type="button">🪄 Helpers</button>
+</div>
+<div id="shopSubFilterRow" class="shop-subfilter-row"></div>
+<div id="shopGrid" class="shop-grid"></div>
+<div id="shopStickersTray" class="shop-stickers-tray hidden"></div>
+</div>
+</div>
+<div id="dailyModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Daily Quest">
+<div class="wood-panel daily-shell">
+<button id="closeDailyBtn" class="modal-close-btn" type="button" aria-label="Close Daily Quest">✕</button>
+<div class="album-header">
+<div>
+<h2 id="dailyQuestTitle" class="sessions-title">🎯 Daily Quest</h2>
+<p id="dailyQuestDesc" class="sessions-subtitle">Solve spells, earn ⭐ at 1, 3 and 5, then claim the big prize at 6!</p>
+</div>
+<div id="dailyStreakPill" class="album-summary-pill">🔥 0-Day Streak · 🛡️ Grace Day</div>
+</div>
+<div class="daily-progress-card">
+<div class="daily-progress-top">
+<span id="dailyProgressLabel" class="daily-progress-label">Today's Progress: 0 / 6 spells</span>
+<span id="dailyGraceHint" class="daily-grace-hint">🛡️ Missing 1 day never breaks your streak!</span>
+</div>
+<div class="daily-bar-track">
+<div id="dailyBarFill" class="daily-bar-fill" style="width: 0%"></div>
+</div>
+<div class="daily-stars-title">⭐ Daily Stars — solve 1, 3, then 5 spells!</div>
+<div id="dailyStarsRow" class="daily-stars-row" role="group" aria-label="Daily stars"></div>
+</div>
+<div class="daily-reward-section">
+<h3 class="settings-heading">🎁 Choose Your Reward Goal:</h3>
+<div id="dailyRewardsGrid" class="daily-rewards-grid"></div>
+</div>
+<div class="daily-footer">
+<button id="claimDailyBtn" class="glossy-btn btn-green" type="button" disabled>Solve 6 Spells to Claim!</button>
+</div>
+</div>
+</div>
+<div id="storyModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Owl and Sparky Story Quests">
+<div class="wood-panel story-shell">
+<button id="closeStoryBtn" class="modal-close-btn" type="button" aria-label="Close Story Quests">✕</button>
+<div class="album-header">
+<div>
+<h2 class="sessions-title">📜 Owl &amp; Sparky</h2>
+<p class="sessions-subtitle">Short story quests — play, help your friends, claim treats!</p>
+</div>
+<div id="storyProgressPill" class="album-summary-pill">0/6 done</div>
+</div>
+<div id="storyQuestList" class="story-quest-list"></div>
+<div class="daily-footer">
+<button id="claimStoryBtn" class="glossy-btn btn-green" type="button" disabled>Keep Playing!</button>
+</div>
+</div>
+</div>
+<div id="bigMapModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Full World Map">
+<div class="wood-panel big-map-shell">
+<button id="closeBigMapBtn" class="modal-close-btn" type="button" aria-label="Close World Map">✕</button>
+<div class="big-map-header">
+<h2 id="bigMapTitle" class="sessions-title">🗺️ Windmill Meadow — World Map</h2>
+<p id="bigMapClueLine" class="sessions-subtitle">🧭 Tap ANY spot or signpost on the map to auto-walk there! Blue = Active · Green ✓ = Cleared</p>
+</div>
+<div class="big-map-canvas-wrap">
+<canvas id="bigMapCanvas" width="960" height="540"></canvas>
+</div>
+<div class="big-map-legend">
+<span>⭐ You</span>
+<span>🔵 Active Zone</span>
+<span>🟢 Cleared</span>
+<span>🟤 Signpost</span>
+<span>🟠 Bounce / Slide</span>
+<span>🟡 Bonus Chest</span>
+</div>
+</div>
+</div>
+<div id="profileModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Hero Profile">
+<div class="wood-panel profile-shell">
+<button id="closeProfileBtn" class="modal-close-btn" type="button" aria-label="Close Profile">✕</button>
+<div class="album-header">
+<div>
+<h2 class="sessions-title">🪪 Hero Profile &amp; Players</h2>
+<p class="sessions-subtitle">Pick your hero name, badge, or switch between 3 local player slots on this device!</p>
+</div>
+</div>
+<h3 class="settings-heading profile-class-heading" style="margin:6px 0 6px">🌟 Hero Class (Free to Switch Anytime!)</h3>
+<div id="profileClassGrid" class="profile-class-grid" role="group" aria-label="Choose Hero Class"></div>
+<div class="profile-edit-card">
+<label class="cert-name-label" style="width:100%">
+<span>Hero Name:</span>
+<input id="profileNameInput" class="cert-name-input" type="text" maxlength="28" placeholder="Star Knight" />
+</label>
+<div class="profile-avatar-row" id="profileAvatarRow" aria-label="Choose Hero Badge">
+<button type="button" class="profile-avatar-btn" data-avatar="⚔️">⚔️</button>
+<button type="button" class="profile-avatar-btn" data-avatar="🌟">🌟</button>
+<button type="button" class="profile-avatar-btn" data-avatar="🐉">🐉</button>
+<button type="button" class="profile-avatar-btn" data-avatar="🦄">🦄</button>
+<button type="button" class="profile-avatar-btn" data-avatar="🦊">🦊</button>
+<button type="button" class="profile-avatar-btn" data-avatar="🦉">🦉</button>
+<button type="button" class="profile-avatar-btn" data-avatar="👑">👑</button>
+<button type="button" class="profile-avatar-btn" data-avatar="🚀">🚀</button>
+</div>
+<div id="profileLuckyCardBadge" class="profile-lucky-card-badge"></div>
+<div id="profilePinnedStickers" class="profile-pinned-stickers"></div>
+</div>
+<h3 class="settings-heading" style="margin:10px 0 6px">👧👦 Local Player Slots (100% Private on Device)</h3>
+<div id="profileSlotsGrid" class="profile-slots-grid"></div>
+<div class="settings-footer" style="margin-top:12px">
+<button id="openGuideBtn" class="glossy-btn btn-blue btn-small" type="button">🦉 Picture Guide</button>
+<button id="replayTutorialBtn" class="glossy-btn btn-blue btn-small" type="button">🦉 Replay Guided Tour</button>
+<button id="saveProfileDoneBtn" class="glossy-btn btn-green" type="button">Save &amp; Play!</button>
+</div>
+</div>
+</div>
+<div id="settingsModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Adventure Settings">
+<div class="wood-panel settings-shell">
+<button id="closeSettingsBtn" class="modal-close-btn" type="button" aria-label="Close Settings">✕</button>
+<h2 class="settings-title">⚙️ Adventure Settings</h2>
+<div class="settings-section settings-toggles">
+<label class="toggle-row">
+<span>🔊 Sound Effects</span>
+<input type="checkbox" id="settingsSoundToggle" checked />
+</label>
+<label class="toggle-row">
+<span>🎵 Cozy Biome Music (BGM)</span>
+<input type="checkbox" id="settingsBgmToggle" checked />
+</label>
+<label class="toggle-row" id="settingsVoiceRow">
+<span id="settingsVoiceLabel">🗣️ Voice Read-Aloud (EN)</span>
+<input type="checkbox" id="settingsVoiceToggle" />
+</label>
+<label class="toggle-row">
+<span>🗺️ Calibration Debug Overlay (Key: F8)</span>
+<input type="checkbox" id="settingsDebugToggle" />
+</label>
+<label class="toggle-row">
+<span>🔓 Unlock All Multiplier Sessions (×1–×10)</span>
+<input type="checkbox" id="settingsUnlockAllToggle" />
+</label>
+<label class="toggle-row dev-toggle-row">
+<span>🛠️ Developer &amp; Test Mode (HUD Button &amp; Key: F9)</span>
+<input type="checkbox" id="settingsDevModeToggle" />
+</label>
+<div id="settingsDevOpenWrap" class="backup-btn-row hidden" style="margin-top:6px">
+<button id="openDevPanelFromSettingsBtn" class="glossy-btn btn-orange btn-small" type="button">🛠️ Open Developer &amp; Test Lab</button>
+</div>
+</div>
+<div class="settings-section settings-backup">
+<h3 class="settings-heading">💾 Save Backup &amp; Transfer (v2)</h3>
+<div class="backup-btn-row">
+<button id="exportSaveFileBtn" class="glossy-btn btn-blue btn-small" type="button">⬇️ Download .json</button>
+<button id="importSaveFileBtn" class="glossy-btn btn-blue btn-small" type="button">⬆️ Load .json</button>
+<input type="file" id="importSaveFileInput" accept=".json,application/json" hidden />
+</div>
+<textarea
+id="saveCodeInput"
+class="save-code-input"
+rows="2"
+spellcheck="false"
+placeholder="Paste a save code here to import, or tap Copy Code to back up…"
+></textarea>
+<div class="backup-btn-row">
+<button id="copySaveCodeBtn" class="glossy-btn btn-green btn-small" type="button">📋 Copy Code</button>
+<button id="importSaveCodeBtn" class="glossy-btn btn-orange btn-small" type="button">📥 Import Code</button>
+</div>
+<p id="saveStatusText" class="save-status-text" aria-live="polite"></p>
+</div>
+<div id="pwaInstallSection" class="settings-section settings-pwa">
+<div class="pwa-row">
+<div>
+<h3 class="settings-heading" style="margin:0 0 2px">📲 Offline App Install</h3>
+<p id="pwaStatusText" class="save-status-text" style="margin:0">Offline cache ready — play anytime without Wi-Fi!</p>
+</div>
+<button id="pwaInstallBtn" class="glossy-btn btn-green btn-small hidden" type="button">📲 Install App</button>
+</div>
+</div>
+<div class="settings-footer">
+<button id="openParentReportBtn" class="glossy-btn btn-blue btn-small" type="button">👨‍👩‍👧 Parent Report (PIN)</button>
+<button id="settingsCoopBtn" class="glossy-btn btn-purple btn-small" type="button">👥 Co-op</button>
+<button id="openStartPageBtn" class="glossy-btn btn-green btn-small" type="button">🏠 Start Page</button>
+<button id="resetProgressBtn" class="glossy-btn btn-orange btn-small" type="button">Reset Progress &amp; Stars</button>
+<button id="closeSettingsDoneBtn" class="glossy-btn btn-green" type="button">Back to Adventure!</button>
+</div>
+</div>
+</div>
+<div id="devModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Developer &amp; Test Lab">
+<div class="wood-panel dev-shell">
+<button id="closeDevBtn" class="modal-close-btn" type="button" aria-label="Close Developer Lab">✕</button>
+<div class="album-header">
+<div>
+<h2 class="sessions-title">🛠️ Developer &amp; Test Lab</h2>
+<p class="sessions-subtitle">Instant sandbox controls to test the Coin Shop, Pets, Action Skills, all 5 Maps, Bosses &amp; Album!</p>
+</div>
+<div id="devStatusPill" class="album-summary-pill">🪙 0 Gold · Skills: 0/4</div>
+</div>
+<div class="dev-sections-grid">
+<div class="dev-card">
+<h3 class="settings-heading">🛍️ Coin Shop &amp; Economy</h3>
+<div class="dev-btn-grid">
+<button id="devAdd100CoinsBtn" class="glossy-btn btn-orange btn-small" type="button">+100 🪙 Gold</button>
+<button id="devAdd500CoinsBtn" class="glossy-btn btn-orange btn-small" type="button">+500 🪙 Gold</button>
+<button id="devAddWandsBtn" class="glossy-btn btn-blue btn-small" type="button">+5 🪄 Wands</button>
+<button id="devOpenShopBtn" class="glossy-btn btn-green btn-small" type="button">🛍️ Open Shop</button>
+<button id="devUnlockAllShopBtn" class="glossy-btn btn-green btn-small" type="button">🎁 Unlock All Shop &amp; Pets</button>
+<button id="devResetShopBtn" class="glossy-btn btn-blue btn-small" type="button">🧹 Reset Shop Items</button>
+</div>
+</div>
+<div class="dev-card">
+<h3 class="settings-heading">⚡ Action Skills &amp; Combat</h3>
+<label class="toggle-row" style="margin-bottom:8px">
+<span>⚡ Unlock All 4 Map Skills (3–6)</span>
+<input type="checkbox" id="devUnlockSkillsToggle" />
+</label>
+<div class="dev-btn-grid">
+<button id="devResetCdsBtn" class="glossy-btn btn-blue btn-small" type="button">🔄 Reset Cooldowns</button>
+<button id="devFeverBtn" class="glossy-btn btn-orange btn-small" type="button">🌟 Rainbow Fever</button>
+<button id="devFullHealBtn" class="glossy-btn btn-green btn-small" type="button">❤️ Full Heal + Shield</button>
+<button id="devSpawnBossBtn" class="glossy-btn btn-orange btn-small" type="button">👑 Spawn Stage 5 Boss</button>
+<button id="devClearStageBtn" class="glossy-btn btn-green btn-small" type="button">✅ Clear Current Squad</button>
+<button id="devLevelUpBtn" class="glossy-btn btn-blue btn-small" type="button">⬆️ Hero +1 Level</button>
+</div>
+</div>
+<div class="dev-card">
+<h3 class="settings-heading">🗺️ Warp to Any Map (All 5 Biomes)</h3>
+<div class="dev-btn-grid">
+<button class="glossy-btn btn-green btn-small dev-warp-btn" data-dev-biome="windmill_meadow" data-dev-mult="1" type="button">🌻 Map 1 Meadow</button>
+<button class="glossy-btn btn-blue btn-small dev-warp-btn" data-dev-biome="arctic_pairs" data-dev-mult="2" type="button">❄️ Map 2 Arctic</button>
+<button class="glossy-btn btn-green btn-small dev-warp-btn" data-dev-biome="mushroom_forest" data-dev-mult="3" type="button">🍄 Map 3 Forest</button>
+<button class="glossy-btn btn-blue btn-small dev-warp-btn" data-dev-biome="crystal_cave" data-dev-mult="4" type="button">💎 Map 4 Cave</button>
+<button class="glossy-btn btn-orange btn-small dev-warp-btn" data-dev-biome="dragon_castle" data-dev-mult="5" type="button">🏰 Map 5 Castle</button>
+<button id="devUnlockAllMapsBtn" class="glossy-btn btn-orange btn-small" type="button">🔓 Unlock All Maps &amp; ×1–×10</button>
+</div>
+</div>
+<div class="dev-card">
+<h3 class="settings-heading">🃏 Album, Daily &amp; Overlay</h3>
+<div class="dev-btn-grid">
+<button id="devUnlockAlbumBtn" class="glossy-btn btn-orange btn-small" type="button">✨ Unlock 20 Shiny Cards</button>
+<button id="devCompleteDailyBtn" class="glossy-btn btn-green btn-small" type="button">🎯 Complete Daily Quest</button>
+<button id="devToggleDebugBtn" class="glossy-btn btn-blue btn-small" type="button">🗺️ Toggle Collision Debug</button>
+<button id="devGiveStarsBtn" class="glossy-btn btn-orange btn-small" type="button">⭐ Max Pet Evolution</button>
+</div>
+</div>
+</div>
+<div class="settings-footer" style="margin-top:10px">
+<button id="closeDevDoneBtn" class="glossy-btn btn-green" type="button">Back to Testing!</button>
+</div>
+</div>
+</div>
+<div id="parentModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Parent Progress Report">
+<div class="wood-panel parent-shell">
+<button id="closeParentBtn" class="modal-close-btn" type="button" aria-label="Close Parent Report">✕</button>
+<div id="parentPinGate" class="parent-pin-gate hidden">
+<h2 class="sessions-title">👨‍👩‍👧 Parent Corner</h2>
+<p class="sessions-subtitle">Enter your private 4-digit Parent PIN to view accuracy, weak facts, study time, and table mastery.</p>
+<div class="parent-pin-box">
+<input
+id="parentPinInput"
+class="parent-pin-input"
+type="password"
+inputmode="numeric"
+maxlength="4"
+placeholder="••••"
+autocomplete="off"
+/>
+<button id="parentPinUnlockBtn" class="glossy-btn btn-green btn-small" type="button">Unlock ▶</button>
+</div>
+<button id="parentForgotPinBtn" class="parent-link-btn" type="button">Forgot PIN? Reset with Adult Check</button>
+<p id="parentPinError" class="save-status-text is-error"></p>
+</div>
+<div id="parentSetupGate" class="parent-pin-gate hidden">
+<h2 class="sessions-title">👨‍👩‍👧 Parent Setup</h2>
+<p class="sessions-subtitle">Solve this quick adult check and choose your private 4-digit Parent PIN.</p>
+<div id="parentAdultPrompt" class="parent-adult-prompt">Adult Check: What is 14 × 6?</div>
+<div class="parent-setup-inputs">
+<input
+id="parentAdultAnswerInput"
+class="parent-pin-input small"
+type="text"
+inputmode="numeric"
+maxlength="4"
+placeholder="Answer"
+autocomplete="off"
+/>
+<input
+id="parentSetupPinInput"
+class="parent-pin-input small"
+type="password"
+inputmode="numeric"
+maxlength="4"
+placeholder="New 4-digit PIN"
+autocomplete="off"
+/>
+</div>
+<div>
+<button id="parentSetupUnlockBtn" class="glossy-btn btn-green btn-small" type="button">Set PIN &amp; Open ▶</button>
+</div>
+<p id="parentSetupError" class="save-status-text is-error"></p>
+</div>
+<div id="parentDashboard" class="parent-dashboard hidden">
+<div class="album-header">
+<div>
+<h2 class="sessions-title">📊 Parent Learning Report</h2>
+<p id="parentLastPlayed" class="sessions-subtitle">100% private &amp; local on this device.</p>
+</div>
+<button id="parentExportBtn" class="glossy-btn btn-blue btn-small" type="button">⬇️ Export Save</button>
+</div>
+<div id="parentKpiGrid" class="parent-kpi-grid"></div>
+<div class="parent-section">
+<h3 class="settings-heading">🎯 Weak Facts to Practice Together</h3>
+<div id="parentWeakFactsList" class="parent-weak-list"></div>
+</div>
+<div class="parent-section">
+<h3 class="settings-heading">⭐ Per-Table Stars &amp; Accuracy (×1–×10)</h3>
+<div id="parentTablesGrid" class="parent-tables-grid"></div>
+<div id="parentAddSubRow" class="parent-addsub-row"></div>
+</div>
+<div class="parent-section parent-pin-change">
+<h3 class="settings-heading">🔐 Change Parent PIN</h3>
+<div class="parent-pin-change-row">
+<input
+id="parentNewPinInput"
+class="parent-pin-input small"
+type="password"
+inputmode="numeric"
+maxlength="4"
+placeholder="New 4 digits"
+autocomplete="off"
+/>
+<button id="parentSavePinBtn" class="glossy-btn btn-orange btn-small" type="button">Save PIN</button>
+<span id="parentPinSaveStatus" class="save-status-text"></span>
+</div>
+</div>
+</div>
+</div>
+</div>
+<div id="coopModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="coopModalTitle">
+<div class="wood-panel cp-shell">
+<button id="closeCoopBtn" class="modal-close-btn" type="button" aria-label="Close Co-op Party">✕</button>
+<div class="cp-hd">
+<div>
+<h2 id="coopModalTitle" class="sessions-title">👥 Co-op Party (Up to 4 Heroes)</h2>
+<p class="sessions-subtitle">Private 4-letter Room Code — zero accounts, zero chat, 100% kid-safe!</p>
+</div>
+<span id="coopRosterCountBadge" class="album-summary-pill">Preview · 1/4</span>
+</div>
+<div class="cp-tabs" role="tablist" aria-label="Co-op Party Mode">
+<button id="coopTabHost" class="cp-tab" type="button" role="tab" aria-selected="true" data-coop-tab="host">🏠 Host Party</button>
+<button id="coopTabJoin" class="cp-tab" type="button" role="tab" aria-selected="false" tabindex="-1" data-coop-tab="join">🤝 Join Party</button>
+</div>
+<div class="cp-body">
+<div id="coopPanelHost" role="tabpanel" aria-labelledby="coopTabHost">
+<div class="cp-box">
+<div class="cp-code-row">
+<div class="cp-code-box"><span class="cp-code-lbl">ROOM CODE</span><span id="coopRoomCodeDisplay" class="cp-code-val">----</span></div>
+<div class="cp-flex">
+<button id="coopHostCreateBtn" class="glossy-btn btn-green btn-small" type="button">🏠 Create Room</button>
+<span class="cp-copy-wrap"><button id="coopCopyLinkBtn" class="glossy-btn btn-blue btn-small cp-copy-btn" type="button" disabled>📋 Copy Join Link</button><span id="coopCopyTip" class="cp-copy-tip" role="status"></span></span>
+<button id="coopHostLeaveBtn" class="glossy-btn btn-orange btn-small hidden" type="button">🚪 End Party</button>
+</div>
+</div>
+<p id="coopHostStatus" class="cp-status" aria-live="polite">Tap Create Room to get a 4-letter code for up to 3 friends!</p>
+<div class="cp-pickers">
+<label class="cp-field"><span>🗺️ World Map</span><select id="coopHostBiomeSelect" class="cp-sel"></select></label>
+<label class="cp-field"><span>🔢 Party Math</span><select id="coopHostModeSelect" class="cp-sel"><option value="multiply">✖️ Multiply (×)</option><option value="divide">➗ Divide (÷)</option><option value="add">➕ Addition (+)</option><option value="sub">➖ Subtraction (−)</option></select></label>
+<label class="cp-field"><span>⭐ Table / Level</span><select id="coopHostLevelSelect" class="cp-sel"></select></label>
+</div>
+<div class="cp-start"><button id="coopStartPartyBtn" class="glossy-btn btn-green" type="button" disabled>▶ Start Party Adventure! (1/4)</button></div>
+</div>
+</div>
+<div id="coopPanelJoin" role="tabpanel" aria-labelledby="coopTabJoin" hidden>
+<div class="cp-box">
+<div class="cp-flex">
+<label class="cp-lbl" for="coopJoinCodeInput">4-Letter Room Code</label>
+<input id="coopJoinCodeInput" class="cp-jinput" type="text" maxlength="4" placeholder="K7M9" autocomplete="off" spellcheck="false" />
+<button id="coopJoinRoomBtn" class="glossy-btn btn-green btn-small" type="button">🤝 Join Room</button>
+<button id="coopGuestReadyBtn" class="glossy-btn btn-green btn-small hidden" type="button">🙋 Tap When Ready!</button>
+<button id="coopGuestLeaveBtn" class="glossy-btn btn-orange btn-small hidden" type="button">🚪 Leave Party</button>
+</div>
+<p id="coopJoinStatus" class="cp-status" aria-live="polite">Ask the Host for their 4-letter code (no I, O, 0, or 1).</p>
+</div>
+</div>
+<div class="cp-math">
+<div class="cp-flex">
+<span class="cp-lbl">🧮 My Math Level:</span>
+<div class="cp-seg" role="group" aria-label="Choose your personal math level mode">
+<button id="coopMathMatchBtn" class="cp-seg-btn active" type="button" aria-pressed="true">Match Host</button>
+<button id="coopMathCustomBtn" class="cp-seg-btn" type="button" aria-pressed="false">Pick My Own</button>
+</div>
+<div id="coopCustomMathControls" class="cp-flex hidden">
+<select id="coopCustomModeSelect" class="cp-sel" aria-label="My math operation"><option value="multiply">✖️ Multiply (×)</option><option value="divide">➗ Divide (÷)</option><option value="add">➕ Add (+)</option><option value="sub">➖ Subtract (−)</option></select>
+<select id="coopCustomLevelSelect" class="cp-sel" aria-label="My math table or level"></select>
+</div>
+</div>
+</div>
+<div id="coopPartyRoster" class="cp-roster" aria-label="Party Roster (4 slots)"></div>
+</div>
+</div>
+</div>
+</div>
+<script src="js/biomes.js"></script>
+<script src="js/assets.js"></script>
+<script src="js/audio.js"></script>
+<script src="js/voice.js"></script>
+<script src="js/storage.js"></script>
+<script src="js/collection.js"></script>
+<script src="js/shop.js"></script>
+<script src="js/daily.js"></script>
+<script src="js/story.js"></script>
+<script src="js/parentReport.js"></script>
+<script src="js/certificate.js"></script>
+<script src="js/pwa.js"></script>
+<script src="js/coop.js"></script>
+<script src="js/mathEngine.js"></script>
+<script src="js/world.js"></script>
+<script src="js/missions.js"></script>
+<script src="js/entitiesData.js"></script>
+<script src="js/entitiesCosmetics.js"></script>
+<script src="js/entitiesCombat.js"></script>
+<script src="js/entitiesBoss.js"></script>
+<script src="js/entities.js"></script>
+<script src="js/uiStart.js"></script>
+<script src="js/uiShop.js"></script>
+<script src="js/uiModals.js"></script>
+<script src="js/uiCoop.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/main.js"></script>
 </body>
 </html>

@@ -234,6 +234,33 @@
       return monster;
     }
 
+    function awardTeamAssist(state, monster, problem, opts = {}) {
+      if (!state || !state.hero) return null;
+      const h = state.hero;
+      recordSessionAnswer(state, opts);
+      h.comboCount += 1;
+      if (h.comboCount >= 3 && h.feverTimer <= 0) {
+        h.feverTimer = h.feverDuration;
+        state.pendingToast = '🌈 FEVER COMBO! x3 — Double Gold & Rainbow Trails!';
+      }
+      const hc = getActiveHeroClass();
+      const ansBonus = Number.isFinite(Number(opts.coinBonus)) ? Math.max(0, Math.round(Number(opts.coinBonus))) : (opts.speedCrit ? 3 : 2);
+      const mysticBonus = hc.fastAnswerBonus && (opts.fast || opts.speedCrit) && !opts.usedHint && (opts.wrongAttempts || 0) === 0 ? hc.fastAnswerBonus : 0;
+      const feverBonus = h.feverTimer > 0 ? 2 : 0;
+      const baseCoins = Math.max(4, (monster && monster.coins) || 4);
+      const totalCoins = baseCoins + ansBonus + mysticBonus + feverBonus;
+      const totalXp = Math.max(20, (monster && monster.xp) || 26);
+      awardCoins(state, totalCoins, 'assist');
+      awardXp(state, totalXp);
+      triggerHeroAttackPose(state, 0.35);
+      addBurst(state, h.x, h.y, 'strike', 0.14);
+      spawnSparkles(state, h.x, h.y - 0.02, '#ff9ef0', 22, 0.12);
+      spawnSparkles(state, h.x, h.y - 0.02, '#ffe85c', 16, 0.1);
+      addPopup(state, h.x, h.y - 0.085, `✨ TEAM ASSIST! +${totalCoins}🪙 +${totalXp} XP`, '#ffe85c', 1.32);
+      if (Audio && Audio.critFanfare) Audio.critFanfare();
+      return { coins: totalCoins, xp: totalXp, problem };
+    }
+
     function addTapRipple(state, x, y, color = '#ffe966') {
       if (!state || !state.tapRipples) return;
       state.tapRipples.push({ x, y, color, life: 0.48, maxLife: 0.48 });
@@ -454,75 +481,43 @@
         };
       }
 
-      // ================= BOSS PHASE TRANSITIONS (Map-Scaled 3/3/4/4/5 Boss Duel!) =================
-      const bossMaxP = m.bossMaxPhases || 3;
-      if (m.isBoss && m.bossPhase < bossMaxP) {
-        const nextPhase = m.bossPhase + 1;
-        m.bossPhase = nextPhase;
-        m.shieldActive = false;
+      // ================= CO-OP AUTHORITATIVE SEAL HIT ROUTING =================
+      const Coop = typeof window !== 'undefined' ? window.StarlightCoop : null;
+      const inCoop = !!(Coop && Coop.isInCoop && Coop.isInCoop());
+      if (inCoop && !(opts && opts.fromCoopSeal)) {
         m.charged = false;
         m.pausedProblem = null;
         m.pausedProblemKey = null;
         m.pausedState = null;
         m.hitsDone = 0;
-        m.hp = Math.max(1, Math.round(m.maxHp * ((bossMaxP - nextPhase + 1) / bossMaxP)));
-        m.hitFlash = 0.25;
-        m.hitSquash = 0.3;
-        m.engageCooldown = 2.8;
-        const tSet = m.taunts || BOSS_TAUNTS;
-        m.taunt = {
-          text: nextPhase === 2 ? tSet.phase2Start : nextPhase >= bossMaxP ? 'Whoa! One more spell and my crown flies off!' : `Round ${nextPhase}/${bossMaxP} — watch out!`,
-          timer: 4.5,
-        };
         state.engagedMonsterId = null;
-        setEncounterHold(state);
-        if (typeof window !== 'undefined' && window.StarlightStorage && window.StarlightStorage.updateSection) {
-          window.StarlightStorage.updateSection('resume', serializeResume(state));
-        }
-        state.hitStopTimer = 0.07;
-
-        state.beams.push({ x: m.x, y: m.y, color: opts.color || (nextPhase === 2 ? '#6ee8ff' : '#ffd84d'), life: 0.78, maxLife: 0.78 });
-        addBurst(state, m.x, m.y, 'shieldBreak', 0.16);
-        addBurst(state, m.x, m.y, 'bounce', 0.11);
         addClassHitVfx(state, getActiveHeroClass().id, h.x, h.y, m.x, m.y, ang, true);
-        spawnSparkles(state, m.x, m.y, opts.color || '#6ce2ff', 28, 0.14);
-        spawnSparkles(state, m.x, m.y, '#ffe85c', 18, 0.11);
-        World.triggerShake(9, 0.34);
-
+        addBurst(state, m.x, m.y, 'strike', 0.14);
+        spawnSparkles(state, m.x, m.y, opts.color || '#ffe85c', 20, 0.12);
         Audio.skillBlast('strike');
-        Audio.critFanfare();
-        const breakBanner = nextPhase === 2
-          ? `${currentCount}! 🛡️ SHIELD SHATTERED!`
-          : nextPhase >= bossMaxP
-          ? `${currentCount}! ⚡ FINAL ROUND READY!`
-          : `${currentCount}! ⚡ ARMOR CRACKED!`;
-        addPopup(state, m.x, m.y - 0.09, breakBanner, '#70f0ff', 1.45);
-        state.pendingToast = nextPhase >= bossMaxP
-          ? `👑 FINAL ROUND ${bossMaxP}/${bossMaxP}! Dodge the Boss skill, then cast the Mega Finisher!`
-          : `👑 ROUND ${nextPhase}/${bossMaxP}! Dodge the Boss counter-attack, then cast Spell #${nextPhase}!`;
-
-        for (let c = 0; c < 2; c++) spawnLoot(state, m.x, m.y, 'coin', 2);
-        // Drop the free +30 HP Boss heal apple once mid-fight (after Round 2), not every round
-        if (nextPhase === 3 && !m.midFightAppleDropped) {
-          m.midFightAppleDropped = true;
-          spawnLoot(state, m.x, m.y, 'apple', 30);
-        }
-
-        // Mandatory Boss Counter-Turn: nudge hero clear, swap into _skill pose, launch signature dodgeable attack
-        if (startBossCounterTurn) {
-          startBossCounterTurn(state, m, { fromRoundBreak: true });
-        }
-
+        triggerPetBattleAssist(state, m, true);
+        Coop.sendMonsterHit({
+          monsterUid: m.coopUid || String(m.id),
+          monsterType: m.type,
+          isBoss: !!m.isBoss,
+          bossPhase: m.bossPhase || 0,
+          totalSeals: m.sealsTotal || 1,
+        });
         return {
           hit: true,
           isFinisher: true,
-          phaseTransition: true,
-          newPhase: nextPhase,
+          coopSent: true,
           currentCount,
           hitsDone: m.hitsTotal,
           hitsTotal: m.hitsTotal,
           monster: m,
         };
+      }
+
+      // ================= BOSS PHASE TRANSITIONS (Map-Scaled 3/3/4/4/5 Boss Duel!) =================
+      const bossMaxP = m.bossMaxPhases || 3;
+      if (m.isBoss && m.bossPhase < bossMaxP) {
+        return advanceBossRound(state, m, Object.assign({ currentCount, ang }, opts));
       }
 
       // ================= FANCY SKILL FINISHER (Normal Mob OR Boss Phase 2 KO!) =================
@@ -588,6 +583,68 @@
         hitsTotal: m.hitsTotal,
         monster: m,
       };
+    }
+
+    function advanceBossRound(state, m, opts = {}) {
+      const h = state.hero;
+      const bossMaxP = m.bossMaxPhases || 3;
+      const nextPhase = Math.min(bossMaxP, (m.bossPhase || 1) + 1);
+      const currentCount = opts.currentCount != null ? opts.currentCount : m.targetValue || nextPhase;
+      const ang = opts.ang != null ? opts.ang : Math.atan2(m.y - h.y, m.x - h.x);
+      m.bossPhase = nextPhase;
+      m.shieldActive = false;
+      m.charged = false;
+      m.pausedProblem = null;
+      m.pausedProblemKey = null;
+      m.pausedState = null;
+      m.hitsDone = 0;
+      m.sealsBroken = 0;
+      m.hp = Math.max(1, Math.round(m.maxHp * ((bossMaxP - nextPhase + 1) / bossMaxP)));
+      m.hitFlash = 0.25;
+      m.hitSquash = 0.3;
+      m.engageCooldown = 2.8;
+      const tSet = m.taunts || BOSS_TAUNTS;
+      m.taunt = {
+        text: nextPhase === 2 ? tSet.phase2Start : nextPhase >= bossMaxP ? 'Whoa! One more spell and my crown flies off!' : `Round ${nextPhase}/${bossMaxP} — watch out!`,
+        timer: 4.5,
+      };
+      state.engagedMonsterId = null;
+      setEncounterHold(state);
+      if (typeof window !== 'undefined' && window.StarlightStorage && window.StarlightStorage.updateSection) {
+        window.StarlightStorage.updateSection('resume', serializeResume(state));
+      }
+      state.hitStopTimer = 0.07;
+
+      state.beams.push({ x: m.x, y: m.y, color: opts.color || (nextPhase === 2 ? '#6ee8ff' : '#ffd84d'), life: 0.78, maxLife: 0.78 });
+      addBurst(state, m.x, m.y, 'shieldBreak', 0.16);
+      addBurst(state, m.x, m.y, 'bounce', 0.11);
+      addClassHitVfx(state, getActiveHeroClass().id, h.x, h.y, m.x, m.y, ang, true);
+      spawnSparkles(state, m.x, m.y, opts.color || '#6ce2ff', 28, 0.14);
+      spawnSparkles(state, m.x, m.y, '#ffe85c', 18, 0.11);
+      World.triggerShake(9, 0.34);
+
+      Audio.skillBlast('strike');
+      Audio.critFanfare();
+      const breakBanner = nextPhase === 2
+        ? `${currentCount}! 🛡️ SHIELD SHATTERED!`
+        : nextPhase >= bossMaxP
+        ? `${currentCount}! ⚡ FINAL ROUND READY!`
+        : `${currentCount}! ⚡ ARMOR CRACKED!`;
+      addPopup(state, m.x, m.y - 0.09, breakBanner, '#70f0ff', 1.45);
+      state.pendingToast = nextPhase >= bossMaxP
+        ? `👑 FINAL ROUND ${bossMaxP}/${bossMaxP}! Dodge the Boss skill, then cast the Mega Finisher!`
+        : `👑 ROUND ${nextPhase}/${bossMaxP}! Dodge the Boss counter-attack, then cast Spell #${nextPhase}!`;
+
+      for (let c = 0; c < 2; c++) spawnLoot(state, m.x, m.y, 'coin', 2);
+      if (nextPhase === 3 && !m.midFightAppleDropped) {
+        m.midFightAppleDropped = true;
+        spawnLoot(state, m.x, m.y, 'apple', 30);
+      }
+
+      if (startBossCounterTurn && !(opts && opts.skipCounterTurn)) {
+        startBossCounterTurn(state, m, { fromRoundBreak: true });
+      }
+      return { hit: true, isFinisher: true, phaseTransition: true, newPhase: nextPhase, currentCount, hitsDone: m.hitsTotal, hitsTotal: m.hitsTotal, monster: m };
     }
 
     function performManualHit(state) {
@@ -682,6 +739,9 @@
         spawnSparkles(state, h.x, h.y, '#ffe866', 24, 0.12);
         state.classEffects.push({ kind: 'star_guard', sx: h.x, sy: h.y - 0.02, tx: h.x, ty: h.y - 0.02, life: 0.55, maxLife: 0.55 });
         if (Audio.skillBlast) Audio.skillBlast('heal');
+        if (typeof window !== 'undefined' && window.StarlightCoop && window.StarlightCoop.isInCoop && window.StarlightCoop.isInCoop()) {
+          window.StarlightCoop.sendSkillRipple('star_guard', h.x, h.y);
+        }
         state.crates.forEach((c) => {
           if (c.alive && dist(h.x, h.y, c.x, c.y) <= 0.16) damageCrate(state, c, 35);
         });
@@ -715,6 +775,9 @@
         spawnSparkles(state, cx, cy, '#96f2ff', 24, 0.13);
         if (Audio.frostDash) Audio.frostDash();
         else Audio.hintChime();
+        if (typeof window !== 'undefined' && window.StarlightCoop && window.StarlightCoop.isInCoop && window.StarlightCoop.isInCoop()) {
+          window.StarlightCoop.sendSkillRipple('silk_trap', cx, cy);
+        }
         let slowedCount = 0;
         state.monsters.forEach((mob) => {
           if (!mob.alive) return;
@@ -1111,6 +1174,9 @@
       spawnSparkles(state, h.x, h.y, '#70ff8d', 22, 0.09);
       addPopup(state, h.x, h.y - 0.06, `+${healAmt} HP 🛡️`, '#6dff88', 1.3);
       Audio.skillBlast('heal');
+      if (typeof window !== 'undefined' && window.StarlightCoop && window.StarlightCoop.isInCoop && window.StarlightCoop.isInCoop()) {
+        window.StarlightCoop.sendSkillRipple('heal', h.x, h.y);
+      }
     }
 
     function addPopup(state, x, y, text, color, scale = 1.0, opts) {
@@ -2109,6 +2175,9 @@
       triggerEntityEmote,
       triggerHeroEmote,
       chargeMonsterEncounter,
+      awardTeamAssist,
+      advanceBossRound,
+      killMonster,
       addTapRipple,
       petTheCompanion,
       triggerPetBattleAssist,

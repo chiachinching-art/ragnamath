@@ -26,6 +26,8 @@
   let lastTs = 0;
   let playTimeBuffer = 0;
   let resumeSaveTimer = 0;
+  let coopSendTimer = 0;
+  let wasMathActive = false;
   let sessionLoadSeq = 0;
 
   const keys = {};
@@ -60,6 +62,9 @@
     }
 
     const isCoopSession = !!options.coopSession;
+    const coopMath = isCoopSession && window.StarlightCoop && window.StarlightCoop.getEffectiveMathConfig
+      ? window.StarlightCoop.getEffectiveMathConfig()
+      : null;
     const requestedBiomeId =
       options.biomeId ||
       (MathEngine.getActiveBiome ? MathEngine.getActiveBiome() : 'windmill_meadow');
@@ -69,11 +74,14 @@
         ? Biomes.getBiome('windmill_meadow')
         : requestedBiome;
     const targetMode =
+      (coopMath && coopMath.questMode) ||
       options.questMode ||
       (MathEngine.getQuestMode ? MathEngine.getQuestMode() : 'multiply');
     const isAddSub = targetMode === 'add' || targetMode === 'sub';
     const desiredMult =
-      multiplier != null
+      (coopMath && coopMath.level != null)
+        ? coopMath.level
+        : multiplier != null
         ? multiplier
         : !isAddSub && biome && biome.recommendedMultiplier
         ? biome.recommendedMultiplier
@@ -113,10 +121,20 @@
       Audio.setBiomeBgm(biome.id);
     }
 
-    const resume = options.resume && options.resume.biomeId === (biome ? biome.id : 'windmill_meadow') &&
+    const resume = !isCoopSession && options.resume && options.resume.biomeId === (biome ? biome.id : 'windmill_meadow') &&
       options.resume.multiplier === safeMultiplier && options.resume.questMode === targetMode
       ? options.resume : null;
-    gameState = Entities.createGameState(safeMultiplier, biome ? biome.id : 'windmill_meadow', targetMode, resume);
+    const coopOpts = isCoopSession
+      ? { coopSeed: options.coopSeed, partySize: window.StarlightCoop ? window.StarlightCoop.getPlayerCount() : 1 }
+      : null;
+    gameState = Entities.createGameState(safeMultiplier, biome ? biome.id : 'windmill_meadow', targetMode, resume, coopOpts);
+    if (isCoopSession && Entities.syncRemotePlayers) {
+      Entities.syncRemotePlayers(gameState);
+      if (window.StarlightCoop && window.StarlightCoop.sendHeroState) window.StarlightCoop.sendHeroState(gameState.hero);
+    }
+    if (isCoopSession && options.targetZoneId && Missions.alignTargetZone && gameState.mission.phase === 'clue') {
+      Missions.alignTargetZone(gameState.mission, options.targetZoneId);
+    }
     if (Storage && Storage.updateSection) {
       Storage.updateSection('resume', Entities.serializeResume ? Entities.serializeResume(gameState) : null);
     }
@@ -221,6 +239,7 @@
       ? `👑 BOSS FINAL ${bossMaxP}/${bossMaxP}`
       : `⚔️ ${monster.name.toUpperCase()}`;
 
+    if (Entities.setHeroThinking) Entities.setHeroThinking(gameState, true);
     UI.openMathChallenge({
       context: 'encounter',
       skillType: 'encounter',
@@ -231,6 +250,7 @@
       pausedState: reusePaused ? (monster.pausedState || null) : null,
       onWrong: () => Missions.recordWrongMath(gameState.mission),
       onCancel: (pauseState) => {
+        if (Entities.setHeroThinking) Entities.setHeroThinking(gameState, false);
         // Keep the exact same math question & hint/wrong/elapsed state when resuming this battle.
         monster.pausedProblem = problem;
         monster.pausedProblemKey = problemKey;
@@ -242,10 +262,15 @@
         UI.showToast('👋 Battle paused — walk away, or tap GO / FIGHT when ready!');
       },
       onSuccess: (answerMeta) => {
+        if (Entities.setHeroThinking) Entities.setHeroThinking(gameState, false);
         monster.pausedProblem = null;
         monster.pausedProblemKey = null;
         monster.pausedState = null;
-        Entities.chargeMonsterEncounter(gameState, monster, problem, answerMeta || {});
+        if (!monster.alive) {
+          if (Entities.awardTeamAssist) Entities.awardTeamAssist(gameState, monster, problem, answerMeta || {});
+        } else {
+          Entities.chargeMonsterEncounter(gameState, monster, problem, answerMeta || {});
+        }
       },
     });
   }
@@ -292,13 +317,16 @@
       UI.showToast(`⏳ HEAL recharging (${Math.ceil(h.cooldowns.heal)}s)!`);
       return;
     }
+    if (Entities.setHeroThinking) Entities.setHeroThinking(gameState, true);
     UI.openMathChallenge({
       context: 'heal',
       skillType: 'heal',
       badgeKey: 'heal',
       subHintText: 'Solve to restore +40% HP and gain a golden shield!',
       onWrong: () => Missions.recordWrongMath(gameState.mission),
+      onCancel: () => { if (Entities.setHeroThinking) Entities.setHeroThinking(gameState, false); },
       onSuccess: (answerMeta) => {
+        if (Entities.setHeroThinking) Entities.setHeroThinking(gameState, false);
         Entities.executeHealSkill(gameState, answerMeta || {});
       },
     });
@@ -310,6 +338,7 @@
     const reuseChest = !!gameState.chestPausedProblem;
     const chestProblem =
       gameState.chestPausedProblem || MathEngine.generateProblem();
+    if (Entities.setHeroThinking) Entities.setHeroThinking(gameState, true);
     UI.openMathChallenge({
       context: 'chest',
       skillType: 'chest',
@@ -318,6 +347,7 @@
       pausedState: reuseChest ? (gameState.chestPausedState || null) : null,
       onWrong: () => Missions.recordWrongMath(gameState.mission),
       onCancel: (pauseState) => {
+        if (Entities.setHeroThinking) Entities.setHeroThinking(gameState, false);
         gameState.chestPausedProblem = chestProblem;
         gameState.chestPausedState = pauseState || null;
         gameState.chestPausedHold = true;
@@ -325,6 +355,7 @@
         UI.showToast('🧰 Bonus Chest paused — tap SLIDE BACK, GO, or land to leave the island!');
       },
       onSuccess: (answerMeta) => {
+        if (Entities.setHeroThinking) Entities.setHeroThinking(gameState, false);
         gameState.chestPausedProblem = null;
         gameState.chestPausedState = null;
         gameState.chestPausedHold = false;
@@ -685,10 +716,18 @@
     lastTs = ts;
 
     const mathSlowMo = UI.isMathActive();
-    // Menus, math questions and portrait rotate screen fully pause the world:
-    // no contact damage while a child is reading or choosing.
+    if (mathSlowMo && !wasMathActive && gameState && Entities.setHeroThinking && !gameState.hero.isThinking) {
+      Entities.setHeroThinking(gameState, true);
+    } else if (wasMathActive && !mathSlowMo && gameState && Entities.setHeroThinking) {
+      Entities.setHeroThinking(gameState, false);
+    }
+    wasMathActive = mathSlowMo;
+    const Coop = window.StarlightCoop;
+    const inCoop = !!(Coop && Coop.isInCoop && Coop.isInCoop());
+    // Solo pauses on math/modals; Co-op keeps world ticking during math while Thinking Shield protects the hero!
     const modalPaused = UI.isModalOpen() || mathSlowMo;
-    const timeScale = modalPaused ? 0 : 1.0;
+    const coopMathLive = inCoop && mathSlowMo && !UI.isModalOpen();
+    const timeScale = modalPaused && !coopMathLive ? 0 : 1.0;
     const simDt = rawDt * timeScale;
 
     if (!modalPaused && !document.hidden && window.StarlightParent) {
@@ -710,7 +749,7 @@
       }
       if (simDt > 0) {
         World.updateAmbient(simDt);
-        Entities.update(gameState, simDt, getMoveInput(), {
+        Entities.update(gameState, simDt, mathSlowMo ? { moveX: 0, moveY: 0 } : getMoveInput(), {
           onOpenSpellbook: () => UI.openSpellbook(gameState),
           onOpenChestLock: () => triggerChestLock(),
           onMonsterEncounter: (monster) => openMonsterEncounter(monster),
@@ -741,6 +780,13 @@
             UI.openVictoryModal(res, gameState);
           },
         });
+        if (inCoop && Coop.sendHeroState) {
+          coopSendTimer += rawDt;
+          if (coopSendTimer >= 0.075 || (gameState.hero.attackPoseTimer || 0) > 0.31) {
+            coopSendTimer = 0;
+            Coop.sendHeroState(gameState.hero);
+          }
+        }
       }
 
       const cssW = window.innerWidth;
@@ -816,6 +862,8 @@
           biomeId: (pkt && pkt.biomeId) || 'windmill_meadow',
           questMode: (pkt && pkt.questMode) || 'multiply',
           coopSession: true,
+          coopSeed: pkt && pkt.seed,
+          targetZoneId: pkt && pkt.targetZoneId,
         }),
       onDebugToggled: (val) => {
         debugMode = !!val;
@@ -893,6 +941,34 @@
       math: MathEngine,
       ui: UI,
     };
+
+    if (window.StarlightCoop && window.StarlightCoop.subscribe) {
+      window.StarlightCoop.subscribe((evt, _snap, pl) => {
+        if (!gameState) return;
+        if (evt === 'party_state' || evt === 'hero_state' || evt === 'thinking' || evt === 'peer_left') {
+          if (Entities.syncRemotePlayers) Entities.syncRemotePlayers(gameState);
+        } else if (evt === 'emote' && Entities.applyCoopEmote) {
+          Entities.applyCoopEmote(gameState, pl);
+        } else if (evt === 'sticker' && Entities.applyCoopSticker) {
+          Entities.applyCoopSticker(gameState, pl);
+        } else if (evt === 'seal_break' && Entities.applyCoopSealBreak) {
+          Entities.applyCoopSealBreak(gameState, pl);
+        } else if (evt === 'team_combo' && Entities.applyCoopTeamCombo) {
+          Entities.applyCoopTeamCombo(gameState, pl);
+        } else if (evt === 'skill_ripple' && Entities.applyCoopSkillRipple) {
+          Entities.applyCoopSkillRipple(gameState, pl);
+        } else if (evt === 'boss_sync' && Entities.applyCoopBossSync) {
+          Entities.applyCoopBossSync(gameState, pl);
+        } else if (evt === 'zone_unlock' && Entities.applyCoopZoneUnlock) {
+          const zRes = Entities.applyCoopZoneUnlock(gameState, pl);
+          if (zRes && zRes.event === 'unlock') UI.hideStandaloneHint();
+        } else if (evt === 'world_sync' && Entities.applyCoopWorldSync) {
+          Entities.applyCoopWorldSync(gameState, pl);
+        } else if (evt === 'host_disconnected' || evt === 'left') {
+          if (Entities.handleCoopEnded) Entities.handleCoopEnded(gameState);
+        }
+      });
+    }
 
     if (UI.checkJoinLinkOnBoot) {
       UI.checkJoinLinkOnBoot();
