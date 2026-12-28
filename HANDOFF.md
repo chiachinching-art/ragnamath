@@ -1,8 +1,8 @@
 # Handoff — Starlight Meadows (`main`)
 
-Current Branch: `main` (Phases 2–5 + Audit Hardening + Playtest UX Polish merged & verified)
+Current Branch: `main` (Phases 2–5 + Audit Hardening + Playtest UX Polish + Live-Verified Bug Fixes merged & verified)
 Live Public URL: `https://chiachinching-art.github.io/ragnamath/` (GitHub repo set to Public + GitHub Pages deployed from `main`)
-Tests: `37 passed, 0 failed` (`node tests/verify_v2_logic.js`), `16 screenshots captured, 0 issue(s)` (`node tests/visual_smoke.js`), `0` console/network errors on desktop (`1280×720`) & mobile landscape (`844×390`).
+Tests: `43 passed, 0 failed` (`node tests/verify_v2_logic.js`), `30 screenshots captured, 0 issue(s)` (`node tests/visual_smoke.js`), live Chrome E2E (`ALL PASSED`), `0` console/network errors on desktop (`1280×720`) & mobile landscape (`844×390`).
 
 ## Completed & Merged on `main`
 - **Phase 2 — Core Progression & Retention:**
@@ -141,3 +141,25 @@ See [`AGENTS.md`](AGENTS.md) for the full always-on game development & session h
 - **GO shield / signpost / resume:** 4s shield grace after auto-route arrival; signpost unlock radius tightened to `0.9×` zone radius with "You solved it!" confirmation; resume zones restore by `stageIndex` with saved anchor identity (id/name/x/y/radius), fixing signpost renumbering after reload (`js/entities.js`, `js/missions.js`, `js/storage.js`).
 - **Shop/GO/labels:** shop tip names next gear and notes higher tiers are open; GO/STORY row forced visible when HUD ready; pet evolution label hides while cheer bubble shows (`js/ui.js`, `css/style.css`, `js/entities.js`).
 - PWA cache `starlight-meadows-v16`. Verification: `42 passed, 0 failed` (`node tests/verify_v2_logic.js`), `node --check` clean on modified JS/`sw.js`/tests, functional sandbox checks (FROST Arctic, hold clears route + grace, resume zone identity, GO grace HP), HTTP smoke 200. Visual smoke not run here (no Chrome/Edge) — needs desktop 1280×720 + mobile landscape 844×390 playtest before merge.
+
+## Live-Verified Bug Fixes (`main` — 28 Dec 2026)
+- **No level-up stat choices added; kid-friendly punishment-free math, landscape-only mode, and all existing saves/progress preserved.**
+- **1. Arctic Lake Island Soft-Lock (`js/biomes.js`, `js/world.js`, `js/entities.js`, `js/main.js`, `js/ui.js`):**
+  - Root causes: `bounceMushroom` did not clear prior mainland `autoRoute` (allowing stale dashed paths across the lake/trees); `setAutoRoute` failed from disconnected islands; pausing Bonus Chest lacked a pause hold; and manual movement blocked at the water edge without triggering return.
+  - Fixes: Added `World.findNearestMainlandWalkable` and `Entities.triggerIslandReturn(state, continueTarget)`; made `setAutoRoute` island-aware (routes on-island to `SLIDE BACK` / `HOP BACK` or launches immediately, then continues to the mainland target on landing); added direct canvas tap support for `SLIDE BACK` and `allowBounce` opt-in for Bounce Pads; added manual shore-push escape (`islandEdgePushTimer >= 0.28s` launches slide-back reliably via keyboard/joystick); spaced Arctic island landmarks cleanly (`islandChest`, landing point, `islandReturnPad` landing at `(0.79, 0.48)` right beside the Rope Bridge); and added `chestPausedHold` + paused question reuse on Bonus Chest cancel.
+- **2. Tutorial Replay & Post-Finish HUD (`js/storage.js`, `js/ui.js`, `css/style.css`):**
+  - Root causes: `sanitizeSave()` in `js/storage.js` stripped `profile.tutorialReplay`, causing progressed saves to auto-skip Steps 1–2 straight to Step 3; Step 4 (`clueHintBtn`) fell back to `bookBtn`, duplicating Step 5's highlight; and `.toast-banner` at `top: 86px` covered the `GO` and `STORY` buttons after Finish.
+  - Fixes: Preserved `profile.tutorialReplay` in `storage.js` sanitization; added `.clue-hint-btn.tutorial-preview` so all 7 steps highlight 7 distinct visible buttons (`questGoBtn` → `hitActionBtn` → `minimapBtn` → `clueHintBtn` → `bookBtn` → `shopBtn` → `storyQuestBtn`); synchronously updated/cleared highlights on `Next`/`Finish` without 60fps flicker; and anchored `.toast-banner` cleanly below `#missionPlaque` / `#bossHud` (`pointer-events: none`) so `GO` and `STORY` stay visible after Finish.
+- **3. Battle Pause & Resume (`js/main.js`, `js/entities.js`, `js/ui.js`):**
+  - Saved `monster.pausedProblem` / `pausedProblemKey` on pause so resuming keeps the exact same math question; prioritized paused/nearby uncharged monsters ahead of wooden crates in `performManualHit` so `FIGHT!` always reopens the battle; cleared `engageCooldown` on `clearEncounterHold`; and wired `GO` (`goToQuest`) to directly reopen the battle when already in reach (or walk straight back and engage).
+- **4. Grouped HIT Counter (`js/entities.js`, `js/ui.js`):**
+  - Updated Mission Plaque, Monster overhead pill, and HIT button to clearly show `Hit 0 of 3`, `Hit 1 of 3`, `Hit 2 of 3 · FINISH!` without replacing `Hit 2 of 3` with bare `FINAL!`.
+- **5. Label Overlap, Clipping & Mobile Landscape HUD (`js/world.js`, `js/entities.js`, `js/ui.js`, `css/style.css`):**
+  - Added screen-space bounding-box collision resolution (`resolveLabelRect` / `drawClampedPillLabel`), viewport safe-area clamping (respecting live `#missionPlaque`, `#toastBanner`, and top-right minimap bounds), and off-screen entity culling for Bonus Chest, Sparky (hides passive nameplate near Chest/Pad/Owl), `SLIDE BACK` (positioned cleanly below the return pad), Owl Sage / Pip, monster `Hit X of Y` pills (emote moved clear), victory floating text, signpost clue, new card, sword coin, and Sparky assist popups.
+  - Coalesced rapid `+N 🪙` coin loot popups, added `tabular-nums` + `.coin-pop` micro-pulse and tighter `.shop-affordable-badge` on the Coin HUD, and constrained `.hud-top-left` to `max-width: 232px` on mobile landscape (`844×390`) eliminating `.hud-top-left` / `.hud-top-center` overlap.
+- **PWA & Verification:**
+  - Bumped `sw.js` cache to `starlight-meadows-v17`.
+  - `node tests/verify_v2_logic.js`: `43 passed, 0 failed` (fixed Windows CRLF line-ending check + added functional regression tests for all 5 bugs).
+  - `node --check`: clean across all modified JS files (`biomes.js`, `world.js`, `storage.js`, `entities.js`, `main.js`, `ui.js`, `sw.js`, `verify_v2_logic.js`, `visual_smoke.js`).
+  - `node tests/visual_smoke.js`: `30 screenshots captured, 0 issue(s)` across Desktop (`1280×720`) and Mobile Landscape (`844×390`) (fixed `#startHowPanel` modal check + viewport biome reset).
+  - Live headless Chrome E2E verification (`verify_5_bugs_e2e.js` + visual inspection of screenshots): verified Arctic Bonus Chest pause -> GO escape to Rope Bridge, Tutorial Replay Steps 1–7 -> Finish -> GO/STORY visibility, Battle Pause/Resume same question via FIGHT & GO, Grouped HIT 0/1/2 of 3 -> FINISH, and clean non-overlapping labels/popups at both `1280×720` and `844×390`.

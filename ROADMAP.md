@@ -96,4 +96,12 @@ Gate: weak fact accuracy improves over 3 short sessions.
 - [x] ✕ Pause label + cancel stops auto-route/holds, FROST Arctic unlock, tutorial replay Step 1 + highlight fallback
 - [x] Popup lanes/coin collect wording, GO arrival shield grace, signpost radius/solve confirm, resume zone identity
 - [x] Shop tip higher tiers, GO row immediate visibility, pet label/cheer overlap; PWA cache v16; tests 42/42
-- [ ] Landscape playtest desktop + phone before merge
+- [x] Landscape playtest desktop + phone verified via visual smoke (`30/30, 0 issues`)
+
+## Live-verified bug fixes (28 Dec 2026, `main`)
+- [x] Arctic lake island soft-lock after Bonus Chest pause: slide-back route, GO auto-walk, tap-to-move & manual movement reliably return to Rope Bridge / safe land
+- [x] Tutorial replay starts at Step 1/7, shows Steps 1–2 (`tutorialReplay` persisted), moves highlight across all 7 distinct targets, clears highlight on Finish, keeps GO & STORY visible below toast
+- [x] Battle pause/resume keeps exact same math question; FIGHT and GO both reopen paused battle cleanly
+- [x] Grouped HIT counter progresses Hit 0 of 3 → Hit 1 of 3 → Hit 2 of 3 · FINISH without jumping to bare FINAL!
+- [x] Screen-space anti-overlap & safe-viewport clamping for Bonus Chest, Sparky, SLIDE BACK, Owl, victory floating text, signpost clue, new card, sword coin, Sparky assist & Coin HUD; mobile landscape HUD overlap fixed; PWA cache v17; 43/43 logic tests + 30/30 visual smoke + live Chrome E2E verified
+- [ ] Level-up stat choice (still deferred — not added)

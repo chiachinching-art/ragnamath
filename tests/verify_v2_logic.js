@@ -2037,7 +2037,7 @@ test('Guidance & rewards: tutorial, fast bonus, gear reminder, 30% cards/pity, s
   assert.ok(css.includes('.tutorial-highlight') && css.includes('@keyframes cardDropFlip') &&
     css.includes('.victory-summary-grid') && css.includes('.shop-affordable-badge'),
     'Tutorial highlight, card flip, summary grid and gear badge CSS required');
-  assert.ok(sw.includes('starlight-meadows-v16'), 'PWA cache must bump for full-run bug fixes');
+  assert.ok(sw.includes('starlight-meadows-v17'), 'PWA cache must bump for full-run bug fixes');
 
   // v4 -> v5 migration preserves cards unlocked under the old always-drop rule.
   const sbMig = createSandbox();
@@ -2290,7 +2290,7 @@ test('Remaining full-run bugs: cancel label/route, FROST, tutorial replay, popup
     storage = read('js/storage.js'), missions = read('js/missions.js'), sw = read('sw.js');
   assert.ok(html.includes('✕ Pause') && html.includes('aria-label="Pause battle'),
     'Cancel must be labelled Pause, not a bare ✕');
-  assert.ok(entities.includes('state.autoRoute = null;\n    state.encounterHold'),
+  assert.ok(/state\.autoRoute\s*=\s*null;\r?\n\s*state\.encounterHold/.test(entities),
     'Cancel/hold must stop GO auto-walk so it cannot chain battles');
   assert.ok(entities.includes('orderByBiomeId') && entities.includes('isBiomeUnlocked(biomeIdByOrder'),
     'FROST must unlock in Arctic even if biome def/progress lags');
@@ -2309,7 +2309,148 @@ test('Remaining full-run bugs: cancel label/route, FROST, tutorial replay, popup
   assert.ok(ui.includes('Higher tiers in the shop are also open'),
     'Shop tip must not hide higher affordable tiers');
   assert.ok(css.includes('.hud-ready .quest-go-row'), 'GO row must be visible immediately');
-  assert.ok(sw.includes('starlight-meadows-v16'), 'PWA cache must bump');
+  assert.ok(sw.includes('starlight-meadows-v17'), 'PWA cache must bump');
+});
+
+test('Live-verified fixes: Arctic island escape, tutorial replay persistence, battle pause/resume, grouped HIT 0/1/2 of 3, label anti-overlap', () => {
+  const sb = createSandbox();
+  sb.StarlightAssets = { get: () => null, getAnchor: () => ({ cx: 0.5, footY: 0.9 }), getWhiteFlash: () => null, loadKeys: () => Promise.resolve([]) };
+  sb.StarlightAudio = { swordSwing(){}, hitPop(){}, boing(){}, bounceLaunch(){}, coin(){}, apple(){}, starCard(){}, skillOpen(){}, skillBlast(){}, critFanfare(){}, wrongBonk(){}, hintChime(){}, chestOpen(){}, bossWarning(){}, levelUp(){}, petAttack(){}, petChirp(){}, footstep(){} };
+  loadScript(sb, 'js/biomes.js');
+  loadScript(sb, 'js/storage.js');
+  loadScript(sb, 'js/collection.js');
+  loadScript(sb, 'js/shop.js');
+  loadScript(sb, 'js/mathEngine.js');
+  loadScript(sb, 'js/world.js');
+  loadScript(sb, 'js/missions.js');
+  loadScript(sb, 'js/entities.js');
+  const E = sb.StarlightEntities;
+  const W = sb.StarlightWorld;
+  const S = sb.StarlightStorage;
+  const read = (f) => fs.readFileSync(path.join(root, f), 'utf8');
+  const ui = read('js/ui.js'), main = read('js/main.js'), css = read('css/style.css'), entities = read('js/entities.js');
+
+  // 1. Arctic lake island escape: GO/tap auto-route, SLIDE BACK, and manual shore push
+  const arcticState = E.createGameState(2, 'arctic_pairs', 'multiply');
+  const rp = W.LANDMARKS.islandReturnPad;
+  const zoneA = W.MISSION_ZONES[0];
+  arcticState.hero.x = W.LANDMARKS.bounceMushroom.target.x;
+  arcticState.hero.y = W.LANDMARKS.bounceMushroom.target.y;
+  arcticState.chestPausedHold = true;
+  assert.strictEqual(W.pointInIsland(arcticState.hero.x, arcticState.hero.y), true, 'Hero starts on Arctic lake island');
+
+  // GO / tap to mainland zone from island must route via island return (never fail or draw across lake)
+  const routeRes = E.setAutoRoute(arcticState, zoneA.x, zoneA.y, 'Snowy Crossroads');
+  assert.strictEqual(routeRes.ok, true, 'GO/tap from Arctic island must succeed');
+  assert.ok(routeRes.islandReturn || routeRes.islandExit, 'Route from island must use island return');
+  // Simulate until bounce arc finishes and lands on safe off-island mainland
+  for (let i = 0; i < 120; i++) {
+    E.update(arcticState, 0.04, { moveX: 0, moveY: 0 }, {});
+    if (!W.pointInIsland(arcticState.hero.x, arcticState.hero.y) && !arcticState.hero.bounceArc) break;
+  }
+  assert.strictEqual(W.pointInIsland(arcticState.hero.x, arcticState.hero.y), false, 'Hero must leave Arctic island via GO auto-walk');
+  assert.strictEqual(W.isWalkable(arcticState.hero.x, arcticState.hero.y, 0.009), true, 'Hero must land on walkable safe land');
+  assert.ok(arcticState.autoRoute && arcticState.autoRoute.waypoints.length > 0, 'After landing, GO must continue walking to mainland destination');
+
+  // Manual keyboard/joystick push toward lake from island must also escape reliably
+  arcticState.autoRoute = null;
+  arcticState.hero.x = W.LANDMARKS.riverIsland.cx - W.LANDMARKS.riverIsland.rx + 0.006;
+  arcticState.hero.y = W.LANDMARKS.riverIsland.cy;
+  arcticState.hero.bounceCooldown = 0;
+  arcticState.hero.islandEdgePushTimer = 0;
+  assert.strictEqual(W.pointInIsland(arcticState.hero.x, arcticState.hero.y), true);
+  for (let i = 0; i < 40; i++) {
+    E.update(arcticState, 0.04, { moveX: -1, moveY: 0 }, {});
+    if (arcticState.hero.bounceArc) break;
+  }
+  assert.ok(arcticState.hero.bounceArc, 'Pushing into island lake edge with keyboard/joystick must launch slide-back arc');
+  for (let i = 0; i < 40; i++) {
+    E.update(arcticState, 0.04, { moveX: 0, moveY: 0 }, {});
+    if (!arcticState.hero.bounceArc) break;
+  }
+  assert.strictEqual(W.pointInIsland(arcticState.hero.x, arcticState.hero.y), false, 'Manual push must return hero to safe mainland');
+  assert.strictEqual(W.isWalkable(arcticState.hero.x, arcticState.hero.y, 0.009), true);
+
+  // Direct SLIDE BACK trigger must return cleanly to walkable mainland
+  arcticState.hero.x = rp.x;
+  arcticState.hero.y = rp.y;
+  arcticState.hero.bounceCooldown = 0;
+  const retRes = E.triggerIslandReturn(arcticState);
+  assert.strictEqual(retRes.ok, true);
+  for (let i = 0; i < 40; i++) {
+    E.update(arcticState, 0.04, { moveX: 0, moveY: 0 }, {});
+  }
+  assert.strictEqual(W.pointInIsland(arcticState.hero.x, arcticState.hero.y), false, 'SLIDE BACK must return hero off-island');
+
+  // 2. Tutorial replay persistence through storage sanitization
+  S.updateSection('profile', { tutorialDone: false, tutorialStep: 0, tutorialReplay: true });
+  assert.strictEqual(S.getSave().profile.tutorialReplay, true, 'Storage sanitization must preserve tutorialReplay=true');
+  S.updateSection('profile', { tutorialDone: false, tutorialStep: 1 });
+  assert.strictEqual(S.getSave().profile.tutorialReplay, true, 'Advancing step must keep tutorialReplay=true');
+  S.updateSection('profile', { tutorialDone: true, tutorialStep: 7, tutorialReplay: false });
+  assert.strictEqual(S.getSave().profile.tutorialReplay, false, 'Finishing tutorial must clear tutorialReplay');
+  assert.ok(ui.includes('tutorial-preview') && css.includes('.clue-hint-btn.tutorial-preview'),
+    'Step 4 must reveal a distinct HINT highlight target instead of duplicating BOOK');
+  assert.ok(css.includes('top: 148px') && css.includes('pointer-events: none') && ui.includes('getBoundingClientRect'),
+    'Toast banner must sit below mission plaque so GO and STORY stay visible after Finish');
+
+  // 3. Battle pause & resume: same question preserved, FIGHT prioritized over crates, GO clears engageCooldown
+  const pauseState = E.createGameState(2, 'arctic_pairs', 'multiply');
+  const mob = pauseState.monsters.find((m) => m.alive);
+  assert.ok(mob, 'Stage 1 has alive monster');
+  mob.pausedProblem = { a: 2, b: 7, op: '×', answer: 14, prompt: '2 × 7 = ?', choices: [12, 14, 16, 18] };
+  mob.pausedProblemKey = 'mul:2:0';
+  mob.engageCooldown = 4;
+  pauseState.hero.x = mob.x + 0.08;
+  pauseState.hero.y = mob.y;
+  // Place a wooden crate closer than the monster to ensure FIGHT! still picks the monster
+  pauseState.crates.push({ id: 9999, alive: true, x: pauseState.hero.x + 0.01, y: pauseState.hero.y, hp: 50, maxHp: 50, hitFlash: 0 });
+  const fightRes = E.performManualHit(pauseState);
+  assert.strictEqual(fightRes.promptMonster && fightRes.promptMonster.id, mob.id, 'FIGHT! must reopen paused monster battle before hitting nearby crates');
+  E.setEncounterHold(pauseState);
+  E.clearEncounterHold(pauseState);
+  assert.strictEqual(mob.engageCooldown, 0, 'Clearing hold on GO/FIGHT must reset monster engageCooldown');
+  assert.ok(main.includes('monster.pausedProblem = problem') && main.includes('monster.pausedProblem && monster.pausedProblemKey === problemKey'),
+    'Pausing a battle must keep the exact same math question when resumed');
+  assert.ok(ui.includes('onOpenMonsterEncounterCb(target.monster)'),
+    'GO button must also reopen battle when hero is already in reach');
+
+  // 4. Grouped HIT counter: Hit 0 of 3 -> Hit 1 of 3 -> Hit 2 of 3 -> FINISH (never bare FINAL!)
+  const hitState = E.createGameState(2, 'arctic_pairs', 'multiply');
+  const hitMob = hitState.monsters.find((m) => m.alive);
+  hitState.hero.x = hitMob.x - 0.04;
+  hitState.hero.y = hitMob.y;
+  E.chargeMonsterEncounter(hitState, hitMob, { a: 2, b: 7, op: '×', answer: 14 });
+  assert.strictEqual(hitMob.hitsTotal, 3);
+  assert.strictEqual(hitMob.hitsDone, 0, 'Starts at Hit 0 of 3');
+  hitState.hero.hitCooldown = 0;
+  const h1 = E.performManualHit(hitState);
+  assert.strictEqual(h1.hitsDone, 1, 'Tap 1 advances to Hit 1 of 3');
+  assert.strictEqual(h1.isFinisher, false);
+  hitState.hero.hitCooldown = 0;
+  const h2 = E.performManualHit(hitState);
+  assert.strictEqual(h2.hitsDone, 2, 'Tap 2 advances to Hit 2 of 3');
+  assert.strictEqual(h2.isFinisher, false);
+  hitState.hero.hitCooldown = 0;
+  const h3 = E.performManualHit(hitState);
+  assert.strictEqual(h3.hitsDone, 3, 'Tap 3 completes FINISH');
+  assert.strictEqual(h3.isFinisher, true);
+  assert.ok(ui.includes('Hit ${charged.hitsDone} of ${charged.hitsTotal}') && !ui.includes("'FINAL!'"),
+    'HUD & HIT button must clearly show Hit 0/1/2 of 3 and FINISH without jumping straight to bare FINAL!');
+  assert.ok(entities.includes('Hit ${m.hitsDone} of ${m.hitsTotal} · FINISH!'),
+    'Monster overhead pill must keep Hit 2 of 3 alongside FINISH!');
+
+  // 5. Label overlap/clipping & coin popup coalescing
+  const popState = E.createGameState(1, 'windmill_meadow', 'multiply');
+  popState.popups = [];
+  E.addPopup(popState, 0.5, 0.5, '+2 🪙', '#ffe55c', 0.9, { coalesceKey: 'coinLoot', coinAmount: 2, formatCoalesced: (t) => `+${t} 🪙` });
+  E.addPopup(popState, 0.5, 0.5, '+3 🪙', '#ffe55c', 0.9, { coalesceKey: 'coinLoot', coinAmount: 3, formatCoalesced: (t) => `+${t} 🪙` });
+  assert.strictEqual(popState.popups.length, 1, 'Rapid coin pickup popups must coalesce into one clean counter');
+  assert.strictEqual(popState.popups[0].text, '+5 🪙');
+  assert.ok(entities.includes('function resolveLabelRect') && entities.includes('function drawClampedPillLabel') && entities.includes('nearChestOrOwl'),
+    'Canvas labels & popups must resolve screen-space overlaps and clamp inside safe viewport bounds');
+  assert.ok(css.includes('tabular-nums') && css.includes('#shopBtn.coin-pop'),
+    'Coin HUD updates must use tabular-nums and clean pulse animation');
 });
 
 console.log(`SUMMARY: ${passed} passed, ${failed} failed`);

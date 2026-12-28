@@ -56,7 +56,7 @@ const SCREENS = [
   { id: '01_hud_windmill_meadow', label: 'HUD — Windmill Meadow (Map 1)', kind: 'hud', biomeId: 'windmill_meadow', session: 1 },
   { id: '01b_hud_clue_prompt', label: 'HUD — Clue Hunt Signpost Prompt', kind: 'hud_clue', biomeId: 'windmill_meadow', session: 1 },
   { id: '01c_hud_tutorial_gear_badge', label: 'HUD — Guided Tutorial + Gear Badge', kind: 'hud_tutorial', biomeId: 'windmill_meadow', session: 1 },
-  { id: '01d_picture_guide', label: 'Picture Guide Book — Deep Links', kind: 'modal', modalId: 'guideBook' },
+  { id: '01d_picture_guide', label: 'Picture Guide Book — Deep Links', kind: 'modal', modalId: 'startHowPanel' },
   { id: '01e_daily_stars', label: 'Daily Stars 1/3/5', kind: 'modal', modalId: 'dailyModal' },
   { id: '01f_story_quests', label: 'Owl & Sparky Story Quests', kind: 'modal', modalId: 'storyModal' },
   { id: '02_shop_modal', label: 'Coin Shop Modal', kind: 'modal', modalId: 'shopModal' },
@@ -510,7 +510,17 @@ async function captureViewport(cdp, baseUrl, viewport, outDir) {
   const results = [];
   for (const screen of SCREENS) {
     if (screen.kind === 'hud') {
-      await evaluate(cdp, 'window.StarlightUI.closeStartPage(); window.StarlightUI.closeAllOverlays(); true;');
+      await evaluate(
+        cdp,
+        `(async () => {
+          window.StarlightUI.closeStartPage();
+          window.StarlightUI.closeAllOverlays();
+          if (window.__STARLIGHT__.state.biomeId !== 'windmill_meadow') {
+            await window.__STARLIGHT__.startSession(1, { biomeId: 'windmill_meadow' });
+          }
+          return true;
+        })()`
+      );
     } else if (screen.kind === 'hud_clue') {
       await evaluate(
         cdp,
@@ -535,7 +545,7 @@ async function captureViewport(cdp, baseUrl, viewport, outDir) {
           return true;
         })()`
       );
-    } else if (screen.modalId === 'guideBook') {
+    } else if (screen.modalId === 'startHowPanel') {
       await evaluate(cdp, 'window.StarlightUI.openGuideBook(); true;');
     } else if (screen.modalId === 'dailyModal') {
       await evaluate(cdp, 'window.StarlightUI.closeStartPage(); window.StarlightDaily.recordMathSolve(3); window.StarlightUI.openDailyModal(); true;');

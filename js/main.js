@@ -125,8 +125,11 @@
     else Audio.skillOpen();
     const mult = gameState.mission.multiplier;
     const isDivide = gameState.mission.questMode === 'divide';
+    const problemKey = `${isDivide ? 'div' : 'mul'}:${mult}:${monster.isBoss ? monster.bossPhase : 0}`;
     const problem =
-      isDivide && MathEngine.generateDivisionProblem
+      monster.pausedProblem && monster.pausedProblemKey === problemKey
+        ? monster.pausedProblem
+        : isDivide && MathEngine.generateDivisionProblem
         ? MathEngine.generateDivisionProblem(mult)
         : MathEngine.generateSessionProblem(mult);
     const isBossP1 = monster.isBoss && monster.bossPhase === 1;
@@ -159,6 +162,9 @@
       problem,
       onWrong: () => Missions.recordWrongMath(gameState.mission),
       onCancel: () => {
+        // Keep the exact same math question when the player resumes this battle.
+        monster.pausedProblem = problem;
+        monster.pausedProblemKey = problemKey;
         // ✕ really exits: hold ALL auto-encounters until the hero walks
         // away or taps GO/FIGHT, instead of rolling the next critter.
         if (Entities.setEncounterHold) Entities.setEncounterHold(gameState);
@@ -166,6 +172,8 @@
         UI.showToast('👋 Battle paused — walk away, or tap GO / FIGHT when ready!');
       },
       onSuccess: (answerMeta) => {
+        monster.pausedProblem = null;
+        monster.pausedProblemKey = null;
         Entities.chargeMonsterEncounter(gameState, monster, problem, answerMeta || {});
       },
     });
@@ -218,12 +226,23 @@
   function triggerChestLock() {
     if (!gameState || gameState.chest.opened || UI.isMathActive() || UI.isModalOpen()) return;
     Audio.unlock();
+    const chestProblem =
+      gameState.chestPausedProblem || MathEngine.generateProblem();
     UI.openMathChallenge({
       context: 'chest',
       skillType: 'chest',
       badgeKey: 'chest',
+      problem: chestProblem,
       onWrong: () => Missions.recordWrongMath(gameState.mission),
+      onCancel: () => {
+        gameState.chestPausedProblem = chestProblem;
+        gameState.chestPausedHold = true;
+        if (Entities.clearAutoRoute) Entities.clearAutoRoute(gameState);
+        UI.showToast('🧰 Bonus Chest paused — tap SLIDE BACK, GO, or land to leave the island!');
+      },
       onSuccess: (answerMeta) => {
+        gameState.chestPausedProblem = null;
+        gameState.chestPausedHold = false;
         Entities.openIslandChest(gameState, answerMeta || {});
       },
     });
@@ -317,6 +336,35 @@
         return;
       }
 
+      // 1b. Tap Island Return Pad (SLIDE BACK / HOP BACK) -> leave island reliably!
+      const rp = World.LANDMARKS.islandReturnPad;
+      if (
+        rp &&
+        World.pointInIsland &&
+        World.pointInIsland(gameState.hero.x, gameState.hero.y) &&
+        Math.hypot(wpt.x - rp.x, wpt.y - rp.y) < 0.068
+      ) {
+        if (Entities.triggerIslandReturn) {
+          Entities.triggerIslandReturn(gameState);
+          if (Entities.addTapRipple) Entities.addTapRipple(gameState, rp.x, rp.y, '#8cf6ff');
+        }
+        return;
+      }
+
+      // 1c. Tap Bounce Pad / Ice Slide Ramp from mainland -> route with allowBounce!
+      const mbTap = World.LANDMARKS.bounceMushroom;
+      if (
+        mbTap &&
+        (!World.pointInIsland || !World.pointInIsland(gameState.hero.x, gameState.hero.y)) &&
+        Math.hypot(wpt.x - mbTap.x, wpt.y - mbTap.y) < 0.06
+      ) {
+        if (Entities.setAutoRoute) {
+          Entities.setAutoRoute(gameState, mbTap.x, mbTap.y, mbTap.label || 'Bounce Pad', { allowBounce: true });
+          if (Entities.addTapRipple) Entities.addTapRipple(gameState, mbTap.x, mbTap.y, '#ffcf66');
+        }
+        return;
+      }
+
       // 2. Tap Island Bonus Chest -> Open if nearby, auto-walk if on island, else route to Bounce Pad!
       if (!gameState.chest.opened) {
         const ch = gameState.chest;
@@ -328,7 +376,7 @@
           } else {
             const mb = World.LANDMARKS.bounceMushroom;
             if (mb && Entities.setAutoRoute) {
-              Entities.setAutoRoute(gameState, mb.x, mb.y, mb.label || 'Bounce Pad');
+              Entities.setAutoRoute(gameState, mb.x, mb.y, mb.label || 'Bounce Pad', { allowBounce: true });
               if (Entities.addTapRipple) Entities.addTapRipple(gameState, mb.x, mb.y, '#ffcf66');
             }
             const padHint =
@@ -360,7 +408,9 @@
       if (Entities.setAutoRoute) {
         const res = Entities.setAutoRoute(gameState, wpt.x, wpt.y, 'Destination');
         if (res && res.ok) {
-          if (Entities.addTapRipple) Entities.addTapRipple(gameState, gameState.autoRoute.destX, gameState.autoRoute.destY, '#ffe966');
+          const rx = gameState.autoRoute ? gameState.autoRoute.destX : wpt.x;
+          const ry = gameState.autoRoute ? gameState.autoRoute.destY : wpt.y;
+          if (Entities.addTapRipple) Entities.addTapRipple(gameState, rx, ry, res.islandReturn ? '#8cf6ff' : '#ffe966');
         } else {
           if (Entities.addTapRipple) Entities.addTapRipple(gameState, wpt.x, wpt.y, '#ff8a80');
         }
@@ -480,6 +530,7 @@
 
       if (key === ' ' || key === 'enter') {
         if (!UI.isMathActive() && !UI.isModalOpen()) {
+          e.preventDefault();
           handleHitAction();
         }
         return;
@@ -656,6 +707,7 @@
 
     UI.init({
       onHitAction: handleHitAction,
+      onOpenMonsterEncounter: (monster) => openMonsterEncounter(monster, { manual: true }),
       onHealTap: triggerHeal,
       onActionSkill: handleActionSkill,
       onOpenSpellbook: () => UI.openSpellbook(gameState),

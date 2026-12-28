@@ -56,7 +56,12 @@ window.StarlightUI = (function () {
   let onSwitchSessionCb = null;
   let onDebugToggledCb = null;
   let onActionSkillCb = null;
+  let onHitActionCb = null;
+  let onOpenMonsterEncounterCb = null;
   let getGameStateCb = null;
+  let lastHudCoins = null;
+  let coinPopTimer = null;
+  let activeTutorialHighlightEl = null;
   let shopPreviewRaf = 0;
   let shopTestSwingTimer = 0;
   let shopEquipBurst = { timer: 0, target: 'hero', color: '#ffe866', cheer: '' };
@@ -2193,15 +2198,19 @@ window.StarlightUI = (function () {
         return { x: charged.x, y: charged.y, kind: 'hit', label: '⚔️ Tap HIT!', routeLabel: charged.name || 'Critter' };
       }
       if (state.boss && state.boss.alive) {
-        return { x: state.boss.x, y: state.boss.y, kind: 'boss', label: 'GO to the 👑 Boss!', routeLabel: 'Boss' };
+        return { x: state.boss.x, y: state.boss.y, kind: 'boss', monster: state.boss, label: 'GO to the 👑 Boss!', routeLabel: 'Boss' };
       }
       const alive = (state.monsters || []).filter((m) => m.alive);
       if (alive.length > 0) {
+        const paused = alive.find((m) => !!m.pausedProblem);
+        if (paused) {
+          return { x: paused.x, y: paused.y, kind: 'battle', monster: paused, label: 'GO to the critter! ⚔️', routeLabel: paused.name || 'Critter' };
+        }
         alive.sort((a, b) =>
           Math.hypot(a.x - state.hero.x, a.y - state.hero.y) -
           Math.hypot(b.x - state.hero.x, b.y - state.hero.y));
         const m = alive[0];
-        return { x: m.x, y: m.y, kind: 'battle', label: 'GO to the critter! ⚔️', routeLabel: m.name || 'Critter' };
+        return { x: m.x, y: m.y, kind: 'battle', monster: m, label: 'GO to the critter! ⚔️', routeLabel: m.name || 'Critter' };
       }
       const zone = mission.zones.find((z) => z.id === mission.activeZoneId);
       if (zone) return { x: zone.x, y: zone.y, kind: 'zone', label: 'GO to the quest zone!', routeLabel: zone.name || 'Quest Zone' };
@@ -2265,25 +2274,39 @@ window.StarlightUI = (function () {
       }
       return { ok: false, hit: true };
     }
-    if (Math.hypot(target.x - state.hero.x, target.y - state.hero.y) < 0.045) {
-      if (target.kind === 'battle' || target.kind === 'boss') {
-        showToast('⭐ You are here! Tap the big FIGHT button to battle!');
-        if (els.hitActionBtn) {
-          els.hitActionBtn.classList.remove('tutorial-highlight');
-          void els.hitActionBtn.offsetWidth;
-          els.hitActionBtn.classList.add('tutorial-highlight');
-          setTimeout(() => els.hitActionBtn.classList.remove('tutorial-highlight'), 1600);
-        }
-      } else {
-        showToast('⭐ You are here! Look around, hero!');
+    const distToTarget = Math.hypot(target.x - state.hero.x, target.y - state.hero.y);
+    const battleReach = target.kind === 'boss' ? 0.14 : 0.12;
+    if ((target.kind === 'battle' || target.kind === 'boss') && distToTarget < battleReach) {
+      if (target.monster && onOpenMonsterEncounterCb) {
+        onOpenMonsterEncounterCb(target.monster);
+        return { ok: true, here: true, openedBattle: true };
       }
+      if (onHitActionCb) {
+        onHitActionCb();
+        return { ok: true, here: true, openedBattle: true };
+      }
+      showToast('⭐ You are here! Tap the big FIGHT button to battle!');
+      if (els.hitActionBtn) {
+        els.hitActionBtn.classList.remove('tutorial-highlight');
+        void els.hitActionBtn.offsetWidth;
+        els.hitActionBtn.classList.add('tutorial-highlight');
+        setTimeout(() => els.hitActionBtn.classList.remove('tutorial-highlight'), 1600);
+      }
+      return { ok: true, here: true };
+    }
+    if (distToTarget < 0.045) {
+      showToast('⭐ You are here! Look around, hero!');
       return { ok: true, here: true };
     }
     if (!window.StarlightEntities || !window.StarlightEntities.setAutoRoute) return { ok: false };
     const res = window.StarlightEntities.setAutoRoute(state, target.x, target.y, target.routeLabel);
     if (res && res.ok) {
       Audio.hintChime();
-      showToast(`${questArrow(state, target)} Walking to your quest… 🛡️ GO shield on (no bump damage). Tap the ground anytime to stop.`);
+      if (res.islandReturn || res.islandExit) {
+        showToast('❄️ Sliding back to safe land, then walking to your quest!');
+      } else {
+        showToast(`${questArrow(state, target)} Walking to your quest… 🛡️ GO shield on (no bump damage). Tap the ground anytime to stop.`);
+      }
     } else {
       showToast('🧭 Hmm, no path there — tap the minimap to look!');
     }
@@ -2900,6 +2923,10 @@ window.StarlightUI = (function () {
     document.querySelectorAll('.tutorial-highlight').forEach((el) => {
       el.classList.remove('tutorial-highlight');
     });
+    document.querySelectorAll('.tutorial-preview').forEach((el) => {
+      el.classList.remove('tutorial-preview');
+    });
+    activeTutorialHighlightEl = null;
   }
 
   function finishTutorial() {
@@ -2912,6 +2939,8 @@ window.StarlightUI = (function () {
     }
     clearTutorialHighlight();
     if (els.tutorialCoachBanner) els.tutorialCoachBanner.classList.add('hidden');
+    if (els.questGoBtn) els.questGoBtn.classList.remove('hidden');
+    if (els.storyQuestBtn) els.storyQuestBtn.classList.remove('hidden');
   }
 
   function advanceTutorial() {
@@ -2923,7 +2952,13 @@ window.StarlightUI = (function () {
       finishTutorial();
       showToast('🎉 Guided Tour complete — happy adventuring!');
     } else {
-      Store.updateSection('profile', { tutorialDone: false, tutorialStep: next });
+      Store.updateSection('profile', {
+        tutorialDone: false,
+        tutorialReplay: !!prof.tutorialReplay,
+        tutorialStep: next,
+      });
+      const gs = getGameStateCb ? getGameStateCb() : null;
+      if (gs) updateTutorialCoach(gs);
     }
     Audio.hintChime();
   }
@@ -2960,12 +2995,27 @@ window.StarlightUI = (function () {
       els.tutorialCoachNextBtn.textContent =
         step >= TUTORIAL_STEPS.length - 1 ? 'Finish ✓' : 'Next ▶';
     }
-    clearTutorialHighlight();
+    // Step 4 teaches the HINT button: temporarily reveal it with .tutorial-preview
+    // during battle phase so every one of the 7 steps highlights a distinct button.
     let target = current.target ? els[current.target] : null;
-    if ((!target || target.classList.contains('hidden') || target.offsetParent === null) && current.fallback) {
+    const needsHintPreview = current.target === 'clueHintBtn' && target && target.classList.contains('hidden');
+    if (needsHintPreview) {
+      target.classList.add('tutorial-preview');
+    } else if (els.clueHintBtn && els.clueHintBtn.classList.contains('tutorial-preview')) {
+      els.clueHintBtn.classList.remove('tutorial-preview');
+    }
+    if ((!target || (target.classList.contains('hidden') && !target.classList.contains('tutorial-preview')) || target.offsetParent === null) && current.fallback) {
       target = els[current.fallback];
     }
-    if (target && !target.classList.contains('hidden')) target.classList.add('tutorial-highlight');
+    if (activeTutorialHighlightEl !== target) {
+      document.querySelectorAll('.tutorial-highlight').forEach((el) => {
+        if (el !== target) el.classList.remove('tutorial-highlight');
+      });
+      if (target && (!target.classList.contains('hidden') || target.classList.contains('tutorial-preview'))) {
+        target.classList.add('tutorial-highlight');
+      }
+      activeTutorialHighlightEl = target || null;
+    }
     els.tutorialCoachBanner.classList.remove('hidden');
   }
 
@@ -3059,7 +3109,20 @@ window.StarlightUI = (function () {
     els.mpBarFill.style.width = `${Math.max(0, Math.min(100, (h.mp / h.maxMp) * 100))}%`;
     els.mpBarText.textContent = `MP ${Math.round(h.mp)} / ${h.maxMp}`;
     els.xpBarFill.style.width = `${Math.min(100, (h.xp / h.xpNext) * 100)}%`;
-    els.hudCoins.textContent = String(h.coins);
+    const coinStr = String(h.coins);
+    if (els.hudCoins.textContent !== coinStr) {
+      els.hudCoins.textContent = coinStr;
+      if (lastHudCoins !== null && h.coins !== lastHudCoins && els.shopBtn) {
+        els.shopBtn.classList.remove('coin-pop');
+        void els.shopBtn.offsetWidth;
+        els.shopBtn.classList.add('coin-pop');
+        if (coinPopTimer) clearTimeout(coinPopTimer);
+        coinPopTimer = setTimeout(() => {
+          if (els.shopBtn) els.shopBtn.classList.remove('coin-pop');
+        }, 420);
+      }
+    }
+    lastHudCoins = h.coins;
     els.hudStars.textContent = String(h.starCards);
 
     // Equipment-affordable badge + one toast per next-gear item.
@@ -3166,8 +3229,10 @@ window.StarlightUI = (function () {
         const left = charged.hitsTotal - charged.hitsDone;
         battleText =
           left === 1
-            ? `✨ Tap FINISH! → ${charged.targetValue}${charged.hitExplanation ? ` (${charged.hitExplanation})` : ''}`
-            : `⚔️ Hit ${charged.hitsDone}/${charged.hitsTotal} → ${charged.targetValue}${charged.hitExplanation ? ` · ${charged.hitExplanation}` : ''}`;
+            ? charged.hitsTotal > 1
+              ? `✨ Hit ${charged.hitsDone} of ${charged.hitsTotal} · Tap FINISH! → ${charged.targetValue}${charged.hitExplanation ? ` (${charged.hitExplanation})` : ''}`
+              : `✨ Tap FINISH! → ${charged.targetValue}${charged.hitExplanation ? ` (${charged.hitExplanation})` : ''}`
+            : `⚔️ Hit ${charged.hitsDone} of ${charged.hitsTotal} → ${charged.targetValue}${charged.hitExplanation ? ` · ${charged.hitExplanation}` : ''}`;
       } else if (state.boss && state.boss.alive) {
         const ph = state.boss.bossPhase || 1;
         const maxP = state.boss.bossMaxPhases || 3;
@@ -3262,19 +3327,28 @@ window.StarlightUI = (function () {
         const isShieldBreak = charged.isBoss && charged.bossPhase === 1;
         const isArmorBreak = charged.isBoss && charged.bossPhase === 2;
         els.hitActionBtn.classList.add('mode-finisher');
-        els.hitBtnBadge.textContent = isShieldBreak ? 'BREAK!' : isArmorBreak ? 'CRACK!' : 'FINAL!';
+        els.hitBtnBadge.textContent = isShieldBreak
+          ? 'BREAK!'
+          : isArmorBreak
+          ? 'CRACK!'
+          : charged.hitsTotal > 1
+          ? `HIT ${charged.hitsDone}/${charged.hitsTotal}`
+          : '1 HIT';
         els.hitBtnEmoji.textContent = isShieldBreak ? '🛡️' : isArmorBreak ? '⚡' : '✨';
         els.hitBtnLabel.textContent = isShieldBreak ? 'SHATTER!' : isArmorBreak ? 'SMASH!' : 'FINISH!';
-        els.hitBtnSub.textContent = `→ ${charged.targetValue}!`;
+        els.hitBtnSub.textContent =
+          charged.hitsTotal > 1
+            ? `Hit ${charged.hitsDone} of ${charged.hitsTotal} → ${charged.targetValue}`
+            : `→ ${charged.targetValue}!`;
       } else {
         els.hitActionBtn.classList.add('mode-charged');
-        els.hitBtnBadge.textContent = `→ ${charged.targetValue}`;
+        els.hitBtnBadge.textContent = `HIT ${charged.hitsDone}/${charged.hitsTotal}`;
         els.hitBtnEmoji.textContent = '⚔️';
         els.hitBtnLabel.textContent = 'HIT!';
-        els.hitBtnSub.textContent = `${charged.hitsDone}/${charged.hitsTotal} grouped hits`;
+        els.hitBtnSub.textContent = `Hit ${charged.hitsDone} of ${charged.hitsTotal} → ${charged.targetValue}`;
       }
     } else {
-      const near = window.StarlightEntities && window.StarlightEntities.findNearestUnchargedMonster(state, 0.15);
+      const near = window.StarlightEntities && window.StarlightEntities.findNearestUnchargedMonster(state, 0.16);
       els.hitBtnBadge.textContent = near ? 'BATTLE' : 'SPACE';
       els.hitBtnEmoji.textContent = near ? '❓' : '⚔️';
       els.hitBtnLabel.textContent = near ? 'FIGHT!' : 'HIT!';
@@ -3475,6 +3549,16 @@ window.StarlightUI = (function () {
 
   function showToast(msg) {
     els.toastBanner.textContent = msg;
+    // Always position the toast cleanly below the Mission Plaque (and Boss bar)
+    // so it NEVER covers the GO or STORY buttons.
+    const bossVisible = els.bossHud && !els.bossHud.classList.contains('hidden');
+    const anchor = bossVisible ? els.bossHud : document.getElementById('missionPlaque');
+    if (anchor && typeof anchor.getBoundingClientRect === 'function') {
+      const rect = anchor.getBoundingClientRect();
+      if (rect && rect.bottom > 0) {
+        els.toastBanner.style.top = `${Math.round(rect.bottom + 8)}px`;
+      }
+    }
     els.toastBanner.classList.remove('hidden');
     if (toastTimer) clearTimeout(toastTimer);
     toastTimer = setTimeout(() => els.toastBanner.classList.add('hidden'), 3400);
@@ -3494,6 +3578,8 @@ window.StarlightUI = (function () {
     onSwitchSessionCb = callbacks.onSwitchSession;
     onDebugToggledCb = callbacks.onDebugToggled;
     onActionSkillCb = callbacks.onActionSkill;
+    onHitActionCb = callbacks.onHitAction;
+    onOpenMonsterEncounterCb = callbacks.onOpenMonsterEncounter;
     getGameStateCb = callbacks.getGameState;
 
     devModeEnabled = loadDevModeFlag();
@@ -3786,6 +3872,8 @@ window.StarlightUI = (function () {
       const gs = getGameStateCb ? getGameStateCb() : null;
       if (gs && gs.mission && gs.mission.activeClue) {
         showStandaloneHint(gs.mission.activeClue, `🦉 Clue Helper: Find Signpost for ${gs.mission.activeClue.prompt}`);
+      } else {
+        showToast('💡 Tap HINT during any math question or signpost clue for a picture trick!');
       }
     });
 

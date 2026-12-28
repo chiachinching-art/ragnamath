@@ -207,7 +207,11 @@ window.StarlightEntities = (function () {
   }
 
   function clearEncounterHold(state) {
-    if (state) state.encounterHold = null;
+    if (!state) return;
+    state.encounterHold = null;
+    (state.monsters || []).forEach((m) => {
+      if (m.alive) m.engageCooldown = 0;
+    });
   }
 
   function isEncounterHeld(state) {
@@ -332,6 +336,7 @@ window.StarlightEntities = (function () {
         safeSpawnTimer: 3,
         bounceCooldown: 0,
         owlCooldown: 0,
+        islandEdgePushTimer: 0,
         bounceArc: null,
         cooldowns: {
           heal: 0,
@@ -367,6 +372,8 @@ window.StarlightEntities = (function () {
       },
       autoRoute: null,
       encounterHold: null,
+      chestPausedHold: false,
+      chestPausedProblem: null,
       goShieldPopupTimer: 0,
       goShieldUntil: 0,
       petProjectiles: [],
@@ -656,6 +663,21 @@ window.StarlightEntities = (function () {
 
   function findNearestUnchargedMonster(state, maxRange = 0.14) {
     const h = state.hero;
+    // Prefer a recently paused battle monster if it is still within generous reach.
+    let pausedBest = null;
+    let pausedD = Math.max(maxRange, 0.22);
+    for (let i = 0; i < state.monsters.length; i++) {
+      const m = state.monsters[i];
+      if (!m.alive || m.charged || !m.pausedProblem) continue;
+      const d = dist(h.x, h.y, m.x, m.y);
+      const cap = m.isBoss ? Math.max(pausedD, 0.24) : pausedD;
+      if (d < cap) {
+        pausedD = d;
+        pausedBest = m;
+      }
+    }
+    if (pausedBest) return pausedBest;
+
     let best = null;
     let bestD = maxRange;
     for (let i = 0; i < state.monsters.length; i++) {
@@ -689,7 +711,10 @@ window.StarlightEntities = (function () {
     if (!monster || !monster.alive || !problem) return null;
     const h = state.hero;
     const isDivide = problem.op === '÷' || (state.mission && state.mission.questMode === 'divide');
-    const step = isDivide ? 1 : Math.max(1, state.mission ? state.mission.multiplier : 1);
+    let step = isDivide ? 1 : Math.max(1, state.mission ? state.mission.multiplier : 1);
+    if (!isDivide && problem.answer % step !== 0 && Number(problem.a) > 0 && problem.answer % Number(problem.a) === 0) {
+      step = Number(problem.a);
+    }
     const totalGroups = isDivide
       ? Math.max(1, Math.round(problem.answer))
       : Math.max(1, Math.round(problem.answer / step));
@@ -702,6 +727,8 @@ window.StarlightEntities = (function () {
     });
 
     monster.charged = true;
+    monster.pausedProblem = null;
+    monster.pausedProblemKey = null;
     monster.stepValue = step;
     monster.hitMilestones = milestones;
     monster.hitsTotal = totalTaps;
@@ -765,9 +792,91 @@ window.StarlightEntities = (function () {
     return monster;
   }
 
-  function setAutoRoute(state, tx, ty, label) {
+  function getIslandSafeLanding(state) {
+    const h = state && state.hero ? state.hero : { x: 0.47, y: 0.47 };
+    const rp = World.LANDMARKS && World.LANDMARKS.islandReturnPad;
+    if (
+      rp &&
+      rp.target &&
+      World.isWalkable(rp.target.x, rp.target.y, 0.009) &&
+      !World.pointInIsland(rp.target.x, rp.target.y)
+    ) {
+      return { x: rp.target.x, y: rp.target.y };
+    }
+    if (World.findNearestMainlandWalkable) {
+      return World.findNearestMainlandWalkable(h.x, h.y);
+    }
+    const sp = World.LANDMARKS && World.LANDMARKS.heroSpawn;
+    return sp ? { x: sp.x, y: sp.y } : { x: 0.47, y: 0.47 };
+  }
+
+  function triggerIslandReturn(state, continueTarget) {
+    if (!state || !state.hero) return { ok: false };
+    const h = state.hero;
+    if (h.bounceArc) return { ok: true, bouncing: true };
+    const rp = World.LANDMARKS && World.LANDMARKS.islandReturnPad;
+    const land = getIslandSafeLanding(state);
+    state.autoRoute = null;
+    state.chestPausedHold = false;
+    h.islandEdgePushTimer = 0;
+    Audio.bounceLaunch();
+    addPopup(
+      state,
+      rp ? rp.x : h.x,
+      (rp ? rp.y : h.y) - 0.04,
+      (rp && rp.popup) || 'HOP BACK! ✨',
+      '#8cf6ff',
+      1.18
+    );
+    startBounceArc(h, land.x, land.y, 0.12, 0.82, () => {
+      state.goShieldUntil = Math.max(state.goShieldUntil || 0, (state.time || 0) + 3);
+      if (
+        continueTarget &&
+        Number.isFinite(continueTarget.x) &&
+        Number.isFinite(continueTarget.y) &&
+        !World.pointInIsland(continueTarget.x, continueTarget.y)
+      ) {
+        setAutoRoute(state, continueTarget.x, continueTarget.y, continueTarget.label || 'Destination');
+      }
+    });
+    return { ok: true, islandReturn: true, target: land };
+  }
+
+  function setAutoRoute(state, tx, ty, label, opts) {
     if (!state || !state.hero || !World.findWalkablePath) return { ok: false };
-    const path = World.findWalkablePath(state.hero.x, state.hero.y, tx, ty);
+    const h = state.hero;
+    const options = opts || {};
+
+    // Never try to draw or walk a mainland route directly across water/trees from an island.
+    if (World.pointInIsland && World.pointInIsland(h.x, h.y) && !World.pointInIsland(tx, ty)) {
+      const rp = World.LANDMARKS && World.LANDMARKS.islandReturnPad;
+      const continueTo = { x: tx, y: ty, label: label || 'Destination' };
+      if (!rp || dist(h.x, h.y, rp.x, rp.y) <= Math.max(rp.radius || 0.04, 0.055)) {
+        const res = triggerIslandReturn(state, continueTo);
+        return { ok: !!res.ok, islandReturn: true, waypoints: 1, label: continueTo.label };
+      }
+      const toPad = World.findWalkablePath(h.x, h.y, rp.x, rp.y) || [{ x: rp.x, y: rp.y }];
+      state.autoRoute = {
+        waypoints: toPad,
+        label: (rp && rp.label) || 'Slide Back',
+        destX: rp.x,
+        destY: rp.y,
+        requestedX: tx,
+        requestedY: ty,
+        snapped: false,
+        islandExit: true,
+        continueTo,
+        allowBounce: false,
+        stuckTimer: 0,
+        lastX: h.x,
+        lastY: h.y,
+        repaths: 0,
+      };
+      spawnSparkles(state, rp.x, rp.y, '#8cf6ff', 10, 0.06);
+      return { ok: true, islandExit: true, waypoints: toPad.length, label: continueTo.label };
+    }
+
+    const path = World.findWalkablePath(h.x, h.y, tx, ty);
     if (!path || path.length === 0) return { ok: false };
     const destX = path[path.length - 1].x;
     const destY = path[path.length - 1].y;
@@ -779,9 +888,12 @@ window.StarlightEntities = (function () {
       requestedX: tx,
       requestedY: ty,
       snapped: Math.hypot(destX - tx, destY - ty) > 0.04,
+      islandExit: false,
+      continueTo: null,
+      allowBounce: !!options.allowBounce,
       stuckTimer: 0,
-      lastX: state.hero.x,
-      lastY: state.hero.y,
+      lastX: h.x,
+      lastY: h.y,
       repaths: 0,
     };
     spawnSparkles(state, state.autoRoute.destX, state.autoRoute.destY, '#ffe866', 10, 0.06);
@@ -876,7 +988,7 @@ window.StarlightEntities = (function () {
       p.cheer = { text: (petSpec && petSpec.cheer) || 'Yay! ✨', timer: 2.6 };
       const petBonus = Math.max(1, getGearStats().petPower || 1);
       spawnLoot(state, monster.x, monster.y, 'coin', petBonus);
-      addPopup(state, p.x, p.y - 0.06, `🐾 ${petName} Team Assist! +${petBonus}🪙 coin to collect!`, col, 1.12);
+      addPopup(state, p.x, p.y - 0.055, `🐾 ${petName} Assist! +${petBonus}🪙 coin to collect`, col, 1.02);
     } else {
       p.cheer = { text: `${moveName}!`, timer: 1.1 };
     }
@@ -978,6 +1090,8 @@ window.StarlightEntities = (function () {
       m.bossPhase = nextPhase;
       m.shieldActive = false;
       m.charged = false;
+      m.pausedProblem = null;
+      m.pausedProblemKey = null;
       m.hitsDone = 0;
       m.hp = Math.max(1, Math.round(m.maxHp * ((bossMaxP - nextPhase + 1) / bossMaxP)));
       m.hitFlash = 0.25;
@@ -1060,7 +1174,7 @@ window.StarlightEntities = (function () {
     const swordBonus = getGearStats().swordPower || 0;
     if (swordBonus > 0) {
       spawnLoot(state, m.x, m.y, 'coin', swordBonus);
-      addPopup(state, m.x, m.y - 0.12, `⚔️ +${swordBonus}🪙 Sword coin to collect!`, '#ffe97d', 1.12);
+      addPopup(state, m.x, m.y - 0.11, `⚔️ +${swordBonus}🪙 Sword coin to collect`, '#ffe97d', 1.02);
     }
 
     const wasBoss = !!m.isBoss;
@@ -1103,7 +1217,13 @@ window.StarlightEntities = (function () {
       return applyChargedHit(state, m);
     }
 
-    // No monster currently charged: check nearby wooden crate OR uncharged monster
+    // No monster currently charged: prioritize nearby uncharged monster (so FIGHT!
+    // always reopens/starts battle cleanly and a nearby crate never steals the tap).
+    const nearby = findNearestUnchargedMonster(state, 0.16);
+    if (nearby) {
+      return { hit: false, promptMonster: nearby };
+    }
+
     const crate = state.crates.find((c) => c.alive && dist(h.x, h.y, c.x, c.y) <= 0.095);
     if (crate) {
       h.hitCooldown = 0.28;
@@ -1114,11 +1234,6 @@ window.StarlightEntities = (function () {
       Audio.swordSwing();
       damageCrate(state, crate, 25 + (getGearStats().swordPower || 0) * 10);
       return { hit: true, isFinisher: false, crateHit: true };
-    }
-
-    const nearby = findNearestUnchargedMonster(state, 0.15);
-    if (nearby) {
-      return { hit: false, promptMonster: nearby };
     }
 
     // Playful dry swing so pressing HIT! always feels snappy
@@ -1386,19 +1501,38 @@ window.StarlightEntities = (function () {
     Audio.hintChime();
   }
 
-  function addPopup(state, x, y, text, color, scale = 1.0) {
+  function addPopup(state, x, y, text, color, scale = 1.0, opts) {
+    const options = opts || {};
+    if (options.coalesceKey) {
+      const existing = (state.popups || []).find(
+        (p) => p.coalesceKey === options.coalesceKey && p.life > 0.65
+      );
+      if (existing) {
+        existing.coinAmount = (existing.coinAmount || 0) + (options.coinAmount || 0);
+        existing.text = options.formatCoalesced
+          ? options.formatCoalesced(existing.coinAmount)
+          : text;
+        existing.x = x;
+        existing.y = y;
+        existing.life = Math.max(existing.life, 1.35);
+        existing.maxLife = Math.max(existing.maxLife, 1.35);
+        return;
+      }
+    }
     // Stack simultaneous popups in lanes so coin breakdowns never overlap.
     const near = (state.popups || []).filter((p) => Math.abs(p.x - x) < 0.09 && p.life > 0.35).length;
     const laneY = y - Math.min(near, 4) * 0.022;
     state.popups.push({
       x,
       y: laneY,
-      vy: -0.028,
+      vy: -0.022,
       text,
       color: color || '#ffffff',
       scale,
-      life: 1.45,
-      maxLife: 1.45,
+      life: 1.5,
+      maxLife: 1.5,
+      coalesceKey: options.coalesceKey || null,
+      coinAmount: options.coinAmount || 0,
     });
   }
 
@@ -1533,6 +1667,8 @@ window.StarlightEntities = (function () {
   function killMonster(state, m) {
     m.alive = false;
     m.charged = false;
+    m.pausedProblem = null;
+    m.pausedProblemKey = null;
     state.hero.defeatedCount += 1;
     ensureSessionStats(state).monstersDefeated += 1;
 
@@ -1753,6 +1889,17 @@ window.StarlightEntities = (function () {
       let my = input.moveY;
       let mag = Math.hypot(mx, my);
 
+      // Defensive guard: never allow an off-island autoRoute to stall on an island.
+      if (
+        state.autoRoute &&
+        World.pointInIsland &&
+        World.pointInIsland(h.x, h.y) &&
+        !state.autoRoute.islandExit &&
+        !World.pointInIsland(state.autoRoute.destX, state.autoRoute.destY)
+      ) {
+        setAutoRoute(state, state.autoRoute.destX, state.autoRoute.destY, state.autoRoute.label);
+      }
+
       // Manual joystick/WASD cancels Big Map auto-routing immediately
       if (mag > 0.08 && state.autoRoute) {
         state.autoRoute = null;
@@ -1761,12 +1908,18 @@ window.StarlightEntities = (function () {
         const dx = wp.x - h.x;
         const dy = wp.y - h.y;
         const d = Math.hypot(dx, dy);
-        if (d < 0.014) {
+        if (d < 0.016) {
           state.autoRoute.waypoints.shift();
           if (state.autoRoute.waypoints.length === 0) {
             const arrivedLabel = state.autoRoute.label;
             const snapped = !!state.autoRoute.snapped;
+            const wasIslandExit = !!state.autoRoute.islandExit;
+            const continueTo = state.autoRoute.continueTo;
             state.autoRoute = null;
+            if (wasIslandExit) {
+              triggerIslandReturn(state, continueTo);
+              return;
+            }
             // Shield grace after arrival so critters at the destination
             // cannot bump HP away before the child reacts.
             state.goShieldUntil = (state.time || 0) + 4;
@@ -1783,6 +1936,12 @@ window.StarlightEntities = (function () {
         }
       }
 
+      const onIslandNow = !!(World.pointInIsland && World.pointInIsland(h.x, h.y));
+      if (!onIslandNow) {
+        h.islandEdgePushTimer = 0;
+        state.chestPausedHold = false;
+      }
+
       if (mag > 0.05) {
         const nx = mx / Math.max(1, mag);
         const ny = my / Math.max(1, mag);
@@ -1790,12 +1949,29 @@ window.StarlightEntities = (function () {
         const res = World.resolveMovement(h.x, h.y, h.x + nx * spd * simDt, h.y + ny * spd * simDt, 0.009);
         h.x = res.x;
         h.y = res.y;
+        // Manual keyboard/joystick push against the island shore smoothly triggers slide-back
+        // so the hero can never get trapped on an island.
+        if (onIslandNow && !state.autoRoute) {
+          if (res.blocked) {
+            h.islandEdgePushTimer = (h.islandEdgePushTimer || 0) + simDt;
+            if (h.islandEdgePushTimer >= 0.28) {
+              triggerIslandReturn(state);
+              return;
+            }
+          } else {
+            h.islandEdgePushTimer = 0;
+          }
+        }
         if (state.autoRoute && mag === 1) {
           const route = state.autoRoute;
           const progressed = Math.hypot(h.x - route.lastX, h.y - route.lastY);
           route.stuckTimer = progressed < spd * simDt * 0.25 ? (route.stuckTimer || 0) + simDt : 0;
           route.lastX = h.x;
           route.lastY = h.y;
+          if (route.islandExit && route.stuckTimer > 0.25) {
+            triggerIslandReturn(state, route.continueTo);
+            return;
+          }
           if (route.stuckTimer > 0.45 && route.repaths < 4) {
             const destX = route.destX;
             const destY = route.destY;
@@ -1806,8 +1982,15 @@ window.StarlightEntities = (function () {
               state.autoRoute = {
                 waypoints: nextPath, label, destX, destY,
                 requestedX: route.requestedX, requestedY: route.requestedY,
-                snapped: route.snapped, stuckTimer: 0, lastX: h.x, lastY: h.y, repaths,
+                snapped: route.snapped,
+                islandExit: !!route.islandExit,
+                continueTo: route.continueTo || null,
+                allowBounce: !!route.allowBounce,
+                stuckTimer: 0, lastX: h.x, lastY: h.y, repaths,
               };
+            } else if (onIslandNow && !World.pointInIsland(destX, destY)) {
+              triggerIslandReturn(state, { x: destX, y: destY, label });
+              return;
             } else {
               // Slide sideways around a post/edge, then repath on the next stuck check.
               const side = repaths % 2 ? 1 : -1;
@@ -1819,6 +2002,13 @@ window.StarlightEntities = (function () {
               route.lastX = h.x;
               route.lastY = h.y;
             }
+          } else if (route.stuckTimer > 0.9 && route.repaths >= 4) {
+            // Never leave an unreachable auto-route dangling forever.
+            if (onIslandNow && !World.pointInIsland(route.destX, route.destY)) {
+              triggerIslandReturn(state, { x: route.destX, y: route.destY, label: route.label });
+              return;
+            }
+            state.autoRoute = null;
           }
         }
         h.vx = nx;
@@ -1886,9 +2076,16 @@ window.StarlightEntities = (function () {
       }
 
       // Giant Bounce Mushroom / Ice Slide Ramp -> Island
-      if (h.bounceCooldown <= 0 && World.LANDMARKS.bounceMushroom) {
+      // Skip accidental detour while an unrelated GO/tap auto-route is walking past.
+      if (
+        h.bounceCooldown <= 0 &&
+        World.LANDMARKS.bounceMushroom &&
+        (!state.autoRoute || state.autoRoute.allowBounce)
+      ) {
         const mb = World.LANDMARKS.bounceMushroom;
         if (dist(h.x, h.y, mb.x, mb.y) <= mb.radius) {
+          state.autoRoute = null;
+          state.chestPausedHold = false;
           Audio.bounceLaunch();
           addBurst(state, mb.x, mb.y, 'bounce', 0.08);
           addPopup(state, mb.x, mb.y - 0.045, mb.popup || 'BOING!! 🍄✨', '#ffef6b', 1.35);
@@ -1902,15 +2099,18 @@ window.StarlightEntities = (function () {
       if (!h.bounceArc && h.bounceCooldown <= 0 && World.LANDMARKS.islandReturnPad) {
         const rp = World.LANDMARKS.islandReturnPad;
         if (dist(h.x, h.y, rp.x, rp.y) <= rp.radius) {
-          Audio.bounceLaunch();
-          addPopup(state, rp.x, rp.y - 0.04, rp.popup || 'HOP BACK! ✨', '#8cf6ff', 1.2);
-          startBounceArc(h, rp.target.x, rp.target.y, 0.12, 0.85);
+          const continueTo = state.autoRoute && state.autoRoute.islandExit ? state.autoRoute.continueTo : null;
+          triggerIslandReturn(state, continueTo);
         }
       }
 
-      // Island Treasure Chest proximity
+      // Island Treasure Chest proximity (respect pause hold until hero steps away or taps chest)
       if (!h.bounceArc && !state.chest.opened && callbacks.onOpenChestLock) {
-        if (dist(h.x, h.y, state.chest.x, state.chest.y) <= World.LANDMARKS.islandChest.interactRadius) {
+        const chestDist = dist(h.x, h.y, state.chest.x, state.chest.y);
+        const interactR = World.LANDMARKS.islandChest.interactRadius;
+        if (state.chestPausedHold) {
+          if (chestDist > interactR + 0.025) state.chestPausedHold = false;
+        } else if (chestDist <= interactR) {
           if (h.owlCooldown <= 0) {
             h.owlCooldown = 2.5;
             callbacks.onOpenChestLock();
@@ -2345,7 +2545,11 @@ window.StarlightEntities = (function () {
           if (l.kind === 'coin') {
             awardCoins(state, l.value, 'loot');
             Audio.coin();
-            addPopup(state, h.x, h.y - 0.035, `+${l.value} 🪙`, '#ffe55c', 0.9);
+            addPopup(state, h.x, h.y - 0.035, `+${l.value} 🪙`, '#ffe55c', 0.9, {
+              coalesceKey: 'coinLoot',
+              coinAmount: l.value,
+              formatCoalesced: (tot) => `+${tot} 🪙`,
+            });
           } else if (l.kind === 'apple') {
             h.hp = Math.min(h.maxHp, h.hp + l.value);
             Audio.apple();
@@ -3698,8 +3902,157 @@ window.StarlightEntities = (function () {
     return { pos, size, zPx: zPx + bodyBob, scale };
   }
 
+  function getCanvasLabelBounds() {
+    const w = (World.camera && World.camera.canvasW) || 1280;
+    const h = (World.camera && World.camera.canvasH) || 720;
+    const compact = h < 500 || w < 860;
+    let safeTop = compact ? 108 : 148;
+    if (typeof document !== 'undefined') {
+      const plaque = document.getElementById('missionPlaque');
+      if (plaque && !plaque.classList.contains('hidden')) {
+        const pr = plaque.getBoundingClientRect();
+        if (pr && pr.bottom > 0) safeTop = Math.max(safeTop, Math.round(pr.bottom + 8));
+      }
+      const toast = document.getElementById('toastBanner');
+      if (toast && !toast.classList.contains('hidden')) {
+        const tr = toast.getBoundingClientRect();
+        if (tr && tr.bottom > 0 && tr.bottom < h * 0.45) {
+          safeTop = Math.max(safeTop, Math.round(tr.bottom + 8));
+        }
+      }
+    }
+    return {
+      w,
+      h,
+      compact,
+      safeLeft: 14,
+      safeRight: w - 14,
+      safeTop,
+      safeBottom: h - (compact ? 54 : 66),
+    };
+  }
+
+  function resolveLabelRect(cx, cy, boxW, boxH, placedRects, bounds, preferDown) {
+    const minX = bounds.safeLeft + boxW * 0.5;
+    const maxX = Math.max(minX, bounds.safeRight - boxW * 0.5);
+    const x = Math.max(minX, Math.min(maxX, cx));
+    const minY = bounds.safeTop + boxH * 0.5;
+    const maxY = Math.max(minY, bounds.safeBottom - boxH * 0.5);
+    let y = Math.max(minY, Math.min(maxY, cy));
+
+    const overlaps = (testY) => {
+      const l = x - boxW * 0.5 - 3;
+      const r = x + boxW * 0.5 + 3;
+      const t = testY - boxH * 0.5 - 3;
+      const b = testY + boxH * 0.5 + 3;
+      for (let i = 0; i < placedRects.length; i++) {
+        const o = placedRects[i];
+        if (l < o.r && r > o.l && t < o.b && b > o.t) return true;
+      }
+      return false;
+    };
+
+    if (overlaps(y)) {
+      const step = boxH + 6;
+      const dir1 = preferDown ? 1 : -1;
+      const dir2 = -dir1;
+      let found = false;
+      for (let k = 1; k <= 8; k++) {
+        const y1 = y + dir1 * k * step;
+        if (y1 >= minY && y1 <= maxY && !overlaps(y1)) {
+          y = y1;
+          found = true;
+          break;
+        }
+        const y2 = y + dir2 * k * step;
+        if (y2 >= minY && y2 <= maxY && !overlaps(y2)) {
+          y = y2;
+          found = true;
+          break;
+        }
+      }
+      if (!found) {
+        y = Math.max(minY, Math.min(maxY, y));
+      }
+    }
+
+    const rect = {
+      l: x - boxW * 0.5,
+      r: x + boxW * 0.5,
+      t: y - boxH * 0.5,
+      b: y + boxH * 0.5,
+    };
+    placedRects.push(rect);
+    return { x, y, rect };
+  }
+
+  function drawClampedPillLabel(ctx, text, rawX, rawY, opts, placedRects, bounds) {
+    const o = opts || {};
+    ctx.save();
+    let fontSize = o.fontSize || 12;
+    const maxTextW = Math.max(120, (bounds.safeRight - bounds.safeLeft) * (o.maxWidthFrac || 0.72));
+    ctx.font = `900 ${fontSize}px "Fredoka", "Trebuchet MS", sans-serif`;
+    let tw = ctx.measureText(text).width;
+    if (tw > maxTextW) {
+      fontSize = Math.max(10, Math.floor(fontSize * (maxTextW / tw)));
+      ctx.font = `900 ${fontSize}px "Fredoka", "Trebuchet MS", sans-serif`;
+      tw = ctx.measureText(text).width;
+    }
+    const padX = o.padX != null ? o.padX : 8;
+    const boxW = tw + padX * 2;
+    const boxH = fontSize + (o.padY != null ? o.padY * 2 : 8);
+    const pos = resolveLabelRect(rawX, rawY, boxW, boxH, placedRects, bounds, !!o.preferDown);
+
+    if (o.alpha != null) ctx.globalAlpha = o.alpha;
+    if (o.bg) {
+      ctx.fillStyle = o.bg;
+      ctx.strokeStyle = o.border || o.stroke || '#4c2711';
+      ctx.lineWidth = o.borderWidth || 2;
+      ctx.beginPath();
+      ctx.roundRect(pos.x - boxW * 0.5, pos.y - boxH * 0.5, boxW, boxH, o.radius != null ? o.radius : 999);
+      ctx.fill();
+      ctx.stroke();
+    }
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    if (o.strokeWidth !== 0) {
+      ctx.lineWidth = o.strokeWidth || 3.2;
+      ctx.strokeStyle = o.stroke || '#3b1907';
+      ctx.strokeText(text, pos.x, pos.y + 0.5);
+    }
+    ctx.fillStyle = o.fill || '#ffffff';
+    ctx.fillText(text, pos.x, pos.y + 0.5);
+    ctx.restore();
+    return pos;
+  }
+
   function drawAll(ctx, state) {
     const scale = World.getScale();
+    const labelBounds = getCanvasLabelBounds();
+    const placedLabels = [];
+    // Reserve the top-right minimap area so canvas labels never slip underneath it.
+    placedLabels.push({
+      l: labelBounds.w - (labelBounds.compact ? 182 : 244),
+      r: labelBounds.w,
+      t: 0,
+      b: labelBounds.compact ? 132 : 178,
+    });
+    // Reserve the SLIDE BACK / HOP BACK pad label rect when visible on screen.
+    if (World.LANDMARKS && World.LANDMARKS.islandReturnPad) {
+      const rp = World.LANDMARKS.islandReturnPad;
+      const rpos = World.worldToScreen(rp.x, rp.y);
+      if (rpos.x >= -24 && rpos.x <= labelBounds.w + 24 && rpos.y >= 12 && rpos.y <= labelBounds.h + 12) {
+        const rpY = rpos.y + 24 * scale;
+        placedLabels.push({
+          l: rpos.x - 56 * scale,
+          r: rpos.x + 56 * scale,
+          t: rpY - 12 * scale,
+          b: rpY + 12 * scale,
+        });
+      }
+    }
+    const isEntityOnScreen = (pos) =>
+      pos && pos.x >= -24 && pos.x <= labelBounds.w + 24 && pos.y >= 24 && pos.y <= labelBounds.h + 24;
     drawDangerLanes(ctx, state);
     drawDustPuffs(ctx, state);
     drawAfterimages(ctx, state);
@@ -3720,18 +4073,26 @@ window.StarlightEntities = (function () {
           scaleX: 1 - bob * 4,
           scaleY: 1 + bob * 4,
         });
-        if (info) {
+        if (info && isEntityOnScreen(info.pos)) {
           const heroNearNpc = dist(state.hero.x, state.hero.y, state.owlNpc.x, state.owlNpc.y) < 0.16;
-          ctx.save();
-          ctx.font = `900 ${Math.max(10, Math.round(12 * scale))}px "Fredoka", "Trebuchet MS", sans-serif`;
-          ctx.textAlign = 'center';
-          ctx.lineWidth = 3.5;
-          ctx.strokeStyle = '#4c2711';
-          ctx.fillStyle = heroNearNpc ? '#9effb0' : '#ffe97d';
-          const lbl = heroNearNpc ? `${npcName} (Tap!)` : npcName;
-          ctx.strokeText(lbl, info.pos.x, info.pos.y - info.size * 0.96);
-          ctx.fillText(lbl, info.pos.x, info.pos.y - info.size * 0.96);
-          ctx.restore();
+          const lbl = heroNearNpc ? `${npcName} · Tap!` : npcName;
+          drawClampedPillLabel(
+            ctx,
+            lbl,
+            info.pos.x,
+            info.pos.y - info.size * 0.98,
+            {
+              fontSize: Math.max(10, Math.round(12 * scale)),
+              fill: heroNearNpc ? '#9effb0' : '#ffe97d',
+              stroke: '#4c2711',
+              bg: 'rgba(54, 24, 9, 0.72)',
+              border: '#ffe08a',
+              borderWidth: 1.8,
+              strokeWidth: 2.6,
+            },
+            placedLabels,
+            labelBounds
+          );
         }
       },
     });
@@ -3749,15 +4110,23 @@ window.StarlightEntities = (function () {
             rotation: Math.sin(state.time * 8) * 0.09,
           });
           if (info) {
-            ctx.save();
-            ctx.font = `900 ${Math.max(11, Math.round(13 * scale))}px "Fredoka", "Trebuchet MS", sans-serif`;
-            ctx.textAlign = 'center';
-            ctx.lineWidth = 4;
-            ctx.strokeStyle = '#3f1c07';
-            ctx.fillStyle = '#fff59d';
-            ctx.strokeText('🦉 Try another Signpost!', info.pos.x, info.pos.y - info.size * 1.05);
-            ctx.fillText('🦉 Try another Signpost!', info.pos.x, info.pos.y - info.size * 1.05);
-            ctx.restore();
+            drawClampedPillLabel(
+              ctx,
+              '🦉 Try another Signpost!',
+              info.pos.x,
+              info.pos.y - info.size * 1.06,
+              {
+                fontSize: Math.max(11, Math.round(12.5 * scale)),
+                fill: '#fff59d',
+                stroke: '#3f1c07',
+                bg: 'rgba(62, 27, 8, 0.82)',
+                border: '#ffe078',
+                borderWidth: 2,
+                strokeWidth: 2.6,
+              },
+              placedLabels,
+              labelBounds
+            );
           }
         },
       });
@@ -3776,17 +4145,25 @@ window.StarlightEntities = (function () {
           scaleY: 1 - pulse * 0.8,
           alpha: ch.opened && chestKey === 'prop_chest' ? 0.48 : 1.0,
         });
-        if (info) {
-          ctx.save();
-          ctx.font = `900 ${Math.max(10, Math.round(11 * scale))}px "Fredoka", "Trebuchet MS", sans-serif`;
-          ctx.textAlign = 'center';
-          ctx.lineWidth = 3.5;
-          ctx.strokeStyle = '#4c2711';
-          ctx.fillStyle = ch.opened ? '#d7f3ff' : '#ffe86b';
+        if (info && isEntityOnScreen(info.pos)) {
           const txt = ch.opened ? '✨ Chest Opened!' : '🔒 Bonus Chest!';
-          ctx.strokeText(txt, info.pos.x, info.pos.y - info.size * 0.94);
-          ctx.fillText(txt, info.pos.x, info.pos.y - info.size * 0.94);
-          ctx.restore();
+          drawClampedPillLabel(
+            ctx,
+            txt,
+            info.pos.x,
+            info.pos.y - info.size * 0.96,
+            {
+              fontSize: Math.max(10, Math.round(11.5 * scale)),
+              fill: ch.opened ? '#d7f3ff' : '#ffe86b',
+              stroke: '#4c2711',
+              bg: 'rgba(54, 24, 9, 0.76)',
+              border: ch.opened ? '#8ce8ff' : '#ffd857',
+              borderWidth: 1.8,
+              strokeWidth: 2.5,
+            },
+            placedLabels,
+            labelBounds
+          );
         }
       },
     });
@@ -3899,30 +4276,54 @@ window.StarlightEntities = (function () {
             ctx.restore();
           }
 
+          if (m.emote) {
+            ctx.save();
+            const ex = info.pos.x + info.size * 0.44;
+            const ey = info.pos.y - info.size * 0.62 - info.zPx;
+            ctx.fillStyle = '#ffffff';
+            ctx.strokeStyle = '#3f1e09';
+            ctx.lineWidth = 2.5 * scale;
+            ctx.beginPath();
+            ctx.arc(ex, ey, 11 * scale, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+            ctx.fillStyle = m.emote.color || '#ff3b3b';
+            ctx.font = `900 ${Math.round(12 * scale)}px "Fredoka", sans-serif`;
+            ctx.textAlign = 'center';
+            ctx.fillText(m.emote.text, ex, ey + 4 * scale);
+            ctx.restore();
+          }
+
           // Charged Monster: Unified Hit Pips + Counter right above monster!
           if (m.charged) {
             ctx.save();
             const topY = info.pos.y - info.size * 0.96 - info.zPx;
             const isFin = m.hitsTotal - m.hitsDone === 1;
 
-            // Pill matching HUD & HIT button cleanly: e.g. "⚔️ Hit 1/3 → 14" or "✨ FINISH! → 14"
+            // Always show Hit X of Y (e.g. Hit 0 of 3, Hit 1 of 3, Hit 2 of 3 · FINISH!)
             const pillText = isFin
-              ? `✨ FINISH! → ${m.targetValue}`
-              : `⚔️ Hit ${m.hitsDone}/${m.hitsTotal} → ${m.targetValue}`;
-            ctx.font = `900 ${Math.max(11, Math.round(12.5 * scale))}px "Fredoka", sans-serif`;
-            const tw = ctx.measureText(pillText).width + 16 * scale;
-            const th = 22 * scale;
-            ctx.fillStyle = isFin ? '#ffae19' : '#4a230a';
-            ctx.strokeStyle = isFin ? '#fff7b2' : '#ffe078';
-            ctx.lineWidth = 2.2 * scale;
-            ctx.beginPath();
-            ctx.roundRect(info.pos.x - tw * 0.5, topY - th - 12 * scale, tw, th, 999);
-            ctx.fill();
-            ctx.stroke();
-            ctx.textAlign = 'center';
-            ctx.textBaseline = 'middle';
-            ctx.fillStyle = isFin ? '#3f1904' : '#fff8d4';
-            ctx.fillText(pillText, info.pos.x, topY - th * 0.5 - 12 * scale);
+              ? m.hitsTotal > 1
+                ? `✨ Hit ${m.hitsDone} of ${m.hitsTotal} · FINISH! → ${m.targetValue}`
+                : `✨ FINISH! → ${m.targetValue}`
+              : `⚔️ Hit ${m.hitsDone} of ${m.hitsTotal} → ${m.targetValue}`;
+            drawClampedPillLabel(
+              ctx,
+              pillText,
+              info.pos.x,
+              topY - 22 * scale,
+              {
+                fontSize: Math.max(11, Math.round(12.5 * scale)),
+                fill: isFin ? '#3f1904' : '#fff8d4',
+                strokeWidth: 0,
+                bg: isFin ? '#ffae19' : '#4a230a',
+                border: isFin ? '#fff7b2' : '#ffe078',
+                borderWidth: 2.2 * scale,
+                padX: 10,
+                padY: 5,
+              },
+              placedLabels,
+              labelBounds
+            );
 
             // Hit pips row
             const pipCount = Math.min(10, m.hitsTotal);
@@ -3947,34 +4348,24 @@ window.StarlightEntities = (function () {
                 Math.hypot(b.x - state.hero.x, b.y - state.hero.y))[0]) {
             // Only the nearest uncharged critter shows the prompt, so labels
             // never stack/overlap in a crowded clearing.
-            ctx.save();
-            const topY = info.pos.y - info.size * 0.92 - info.zPx + Math.sin(state.time * 3 + m.id) * 2.5 * scale;
-            ctx.font = `900 ${Math.max(11, Math.round(12 * scale))}px "Fredoka", sans-serif`;
-            ctx.textAlign = 'center';
-            ctx.lineWidth = 3.5;
-            ctx.strokeStyle = '#3f1c07';
-            ctx.fillStyle = '#ffe97a';
-            ctx.strokeText('❓ Meet to Battle!', info.pos.x, topY);
-            ctx.fillText('❓ Meet to Battle!', info.pos.x, topY);
-            ctx.restore();
-          }
-
-          if (m.emote) {
-            ctx.save();
-            const ex = info.pos.x + 16 * scale;
-            const ey = info.pos.y - info.size * 0.78 - info.zPx;
-            ctx.fillStyle = '#ffffff';
-            ctx.strokeStyle = '#3f1e09';
-            ctx.lineWidth = 2.5 * scale;
-            ctx.beginPath();
-            ctx.arc(ex, ey, 12 * scale, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.stroke();
-            ctx.fillStyle = m.emote.color || '#ff3b3b';
-            ctx.font = `900 ${Math.round(13 * scale)}px "Fredoka", sans-serif`;
-            ctx.textAlign = 'center';
-            ctx.fillText(m.emote.text, ex, ey + 4.5 * scale);
-            ctx.restore();
+            const topY = info.pos.y - info.size * 0.94 - info.zPx + Math.sin(state.time * 3 + m.id) * 2.5 * scale;
+            drawClampedPillLabel(
+              ctx,
+              '❓ Meet to Battle!',
+              info.pos.x,
+              topY,
+              {
+                fontSize: Math.max(10.5, Math.round(12 * scale)),
+                fill: '#ffe97a',
+                stroke: '#3f1c07',
+                bg: 'rgba(54, 24, 9, 0.72)',
+                border: '#ffd86b',
+                borderWidth: 1.8,
+                strokeWidth: 2.5,
+              },
+              placedLabels,
+              labelBounds
+            );
           }
         },
       });
@@ -4244,38 +4635,58 @@ window.StarlightEntities = (function () {
           ctx.beginPath();
           ctx.arc(cx, cy, info.size * 0.42 * pulse, 0, Math.PI * 2);
           ctx.fill();
-          ctx.globalAlpha = 1;
-          ctx.font = `900 ${Math.max(10, Math.round(11 * scale))}px "Fredoka", "Trebuchet MS", sans-serif`;
-          ctx.textAlign = 'center';
-          ctx.lineWidth = 3.5;
-          ctx.strokeStyle = '#4c2711';
-          ctx.fillStyle = '#fff3a6';
-          const petShort = (petSpec && petSpec.shortName) || 'Sparky';
-          const label = `${evolution.icon} ${evolution.title.replace('Sparky', petShort)}`;
-          ctx.strokeText(label, cx, info.pos.y - info.size * 0.98 - info.zPx);
-          ctx.fillText(label, cx, info.pos.y - info.size * 0.98 - info.zPx);
           ctx.restore();
+
+          // Hide Sparky's passive nameplate when crowded right next to the Bonus Chest,
+          // SLIDE BACK pad, or Owl Sage so island/NPC labels stay clean and readable.
+          const nearChestOrOwl =
+            (state.chest && dist(p.x, p.y, state.chest.x, state.chest.y) < 0.085) ||
+            (World.LANDMARKS && World.LANDMARKS.islandReturnPad && dist(p.x, p.y, World.LANDMARKS.islandReturnPad.x, World.LANDMARKS.islandReturnPad.y) < 0.075) ||
+            (state.owlNpc && dist(p.x, p.y, state.owlNpc.x, state.owlNpc.y) < 0.09);
+          if (!nearChestOrOwl) {
+            const petShort = (petSpec && petSpec.shortName) || 'Sparky';
+            const label = `${evolution.icon} ${evolution.title.replace('Sparky', petShort)}`;
+            drawClampedPillLabel(
+              ctx,
+              label,
+              cx,
+              info.pos.y - info.size * 0.98 - info.zPx,
+              {
+                fontSize: Math.max(9.5, Math.round(11 * scale)),
+                fill: '#fff3a6',
+                stroke: '#4c2711',
+                bg: 'rgba(54, 24, 9, 0.68)',
+                border: '#ffd878',
+                borderWidth: 1.6,
+                strokeWidth: 2.2,
+              },
+              placedLabels,
+              labelBounds
+            );
+          }
         }
 
         // Pet Cheer / Battle Move Bubble!
         if (info && p.cheer && p.cheer.text) {
-          const bx = info.pos.x;
-          const by = info.pos.y - info.size * 1.06 - info.zPx - (evolution.stage > 0 ? 15 * scale : 0);
-          ctx.save();
-          ctx.font = `900 ${Math.max(11, Math.round(12 * scale))}px "Fredoka", "Trebuchet MS", sans-serif`;
-          const tw = ctx.measureText(p.cheer.text).width + 16 * scale;
-          const bh = 22 * scale;
-          ctx.fillStyle = 'rgba(255, 252, 238, 0.94)';
-          ctx.strokeStyle = '#5a2e10';
-          ctx.lineWidth = 2 * scale;
-          ctx.beginPath();
-          ctx.roundRect(bx - tw * 0.5, by - bh, tw, bh, 10 * scale);
-          ctx.fill();
-          ctx.stroke();
-          ctx.textAlign = 'center';
-          ctx.fillStyle = '#4a2008';
-          ctx.fillText(p.cheer.text, bx, by - 6 * scale);
-          ctx.restore();
+          drawClampedPillLabel(
+            ctx,
+            p.cheer.text,
+            info.pos.x,
+            info.pos.y - info.size * 1.1 - info.zPx,
+            {
+              fontSize: Math.max(10.5, Math.round(11.5 * scale)),
+              fill: '#4a2008',
+              strokeWidth: 0,
+              bg: 'rgba(255, 252, 238, 0.94)',
+              border: '#5a2e10',
+              borderWidth: 2 * scale,
+              radius: 10 * scale,
+              padX: 8,
+              padY: 4,
+            },
+            placedLabels,
+            labelBounds
+          );
         }
       },
     });
@@ -4499,18 +4910,31 @@ window.StarlightEntities = (function () {
     state.popups.forEach((pop) => {
       const p = World.worldToScreen(pop.x, pop.y);
       const u = 1 - pop.life / pop.maxLife;
-      const bounce = u < 0.18 ? 0.72 + (u / 0.18) * 0.44 : 1.16 - (u - 0.18) * 0.18;
-      ctx.save();
-      ctx.globalAlpha = Math.min(1, pop.life * 2.0);
-      const fontSize = Math.max(13, Math.round(17 * pop.scale * bounce * scale));
-      ctx.font = `900 ${fontSize}px "Fredoka", "Trebuchet MS", sans-serif`;
-      ctx.textAlign = 'center';
-      ctx.lineWidth = Math.max(3, 4.2 * scale);
-      ctx.strokeStyle = '#3b1907';
-      ctx.fillStyle = pop.color;
-      ctx.strokeText(pop.text, p.x, p.y);
-      ctx.fillText(pop.text, p.x, p.y);
-      ctx.restore();
+      const bounce = u < 0.18 ? 0.78 + (u / 0.18) * 0.34 : 1.12 - (u - 0.18) * 0.14;
+      const baseFont = Math.max(12, Math.round(15.5 * pop.scale * bounce * scale));
+      const isBanner = pop.text && pop.text.length > 14;
+      drawClampedPillLabel(
+        ctx,
+        pop.text,
+        p.x,
+        p.y,
+        {
+          fontSize: Math.min(baseFont, labelBounds.compact ? 16 : 22),
+          fill: pop.color || '#ffffff',
+          stroke: '#3b1907',
+          strokeWidth: Math.max(2.6, 3.6 * scale),
+          bg: isBanner ? 'rgba(42, 18, 7, 0.74)' : null,
+          border: isBanner ? 'rgba(255, 232, 138, 0.72)' : null,
+          borderWidth: 1.8,
+          padX: isBanner ? 10 : 4,
+          padY: isBanner ? 4 : 2,
+          alpha: Math.min(1, pop.life * 2.0),
+          maxWidthFrac: 0.76,
+          preferDown: true,
+        },
+        placedLabels,
+        labelBounds
+      );
     });
   }
 
@@ -4537,6 +4961,7 @@ window.StarlightEntities = (function () {
     performActionSkill,
     setAutoRoute,
     clearAutoRoute,
+    triggerIslandReturn,
     setEncounterHold,
     clearEncounterHold,
     isEncounterHeld,

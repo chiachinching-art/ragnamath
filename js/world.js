@@ -474,6 +474,48 @@ window.StarlightWorld = (function () {
     ctx.restore();
   }
 
+  function drawPadPillLabel(ctx, text, x, y, fontPx, fill, stroke, bg) {
+    // Skip drawing labels for pads that have scrolled off-screen.
+    if (x < -24 || x > camera.canvasW + 24 || y < 12 || y > camera.canvasH + 12) return;
+    ctx.save();
+    ctx.font = `900 ${fontPx}px "Fredoka", "Trebuchet MS", sans-serif`;
+    const padX = 8;
+    const tw = ctx.measureText(text).width;
+    const boxW = tw + padX * 2;
+    const boxH = fontPx + 8;
+    const compact = camera.canvasH < 500 || camera.canvasW < 860;
+    const topClear = compact ? 104 : 146;
+    const rightHudW = compact ? 182 : 244;
+    const rightHudH = compact ? 132 : 178;
+    let minX = 14 + boxW * 0.5;
+    let maxX = Math.max(minX, camera.canvasW - 14 - boxW * 0.5);
+    const minY = topClear + boxH * 0.5;
+    const maxY = Math.max(minY, camera.canvasH - (compact ? 42 : 52) - boxH * 0.5);
+    let cy = clampVal(y, minY, maxY);
+    // Keep top-right pad labels clear of the minimap card.
+    if (cy - boxH * 0.5 < rightHudH && x + boxW * 0.5 > camera.canvasW - rightHudW) {
+      maxX = Math.max(minX, camera.canvasW - rightHudW - 8 - boxW * 0.5);
+    }
+    const cx = clampVal(x, minX, maxX);
+
+    ctx.fillStyle = bg;
+    ctx.strokeStyle = stroke;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(cx - boxW * 0.5, cy - boxH * 0.5, boxW, boxH, 999);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.lineWidth = 2.6;
+    ctx.strokeStyle = stroke;
+    ctx.fillStyle = fill;
+    ctx.strokeText(text, cx, cy + 0.5);
+    ctx.fillText(text, cx, cy + 0.5);
+    ctx.restore();
+  }
+
   function drawInteractivePads(ctx, scale) {
     const pulse = 0.5 + 0.5 * Math.sin(ambientTime * 3.6);
     const isArctic = activeBiome.palette && activeBiome.palette.ambientType === 'arctic';
@@ -489,40 +531,47 @@ window.StarlightWorld = (function () {
       ctx.beginPath();
       ctx.ellipse(mp.x, mp.y + 8 * scale, (44 + pulse * 8) * scale, (24 + pulse * 4) * scale, 0, 0, Math.PI * 2);
       ctx.stroke();
-
-      ctx.font = `900 ${Math.max(11, Math.round(14 * scale))}px "Fredoka", "Trebuchet MS", sans-serif`;
-      ctx.textAlign = 'center';
-      ctx.lineWidth = 3.5;
-      ctx.strokeStyle = isArctic ? 'rgba(14, 48, 82, 0.9)' : 'rgba(65, 26, 7, 0.85)';
-      ctx.fillStyle = isArctic ? '#dffaff' : '#fff5b8';
-      const padLabel = mb.label || 'BOUNCE! ⤴';
-      ctx.strokeText(padLabel, mp.x, mp.y - 42 * scale - pulse * 3);
-      ctx.fillText(padLabel, mp.x, mp.y - 42 * scale - pulse * 3);
       ctx.restore();
+
+      const padLabel = mb.label || 'BOUNCE! ⤴';
+      drawPadPillLabel(
+        ctx,
+        padLabel,
+        mp.x,
+        mp.y - 42 * scale - pulse * 3,
+        Math.max(10, Math.round(13 * scale)),
+        isArctic ? '#dffaff' : '#fff5b8',
+        isArctic ? 'rgba(14, 48, 82, 0.92)' : 'rgba(65, 26, 7, 0.88)',
+        isArctic ? 'rgba(16, 56, 94, 0.72)' : 'rgba(72, 30, 10, 0.68)'
+      );
     }
 
     const rp = activeBiome.landmarks.islandReturnPad;
     if (rp) {
       const rpos = worldToScreen(rp.x, rp.y);
       ctx.save();
-      const grad = ctx.createRadialGradient(rpos.x, rpos.y, 2 * scale, rpos.x, rpos.y, 32 * scale);
+      const grad = ctx.createRadialGradient(rpos.x, rpos.y, 2 * scale, rpos.x, rpos.y, 34 * scale);
       grad.addColorStop(0, `rgba(180, 250, 255, ${(0.75 + pulse * 0.25).toFixed(2)})`);
       grad.addColorStop(0.55, `rgba(92, 214, 255, ${(0.35 + pulse * 0.25).toFixed(2)})`);
       grad.addColorStop(1, 'rgba(92, 214, 255, 0)');
       ctx.fillStyle = grad;
       ctx.beginPath();
-      ctx.ellipse(rpos.x, rpos.y, 32 * scale, 18 * scale, 0, 0, Math.PI * 2);
+      ctx.ellipse(rpos.x, rpos.y, 34 * scale, 19 * scale, 0, 0, Math.PI * 2);
       ctx.fill();
-
-      ctx.font = `900 ${Math.max(11, Math.round(14 * scale))}px "Fredoka", "Trebuchet MS", sans-serif`;
-      ctx.textAlign = 'center';
-      ctx.lineWidth = 3.5;
-      ctx.fillStyle = '#dffbff';
-      ctx.strokeStyle = 'rgba(18, 56, 86, 0.85)';
-      const retLabel = rp.label || 'HOP BACK ⤵';
-      ctx.strokeText(retLabel, rpos.x, rpos.y - 20 * scale - pulse * 2);
-      ctx.fillText(retLabel, rpos.x, rpos.y - 20 * scale - pulse * 2);
       ctx.restore();
+
+      // Draw SLIDE BACK / HOP BACK below the pad so it stays clear of the Bonus Chest label above it.
+      const retLabel = rp.label || 'HOP BACK ⤵';
+      drawPadPillLabel(
+        ctx,
+        retLabel,
+        rpos.x,
+        rpos.y + 24 * scale + pulse * 2,
+        Math.max(10, Math.round(12.5 * scale)),
+        '#e8fdff',
+        'rgba(18, 56, 86, 0.92)',
+        'rgba(18, 62, 98, 0.82)'
+      );
     }
   }
 
@@ -863,6 +912,34 @@ window.StarlightWorld = (function () {
       }
     }
     return null;
+  }
+
+  function findNearestMainlandWalkable(tx, ty) {
+    const rp = activeBiome.landmarks && activeBiome.landmarks.islandReturnPad;
+    if (rp && rp.target && isWalkable(rp.target.x, rp.target.y, 0.009) && !pointInIsland(rp.target.x, rp.target.y)) {
+      return { x: rp.target.x, y: rp.target.y };
+    }
+    const bridges = activeBiome.bridgePolygons || [];
+    for (let b = 0; b < bridges.length; b++) {
+      const pts = bridges[b].points || [];
+      if (pts.length > 0) {
+        const bx = pts.reduce((s, p) => s + p.x, 0) / pts.length;
+        const by = pts.reduce((s, p) => s + p.y, 0) / pts.length;
+        if (isWalkable(bx, by, 0.006) && !pointInIsland(bx, by)) return { x: bx, y: by };
+      }
+    }
+    const cx = clampVal(tx, 0.04, 0.96);
+    const cy = clampVal(ty, 0.06, 0.94);
+    for (let r = 0.04; r <= 0.45; r += 0.015) {
+      for (let k = 0; k < 24; k++) {
+        const a = (k * Math.PI * 2) / 24;
+        const px = clampVal(cx + Math.cos(a) * r, 0.04, 0.96);
+        const py = clampVal(cy + Math.sin(a) * r, 0.06, 0.94);
+        if (isWalkable(px, py, 0.009) && !pointInIsland(px, py)) return { x: px, y: py };
+      }
+    }
+    const sp = activeBiome.landmarks && activeBiome.landmarks.heroSpawn;
+    return sp ? { x: sp.x, y: sp.y } : { x: 0.47, y: 0.47 };
   }
 
   function findWalkablePath(sx, sy, tx, ty) {
@@ -1231,6 +1308,7 @@ window.StarlightWorld = (function () {
     getBiome,
     isWalkable,
     findNearestWalkable,
+    findNearestMainlandWalkable,
     pointInIsland,
     pointInBridge,
     resolveMovement,

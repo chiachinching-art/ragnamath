@@ -111,6 +111,7 @@ window.StarlightStorage = (function () {
       profile: {
         avatar: '⚔️',
         tutorialDone: false,
+        tutorialReplay: false,
         tutorialStep: 0,
         gearReminderItemId: null,
       },
@@ -361,6 +362,7 @@ window.StarlightStorage = (function () {
           ? raw.profile.avatar.trim().slice(0, 8)
           : '⚔️';
       base.profile.tutorialDone = !!raw.profile.tutorialDone;
+      base.profile.tutorialReplay = !!raw.profile.tutorialReplay;
       base.profile.tutorialStep = clampInt(raw.profile.tutorialStep, 0, 7, 0);
       base.profile.gearReminderItemId =
         typeof raw.profile.gearReminderItemId === 'string' && raw.profile.gearReminderItemId.trim()
