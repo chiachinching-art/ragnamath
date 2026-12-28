@@ -8,6 +8,92 @@ window.StarlightCollection = (function () {
   const CARD_DROP_RATE = 0.3;
   const CARD_PITY_MISSES = 4; // the next defeat after 4 misses always drops
 
+  const PERK_PRESETS = {
+    magnet: { type: 'magnet', icon: '🧲', label: 'Wider Coin Magnet', shortLabel: '🧲 Magnet+', magnetBonus: 0.08, speedPct: 0, finisherCoinBonus: 0, maxHpBonus: 0 },
+    speed: { type: 'speed', icon: '👟', label: '+8% Walk Speed', shortLabel: '👟 +8% Spd', magnetBonus: 0, speedPct: 8, finisherCoinBonus: 0, maxHpBonus: 0 },
+    finisherCoin: { type: 'finisherCoin', icon: '🪙', label: '+1 Finisher Coin', shortLabel: '🪙 +1 Coin', magnetBonus: 0, speedPct: 0, finisherCoinBonus: 1, maxHpBonus: 0 },
+    maxHp: { type: 'maxHp', icon: '❤️', label: '+10 Max HP', shortLabel: '❤️ +10 HP', magnetBonus: 0, speedPct: 0, finisherCoinBonus: 0, maxHpBonus: 10 },
+    dragonHp: { type: 'maxHp', icon: '❤️', label: '+12 Max HP', shortLabel: '❤️ +12 HP', magnetBonus: 0, speedPct: 0, finisherCoinBonus: 0, maxHpBonus: 12 },
+  };
+
+  const CARD_PERK_MAP = {
+    acorn: 'magnet',
+    turnip: 'magnet',
+    tortoise: 'maxHp',
+    elder_tortoise: 'maxHp',
+    penguin: 'speed',
+    fox: 'speed',
+    seal: 'maxHp',
+    polar_bear: 'maxHp',
+    firefly: 'speed',
+    frog: 'speed',
+    snail: 'finisherCoin',
+    boss_mushroom_king: 'finisherCoin',
+    cave_bat: 'magnet',
+    crystal_mole: 'magnet',
+    prism_golem: 'finisherCoin',
+    boss_crystal_wyrm: 'finisherCoin',
+    ember_imp: 'finisherCoin',
+    lava_slime: 'finisherCoin',
+    castle_gargoyle: 'dragonHp',
+    boss_dragon_lord: 'dragonHp',
+  };
+
+  function getCardPerk(monsterOrId) {
+    const id = typeof monsterOrId === 'string'
+      ? monsterOrId
+      : monsterOrId && monsterOrId.id
+      ? monsterOrId.id
+      : '';
+    const mapped = CARD_PERK_MAP[id];
+    if (mapped && PERK_PRESETS[mapped]) return Object.assign({}, PERK_PRESETS[mapped]);
+    const catalogEntry = getCatalog().find((m) => m.id === id) || (typeof monsterOrId === 'object' ? monsterOrId : null);
+    if (catalogEntry && catalogEntry.isBoss) return Object.assign({}, PERK_PRESETS.finisherCoin);
+    if (catalogEntry && catalogEntry.behavior === 'hop') return Object.assign({}, PERK_PRESETS.speed);
+    if (catalogEntry && catalogEntry.behavior === 'charge') return Object.assign({}, PERK_PRESETS.maxHp);
+    return Object.assign({}, PERK_PRESETS.magnet);
+  }
+
+  function getEquippedCardId() {
+    const store = getStorage();
+    if (!store) return null;
+    const col = store.getSave().collection || {};
+    const id = col.equippedCard;
+    if (!id) return null;
+    const prog = getMonsterProgress(id);
+    return prog && prog.cardOwned ? id : null;
+  }
+
+  function getEquippedCardInfo() {
+    const id = getEquippedCardId();
+    if (!id) return null;
+    const monster = getCatalog().find((m) => m.id === id) || { id, name: id, sprite: `monster_${id}`, biomeId: 'windmill_meadow' };
+    const progress = getMonsterProgress(id);
+    return {
+      id,
+      monster,
+      progress,
+      shiny: !!(progress && progress.shiny),
+      perk: getCardPerk(monster),
+    };
+  }
+
+  function equipCard(monsterId) {
+    const store = getStorage();
+    if (!store) return { ok: false, error: 'Storage unavailable.' };
+    if (monsterId == null || monsterId === '') {
+      store.updateSection('collection', { equippedCard: null });
+      return { ok: true, equippedCard: null, info: null };
+    }
+    const id = String(monsterId).trim();
+    const prog = getMonsterProgress(id);
+    if (!prog || !prog.cardOwned) {
+      return { ok: false, error: 'Collect this Monster Card first!' };
+    }
+    store.updateSection('collection', { equippedCard: id });
+    return { ok: true, equippedCard: id, info: getEquippedCardInfo() };
+  }
+
   function getStorage() {
     return typeof window !== 'undefined' && window.StarlightStorage ? window.StarlightStorage : null;
   }
@@ -121,8 +207,10 @@ window.StarlightCollection = (function () {
         }
 
         const misses = Math.max(0, Math.min(CARD_PITY_MISSES, Number(draft.cardPityMisses) || 0));
+        const boost = Number.isFinite(Number(options.dropRateBoost)) ? Math.max(0, Number(options.dropRateBoost)) : 0;
+        const effectiveDropRate = Math.min(1, CARD_DROP_RATE + boost);
         pityDrop = !options.isBoss && misses >= CARD_PITY_MISSES;
-        cardDropped = !!options.isBoss || pityDrop || roll < CARD_DROP_RATE;
+        cardDropped = !!options.isBoss || pityDrop || roll < effectiveDropRate;
         if (cardDropped) {
           draft.cardPityMisses = 0;
           prev.copies += 1;
@@ -227,6 +315,10 @@ window.StarlightCollection = (function () {
     CARD_PITY_MISSES,
     getCatalog,
     getMonsterProgress,
+    getCardPerk,
+    getEquippedCardId,
+    getEquippedCardInfo,
+    equipCard,
     recordDefeat,
     markBiomeShiny,
     getSummary,

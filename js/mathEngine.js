@@ -695,6 +695,32 @@ window.StarlightMath = (function () {
     return !!(sessionProgress.unlockAll || (sessionProgress.starsBySession[id] || 0) >= 1);
   }
 
+  function generateFactProblem(aVal, bVal) {
+    const a = clampSession(aVal);
+    const b = clampSession(bVal);
+    const ruleId = `x${b <= 10 ? b : a}`;
+    const op = '×';
+    const answer = a * b;
+    const prompt = `${a} ${op} ${b} = ?`;
+    const choices = buildChoices(answer, ruleId, a, b);
+    const hint = buildHintPayload(ruleId, a, b, op, answer);
+    const factKey = canonicalFactKey(a, b);
+    if (factKey) lastServedFactKey = factKey;
+    return {
+      ruleId,
+      multiplier: a,
+      a,
+      b,
+      op,
+      answer,
+      prompt,
+      choices,
+      hint,
+      factKey,
+      isWeakReview: true,
+    };
+  }
+
   function generateWeakFactProblem() {
     const list = getWeakFacts();
     if (list.length === 0) return generateSessionProblem(sessionProgress.activeSession);
@@ -904,6 +930,7 @@ window.StarlightMath = (function () {
     getFactStats() {
       return Object.assign({}, factStats);
     },
+    generateFactProblem,
     generateWeakFactProblem,
     generateDivisionProblem,
     generateSessionProblem,

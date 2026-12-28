@@ -41,10 +41,17 @@ window.StarlightUI = (function () {
         { id: 'all', label: 'All Pets' },
         { id: 'pet', label: '🐾 Pets' },
         { id: 'sparky', label: '✨ Auras' },
+        { id: 'treat', label: '🍪 Treats' },
       ],
     },
     sticker: { cats: [{ id: 'sticker', label: '⭐ Stickers' }] },
-    consumable: { cats: [{ id: 'consumable', label: '🪄 Helpers' }] },
+    consumable: {
+      cats: [
+        { id: 'all', label: 'All Helpers' },
+        { id: 'consumable', label: '🪄 Wands' },
+        { id: 'treat', label: '🍪 Treats' },
+      ],
+    },
   };
   let practiceState = null;
   let toastTimer = null;
@@ -130,7 +137,11 @@ window.StarlightUI = (function () {
       closeProfileBtn: document.getElementById('closeProfileBtn'),
       profileNameInput: document.getElementById('profileNameInput'),
       profileAvatarRow: document.getElementById('profileAvatarRow'),
+      profileLuckyCardBadge: document.getElementById('profileLuckyCardBadge'),
       profileSlotsGrid: document.getElementById('profileSlotsGrid'),
+      emoteDock: document.getElementById('emoteDock'),
+      emoteToggleBtn: document.getElementById('emoteToggleBtn'),
+      emoteTray: document.getElementById('emoteTray'),
       replayTutorialBtn: document.getElementById('replayTutorialBtn'),
       saveProfileDoneBtn: document.getElementById('saveProfileDoneBtn'),
       heroPortraitWrap: document.querySelector('.hero-portrait-wrap'),
@@ -163,6 +174,7 @@ window.StarlightUI = (function () {
       albumModal: document.getElementById('albumModal'),
       closeAlbumBtn: document.getElementById('closeAlbumBtn'),
       albumSummaryPill: document.getElementById('albumSummaryPill'),
+      albumEquippedBar: document.getElementById('albumEquippedBar'),
       albumFilterTabs: document.getElementById('albumFilterTabs'),
       albumGrid: document.getElementById('albumGrid'),
       openCertificateBtn: document.getElementById('openCertificateBtn'),
@@ -861,6 +873,10 @@ window.StarlightUI = (function () {
       activeMath.guessCooldown = 0.75; // Gentle think-pause before next try
       MathEngine.recordResult(problem.ruleId, false, activeMath.usedHint, problem);
       if (activeMath.onWrong) activeMath.onWrong();
+      const gsWrong = getGameStateCb ? getGameStateCb() : null;
+      if (gsWrong && window.StarlightEntities && window.StarlightEntities.triggerHeroEmote) {
+        window.StarlightEntities.triggerHeroEmote(gsWrong, '💧', 2.5);
+      }
       Audio.wrongBonk();
       if (buttons[idx]) {
         buttons[idx].classList.add('wrong-picked');
@@ -1763,6 +1779,42 @@ window.StarlightUI = (function () {
       els.albumSummaryPill.textContent = `${summary.discovered} different cards found of ${summary.total} · ✨ ${summary.shinyCount} Shiny`;
     }
 
+    const eqCard = Col.getEquippedCardInfo ? Col.getEquippedCardInfo() : null;
+    if (els.albumEquippedBar) {
+      if (eqCard) {
+        const eqUrl = Assets.getSpritePreviewUrl
+          ? Assets.getSpritePreviewUrl(eqCard.monster.sprite)
+          : `./assets/${eqCard.monster.sprite}.webp`;
+        els.albumEquippedBar.innerHTML = `
+          <div class="album-eq-info">
+            <img class="album-eq-thumb" src="${eqUrl}" alt="${eqCard.monster.name}" />
+            <div class="album-eq-text">
+              <span class="album-eq-title">🍀 Lucky Card: <strong>${eqCard.monster.name}</strong>${eqCard.shiny ? ' <span class="mc-shiny-tag">✨ SHINY TRAIL</span>' : ''}</span>
+              <span class="album-eq-perk">${eqCard.perk.icon} Active Perk: ${eqCard.perk.label}</span>
+            </div>
+          </div>
+          <button type="button" class="glossy-btn btn-blue btn-tiny album-unequip-btn">Unequip</button>
+        `;
+        const unBtn = els.albumEquippedBar.querySelector('.album-unequip-btn');
+        if (unBtn) {
+          unBtn.addEventListener('click', () => {
+            Col.equipCard(null);
+            const gs = getGameStateCb ? getGameStateCb() : null;
+            if (gs && window.StarlightEntities && window.StarlightEntities.applyEquipment) {
+              window.StarlightEntities.applyEquipment(gs);
+            }
+            Audio.hintChime();
+            showToast('🍀 Lucky Monster Card unequipped.');
+            renderAlbumModal();
+          });
+        }
+      } else {
+        els.albumEquippedBar.innerHTML = `
+          <span class="album-eq-empty">🍀 <strong>Lucky Card Slot:</strong> Tap <em>Equip Lucky Card</em> on any collected card for a gentle perk (and ✨ sparkle trail on Shiny cards)!</span>
+        `;
+      }
+    }
+
     if (els.albumFilterTabs && Biomes) {
       els.albumFilterTabs.innerHTML = '';
       const tabs = [{ id: 'all', label: `🌟 All (${summary.discovered}/${summary.total})` }];
@@ -1823,12 +1875,14 @@ window.StarlightUI = (function () {
     catalog.forEach((m) => {
       const prog = Col.getMonsterProgress(m.id);
       const biome = Biomes ? Biomes.getBiome(m.biomeId) : null;
+      const perk = Col.getCardPerk ? Col.getCardPerk(m) : null;
+      const isEquippedCard = !!(eqCard && eqCard.id === m.id);
       const spriteUrl = Assets.getSpritePreviewUrl
         ? Assets.getSpritePreviewUrl(m.sprite)
         : `./assets/${m.sprite}.webp`;
 
       const card = document.createElement('div');
-      card.className = `monster-card${prog.discovered ? ' discovered' : ' locked'}${prog.shiny ? ' shiny' : ''}`;
+      card.className = `monster-card${prog.discovered ? ' discovered' : ' locked'}${prog.shiny ? ' shiny' : ''}${isEquippedCard ? ' lucky-equipped' : ''}`;
       card.dataset.monsterId = m.id;
 
       const factsHtml =
@@ -1838,6 +1892,14 @@ window.StarlightUI = (function () {
               .map((f) => `<span class="mc-fact-chip">${f}</span>`)
               .join('')
           : `<span class="mc-fact-empty">${prog.discovered ? 'Battle more to log facts!' : `Explore ${biome ? biome.name : 'the world'}!`}</span>`;
+
+      const perkHtml = perk
+        ? `<div class="mc-perk-pill">🍀 ${perk.label}${prog.shiny ? ' · ✨ Trail' : ''}</div>`
+        : '';
+
+      const equipBtnHtml = prog.discovered
+        ? `<button type="button" class="glossy-btn ${isEquippedCard ? 'btn-green' : 'btn-orange'} btn-tiny mc-equip-btn" data-equip-card="${m.id}">${isEquippedCard ? '🍀 Equipped ✓' : '🍀 Equip Lucky Card'}</button>`
+        : '';
 
       card.innerHTML = `
         <div class="mc-top-row">
@@ -1849,9 +1911,32 @@ window.StarlightUI = (function () {
         </div>
         <div class="mc-name">${prog.discovered ? m.name : '???'}</div>
         <div class="mc-bio">${prog.discovered ? m.bio : 'Meet & defeat this critter to reveal its card!'}</div>
+        ${perkHtml}
         <div class="mc-facts-row">${factsHtml}</div>
+        ${equipBtnHtml}
         <div class="mc-footer">${prog.discovered ? `Defeated ×${prog.defeated} · Copies ×${prog.copies || 1}` : prog.defeated > 0 ? '🃏 Card not dropped yet' : '🔒 Silhouette'}</div>
       `;
+
+      const eqBtn = card.querySelector('.mc-equip-btn');
+      if (eqBtn && Col.equipCard) {
+        eqBtn.addEventListener('click', () => {
+          const nextId = isEquippedCard ? null : m.id;
+          const res = Col.equipCard(nextId);
+          if (res.ok) {
+            const gs = getGameStateCb ? getGameStateCb() : null;
+            if (gs && window.StarlightEntities && window.StarlightEntities.applyEquipment) {
+              window.StarlightEntities.applyEquipment(gs);
+            }
+            Audio.hintChime();
+            showToast(
+              nextId
+                ? `🍀 Equipped ${m.name} (${perk ? perk.label : 'Lucky Perk'}${prog.shiny ? ' + ✨ Shiny Trail' : ''})!`
+                : '🍀 Lucky Monster Card unequipped.'
+            );
+            renderAlbumModal();
+          }
+        });
+      }
       els.albumGrid.appendChild(card);
     });
   }
@@ -2024,6 +2109,7 @@ window.StarlightUI = (function () {
 
     if (els.shopLoadoutBar) {
       const eqPet = Shop.getItem('pet', st.equipped.pet) || Shop.getItem('pet', 'pet_dragon');
+      const petBond = Shop.getPetFriendship ? Shop.getPetFriendship(st.equipped.pet) : null;
       const gear = Shop.getGearStats ? Shop.getGearStats() : null;
       let nextTip = Shop.getRecommendedGear && gs ? Shop.getRecommendedGear(gs.biomeId).label : '';
       if (nextEquipment && nextEquipment.item && nextEquipment.affordable) {
@@ -2034,10 +2120,13 @@ window.StarlightUI = (function () {
           ? 'Starter Gear (0/4 upgraded)'
           : `Gear Tier ${gear.avgTier} (${gear.upgradedSlots}/4 upgraded)`
         : 'Starter Gear';
+      const bondLabel = petBond
+        ? `${petBond.hasCrown ? '👑' : petBond.hasGoldenGlow ? '✨' : '❤️'} ${petBond.meter}/${petBond.maxMeter} ${petBond.title}`
+        : '';
       els.shopLoadoutBar.innerHTML = `
         <span class="loadout-chip gear-power-chip">⭐ ${tierLabel}</span>
         ${gear ? `<span class="loadout-chip">⚔️ +${gear.swordPower} · 🛡️ -${gear.damageReductionPct}% · 👟 +${gear.speedPct}% · ❤️ +${gear.maxHpBonus}</span>` : ''}
-        <span class="loadout-chip">🐾 ${eqPet ? eqPet.name : 'Sparky'} · 🪄 ${st.consumables.fiftyFifty || 0} Wands</span>
+        <span class="loadout-chip">🐾 ${eqPet ? eqPet.name : 'Sparky'}${bondLabel ? ` · ${bondLabel}` : ''} · 🪄 ${st.consumables.fiftyFifty || 0} Wands</span>
         ${nextTip ? `<span class="loadout-chip gear-tip-chip">${nextTip}</span>` : ''}
       `;
     }
@@ -2097,8 +2186,22 @@ window.StarlightUI = (function () {
       let btnLabel = `Buy 🪙 ${it.price}`;
       let btnCls = canAfford ? 'btn-green' : 'btn-blue';
       let disabled = false;
+      let extraMetaHtml = '';
 
-      if (it.category === 'consumable') {
+      if (it.category === 'treat') {
+        const activePet = Shop.getItem('pet', st.equipped.pet) || Shop.getItem('pet', 'pet_dragon');
+        const activePetName = (activePet && (activePet.shortName || activePet.name)) || 'Sparky';
+        const bond = Shop.getPetFriendship ? Shop.getPetFriendship(st.equipped.pet) : { meter: 0, maxMeter: 5, title: 'New Pal', treats: 0 };
+        const pct = Math.round((bond.meter / Math.max(1, bond.maxMeter)) * 100);
+        extraMetaHtml = `
+          <div class="shop-friendship-meter">
+            <div class="shop-friendship-top"><span>❤️ ${activePetName}: ${bond.meter}/${bond.maxMeter}</span><span>${bond.title}</span></div>
+            <div class="shop-friendship-track"><div class="shop-friendship-fill" style="width:${pct}%"></div></div>
+          </div>
+        `;
+        btnLabel = `🍪 Feed ${activePetName} (🪙 ${it.price})`;
+        disabled = !canAfford;
+      } else if (it.category === 'consumable') {
         btnLabel = `Buy 1 (🪙 ${it.price})`;
         disabled = !canAfford;
       } else if (equipped) {
@@ -2124,13 +2227,14 @@ window.StarlightUI = (function () {
         <div class="shop-item-name">${it.name}</div>
         ${it.tier ? `<div class="shop-item-tier">⭐ Tier ${it.tier} Gear</div>` : ''}
         ${isNextEquipment ? `<div class="shop-next-gear-tag">${nextEquipment.affordable ? '🎉 NEXT GEAR — YOU CAN BUY IT!' : `🎯 NEXT GEAR — NEED ${nextEquipment.shortfall} MORE 🪙`}</div>` : ''}
+        ${extraMetaHtml}
         <div class="shop-item-desc">${it.desc}</div>
         <button type="button" class="glossy-btn ${btnCls} btn-small shop-action-btn" ${disabled ? 'disabled' : ''}>${btnLabel}</button>
       `;
 
       const actionBtn = card.querySelector('.shop-action-btn');
       actionBtn.addEventListener('click', () => {
-        if (owned && it.category !== 'consumable' && it.category !== 'sticker') {
+        if (owned && it.category !== 'consumable' && it.category !== 'treat' && it.category !== 'sticker') {
           const res = Shop.equipItem(it.category, it.id);
           if (res.ok) {
             Audio.hintChime();
@@ -2159,6 +2263,29 @@ window.StarlightUI = (function () {
         } else {
           const res = Shop.buyItem(it.id, it.category, gs);
           if (res.ok) {
+            if (it.category === 'treat') {
+              if (Audio.petChirp) Audio.petChirp();
+              else Audio.chestOpen();
+              shopEquipBurst = {
+                timer: 0.72,
+                target: 'pet',
+                color: res.justUnlockedCrown ? '#ffd73b' : '#ff85c0',
+                cheer: res.justUnlockedCrown ? '👑 BESTIE! ❤️' : res.justUnlockedGlow ? '✨ GOLDEN PAL!' : '🍪 Yummy! ❤️',
+              };
+              if (gs && window.StarlightEntities && window.StarlightEntities.petTheCompanion) {
+                window.StarlightEntities.petTheCompanion(gs);
+              }
+              const f = res.friendship;
+              showToast(
+                res.justUnlockedCrown
+                  ? `👑 ${res.petName} reached 5/5 Crowned Bestie! Tiny Crown & Special Cheer unlocked!`
+                  : res.justUnlockedGlow
+                  ? `✨ ${res.petName} reached 3/5 Golden Buddy! Golden Glow unlocked!`
+                  : `🍪 Fed ${res.petName} a Starlight Treat! Friendship ${f.meter}/${f.maxMeter} ❤️`
+              );
+              renderShopModal();
+              return;
+            }
             Audio.chestOpen();
             if (it.category === 'sword') shopTestSwingTimer = 0.36;
             const burstCol = (it.visual && (it.visual.bladeColor || it.visual.sparkle || it.visual.sparkleColor || it.visual.trailColor || it.visual.color || it.visual.primary || it.visual.slashColor)) || '#ffe866';
@@ -2981,6 +3108,34 @@ window.StarlightUI = (function () {
       els.profileAvatarRow.querySelectorAll('.profile-avatar-btn').forEach((btn) => {
         btn.classList.toggle('active', btn.dataset.avatar === curAvatar);
       });
+    }
+    if (els.profileLuckyCardBadge) {
+      const Col = window.StarlightCollection;
+      const eqCard = Col && Col.getEquippedCardInfo ? Col.getEquippedCardInfo() : null;
+      if (eqCard) {
+        const eqUrl = Assets && Assets.getSpritePreviewUrl
+          ? Assets.getSpritePreviewUrl(eqCard.monster.sprite)
+          : `./assets/${eqCard.monster.sprite}.webp`;
+        els.profileLuckyCardBadge.innerHTML = `
+          <img class="profile-card-thumb" src="${eqUrl}" alt="${eqCard.monster.name}" />
+          <div class="profile-card-info">
+            <span class="profile-card-title">🍀 Lucky Card: <strong>${eqCard.monster.name}</strong>${eqCard.shiny ? ' ✨' : ''}</span>
+            <span class="profile-card-perk">${eqCard.perk.icon} ${eqCard.perk.label}</span>
+          </div>
+          <button type="button" class="glossy-btn btn-blue btn-tiny profile-change-card-btn">Change</button>
+        `;
+      } else {
+        els.profileLuckyCardBadge.innerHTML = `
+          <span class="profile-card-empty">🍀 Lucky Card: <strong>None equipped</strong></span>
+          <button type="button" class="glossy-btn btn-orange btn-tiny profile-change-card-btn">🃏 Open Album</button>
+        `;
+      }
+      const changeBtn = els.profileLuckyCardBadge.querySelector('.profile-change-card-btn');
+      if (changeBtn) {
+        changeBtn.addEventListener('click', () => {
+          openAlbumModal();
+        });
+      }
     }
     if (els.profileSlotsGrid && Store.listProfiles) {
       const profiles = Store.listProfiles();
@@ -4041,6 +4196,30 @@ window.StarlightUI = (function () {
           window.StarlightStorage.updateSection('profile', { avatar: btn.dataset.avatar || '⚔️' });
           Audio.hintChime();
           renderProfileModal();
+        });
+      });
+    }
+    if (els.emoteToggleBtn && els.emoteTray) {
+      els.emoteToggleBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const isHidden = els.emoteTray.classList.toggle('hidden');
+        els.emoteToggleBtn.setAttribute('aria-expanded', String(!isHidden));
+        els.emoteToggleBtn.classList.toggle('open', !isHidden);
+        Audio.hintChime();
+      });
+      els.emoteTray.querySelectorAll('.emote-pick-btn').forEach((btn) => {
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const emoji = btn.dataset.emote || '❤️';
+          const gs = getGameStateCb ? getGameStateCb() : null;
+          if (gs && window.StarlightEntities && window.StarlightEntities.triggerHeroEmote) {
+            window.StarlightEntities.triggerHeroEmote(gs, emoji, 2.5);
+          }
+          if (Audio.petChirp) Audio.petChirp();
+          else Audio.hintChime();
+          els.emoteTray.classList.add('hidden');
+          els.emoteToggleBtn.setAttribute('aria-expanded', 'false');
+          els.emoteToggleBtn.classList.remove('open');
         });
       });
     }

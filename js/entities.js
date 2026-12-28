@@ -370,6 +370,9 @@ window.StarlightEntities = (function () {
         comboCount: 0,
         feverTimer: 0,
         feverDuration: 18,
+        emoteBubble: null,
+        cardPerk: null,
+        cardInfo: null,
       },
       pet: {
         x: spawn.x - 0.04,
@@ -427,6 +430,17 @@ window.StarlightEntities = (function () {
       pendingCardDrops: [],
       stageStats: { critters: 0, coins: 0, cards: 0 },
       sessionStats: createSessionStats(canResume ? resume.stats : null),
+      goldenWantedSpawned: false,
+      starfall: {
+        triggered: false,
+        active: false,
+        timer: 0,
+        duration: 10,
+        dropTimer: 0,
+        dropsRemaining: 0,
+        exploreTimer: 0,
+        triggerAfter: 16 + Math.random() * 14,
+      },
       resumed: canResume,
     };
 
@@ -486,17 +500,62 @@ window.StarlightEntities = (function () {
     return { swordPower: 0, guard: 0, damageReductionPct: 0, speedPct: 0, maxHpBonus: 0, petPower: 1, gearTier: 0 };
   }
 
-  // Re-apply equipped gear to a live hero (after buying/equipping in the shop).
+  function getEquippedCardInfo() {
+    if (typeof window !== 'undefined' && window.StarlightCollection && window.StarlightCollection.getEquippedCardInfo) {
+      return window.StarlightCollection.getEquippedCardInfo();
+    }
+    return null;
+  }
+
+  function getEquippedCardPerk() {
+    const info = getEquippedCardInfo();
+    return info && info.perk ? info.perk : null;
+  }
+
+  function getActivePetFriendship() {
+    if (typeof window !== 'undefined' && window.StarlightShop && window.StarlightShop.getPetFriendship) {
+      return window.StarlightShop.getPetFriendship();
+    }
+    return { treats: 0, meter: 0, maxMeter: 5, tier: 0, title: 'New Pal', hasGoldenGlow: false, hasCrown: false, hasSpecialCheer: false };
+  }
+
+  const HERO_EMOTES = ['❤️', '⭐', '👍', '🎉', '💧'];
+
+  function triggerEntityEmote(state, entity, emoji, duration = 2.5) {
+    if (!entity || !emoji) return null;
+    const dur = Math.max(0.8, Number(duration) || 2.5);
+    entity.emoteBubble = {
+      emoji: String(emoji),
+      timer: dur,
+      maxTimer: dur,
+      createdAt: (state && state.time) || 0,
+      wallStartedAt: Date.now(),
+    };
+    return entity.emoteBubble;
+  }
+
+  function triggerHeroEmote(state, emoji, duration = 2.5) {
+    if (!state || !state.hero) return null;
+    return triggerEntityEmote(state, state.hero, emoji, duration);
+  }
+
+  // Re-apply equipped gear & Lucky Monster Card perks to a live hero.
   function applyEquipment(state) {
     if (!state || !state.hero) return null;
     const h = state.hero;
     const gear = getGearStats();
+    const cardInfo = getEquippedCardInfo();
+    const cardPerk = cardInfo && cardInfo.perk ? cardInfo.perk : null;
     const oldMax = h.maxHp || 120;
     h.gear = gear;
-    h.maxHp = 120 + (Math.max(1, h.level || 1) - 1) * 20 + gear.maxHpBonus;
+    h.cardInfo = cardInfo;
+    h.cardPerk = cardPerk;
+    const cardHpBonus = (cardPerk && cardPerk.maxHpBonus) || 0;
+    const cardSpeedPct = (cardPerk && cardPerk.speedPct) || 0;
+    h.maxHp = 120 + (Math.max(1, h.level || 1) - 1) * 20 + gear.maxHpBonus + cardHpBonus;
     if (h.maxHp > oldMax) h.hp = Math.min(h.maxHp, (h.hp || oldMax) + (h.maxHp - oldMax));
     else h.hp = Math.min(h.hp || h.maxHp, h.maxHp);
-    h.speed = 0.105 * (1 + gear.speedPct / 100);
+    h.speed = 0.105 * (1 + (gear.speedPct + cardSpeedPct) / 100);
     return gear;
   }
 
@@ -670,6 +729,20 @@ window.StarlightEntities = (function () {
     if (state.boss) {
       Audio.bossWarning();
       state.pendingToast = `👑 Boss Duel at Signpost #${zone.number}! Solve 3 math spells to defeat ${state.boss.name}!`;
+    } else if (!state.goldenWantedSpawned && MathEngine && MathEngine.getWeakFacts) {
+      const mult = state.mission ? state.mission.multiplier : null;
+      const localWeak = mult != null ? MathEngine.getWeakFacts(mult) : [];
+      const anyWeak = localWeak.length > 0 ? localWeak : MathEngine.getWeakFacts();
+      const normalMobs = state.monsters.filter((m) => m.alive && !m.isBoss);
+      if (anyWeak.length > 0 && normalMobs.length > 0) {
+        const chosen = normalMobs[Math.floor(Math.random() * normalMobs.length)];
+        const fact = anyWeak[0];
+        chosen.isGoldenWanted = true;
+        chosen.wantedFact = { a: fact.a, b: fact.b, key: fact.key };
+        state.goldenWantedSpawned = true;
+        spawnSparkles(state, chosen.x, chosen.y, '#ffe44d', 20, 0.1);
+        addPopup(state, chosen.x, chosen.y - 0.08, `⭐ Golden Wanted ${chosen.name}!`, '#ffe85c', 1.25);
+      }
     }
   }
 
@@ -938,15 +1011,33 @@ window.StarlightEntities = (function () {
         ? window.StarlightShop.getEquippedVisuals()
         : null;
     const petSpec = shopVis && shopVis.pet ? shopVis.pet : null;
+    const friendship = getActivePetFriendship();
     const name = (petSpec && petSpec.shortName) || 'Sparky';
     p.happyFlipTimer = 0.65;
-    p.zHeight = 0.055;
-    p.cheer = { text: '❤️ Happy!', timer: 2.0 };
+    p.zHeight = 0.06;
+    p.cheer = {
+      text: friendship.hasCrown ? '👑 ❤️ Best Friends!' : '❤️ Happy!',
+      timer: 2.1,
+    };
     spawnSparkles(state, p.x, p.y - 0.02, '#ff85c0', 14, 0.08);
-    addPopup(state, p.x, p.y - 0.065, `❤️ ${name} loves you!`, '#ff94c8', 1.2);
+    // Floating pink hearts rising from the companion pet!
+    for (let i = 0; i < 5; i++) {
+      state.particles.push({
+        x: p.x + (Math.random() - 0.5) * 0.036,
+        y: p.y - 0.03 - Math.random() * 0.015,
+        vx: (Math.random() - 0.5) * 0.022,
+        vy: -0.042 - Math.random() * 0.025,
+        color: i % 2 === 0 ? '#ff6fa8' : '#ff9ec7',
+        size: 5 + Math.random() * 2,
+        life: 0.78 + Math.random() * 0.25,
+        maxLife: 1.0,
+        heart: true,
+      });
+    }
+    addPopup(state, p.x, p.y - 0.068, `❤️ ${name} loves you!`, '#ff94c8', 1.2);
     if (Audio.petChirp) Audio.petChirp();
     else Audio.hintChime();
-    return { petName: name };
+    return { petName: name, friendship };
   }
 
   function triggerPetBattleAssist(state, monster, isFinisher) {
@@ -1005,8 +1096,28 @@ window.StarlightEntities = (function () {
     }
 
     if (isFinisher) {
+      const friendship = getActivePetFriendship();
       p.happyFlipTimer = 0.7;
-      p.cheer = { text: (petSpec && petSpec.cheer) || 'Yay! ✨', timer: 2.6 };
+      const baseCheer = (petSpec && petSpec.cheer) || 'Yay! ✨';
+      p.cheer = {
+        text: friendship.hasSpecialCheer ? `👑 BESTIE ${baseCheer}` : baseCheer,
+        timer: friendship.hasSpecialCheer ? 3.0 : 2.6,
+      };
+      if (friendship.hasSpecialCheer) {
+        for (let i = 0; i < 4; i++) {
+          state.particles.push({
+            x: p.x + (Math.random() - 0.5) * 0.03,
+            y: p.y - 0.035,
+            vx: (Math.random() - 0.5) * 0.028,
+            vy: -0.048 - Math.random() * 0.02,
+            color: i % 2 === 0 ? '#ffd84d' : '#ff7eb6',
+            size: 5.5,
+            life: 0.85,
+            maxLife: 0.85,
+            heart: true,
+          });
+        }
+      }
       return Math.max(1, getGearStats().petPower || 1);
     }
     p.cheer = { text: `${moveName}!`, timer: 1.1 };
@@ -1191,8 +1302,11 @@ window.StarlightEntities = (function () {
     addPopup(state, m.x, m.y - 0.085, `${currentCount}! ${style.title}`, style.color, m.isBoss ? 1.42 : 1.32);
 
     const swordBonus = getGearStats().swordPower || 0;
+    const cardPerk = getEquippedCardPerk();
+    const cardBonus = (cardPerk && cardPerk.finisherCoinBonus) || 0;
     const wasBoss = !!m.isBoss;
-    killMonster(state, m, { swordBonus, petBonus });
+    if (wasBoss) triggerHeroEmote(state, '🎉', 2.8);
+    killMonster(state, m, { swordBonus, petBonus, cardBonus });
 
     return {
       hit: true,
@@ -1667,7 +1781,7 @@ window.StarlightEntities = (function () {
       h.xp -= h.xpNext;
       h.level += 1;
       h.xpNext = Math.round(h.xpNext * 1.35);
-      h.maxHp = 120 + (h.level - 1) * 20 + (getGearStats().maxHpBonus || 0);
+      applyEquipment(state);
       h.hp = h.maxHp;
       h.mp = h.maxMp;
       Audio.levelUp();
@@ -1693,13 +1807,15 @@ window.StarlightEntities = (function () {
     const aliveAfter = (state.monsters || []).filter((x) => x.alive).length;
     const defeatedInStage = Math.max(0, totalInStage - aliveAfter);
     const feverMult = state.hero.feverTimer > 0 ? 2 : 1;
-    const baseCoins = Math.max(1, Math.round((m.coins || 4) * feverMult));
+    const goldenMult = m.isGoldenWanted ? 2 : 1;
+    const baseCoins = Math.max(1, Math.round((m.coins || 4) * feverMult * goldenMult));
     const stolenCount = m.stolenCoins > 0 ? Math.min(5, m.stolenCoins) : 0;
     const stolenCoins = stolenCount * 2 * feverMult;
     m.stolenCoins = 0;
     const swordCoins = Math.max(0, Math.round((bonusOpts && bonusOpts.swordBonus) || 0));
     const petCoins = Math.max(0, Math.round((bonusOpts && bonusOpts.petBonus) || 0));
-    const totalDefeatCoins = baseCoins + stolenCoins + swordCoins + petCoins;
+    const cardCoins = Math.max(0, Math.round((bonusOpts && bonusOpts.cardBonus) || 0));
+    const totalDefeatCoins = baseCoins + stolenCoins + swordCoins + petCoins + cardCoins;
 
     // Credit exact integer coins immediately so Coin HUD reconciles 1:1 with
     // the single reward breakdown popup; spawn visual-only orbs for the shower.
@@ -1712,7 +1828,15 @@ window.StarlightEntities = (function () {
     if (stolenCoins > 0) parts.push(`${stolenCoins}💰`);
     if (swordCoins > 0) parts.push(`${swordCoins}⚔️`);
     if (petCoins > 0) parts.push(`${petCoins}🐾`);
-    const breakdown = parts.length > 1 ? ` (${parts.join('+')})` : feverMult > 1 ? ' (🌈×2)' : '';
+    if (cardCoins > 0) parts.push(`${cardCoins}🃏`);
+    const tags = [];
+    if (goldenMult > 1) tags.push('⭐×2');
+    if (feverMult > 1) tags.push('🌈×2');
+    const breakdown = parts.length > 1
+      ? ` (${parts.join('+')}${tags.length ? ' ' + tags.join(' ') : ''})`
+      : tags.length
+      ? ` (${tags.join(' ')})`
+      : '';
     const countSuffix = aliveAfter > 0 && totalInStage > 1 ? ` · ${defeatedInStage}/${totalInStage} cleared` : '';
     addPopup(
       state,
@@ -1726,7 +1850,7 @@ window.StarlightEntities = (function () {
     if (Math.random() < (m.isBoss ? 1.0 : 0.4)) spawnLoot(state, m.x, m.y, 'star', m.isBoss ? 3 : 1);
 
     awardXp(state, m.xp);
-    spawnSparkles(state, m.x, m.y, '#ffe866', m.isBoss ? 30 : 14, 0.1);
+    spawnSparkles(state, m.x, m.y, '#ffe866', m.isBoss ? 30 : m.isGoldenWanted ? 26 : 14, 0.1);
     Audio.boing();
 
     if (typeof window !== 'undefined' && window.StarlightCollection) {
@@ -1736,6 +1860,7 @@ window.StarlightEntities = (function () {
         {
           shiny: !!(m.isBoss && m.speedCritCharged),
           isBoss: !!m.isBoss,
+          dropRateBoost: m.isGoldenWanted ? 0.45 : 0,
           roll: Number.isFinite(Number(m.cardRoll)) ? Number(m.cardRoll) : undefined,
         }
       );
@@ -1838,8 +1963,8 @@ window.StarlightEntities = (function () {
     let coins = 0;
     let starCards = 0;
     state.loots.forEach((l) => {
-      if (l.kind === 'coin') {
-        if (!l.credited && l.value > 0) coins += awardCoins(state, l.value, 'loot');
+      if (l.kind === 'coin' || l.kind === 'starfall') {
+        if (!l.credited && l.value > 0) coins += awardCoins(state, l.value, l.kind === 'starfall' ? 'starfall' : 'loot');
       } else if (l.kind === 'star') starCards += awardStarCards(state, l.value);
       else if (l.kind === 'apple') {
         state.hero.hp = Math.min(state.hero.maxHp, state.hero.hp + (Number(l.value) || 0));
@@ -1847,6 +1972,104 @@ window.StarlightEntities = (function () {
     });
     state.loots = [];
     return { coins, starCards };
+  }
+
+  function findWalkableSpotNearHero(state, minR = 0.055, maxR = 0.15) {
+    const h = state.hero;
+    const onIsland = !!(World.pointInIsland && World.pointInIsland(h.x, h.y));
+    for (let tries = 0; tries < 24; tries++) {
+      const ang = Math.random() * Math.PI * 2;
+      const r = minR + Math.random() * Math.max(0.01, maxR - minR);
+      const px = Math.max(0.05, Math.min(0.95, h.x + Math.cos(ang) * r));
+      const py = Math.max(0.06, Math.min(0.94, h.y + Math.sin(ang) * r * 0.85));
+      if (!World.isWalkable(px, py, 0.009)) continue;
+      if (World.pointInIsland && World.pointInIsland(px, py) !== onIsland) continue;
+      return { x: px, y: py };
+    }
+    const fallback = World.findNearestWalkable ? World.findNearestWalkable(h.x, h.y) : null;
+    return fallback || { x: h.x, y: h.y };
+  }
+
+  function triggerStarfallSurprise(state, dropCount) {
+    if (!state || !state.starfall || state.starfall.triggered) return false;
+    const count = Number.isFinite(Number(dropCount))
+      ? Math.max(5, Math.min(6, Math.round(Number(dropCount))))
+      : (Math.random() < 0.5 ? 5 : 6);
+    state.starfall.triggered = true;
+    state.starfall.active = true;
+    state.starfall.duration = 10;
+    state.starfall.timer = 10;
+    state.starfall.dropsRemaining = count;
+    state.starfall.dropTimer = 0.15;
+    state.pendingToast = '🌠 Starfall Surprise! Catch glowing stars nearby for bonus coins!';
+    addPopup(state, state.hero.x, state.hero.y - 0.085, '🌠 STARLIGHT SHOWER!', '#fff078', 1.35);
+    if (Audio.starCard) Audio.starCard();
+    else Audio.hintChime();
+    return true;
+  }
+
+  function spawnStarfallStar(state) {
+    const spot = findWalkableSpotNearHero(state, 0.05, 0.15);
+    state.loots.push({
+      id: nextId++,
+      kind: 'starfall',
+      value: 5,
+      credited: false,
+      x: spot.x,
+      y: spot.y,
+      tx: spot.x,
+      ty: spot.y,
+      popT: 0,
+      falling: true,
+      zHeight: 0.26,
+      life: 16,
+      magnetized: false,
+    });
+    spawnSparkles(state, spot.x, spot.y - 0.03, '#fff078', 10, 0.07);
+    return spot;
+  }
+
+  function updateStarfall(state, simDt) {
+    if (!state || !state.starfall) return;
+    const sf = state.starfall;
+    const h = state.hero;
+    if (!sf.triggered && !h.bounceArc && state.mission && state.mission.phase !== 'victory' && !getChargedMonster(state)) {
+      const moving = Math.hypot(h.vx, h.vy) > 0.08;
+      if (moving || state.mission.phase === 'clue') {
+        sf.exploreTimer += simDt;
+        if (sf.exploreTimer >= sf.triggerAfter) {
+          triggerStarfallSurprise(state);
+        }
+      }
+    }
+    if (!sf.active) return;
+
+    sf.timer -= simDt;
+    sf.dropTimer -= simDt;
+    if (sf.dropsRemaining > 0 && sf.dropTimer <= 0) {
+      spawnStarfallStar(state);
+      sf.dropsRemaining -= 1;
+      sf.dropTimer = sf.dropsRemaining > 0 ? Math.max(0.9, (Math.max(1.5, sf.timer) / (sf.dropsRemaining + 0.5))) : 99;
+    }
+
+    // Gentle sky sparkle shower ambiance while active
+    if (Math.random() < simDt * 14) {
+      state.particles.push({
+        x: h.x + (Math.random() - 0.5) * 0.34,
+        y: h.y - 0.18 + (Math.random() - 0.5) * 0.1,
+        vx: -0.025,
+        vy: 0.095,
+        color: Math.random() < 0.5 ? '#fff285' : '#9ef6ff',
+        size: 3.2,
+        life: 0.55,
+        maxLife: 0.55,
+      });
+    }
+
+    if (sf.timer <= 0 && sf.dropsRemaining <= 0) {
+      sf.active = false;
+      sf.timer = 0;
+    }
   }
 
   function update(state, simDt, input, callbacks) {
@@ -1884,6 +2107,10 @@ window.StarlightEntities = (function () {
     if (state.goShieldPopupTimer > 0) state.goShieldPopupTimer = Math.max(0, state.goShieldPopupTimer - simDt);
     if (h.bounceCooldown > 0) h.bounceCooldown = Math.max(0, h.bounceCooldown - simDt);
     if (h.owlCooldown > 0) h.owlCooldown = Math.max(0, h.owlCooldown - simDt);
+    if (h.emoteBubble) {
+      h.emoteBubble.timer -= simDt;
+      if (h.emoteBubble.timer <= 0) h.emoteBubble = null;
+    }
     h.mp = Math.min(h.maxMp, h.mp + 6.5 * simDt);
 
     if (h.feverTimer > 0) {
@@ -2180,6 +2407,10 @@ window.StarlightEntities = (function () {
             : shopVisWalk.wing.sparkle || shopVisWalk.wing.primary || '#fff2a6';
           spawnSparkles(state, h.x - h.facing * 0.018, h.y - 0.026, wingCol, 1, 0.032);
         }
+        if (h.cardInfo && h.cardInfo.shiny && Math.random() < 0.65) {
+          const shinyHue = Math.floor((state.time * 210 + 40) % 360);
+          spawnSparkles(state, h.x - h.facing * 0.012, h.y - 0.02, `hsl(${shinyHue}, 95%, 76%)`, 1, 0.028);
+        }
       }
 
       // Owl Sage NPC only opens Spellbook when explicitly tapped/clicked (never auto-pops on walk-by!)
@@ -2252,6 +2483,7 @@ window.StarlightEntities = (function () {
     });
 
     updateLoots(state, simDt);
+    updateStarfall(state, simDt);
     updateVfx(state, simDt);
   }
 
@@ -2275,7 +2507,10 @@ window.StarlightEntities = (function () {
     }
     if (p.turnSquish > 0) p.turnSquish = Math.max(0, p.turnSquish - simDt * 5);
     if (p.attackTimer > 0) p.attackTimer = Math.max(0, p.attackTimer - simDt);
-    if (p.happyFlipTimer > 0) p.happyFlipTimer = Math.max(0, p.happyFlipTimer - simDt);
+    if (p.happyFlipTimer > 0) {
+      p.happyFlipTimer = Math.max(0, p.happyFlipTimer - simDt);
+      p.zHeight += Math.sin((p.happyFlipTimer / 0.65) * Math.PI) * 0.048;
+    }
     if (p.cheer) {
       p.cheer.timer -= simDt;
       if (p.cheer.timer <= 0) p.cheer = null;
@@ -2378,6 +2613,9 @@ window.StarlightEntities = (function () {
       if (m.emote) {
         m.emote.timer -= simDt;
         if (m.emote.timer <= 0) m.emote = null;
+      }
+      if (m.isGoldenWanted && Math.random() < simDt * 5) {
+        spawnSparkles(state, m.x + (Math.random() - 0.5) * 0.03, m.y - 0.02, '#ffe85c', 1, 0.04);
       }
       if (m.taunt) {
         m.taunt.timer -= simDt;
@@ -2604,6 +2842,8 @@ window.StarlightEntities = (function () {
 
   function updateLoots(state, simDt) {
     const h = state.hero;
+    const cardPerk = h.cardPerk || getEquippedCardPerk();
+    const magnetRadius = 0.15 + ((cardPerk && cardPerk.magnetBonus) || 0);
     for (let i = state.loots.length - 1; i >= 0; i--) {
       const l = state.loots[i];
       l.life -= simDt;
@@ -2611,7 +2851,14 @@ window.StarlightEntities = (function () {
         state.loots.splice(i, 1);
         continue;
       }
-      if (l.popT < 1) {
+      if (l.falling) {
+        l.zHeight = Math.max(0.008, l.zHeight - simDt * 0.42);
+        if (l.zHeight <= 0.01) {
+          l.falling = false;
+          l.popT = 1;
+          spawnSparkles(state, l.x, l.y, '#ffe866', 8, 0.06);
+        }
+      } else if (l.popT < 1) {
         l.popT = Math.min(1, l.popT + simDt * 3.4);
         l.x += (l.tx - l.x) * Math.min(1, simDt * 8);
         l.y += (l.ty - l.y) * Math.min(1, simDt * 8);
@@ -2620,7 +2867,7 @@ window.StarlightEntities = (function () {
         l.zHeight = 0.005 + Math.sin(state.time * 3.8 + l.id) * 0.004;
       }
 
-      if (dist(l.x, l.y, h.x, h.y) < 0.15) l.magnetized = true;
+      if (!l.falling && dist(l.x, l.y, h.x, h.y) < magnetRadius) l.magnetized = true;
 
       if (l.magnetized) {
         const dx = h.x - l.x;
@@ -2637,6 +2884,16 @@ window.StarlightEntities = (function () {
               });
             }
             Audio.coin();
+          } else if (l.kind === 'starfall') {
+            awardCoins(state, l.value, 'starfall');
+            spawnSparkles(state, h.x, h.y - 0.02, '#fff078', 14, 0.09);
+            if (Audio.starCard) Audio.starCard();
+            else Audio.coin();
+            addPopup(state, h.x, h.y - 0.05, `+${l.value} 🪙 🌠`, '#fff078', 1.12, {
+              coalesceKey: 'starfallLoot',
+              coinAmount: l.value,
+              formatCoalesced: (tot) => `+${tot} 🪙 🌠`,
+            });
           } else if (l.kind === 'apple') {
             h.hp = Math.min(h.maxHp, h.hp + l.value);
             Audio.apple();
@@ -2919,6 +3176,29 @@ window.StarlightEntities = (function () {
       ctx.beginPath();
       ctx.ellipse(pos.x + 3 * scale, y - 8 * scale, 4.5 * scale, 2.8 * scale, -0.4, 0, Math.PI * 2);
       ctx.fill();
+    } else if (l.kind === 'starfall') {
+      const pulse = 1 + Math.sin(state.time * 7 + l.id) * 0.14;
+      const rOuter = 11.5 * scale * pulse;
+      const rInner = 5.2 * scale * pulse;
+      ctx.fillStyle = 'rgba(255, 232, 92, 0.34)';
+      ctx.beginPath();
+      ctx.arc(pos.x, y, rOuter * 1.45, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#fff06b';
+      ctx.strokeStyle = '#5c2f0c';
+      ctx.lineWidth = 2.2 * scale;
+      ctx.beginPath();
+      for (let i = 0; i < 10; i++) {
+        const rad = i % 2 === 0 ? rOuter : rInner;
+        const a = -Math.PI / 2 + (i * Math.PI) / 5 + state.time * 1.2;
+        const sx = pos.x + Math.cos(a) * rad;
+        const sy = y + Math.sin(a) * rad;
+        if (i === 0) ctx.moveTo(sx, sy);
+        else ctx.lineTo(sx, sy);
+      }
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
     } else {
       ctx.fillStyle = '#fff5c2';
       ctx.strokeStyle = '#c47c12';
@@ -3681,6 +3961,99 @@ window.StarlightEntities = (function () {
     ctx.restore();
   }
 
+  function drawPetFriendshipOverlay(ctx, cx, cy, size, scale, time, friendship) {
+    if (!friendship || (!friendship.hasGoldenGlow && !friendship.hasCrown)) return;
+    ctx.save();
+    if (friendship.hasGoldenGlow) {
+      const pulse = 1 + Math.sin(time * 4.5) * 0.07;
+      ctx.fillStyle = 'rgba(255, 224, 96, 0.20)';
+      ctx.beginPath();
+      ctx.arc(cx, cy, size * 0.56 * pulse, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(255, 212, 68, 0.86)';
+      ctx.lineWidth = 2.6 * scale;
+      ctx.beginPath();
+      ctx.arc(cx, cy, size * 0.50 * pulse, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    if (friendship.hasCrown) {
+      const bob = Math.sin(time * 4.2) * 1.8 * scale;
+      const kx = cx;
+      const ky = cy - size * 0.48 + bob;
+      const cw = 11 * scale;
+      const ch = 8 * scale;
+      ctx.fillStyle = '#ffd73b';
+      ctx.strokeStyle = '#4c2b1a';
+      ctx.lineWidth = 2 * scale;
+      ctx.lineJoin = 'round';
+      ctx.beginPath();
+      ctx.moveTo(kx - cw, ky + ch * 0.5);
+      ctx.lineTo(kx - cw * 1.05, ky - ch * 0.55);
+      ctx.lineTo(kx - cw * 0.35, ky - ch * 0.05);
+      ctx.lineTo(kx, ky - ch * 0.85);
+      ctx.lineTo(kx + cw * 0.35, ky - ch * 0.05);
+      ctx.lineTo(kx + cw * 1.05, ky - ch * 0.55);
+      ctx.lineTo(kx + cw, ky + ch * 0.5);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#ff4d6d';
+      ctx.beginPath();
+      ctx.arc(kx, ky + ch * 0.08, 2.2 * scale, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  function drawOverheadEmoteBubble(ctx, screenX, screenY, scale, emote, time) {
+    if (!emote || !emote.emoji || emote.timer <= 0) return;
+    const elapsed = Math.max(0, (emote.maxTimer || 2.5) - emote.timer);
+    const popScale = elapsed < 0.18
+      ? 0.55 + Math.sin((elapsed / 0.18) * (Math.PI * 0.65)) * 0.62
+      : 1.0;
+    const fadeAlpha = emote.timer < 0.35 ? Math.max(0, emote.timer / 0.35) : 1;
+    const floatY = Math.sin((time || 0) * 5.2) * 2.2 * scale;
+    const bw = 38 * scale;
+    const bh = 30 * scale;
+    const bx = screenX;
+    const by = screenY + floatY;
+
+    ctx.save();
+    ctx.translate(bx, by);
+    ctx.scale(popScale, popScale);
+    ctx.globalAlpha = fadeAlpha;
+
+    // Classic Ragnarok-style comic speech bubble with downward pointer tail
+    ctx.fillStyle = '#fffef7';
+    ctx.strokeStyle = '#4c2b1a';
+    ctx.lineWidth = 2.6 * scale;
+    ctx.lineJoin = 'round';
+    ctx.beginPath();
+    ctx.roundRect(-bw * 0.5, -bh * 0.5, bw, bh, 12 * scale);
+    ctx.fill();
+    ctx.stroke();
+
+    // Pointer tail
+    ctx.beginPath();
+    ctx.moveTo(-5 * scale, bh * 0.5 - 1.5 * scale);
+    ctx.lineTo(0, bh * 0.5 + 7 * scale);
+    ctx.lineTo(5 * scale, bh * 0.5 - 1.5 * scale);
+    ctx.closePath();
+    ctx.fillStyle = '#fffef7';
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(-5 * scale, bh * 0.5 - 0.5 * scale);
+    ctx.lineTo(0, bh * 0.5 + 7 * scale);
+    ctx.lineTo(5 * scale, bh * 0.5 - 0.5 * scale);
+    ctx.stroke();
+
+    ctx.font = `${Math.max(15, Math.round(18 * scale))}px "Segoe UI Emoji", "Apple Color Emoji", sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(emote.emoji, 0, 1 * scale);
+    ctx.restore();
+  }
+
   function drawPetAuraOverlay(ctx, cx, cy, size, scale, time, sparkySkin, sparkySkinId) {
     if (!sparkySkin || !sparkySkin.auraColor || !sparkySkinId || sparkySkinId === 'default') return;
     const pulse = 1 + Math.sin(time * 5.2) * 0.08;
@@ -3850,6 +4223,9 @@ window.StarlightEntities = (function () {
         shopVis.sparky,
         shopVis.equipped.sparky
       );
+    }
+    if (shopVis && shopVis.petFriendship) {
+      drawPetFriendshipOverlay(ctx, petX, petY - petSize * 0.44, petSize, scale, time, shopVis.petFriendship);
     }
 
     // Celebratory sparkle ring & pet cheer bubble when equipping an item in the Shop!
@@ -4307,6 +4683,23 @@ window.StarlightEntities = (function () {
       renderList.push({
         y: m.y,
         draw: () => {
+          // Golden "Wanted" Critter shimmering aura underneath!
+          if (m.isGoldenWanted) {
+            const p = World.worldToScreen(m.x, m.y);
+            const gp = 0.5 + 0.5 * Math.sin(state.time * 6 + m.id);
+            ctx.save();
+            ctx.fillStyle = `rgba(255, 224, 72, ${(0.22 + gp * 0.12).toFixed(2)})`;
+            ctx.beginPath();
+            ctx.ellipse(p.x, p.y - 14 * scale, (36 + gp * 5) * scale, (26 + gp * 4) * scale, 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.strokeStyle = `rgba(255, 214, 48, ${(0.78 + gp * 0.22).toFixed(2)})`;
+            ctx.lineWidth = 3.2 * scale;
+            ctx.beginPath();
+            ctx.ellipse(p.x, p.y + 2 * scale, (33 + gp * 5) * scale, (17 + gp * 2.5) * scale, 0, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.restore();
+          }
+
           // Charged target ring underneath monster!
           if (m.charged) {
             const p = World.worldToScreen(m.x, m.y);
@@ -4351,6 +4744,27 @@ window.StarlightEntities = (function () {
             hitFlash: m.hitFlash,
           });
           if (!info) return;
+
+          if (m.isGoldenWanted && !m.isBoss) {
+            drawClampedPillLabel(
+              ctx,
+              '⭐ WANTED · 2×🪙',
+              info.pos.x,
+              info.pos.y - info.size * (m.charged ? 1.24 : 1.12) - info.zPx,
+              {
+                fontSize: Math.max(9.5, Math.round(11 * scale)),
+                fill: '#4c2205',
+                strokeWidth: 0,
+                bg: '#ffe14d',
+                border: '#5c2b0c',
+                borderWidth: 2 * scale,
+                padX: 7,
+                padY: 3,
+              },
+              placedLabels,
+              labelBounds
+            );
+          }
 
           if (m.isBoss) {
             ctx.save();
@@ -4701,6 +5115,18 @@ window.StarlightEntities = (function () {
           ctx.stroke();
           ctx.restore();
         }
+
+        // Classic RO Overhead Emote Bubble (reusable for co-op peers!)
+        if (info && h.emoteBubble) {
+          drawOverheadEmoteBubble(
+            ctx,
+            info.pos.x,
+            info.pos.y - info.size * 1.18 - info.zPx,
+            scale,
+            h.emoteBubble,
+            state.time
+          );
+        }
       },
     });
 
@@ -4744,6 +5170,17 @@ window.StarlightEntities = (function () {
             state.time,
             sparkySkin,
             sparkySkinId
+          );
+        }
+        if (info && shopVis && shopVis.petFriendship) {
+          drawPetFriendshipOverlay(
+            ctx,
+            info.pos.x,
+            info.pos.y - info.size * 0.44 - info.zPx,
+            info.size,
+            scale,
+            state.time,
+            shopVis.petFriendship
           );
         }
 
@@ -5018,9 +5455,19 @@ window.StarlightEntities = (function () {
       ctx.save();
       ctx.globalAlpha = Math.max(0, pt.life / pt.maxLife);
       ctx.fillStyle = pt.color;
-      ctx.beginPath();
-      ctx.arc(p.x, p.y, pt.size * scale, 0, Math.PI * 2);
-      ctx.fill();
+      if (pt.heart) {
+        const s = pt.size * scale;
+        ctx.translate(p.x, p.y);
+        ctx.beginPath();
+        ctx.moveTo(0, s * 0.55);
+        ctx.bezierCurveTo(-s * 1.1, -s * 0.15, -s * 0.65, -s * 1.05, 0, -s * 0.35);
+        ctx.bezierCurveTo(s * 0.65, -s * 1.05, s * 1.1, -s * 0.15, 0, s * 0.55);
+        ctx.fill();
+      } else {
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, pt.size * scale, 0, Math.PI * 2);
+        ctx.fill();
+      }
       ctx.restore();
     });
 
@@ -5083,11 +5530,17 @@ window.StarlightEntities = (function () {
 
   return {
     ACTION_SKILLS,
+    HERO_EMOTES,
     createGameState,
     serializeResume,
     applySavedHero,
     applyEquipment,
     getGearStats,
+    getEquippedCardInfo,
+    getEquippedCardPerk,
+    triggerEntityEmote,
+    triggerHeroEmote,
+    triggerStarfallSurprise,
     hitHero,
     syncHeroToStorage,
     spawnStageSquad,

@@ -8,6 +8,7 @@ window.StarlightShop = (function () {
 
   const EQUIP_CATEGORIES = ['cape', 'wing', 'sword', 'hat', 'pet', 'sparky', 'shield', 'boots', 'armour'];
   const GEAR_CATEGORIES = ['sword', 'shield', 'boots', 'armour'];
+  const MAX_PET_FRIENDSHIP = 5;
   const DEFAULT_EQUIPPED = {
     cape: 'default',
     wing: 'default',
@@ -659,6 +660,14 @@ window.StarlightShop = (function () {
       price: 20,
       desc: 'Tap during a math question to gently hide 1 wrong choice!',
     },
+    {
+      id: 'pet_treat_starlight',
+      category: 'treat',
+      name: 'Starlight Treat',
+      icon: '🍪',
+      price: 15,
+      desc: 'Feed your active pet a yummy star biscuit! 3/5 unlocks Golden Glow · 5/5 unlocks Tiny Crown & Bestie Cheer!',
+    },
   ];
 
   function getStorage() {
@@ -698,8 +707,29 @@ window.StarlightShop = (function () {
       owned: Array.isArray(shop.owned) ? shop.owned.slice() : [],
       equipped: Object.assign({}, DEFAULT_EQUIPPED, shop.equipped || {}),
       consumables: Object.assign({ fiftyFifty: 0 }, shop.consumables || {}),
+      petFriendship: Object.assign({}, shop.petFriendship || {}),
       stickers: Array.isArray(stickers) ? stickers.slice() : [],
       coins,
+    };
+  }
+
+  function getPetFriendship(petId) {
+    const st = getShopState();
+    const id = petId || (st.equipped && st.equipped.pet) || 'pet_dragon';
+    const treats = Math.max(0, Number(st.petFriendship && st.petFriendship[id]) || 0);
+    const meter = Math.min(MAX_PET_FRIENDSHIP, treats);
+    const tier = treats >= 5 ? 3 : treats >= 3 ? 2 : treats >= 1 ? 1 : 0;
+    const titles = ['New Pal', 'Happy Pal', 'Golden Buddy', 'Crowned Bestie'];
+    return {
+      petId: id,
+      treats,
+      meter,
+      maxMeter: MAX_PET_FRIENDSHIP,
+      tier,
+      title: titles[tier],
+      hasGoldenGlow: treats >= 3,
+      hasCrown: treats >= 5,
+      hasSpecialCheer: treats >= 5,
     };
   }
 
@@ -708,7 +738,7 @@ window.StarlightShop = (function () {
     if (category === 'pet' && itemId === 'pet_dragon') return true;
     const st = getShopState();
     if (category === 'sticker') return st.stickers.includes(itemId);
-    if (category === 'consumable') return false; // always buyable again!
+    if (category === 'consumable' || category === 'treat') return false; // always buyable again!
     return st.owned.includes(itemId);
   }
 
@@ -850,7 +880,7 @@ window.StarlightShop = (function () {
     if (!isItemMapUnlocked(item)) {
       return { ok: false, error: 'Explore that map first to unlock this gear!' };
     }
-    if (item.category !== 'consumable' && isOwned(item.id, item.category)) {
+    if (item.category !== 'consumable' && item.category !== 'treat' && isOwned(item.id, item.category)) {
       return { ok: false, error: 'You already own this item!' };
     }
 
@@ -877,6 +907,28 @@ window.StarlightShop = (function () {
         if (!draft.consumables) draft.consumables = { fiftyFifty: 0 };
         draft.consumables.fiftyFifty = (draft.consumables.fiftyFifty || 0) + 1;
       });
+    } else if (item.category === 'treat') {
+      const activePetId = getShopState(gameState).equipped.pet || 'pet_dragon';
+      let prevTreats = 0;
+      let nextTreats = 1;
+      store.updateSection('shop', (draft) => {
+        if (!draft.petFriendship || typeof draft.petFriendship !== 'object') draft.petFriendship = {};
+        prevTreats = Math.max(0, Number(draft.petFriendship[activePetId]) || 0);
+        nextTreats = prevTreats + 1;
+        draft.petFriendship[activePetId] = nextTreats;
+      });
+      const petItem = getItem('pet', activePetId) || getItem('pet', 'pet_dragon');
+      const friendship = getPetFriendship(activePetId);
+      return {
+        ok: true,
+        item,
+        coinsLeft: nextCoins,
+        petId: activePetId,
+        petName: (petItem && (petItem.shortName || petItem.name)) || 'Sparky',
+        friendship,
+        justUnlockedGlow: prevTreats < 3 && nextTreats >= 3,
+        justUnlockedCrown: prevTreats < 5 && nextTreats >= 5,
+      };
     } else {
       store.updateSection('shop', (draft) => {
         if (!Array.isArray(draft.owned)) draft.owned = [];
@@ -924,6 +976,10 @@ window.StarlightShop = (function () {
     return true;
   }
 
+  function feedActivePet(gameState) {
+    return buyItem('pet_treat_starlight', 'treat', gameState);
+  }
+
   function getEquippedVisuals() {
     const st = getShopState();
     const capeItem = getItem('cape', st.equipped.cape) || getItem('cape', 'default');
@@ -941,6 +997,7 @@ window.StarlightShop = (function () {
       sword: swordItem ? swordItem.visual : null,
       hat: hatItem ? hatItem.visual : null,
       pet: petItem ? Object.assign({ id: petItem.id, name: petItem.name, shortName: petItem.shortName || petItem.name }, petItem.visual) : null,
+      petFriendship: getPetFriendship(st.equipped.pet || 'pet_dragon'),
       sparky: sparkyItem ? sparkyItem.visual : null,
       shield: shieldItem ? Object.assign({ id: shieldItem.id, name: shieldItem.name, tier: shieldItem.tier || 0 }, shieldItem.visual) : null,
       boots: bootsItem ? Object.assign({ id: bootsItem.id, name: bootsItem.name, tier: bootsItem.tier || 0 }, bootsItem.visual) : null,
@@ -987,6 +1044,7 @@ window.StarlightShop = (function () {
       owned: [],
       equipped: Object.assign({}, DEFAULT_EQUIPPED),
       consumables: { fiftyFifty: 0 },
+      petFriendship: {},
     });
     store.updateSection('collection', (draft) => {
       draft.stickers = [];
@@ -1014,6 +1072,7 @@ window.StarlightShop = (function () {
     EQUIP_CATEGORIES,
     GEAR_CATEGORIES,
     DEFAULT_EQUIPPED,
+    MAX_PET_FRIENDSHIP,
     getEquippedItem,
     getGearStats,
     getRecommendedGear,
@@ -1022,6 +1081,8 @@ window.StarlightShop = (function () {
     getItem,
     getCatalog,
     getShopState,
+    getPetFriendship,
+    feedActivePet,
     isOwned,
     isEquipped,
     buyItem,

@@ -4735,3 +4735,220 @@ body {
   .stage-stat-val { font-size: 14.5px; }
   .stage-summary-clue { padding: 7px 10px; font-size: 13px; }
 }
+
+/* ============================================================================
+   Milestone 1 — RO Overhead Emote Bar, Lucky Monster Card & Pet Bonding UI
+   ============================================================================ */
+.emote-dock {
+  position: absolute;
+  left: 158px;
+  bottom: 44px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  z-index: 24;
+  pointer-events: auto;
+}
+.emote-toggle-btn {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  border: 3px solid var(--wood-dark);
+  background: linear-gradient(180deg, #fff6d1 0%, #f0c259 100%);
+  box-shadow: 0 3px 0 var(--wood-dark), 0 5px 10px rgba(0, 0, 0, 0.25);
+  font-size: 18px;
+  line-height: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: transform 0.1s ease;
+}
+.emote-toggle-btn:active,
+.emote-toggle-btn.open {
+  transform: scale(0.94);
+  background: linear-gradient(180deg, #ffe787 0%, #e59e24 100%);
+}
+.emote-tray {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 7px;
+  border-radius: 999px;
+  background: rgba(66, 34, 12, 0.88);
+  border: 2.5px solid #ffd87a;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.32);
+}
+.emote-pick-btn {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 232, 168, 0.45);
+  background: rgba(255, 250, 232, 0.96);
+  font-size: 17px;
+  line-height: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: transform 0.1s ease, background 0.12s ease;
+}
+.emote-pick-btn:hover {
+  transform: scale(1.12);
+  background: #fff3b0;
+}
+.hud-layer.math-active .emote-dock,
+.hud-layer.hint-open .emote-dock {
+  opacity: 0;
+  pointer-events: none;
+}
+
+@media (max-height: 520px), (max-width: 900px) {
+  .emote-dock {
+    left: 118px;
+    bottom: 14px;
+  }
+  .emote-toggle-btn {
+    width: 34px;
+    height: 34px;
+    font-size: 16px;
+  }
+  .emote-pick-btn {
+    width: 30px;
+    height: 30px;
+    font-size: 15px;
+  }
+}
+@media (max-height: 440px) {
+  .emote-dock {
+    left: 132px;
+    bottom: 12px;
+  }
+}
+
+/* Lucky Monster Card Slot in Album & Hero Profile */
+.album-equipped-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 8px 12px;
+  margin-bottom: 8px;
+  border-radius: 14px;
+  background: linear-gradient(180deg, #fff9dc 0%, #f7e4b2 100%);
+  border: 2.5px solid #c28e3d;
+  color: #4f2208;
+  font-size: 12.5px;
+}
+.album-eq-info {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.album-eq-thumb {
+  width: 38px;
+  height: 38px;
+  object-fit: contain;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.85);
+  border: 2px solid #d4a14c;
+  padding: 2px;
+}
+.album-eq-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.album-eq-perk {
+  font-size: 11.5px;
+  font-weight: 800;
+  color: #266b2f;
+}
+.album-eq-empty {
+  font-size: 12px;
+  font-weight: 700;
+  color: #6b4321;
+}
+.monster-card.lucky-equipped {
+  border-color: #24963c;
+  box-shadow: 0 0 0 3px rgba(62, 204, 96, 0.35);
+}
+.mc-perk-pill {
+  font-size: 10.5px;
+  font-weight: 900;
+  color: #1f5c28;
+  background: rgba(218, 252, 224, 0.92);
+  border: 1.5px solid #59b368;
+  border-radius: 999px;
+  padding: 2px 8px;
+  align-self: center;
+}
+.mc-equip-btn {
+  margin-top: 2px;
+  width: 100%;
+}
+
+.profile-lucky-card-badge {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 10px;
+  border-radius: 12px;
+  background: rgba(255, 253, 242, 0.92);
+  border: 2px solid #d4a14c;
+  color: #4f2208;
+  font-size: 12px;
+}
+.profile-card-thumb {
+  width: 32px;
+  height: 32px;
+  object-fit: contain;
+  flex-shrink: 0;
+}
+.profile-card-info {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+}
+.profile-card-perk {
+  font-size: 11px;
+  font-weight: 800;
+  color: #216b2d;
+}
+.profile-card-empty {
+  font-size: 12px;
+  color: #6f4c2f;
+}
+
+/* Pet Friendship Meter in Coin Shop */
+.shop-friendship-meter {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin: 2px 0;
+}
+.shop-friendship-top {
+  display: flex;
+  justify-content: space-between;
+  font-size: 10.5px;
+  font-weight: 900;
+  color: #6b2b3f;
+}
+.shop-friendship-track {
+  width: 100%;
+  height: 8px;
+  border-radius: 999px;
+  background: rgba(92, 48, 16, 0.16);
+  border: 1.5px solid rgba(92, 48, 16, 0.35);
+  overflow: hidden;
+}
+.shop-friendship-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #ff7eb6 0%, #ffd53d 100%);
+  border-radius: 999px;
+  transition: width 0.25s ease;
+}

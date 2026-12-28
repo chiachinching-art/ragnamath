@@ -267,6 +267,17 @@
           <div id="joystickKnob" class="joystick-knob"></div>
         </div>
       </div>
+      <!-- Compact Toggleable RO Overhead Emotes (Co-op Ready, Zero-Clutter Mobile Landscape) -->
+      <div id="emoteDock" class="emote-dock" aria-label="Hero Emotes">
+        <button id="emoteToggleBtn" class="emote-toggle-btn" type="button" aria-expanded="false" aria-controls="emoteTray" aria-label="Show Hero Emotes" title="Show Hero Emotes">😊</button>
+        <div id="emoteTray" class="emote-tray hidden" role="toolbar" aria-label="Choose an emote">
+          <button type="button" class="emote-pick-btn" data-emote="❤️" aria-label="Heart emote">❤️</button>
+          <button type="button" class="emote-pick-btn" data-emote="⭐" aria-label="Star emote">⭐</button>
+          <button type="button" class="emote-pick-btn" data-emote="👍" aria-label="Thumbs up emote">👍</button>
+          <button type="button" class="emote-pick-btn" data-emote="🎉" aria-label="Celebrate emote">🎉</button>
+          <button type="button" class="emote-pick-btn" data-emote="💧" aria-label="Sweatdrop emote">💧</button>
+        </div>
+      </div>
       <div class="controls-hint" id="controlsHint">
         Tap Ground / Joystick / WASD · Space / HIT! · 2 Heal · P Shop · B Book · M Map
       </div>
@@ -588,6 +599,7 @@
             <button id="openCertificateBtn" class="glossy-btn btn-orange btn-small" type="button">🏅 Certificate</button>
           </div>
         </div>
+        <div id="albumEquippedBar" class="album-equipped-bar"></div>
         <div id="albumFilterTabs" class="album-filter-tabs"></div>
         <div id="albumGrid" class="album-grid"></div>
       </div>
@@ -754,6 +766,7 @@
             <button type="button" class="profile-avatar-btn" data-avatar="👑">👑</button>
             <button type="button" class="profile-avatar-btn" data-avatar="🚀">🚀</button>
           </div>
+          <div id="profileLuckyCardBadge" class="profile-lucky-card-badge"></div>
         </div>
         <h3 class="settings-heading" style="margin:10px 0 6px">👧👦 Local Player Slots (100% Private on Device)</h3>
         <div id="profileSlotsGrid" class="profile-slots-grid"></div>

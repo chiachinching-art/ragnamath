@@ -1,5 +1,5 @@
 /* ============================================================================
-   js/storage.js — Schema-Versioned LocalStorage Save Engine (v6)
+   js/storage.js — Schema-Versioned LocalStorage Save Engine (v7)
    Handles legacy 2-key migration, sanitization, atomic export/import & reset
    ============================================================================ */
 window.StarlightStorage = (function () {
@@ -9,8 +9,9 @@ window.StarlightStorage = (function () {
   const ACTIVE_PROFILE_KEY = 'starlight_active_profile_v1';
   const LEGACY_MASTERY_KEY = 'starlight_math_mastery_v1';
   const LEGACY_SESSION_KEY = 'starlight_session_progress_v2';
-  const SCHEMA_VERSION = 6;
+  const SCHEMA_VERSION = 7;
   const PROFILE_IDS = [1, 2, 3];
+  const HERO_CLASSES = ['knight', 'silk_ranger', 'astral_mystic', 'sunstone_artificer', 'jade_brawler'];
 
   const listeners = new Set();
   let activeProfileId = 1;
@@ -57,6 +58,7 @@ window.StarlightStorage = (function () {
         mastery: {},
         factStats: {},
         totalAnswered: 0,
+        addSubProgress: {},
         sessions: {
           activeSession: 1,
           activeBiome: 'windmill_meadow',
@@ -70,6 +72,7 @@ window.StarlightStorage = (function () {
         monsters: {},
         stickers: [],
         cardPityMisses: 0,
+        equippedCard: null,
       },
       shop: {
         owned: [],
@@ -87,6 +90,7 @@ window.StarlightStorage = (function () {
         consumables: {
           fiftyFifty: 0,
         },
+        petFriendship: {},
       },
       daily: {
         streak: 0,
@@ -110,6 +114,7 @@ window.StarlightStorage = (function () {
       },
       profile: {
         avatar: '⚔️',
+        heroClass: 'knight',
         tutorialDone: false,
         tutorialReplay: false,
         tutorialStep: 0,
@@ -162,6 +167,31 @@ window.StarlightStorage = (function () {
       if (!/^(?:[1-9]|10)$/.test(k)) return;
       const id = Number(k);
       out[id] = clampInt(raw[k], 0, 3, 0);
+    });
+    return out;
+  }
+
+  function sanitizePetFriendship(raw) {
+    const out = {};
+    if (!isPlainObject(raw)) return out;
+    Object.keys(raw).slice(0, 24).forEach((k) => {
+      if (!/^[a-z0-9_]{1,40}$/i.test(k)) return;
+      const v = clampInt(raw[k], 0, 999, 0);
+      if (v > 0) out[k] = v;
+    });
+    return out;
+  }
+
+  function sanitizeAddSubProgress(raw) {
+    const out = {};
+    if (!isPlainObject(raw)) return out;
+    ['add', 'sub'].forEach((mode) => {
+      const entry = raw[mode];
+      if (!isPlainObject(entry)) return;
+      out[mode] = {
+        unlockedMax: clampInt(entry.unlockedMax, 1, 10, 1),
+        starsBySession: sanitizeStarsBySession(entry.starsBySession),
+      };
     });
     return out;
   }
@@ -260,6 +290,7 @@ window.StarlightStorage = (function () {
       base.math.mastery = sanitizeMastery(raw.math.mastery);
       base.math.factStats = sanitizeFactStats(raw.math.factStats);
       base.math.totalAnswered = clampInt(raw.math.totalAnswered, 0, null, 0);
+      base.math.addSubProgress = sanitizeAddSubProgress(raw.math.addSubProgress);
       if (isPlainObject(raw.math.sessions)) {
         base.math.sessions.activeSession = clampInt(raw.math.sessions.activeSession, 1, 10, 1);
         base.math.sessions.activeBiome =
@@ -296,6 +327,10 @@ window.StarlightStorage = (function () {
         base.collection.monsters = monsters;
       }
       base.collection.cardPityMisses = clampInt(raw.collection.cardPityMisses, 0, 4, 0);
+      base.collection.equippedCard =
+        typeof raw.collection.equippedCard === 'string' && raw.collection.equippedCard.trim()
+          ? raw.collection.equippedCard.trim().slice(0, 64)
+          : null;
       if (Array.isArray(raw.collection.stickers)) {
         base.collection.stickers = Array.from(
           new Set(raw.collection.stickers.map((s) => String(s)).filter(Boolean))
@@ -316,6 +351,7 @@ window.StarlightStorage = (function () {
       if (isPlainObject(raw.shop.consumables)) {
         base.shop.consumables.fiftyFifty = clampInt(raw.shop.consumables.fiftyFifty, 0, 99, 0);
       }
+      base.shop.petFriendship = sanitizePetFriendship(raw.shop.petFriendship);
     }
 
     if (isPlainObject(raw.daily)) {
@@ -361,6 +397,9 @@ window.StarlightStorage = (function () {
         typeof raw.profile.avatar === 'string' && raw.profile.avatar.trim()
           ? raw.profile.avatar.trim().slice(0, 8)
           : '⚔️';
+      base.profile.heroClass = HERO_CLASSES.includes(raw.profile.heroClass)
+        ? raw.profile.heroClass
+        : 'knight';
       base.profile.tutorialDone = !!raw.profile.tutorialDone;
       base.profile.tutorialReplay = !!raw.profile.tutorialReplay;
       base.profile.tutorialStep = clampInt(raw.profile.tutorialStep, 0, 7, 0);
@@ -448,6 +487,27 @@ window.StarlightStorage = (function () {
       if (!isPlainObject(next.story)) next.story = {};
       if (!Array.isArray(next.story.claimed)) next.story.claimed = [];
       next.schemaVersion = 6;
+      return next;
+    },
+    6: function migrateV6ToV7(raw) {
+      const next = JSON.parse(JSON.stringify(raw));
+      if (!isPlainObject(next.collection)) next.collection = {};
+      if (!Object.prototype.hasOwnProperty.call(next.collection, 'equippedCard')) {
+        next.collection.equippedCard = null;
+      }
+      if (!isPlainObject(next.profile)) next.profile = {};
+      if (!HERO_CLASSES.includes(next.profile.heroClass)) {
+        next.profile.heroClass = 'knight';
+      }
+      if (!isPlainObject(next.shop)) next.shop = {};
+      if (!isPlainObject(next.shop.petFriendship)) {
+        next.shop.petFriendship = {};
+      }
+      if (!isPlainObject(next.math)) next.math = {};
+      if (!isPlainObject(next.math.addSubProgress)) {
+        next.math.addSubProgress = {};
+      }
+      next.schemaVersion = 7;
       return next;
     },
   };
@@ -589,6 +649,9 @@ window.StarlightStorage = (function () {
         factStats: isPlainObject(patch.factStats) ? patch.factStats : save.math.factStats,
         totalAnswered:
           patch.totalAnswered != null ? patch.totalAnswered : save.math.totalAnswered || 0,
+        addSubProgress: isPlainObject(patch.addSubProgress)
+          ? patch.addSubProgress
+          : save.math.addSubProgress || {},
         sessions: isPlainObject(patch.sessions)
           ? Object.assign({}, save.math.sessions, patch.sessions)
           : save.math.sessions,
@@ -737,6 +800,7 @@ window.StarlightStorage = (function () {
         active: pid === activeProfileId,
         name: (data && data.hero && data.hero.name) || (pid === 1 ? 'Star Knight' : `Player ${pid}`),
         avatar: (data && data.profile && data.profile.avatar) || '⚔️',
+        heroClass: (data && data.profile && data.profile.heroClass) || 'knight',
         level: (data && data.hero && data.hero.level) || 1,
         coins: (data && data.hero && data.hero.coins) || 0,
         starCards: (data && data.hero && data.hero.starCards) || 0,

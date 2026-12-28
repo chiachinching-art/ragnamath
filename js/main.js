@@ -125,17 +125,24 @@
     else Audio.skillOpen();
     const mult = gameState.mission.multiplier;
     const isDivide = gameState.mission.questMode === 'divide';
-    const problemKey = `${isDivide ? 'div' : 'mul'}:${mult}:${monster.isBoss ? monster.bossPhase : 0}`;
+    const isGoldenWanted = !!(monster.isGoldenWanted && monster.wantedFact && MathEngine.generateFactProblem);
+    const problemKey = isGoldenWanted
+      ? `wanted:${monster.wantedFact.key}`
+      : `${isDivide ? 'div' : 'mul'}:${mult}:${monster.isBoss ? monster.bossPhase : 0}`;
     const problem =
       monster.pausedProblem && monster.pausedProblemKey === problemKey
         ? monster.pausedProblem
+        : isGoldenWanted
+        ? MathEngine.generateFactProblem(monster.wantedFact.a, monster.wantedFact.b)
         : isDivide && MathEngine.generateDivisionProblem
         ? MathEngine.generateDivisionProblem(mult)
         : MathEngine.generateSessionProblem(mult);
     const isBossP1 = monster.isBoss && monster.bossPhase === 1;
     const isBossP2 = monster.isBoss && monster.bossPhase === 2;
     const isBossP3 = monster.isBoss && monster.bossPhase >= 3;
-    const stepText = isDivide
+    const stepText = isGoldenWanted
+      ? '⭐ Golden Wanted Critter! Defeat for 2× Coins & Lucky Card Boost!'
+      : isDivide
       ? `Reverse Quest: Think what × ${mult} makes ${problem.a}!`
       : isBossP1
       ? 'Boss Round 1/3: Solve to shatter the Crystal Shield!'
@@ -145,7 +152,9 @@
       ? 'Boss Round 3/3: Solve for the Mega Crown Finisher!'
       : 'Solve to charge a snappy 1–3 Hit Star Finisher!';
 
-    const badgeText = isBossP1
+    const badgeText = isGoldenWanted
+      ? `⭐ WANTED · ${monster.name.toUpperCase()}`
+      : isBossP1
       ? '🛡️ BOSS ROUND 1/3'
       : isBossP2
       ? '⚡ BOSS ROUND 2/3'
@@ -318,10 +327,17 @@
       const wpt = World.screenToWorld(e.clientX - rect.left, e.clientY - rect.top);
       cursorWorld = wpt;
 
-      // 0. Tap Companion Pet -> Happy Flip, Hearts & Chirp!
-      if (gameState.pet && Math.hypot(wpt.x - gameState.pet.x, wpt.y - gameState.pet.y) < 0.058) {
-        if (Entities.petTheCompanion) Entities.petTheCompanion(gameState);
-        return;
+      // 0. Tap Companion Pet -> Happy Flip, Hop, Hearts & Chirp! (Checks both ground & floating body!)
+      if (gameState.pet) {
+        const petBodyY = gameState.pet.y - (gameState.pet.zHeight || 0.024);
+        const dPet = Math.min(
+          Math.hypot(wpt.x - gameState.pet.x, wpt.y - gameState.pet.y),
+          Math.hypot(wpt.x - gameState.pet.x, wpt.y - petBodyY)
+        );
+        if (dPet < 0.068) {
+          if (Entities.petTheCompanion) Entities.petTheCompanion(gameState);
+          return;
+        }
       }
 
       // 1. Tap Biome NPC -> Open Spellbook if nearby, else auto-walk over to them!

@@ -479,10 +479,10 @@ test('Storage Versioning: default v2 schema, legacy migration, export/import, sa
   loadScript(sb1, 'js/storage.js');
   const S1 = sb1.StarlightStorage;
   assert.strictEqual(S1.STORAGE_KEY, 'starlight_save_v1');
-  assert.strictEqual(S1.SCHEMA_VERSION, 6);
+  assert.strictEqual(S1.SCHEMA_VERSION, 7);
 
   const def = S1.getSave();
-  assert.strictEqual(def.schemaVersion, 6);
+  assert.strictEqual(def.schemaVersion, 7);
   assert.deepStrictEqual(
     JSON.parse(JSON.stringify(def.hero)),
     { name: 'Star Knight', level: 1, xp: 0, xpNext: 100, coins: 0, starCards: 0 }
@@ -507,7 +507,7 @@ test('Storage Versioning: default v2 schema, legacy migration, export/import, sa
   loadScript(sb2, 'js/storage.js');
   const S2 = sb2.StarlightStorage;
   const migrated = S2.getSave();
-  assert.strictEqual(migrated.schemaVersion, 6);
+  assert.strictEqual(migrated.schemaVersion, 7);
   assert.strictEqual(migrated.math.mastery.x2.correct, 8);
   assert.strictEqual(migrated.math.mastery.x2.stars, 2);
   assert.strictEqual(migrated.math.sessions.activeSession, 3);
@@ -705,12 +705,12 @@ test('Storage Hardening: strict session keys, updateSection draft mutation, futu
 
   // 4. Future-version save in localStorage must never be overwritten by loadSave() or saveNow()
   const sbFuture = createSandbox();
-  const futureRaw = JSON.stringify({ schemaVersion: 7, hero: { coins: 999 } });
+  const futureRaw = JSON.stringify({ schemaVersion: 8, hero: { coins: 999 } });
   sbFuture.localStorage.setItem('starlight_save_v1', futureRaw);
   sbFuture.localStorage.setItem('starlight_session_progress_v2', JSON.stringify({ activeSession: 4 }));
   loadScript(sbFuture, 'js/storage.js');
   const SF = sbFuture.StarlightStorage;
-  assert.strictEqual(SF.getSave().schemaVersion, 6, 'In-memory fallback should be safe v6');
+  assert.strictEqual(SF.getSave().schemaVersion, 7, 'In-memory fallback should be safe v7');
   SF.updateHero({ coins: 5 });
   assert.strictEqual(SF.saveNow(), false, 'Write lock must prevent overwriting newer schemaVersion in localStorage');
   assert.strictEqual(
@@ -1807,14 +1807,14 @@ test('Save v3 migration & Local Kid Profiles: v1/v2 saves migrate cleanly, profi
   loadScript(sb, 'js/storage.js');
   const S = sb.StarlightStorage;
   const save = S.getSave();
-  assert.strictEqual(save.schemaVersion, 6);
+  assert.strictEqual(save.schemaVersion, 7);
   assert.strictEqual(save.hero.coins, 77);
   assert.strictEqual(save.shop.equipped.sword, 'sword_frost');
   assert.strictEqual(save.shop.equipped.shield, 'default');
   assert.strictEqual(save.shop.equipped.boots, 'default');
   assert.strictEqual(save.shop.equipped.armour, 'default');
   assert.strictEqual(save.profile.tutorialDone, true, 'Returning players with progress skip beginner tutorial');
-  assert.strictEqual(JSON.parse(sb.localStorage.getItem('starlight_save_v1')).schemaVersion, 6, 'Migrated save persisted');
+  assert.strictEqual(JSON.parse(sb.localStorage.getItem('starlight_save_v1')).schemaVersion, 7, 'Migrated save persisted');
 
   // Switch to Player 2 -> fresh isolated save with beginner tutorial enabled!
   const sw2 = S.switchProfile(2);
@@ -1955,7 +1955,7 @@ test('Landscape-only, resume, safe spawn, chest reward, HIT explanation & path p
   st.hero.x = 0.44; st.hero.y = 0.72; st.hero.hp = 77;
   const resume = E.serializeResume(st);
   S.updateSection('resume', resume);
-  assert.strictEqual(S.getSave().schemaVersion, 6);
+  assert.strictEqual(S.getSave().schemaVersion, 7);
   assert.strictEqual(S.getSave().resume.stageIndex, 2);
   const restored = E.createGameState(2, 'arctic_pairs', 'multiply', S.getSave().resume);
   assert.strictEqual(restored.resumed, true);
@@ -2050,7 +2050,7 @@ test('Guidance & rewards: tutorial, fast bonus, gear reminder, 30% cards/pity, s
   }));
   loadScript(sbMig, 'js/storage.js');
   const mig = sbMig.StarlightStorage.getSave();
-  assert.strictEqual(mig.schemaVersion, 6);
+  assert.strictEqual(mig.schemaVersion, 7);
   assert.strictEqual(mig.collection.monsters.acorn.cardOwned, true, 'Old card must not be taken away');
   assert.strictEqual(mig.collection.monsters.acorn.copies, 1);
   assert.strictEqual(mig.collection.cardPityMisses, 0);
@@ -2192,7 +2192,7 @@ test('Kid quests: GO auto-walk, picture guide, daily stars 1/3/5, Owl/Sparky sto
   }));
   loadScript(sbMig, 'js/storage.js');
   const mig = sbMig.StarlightStorage.getSave();
-  assert.strictEqual(mig.schemaVersion, 6);
+  assert.strictEqual(mig.schemaVersion, 7);
   assert.strictEqual(mig.hero.coins, 33);
   assert.strictEqual(mig.daily.starClaims.length, 0);
   assert.strictEqual(mig.story.claimed.length, 0);
@@ -2609,6 +2609,192 @@ test('6-Bug Fix Regression: HIT/FINISH sync, Frost/Waddle + Meet during HIT, cen
   const extra = E.collectRemainingLoot(coinState);
   assert.strictEqual(extra.coins, 0, 'Visual-only defeat coin orbs must not double-credit on collection');
   assert.strictEqual(coinState.hero.coins, coinsRightAfterKill, 'HUD coin total must stay reconciled with zero drift');
+});
+
+test('Milestone 1: v6->v7 migration (3 profiles), Lucky Monster Card slot, RO emotes, Pet Bonding & World Surprises', () => {
+  // 1. Save Schema v6 -> v7 migration across all 3 local profile slots
+  const sbMig = createSandbox();
+  sbMig.localStorage.setItem('starlight_save_v1', JSON.stringify({
+    schemaVersion: 6,
+    hero: { name: 'Hero One', level: 3, coins: 88, starCards: 5 },
+    math: { totalAnswered: 12, sessions: { activeSession: 2, unlockedMax: 3, starsBySession: { 1: 3 } } },
+    collection: { monsters: { acorn: { defeated: 3, masteredFacts: ['1 × 2 = 2'], shiny: true, cardOwned: true, copies: 2 } }, stickers: ['sticker_crown'] },
+    shop: { owned: ['sword_meadow'], equipped: { sword: 'sword_meadow', pet: 'pet_dragon' } },
+    profile: { avatar: '🌟', tutorialDone: true, tutorialStep: 7 },
+  }));
+  sbMig.localStorage.setItem('starlight_save_v1_p2', JSON.stringify({
+    schemaVersion: 6,
+    hero: { name: 'Hero Two', level: 2, coins: 42, starCards: 1 },
+    profile: { avatar: '🦄', tutorialDone: true, tutorialStep: 7 },
+  }));
+  sbMig.localStorage.setItem('starlight_save_v1_p3', JSON.stringify({
+    schemaVersion: 6,
+    hero: { name: 'Hero Three', level: 1, coins: 15, starCards: 0 },
+    profile: { avatar: '🦊', tutorialDone: false, tutorialStep: 2 },
+  }));
+  loadScript(sbMig, 'js/storage.js');
+  const SM = sbMig.StarlightStorage;
+  const s1 = SM.getSave();
+  assert.strictEqual(s1.schemaVersion, 7, 'v6 save must migrate to schema v7');
+  assert.strictEqual(s1.hero.name, 'Hero One');
+  assert.strictEqual(s1.hero.coins, 88);
+  assert.strictEqual(s1.collection.equippedCard, null, 'v7 adds collection.equippedCard default null');
+  assert.strictEqual(s1.profile.heroClass, 'knight', 'v7 adds profile.heroClass default knight');
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(s1.shop.petFriendship)), {}, 'v7 adds shop.petFriendship default {}');
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(s1.math.addSubProgress)), {}, 'v7 adds math.addSubProgress default {}');
+
+  // Verify Profiles 2 and 3 migrate cleanly with progress intact
+  SM.switchProfile(2);
+  const s2 = SM.getSave();
+  assert.strictEqual(s2.schemaVersion, 7);
+  assert.strictEqual(s2.hero.name, 'Hero Two');
+  assert.strictEqual(s2.hero.coins, 42);
+  assert.strictEqual(s2.profile.heroClass, 'knight');
+  SM.switchProfile(3);
+  const s3 = SM.getSave();
+  assert.strictEqual(s3.schemaVersion, 7);
+  assert.strictEqual(s3.hero.name, 'Hero Three');
+  assert.strictEqual(s3.hero.coins, 15);
+  SM.switchProfile(1);
+  assert.strictEqual(SM.getSave().hero.coins, 88, 'Switching back preserves Profile 1 progress');
+
+  // 2. Lucky Monster Card Slot, Pet Bonding, RO Emotes & World Surprises
+  const sb = createSandbox();
+  sb.StarlightAssets = { get: () => null, getAnchor: () => ({ cx: 0.5, footY: 0.9 }), getWhiteFlash: () => null, loadKeys: () => Promise.resolve([]) };
+  sb.StarlightAudio = {
+    swordSwing() {}, hitPop() {}, boing() {}, bounceLaunch() {}, coin() {}, apple() {},
+    starCard() {}, skillOpen() {}, skillBlast() {}, critFanfare() {}, wrongBonk() {},
+    hintChime() {}, chestOpen() {}, bossWarning() {}, levelUp() {}, footstep() {},
+    petAttack() {}, petChirp() {},
+  };
+  loadScript(sb, 'js/biomes.js');
+  loadScript(sb, 'js/storage.js');
+  loadScript(sb, 'js/collection.js');
+  loadScript(sb, 'js/shop.js');
+  loadScript(sb, 'js/mathEngine.js');
+  loadScript(sb, 'js/world.js');
+  loadScript(sb, 'js/missions.js');
+  loadScript(sb, 'js/entities.js');
+
+  const S = sb.StarlightStorage;
+  const Col = sb.StarlightCollection;
+  const Shop = sb.StarlightShop;
+  const M = sb.StarlightMath;
+  const E = sb.StarlightEntities;
+  const W = sb.StarlightWorld;
+
+  // Cannot equip unowned card
+  assert.strictEqual(Col.equipCard('penguin').ok, false, 'Unowned monster card must not equip');
+
+  // Unlock tortoise (+10 max HP) and penguin (+8% walk speed) cards and verify perks apply live
+  Col.recordDefeat('tortoise', '1 × 4 = 4', { roll: 0.1 });
+  Col.recordDefeat('penguin', '2 × 3 = 6', { roll: 0.1 });
+  Col.recordDefeat('snail', '3 × 3 = 9', { roll: 0.1 });
+  const st = E.createGameState(1, 'windmill_meadow');
+  const baseMaxHp = st.hero.maxHp;
+  const baseSpeed = st.hero.speed;
+
+  assert.strictEqual(Col.equipCard('tortoise').ok, true);
+  E.applyEquipment(st);
+  assert.strictEqual(st.hero.maxHp, baseMaxHp + 10, 'Tortoise Lucky Card must add +10 max HP');
+
+  assert.strictEqual(Col.equipCard('penguin').ok, true);
+  E.applyEquipment(st);
+  assert.ok(Math.abs(st.hero.speed - baseSpeed * 1.08) < 1e-9, 'Penguin Lucky Card must add +8% walk speed');
+
+  // Snail card adds +1 finisher coin on monster kill
+  assert.strictEqual(Col.equipCard('snail').ok, true);
+  E.applyEquipment(st);
+  assert.strictEqual(Col.getEquippedCardInfo().perk.finisherCoinBonus, 1);
+
+  // Shiny card sets shiny sparkle trail flag
+  Col.markBiomeShiny('windmill_meadow');
+  assert.strictEqual(Col.equipCard('tortoise').ok, true);
+  E.applyEquipment(st);
+  assert.strictEqual(st.hero.cardInfo.shiny, true, 'Shiny equipped card must flag shiny hero sparkle trail');
+
+  // 3. RO Overhead Emotes & Pet Bonding (Starlight Treat coin sink)
+  const em = E.triggerHeroEmote(st, '⭐', 2.5);
+  assert.strictEqual(em.emoji, '⭐');
+  assert.strictEqual(st.hero.emoteBubble.timer, 2.5);
+  E.update(st, 3.0, { moveX: 0, moveY: 0 }, {});
+  assert.strictEqual(st.hero.emoteBubble, null, 'Emote bubble must expire after ~2.5s');
+
+  // Pet tapping spawns hearts & cheer
+  const particlesBefore = st.particles.length;
+  const pat = E.petTheCompanion(st);
+  assert.strictEqual(pat.petName, 'Sparky');
+  assert.ok(st.particles.slice(particlesBefore).some((pt) => pt.heart), 'Patting pet must emit heart particles');
+
+  // Feed 5 Starlight Treats -> 3/5 unlocks Golden Glow, 5/5 unlocks Tiny Crown & Special Finisher Cheer
+  S.updateHero({ coins: 120 });
+  st.hero.coins = 120;
+  for (let i = 1; i <= 5; i++) {
+    const feed = Shop.feedActivePet(st);
+    assert.strictEqual(feed.ok, true, `Treat ${i} must succeed`);
+    if (i === 3) assert.strictEqual(feed.justUnlockedGlow, true, '3rd treat unlocks Golden Glow');
+    if (i === 5) assert.strictEqual(feed.justUnlockedCrown, true, '5th treat unlocks Tiny Crown & Bestie Cheer');
+  }
+  const bond = Shop.getPetFriendship('pet_dragon');
+  assert.strictEqual(bond.hasGoldenGlow, true);
+  assert.strictEqual(bond.hasCrown, true);
+  assert.strictEqual(bond.hasSpecialCheer, true);
+  assert.strictEqual(st.hero.coins, 120 - 15 * 5);
+
+  // 4. Golden "Wanted" Critter: spawns once per run when Leitner weak facts exist, 2x coins + boosted card roll
+  M.recordResult('x2', false, false, { a: 2, b: 7, op: '×', answer: 14 });
+  assert.ok(M.getWeakFacts(2).length >= 1, 'Missed fact enters Leitner weak facts queue');
+  const wantedState = E.createGameState(2, 'windmill_meadow');
+  const wantedMob = wantedState.monsters.find((m) => m.isGoldenWanted);
+  assert.ok(wantedMob, 'Golden Wanted critter must spawn when Leitner weak facts exist');
+  assert.strictEqual(wantedState.goldenWantedSpawned, true);
+  assert.ok(wantedMob.wantedFact && wantedMob.wantedFact.key === '2x7', 'Golden critter carries the weak fact');
+
+  // Defeating Golden Wanted critter grants 2x coins and boosted card drop roll (0.60 drops with +0.45 boost!)
+  wantedMob.cardRoll = 0.6;
+  const baseCritterCoins = wantedMob.coins;
+  Col.equipCard(null);
+  E.applyEquipment(wantedState);
+  wantedState.hero.coins = 0;
+  const probW = M.generateFactProblem(wantedMob.wantedFact.a, wantedMob.wantedFact.b);
+  assert.strictEqual(probW.answer, 14);
+  E.chargeMonsterEncounter(wantedState, wantedMob, probW, { coinBonus: 0 });
+  for (let i = 0; i < 4 && wantedMob.alive; i++) {
+    wantedState.hero.hitCooldown = 0;
+    E.performManualHit(wantedState);
+  }
+  assert.strictEqual(wantedMob.alive, false);
+  assert.ok(wantedState.hero.coins >= baseCritterCoins * 2, 'Golden Wanted critter must award 2x coins');
+  assert.strictEqual(wantedState.pendingCardDrops.length, 1, 'Golden Wanted boosted drop rate must trigger card drop at roll=0.60');
+
+  // Spawning another squad in same run must NOT spawn a second Golden Wanted critter
+  E.spawnStageSquad(wantedState, wantedState.mission.zones[1], [{ type: 'acorn', count: 2 }]);
+  assert.strictEqual(wantedState.monsters.some((m) => m.isGoldenWanted), false, 'Golden Wanted critter is once per run');
+
+  // 5. Starfall Surprise: once per run, drops 5-6 walkable glowing stars near hero awarding bonus coins
+  const sfState = E.createGameState(1, 'windmill_meadow');
+  assert.strictEqual(E.triggerStarfallSurprise(sfState, 6), true);
+  assert.strictEqual(E.triggerStarfallSurprise(sfState, 6), false, 'Starfall Surprise must only trigger once per run');
+  for (let i = 0; i < 40; i++) {
+    E.update(sfState, 0.3, { moveX: 0, moveY: 0 }, {});
+  }
+  const starfallStars = sfState.loots.filter((l) => l.kind === 'starfall');
+  assert.strictEqual(starfallStars.length, 6, 'Starfall shower must drop all 6 glowing stars');
+  starfallStars.forEach((s) => {
+    assert.strictEqual(W.isWalkable(s.x, s.y, 0.009), true, `Starfall star (${s.x},${s.y}) must be walkable`);
+  });
+  const coinsBeforeSf = sfState.hero.coins;
+  const sfCollected = E.collectRemainingLoot(sfState);
+  assert.strictEqual(sfCollected.coins, 30, 'Collecting 6 Starfall stars awards 30 bonus coins');
+  assert.strictEqual(sfState.hero.coins, coinsBeforeSf + 30);
+
+  // Verify HTML/CSS/UI hooks exist
+  const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+  const uiCode = fs.readFileSync(path.join(root, 'js/ui.js'), 'utf8');
+  assert.ok(html.includes('id="emoteToggleBtn"') && html.includes('id="emoteTray"') && html.includes('id="albumEquippedBar"') && html.includes('id="profileLuckyCardBadge"'),
+    'HTML must include toggleable emote bar and Lucky Card badges');
+  assert.ok(uiCode.includes("triggerHeroEmote(gsWrong, '💧', 2.5)"),
+    'Wrong answer must auto-trigger gentle 💧 hero emote');
 });
 
 console.log(`SUMMARY: ${passed} passed, ${failed} failed`);
