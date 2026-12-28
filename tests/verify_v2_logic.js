@@ -3521,7 +3521,20 @@ test('Checkpoint B: No Ground Tap, Option B Hold, Zero Mid-Run Modals, Boss Sign
   assert.ok(htmlSrc.includes('id="hudLuckyCardBadge"') && htmlSrc.includes('id="minimapToggleBtn"') && htmlSrc.includes('id="bossWarningBanner"') && htmlSrc.includes('id="emoteStickerBtn"'), 'Checkpoint B HUD elements must exist in index.html');
   assert.ok(cssSrc.includes('.hud-top-right:not(.minimap-expanded) .minimap-frame'), 'Mobile landscape minimap must collapse by default');
   assert.ok(agentsSrc.includes('## 5. Locked Gameplay & UX Decisions'), 'AGENTS.md must record permanent Locked Gameplay & UX Decisions');
-  assert.ok(swSrc.includes("CACHE_NAME = 'starlight-meadows-v24'"), 'sw.js must be bumped to v24');
+  assert.ok(/CACHE_NAME = 'starlight-meadows-v(2[4-9]|[3-9]\d)'/.test(swSrc), 'sw.js must be bumped to v24+');
+});
+
+test('Mobile Landscape Character Change: visible HUD profile trigger, clickable portrait, and above-the-fold Hero Class picker', () => {
+  const htmlSrc = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+  const cssSrc = fs.readFileSync(path.join(root, 'css', 'style.css'), 'utf8');
+  const uiSrc = fs.readFileSync(path.join(root, 'js', 'ui.js'), 'utf8');
+  const swSrc = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
+
+  assert.ok(htmlSrc.includes('<button id="hudPortraitBtn"'), 'Hero portrait must be a clickable button in index.html');
+  assert.ok(uiSrc.includes("els.hudPortraitBtn.addEventListener('click', openProfileModal)"), 'Hero portrait button must open Profile modal in js/ui.js');
+  assert.ok(!/\.hero-name\s*\{\s*display:\s*none\s*;?\s*\}/.test(cssSrc), 'Mobile landscape CSS must not hide #hudProfileBtn (.hero-name) with display: none');
+  assert.ok(htmlSrc.indexOf('id="profileClassGrid"') < htmlSrc.indexOf('class="profile-edit-card"'), 'Hero Class picker must appear before profile-edit-card so characters are immediately visible on mobile landscape');
+  assert.ok(swSrc.includes("CACHE_NAME = 'starlight-meadows-v25'"), 'sw.js must be bumped to v25');
 });
 
 console.log(`SUMMARY: ${passed} passed, ${failed} failed`);

@@ -2,7 +2,7 @@
 
 Current Branch: `main` (includes `feat/charm-5heroes-plusminus` Milestones 1–3 + v22/v23 live-playtest fixes)
 Live Public URL: `https://chiachinching-art.github.io/ragnamath/` (GitHub repo set to Public + GitHub Pages deployed from `main`)
-Tests: `49 passed, 0 failed` (`node tests/verify_v2_logic.js`), `30 screenshots captured, 0 issue(s)` (`node tests/visual_smoke.js`), `0` console/network/overlap errors on desktop (`1280×720`), mobile landscape (`844×390`), and portrait rotate gate (`390×844`).
+Tests: `52 passed, 0 failed` (`node tests/verify_v2_logic.js`), `30 screenshots captured, 0 issue(s)` (`node tests/visual_smoke.js`), `0` console/network/overlap errors on desktop (`1280×720`), mobile landscape (`844×390`), and portrait rotate gate (`390×844`).
 
 ## Completed & Merged on `main`
 - **Phase 2 — Core Progression & Retention:**
@@ -293,3 +293,18 @@ Validated and fixed all 8 P1–P3 bugs reported from live testing `6091a23` (lan
   - `node tests/visual_smoke.js`: `30 screenshots captured, 0 issue(s)` across Desktop (`1280×720`) and Mobile Landscape (`844×390`).
   - Live headless Chrome E2E walkthrough (`1280×720`, `844×390`, and `390×844` portrait rotate gate) + visual inspection of screenshots confirmed `0` console errors, Silk Ranger `🕸️ TRAP` Class Skill + `_atk` pose + `🎀 Star-Silk Ribbons` Coin Shop + Test Swing, Floating Lucky Charm Medallion + HUD portrait badge, pinned stickers on Start Page/Profile + Emote sticker stamp + 3-sticker milestone, `"⚠️ BOSS APPROACHING!"` banner + red-gold boss ring + crown minimap, collapsed mobile landscape minimap with working `🗺️` toggle, and Portrait Rotate Gate.
 - **Next Steps:** Review branch `feat/action-poses-skills-ux` (2 clean verified checkpoint commits off `main`) and open a PR / merge to `main` when ready.
+
+## Mobile Landscape Character Change Visibility Fix (`main` — 28 Dec 2026)
+- **Root Causes:**
+  1. In mobile landscape (`@media (max-height: 520px), (max-width: 960px)`), `.hero-name { display: none; }` hid `#hudProfileBtn` completely, and `.hero-portrait-wrap` was a non-interactive `<div>`, leaving no visible or clickable way to open Hero Profile / Character Change.
+  2. Inside `#profileModal`, `🌟 Hero Class` (`#profileClassGrid`) sat below `.profile-edit-card` and collapsed to 3 columns on `max-height: 450px`, pushing all 5 hero classes below the fold on `844×390`.
+- **Fixes (`index.html`, `js/ui.js`, `css/style.css`, `sw.js`, `tests/verify_v2_logic.js`):**
+  - Converted `.hero-portrait-wrap` into a clickable `<button id="hudPortraitBtn">` wired to `openProfileModal` (with coarse-pointer touch hit-area extension and accessible `aria-label`).
+  - Replaced `.hero-name { display: none; }` on mobile landscape with compact visible `#hudProfileBtn` styling alongside `#hudSessionPill` inside the `232px` `.hud-top-left` budget (`12px` clean gap to `#missionPlaque`).
+  - Moved `🌟 Hero Class` (`#profileClassGrid`) above `.profile-edit-card` in `#profileModal`, hid `.sessions-subtitle` on short viewports, and kept all 5 hero class cards in a single compact 5-column row above the fold on mobile landscape (`repeat(3, 1fr)` only below `600px` width).
+  - Bumped `sw.js` `CACHE_NAME` to `starlight-meadows-v25` and added a regression test in `tests/verify_v2_logic.js`.
+- **Verification:**
+  - `node --check` clean on `js/ui.js`, `sw.js`, and `tests/verify_v2_logic.js`.
+  - `node tests/verify_v2_logic.js`: `52 passed, 0 failed`.
+  - `node tests/visual_smoke.js`: `30 screenshots captured, 0 issue(s)` across Desktop (`1280×720`) and Mobile Landscape (`844×390`).
+  - Live headless Chrome walkthrough + screenshot inspection at `844×390` and `1280×720`: verified `#hudProfileBtn` and `#hudPortraitBtn` visible (`12px` gap to `#missionPlaque`), tapping portrait opens `#profileModal` with all 5 hero classes visible above the fold in 1 row, switching to Silk Ranger updates `#hudHeroPortrait` live, and `0` console errors.

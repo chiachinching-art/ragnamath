@@ -137,11 +137,11 @@
       <!-- Top-Left: Hero Portrait, Level, HP/MP/XP, Coins & Session Selector Pill -->
       <div class="hud-top-left">
         <div class="hero-card wood-frame">
-          <div class="hero-portrait-wrap">
+          <button id="hudPortraitBtn" class="hero-portrait-wrap hero-portrait-btn" type="button" title="Hero Profile &amp; Change Character" aria-label="Hero Profile and Change Character">
             <img id="hudHeroPortrait" class="hero-portrait" src="./assets/hero_swordsman.webp" alt="Hero Swordsman" />
             <span id="hudLevelBadge" class="level-badge">Lv 1</span>
             <span id="hudLuckyCardBadge" class="hud-lucky-card-badge hidden" title="Equipped Lucky Monster Card"><img id="hudLuckyCardImg" alt="" /></span>
-          </div>
+          </button>
           <div class="hero-bars">
             <div class="hero-name-row">
               <button id="hudProfileBtn" class="hero-name hero-profile-btn" type="button" title="Hero Profile &amp; Kid Slots">⚔️ Star Knight</button>
@@ -775,6 +775,8 @@
             <p class="sessions-subtitle">Pick your hero name, badge, or switch between 3 local player slots on this device!</p>
           </div>
         </div>
+        <h3 class="settings-heading profile-class-heading" style="margin:6px 0 6px">🌟 Hero Class (Free to Switch Anytime!)</h3>
+        <div id="profileClassGrid" class="profile-class-grid" role="group" aria-label="Choose Hero Class"></div>
         <div class="profile-edit-card">
           <label class="cert-name-label" style="width:100%">
             <span>Hero Name:</span>
@@ -793,8 +795,6 @@
           <div id="profileLuckyCardBadge" class="profile-lucky-card-badge"></div>
           <div id="profilePinnedStickers" class="profile-pinned-stickers"></div>
         </div>
-        <h3 class="settings-heading" style="margin:10px 0 6px">🌟 Hero Class (Free to Switch Anytime!)</h3>
-        <div id="profileClassGrid" class="profile-class-grid" role="group" aria-label="Choose Hero Class"></div>
         <h3 class="settings-heading" style="margin:10px 0 6px">👧👦 Local Player Slots (100% Private on Device)</h3>
         <div id="profileSlotsGrid" class="profile-slots-grid"></div>
         <div class="settings-footer" style="margin-top:12px">

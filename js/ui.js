@@ -132,6 +132,7 @@ window.StarlightUI = (function () {
       hudLayer: document.getElementById('hudLayer'),
 
       hudLevelBadge: document.getElementById('hudLevelBadge'),
+      hudPortraitBtn: document.getElementById('hudPortraitBtn'),
       hudProfileBtn: document.getElementById('hudProfileBtn'),
       tutorialCoachBanner: document.getElementById('tutorialCoachBanner'),
       tutorialCoachText: document.getElementById('tutorialCoachText'),
@@ -4591,6 +4592,7 @@ window.StarlightUI = (function () {
     });
 
     // Top-right & Top-left Utility Buttons
+    if (els.hudPortraitBtn) els.hudPortraitBtn.addEventListener('click', openProfileModal);
     if (els.hudProfileBtn) els.hudProfileBtn.addEventListener('click', openProfileModal);
     if (els.closeProfileBtn) els.closeProfileBtn.addEventListener('click', closeProfileModal);
     if (els.saveProfileDoneBtn) {
