@@ -283,11 +283,6 @@ window.StarlightAssets = (function () {
     boss_elder_tortoise: {
       key: 'boss_elder_tortoise',
       exts: ['webp', 'png', 'jpg', 'jpeg'],
-      anchor: { cx: 0.5, footY: 0.91 },
-    },
-    boss_elder_tortoise: {
-      key: 'boss_elder_tortoise',
-      exts: ['webp', 'png'],
       anchor: { cx: 0.499, footY: 0.91 },
     },
     boss_elder_tortoise_atk: {

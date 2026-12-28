@@ -10,19 +10,19 @@
 
   function getHeroCosmeticSpread(classId, isPreview) {
     const base = {
-      knight: { wingSpanMul: 1.06, capeFlare: 4, capeScale: 1.04, shieldX: -0.25, shieldY: -0.31, shieldScale: 1.0 },
+      knight: { wingSpanMul: 1.06, capeFlare: 4, capeScale: 1.04, shieldX: 0.23, shieldY: -0.26, shieldScale: 0.94 },
       silk_ranger: { wingSpanMul: 1.28, capeFlare: 14, capeScale: 1.12, shieldX: 0.24, shieldY: -0.26, shieldScale: 0.90 },
       astral_mystic: { wingSpanMul: 1.32, capeFlare: 16, capeScale: 1.16, shieldX: 0.25, shieldY: -0.25, shieldScale: 0.90 },
       sunstone_artificer: { wingSpanMul: 1.22, capeFlare: 12, capeScale: 1.10, shieldX: 0.23, shieldY: -0.26, shieldScale: 0.92 },
       jade_brawler: { wingSpanMul: 1.30, capeFlare: 15, capeScale: 1.14, shieldX: 0.26, shieldY: -0.25, shieldScale: 0.92 },
-    }[classId] || { wingSpanMul: 1.06, capeFlare: 4, capeScale: 1.04, shieldX: -0.25, shieldY: -0.31, shieldScale: 1.0 };
+    }[classId] || { wingSpanMul: 1.06, capeFlare: 4, capeScale: 1.04, shieldX: 0.23, shieldY: -0.26, shieldScale: 0.94 };
     if (!isPreview) return base;
     return {
       wingSpanMul: base.wingSpanMul * 1.08,
       capeFlare: base.capeFlare + 5,
       capeScale: base.capeScale * 1.04,
-      shieldX: classId === 'knight' ? 0.23 : base.shieldX,
-      shieldY: -0.26,
+      shieldX: base.shieldX,
+      shieldY: base.shieldY,
       shieldScale: base.shieldScale * 0.92,
     };
   }
@@ -1491,7 +1491,7 @@
       ctx.globalAlpha = alpha;
       if (activeHeroCls.id === 'silk_ranger') {
         // Star-silk ribbon whip S-curve tinted by equipped weapon tier
-        const whipCol = tierCol || '#7bd8ff';
+        const whipCol = tierCol || '#f272ad';
         const wave = Math.sin(p * Math.PI * 2.2) * 22;
         ctx.lineCap = 'round';
         ctx.strokeStyle = '#4c2b1a';
@@ -1589,8 +1589,8 @@
           ctx.stroke();
         }
       } else {
-        // Star Knight classic crescent sword slash
-        const slashCol = tierCol || '#fff8c7';
+        // Star Knight classic crescent sword slash (sky-blue arc synced to hero_swordsman_atk)
+        const slashCol = tierCol || '#6ed2ff';
         ctx.translate(heroX + 26, heroY - 46);
         ctx.lineWidth = 14;
         ctx.lineCap = 'round';

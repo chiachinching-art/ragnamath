@@ -474,6 +474,8 @@ window.StarlightWorld = (function () {
     ctx.restore();
   }
 
+  let lastPadLabelRects = [];
+
   function drawPadPillLabel(ctx, text, x, y, fontPx, fill, stroke, bg) {
     // Skip drawing labels for pads that have scrolled off-screen.
     if (x < -24 || x > camera.canvasW + 24 || y < 12 || y > camera.canvasH + 12) return;
@@ -487,6 +489,8 @@ window.StarlightWorld = (function () {
     const topClear = compact ? 104 : 146;
     const rightHudW = compact ? 182 : 244;
     const rightHudH = compact ? 132 : 178;
+    const joyW = compact ? 142 : 168;
+    const joyH = compact ? 134 : 162;
     let minX = 14 + boxW * 0.5;
     let maxX = Math.max(minX, camera.canvasW - 14 - boxW * 0.5);
     const minY = topClear + boxH * 0.5;
@@ -496,7 +500,19 @@ window.StarlightWorld = (function () {
     if (cy - boxH * 0.5 < rightHudH && x + boxW * 0.5 > camera.canvasW - rightHudW) {
       maxX = Math.max(minX, camera.canvasW - rightHudW - 8 - boxW * 0.5);
     }
-    const cx = clampVal(x, minX, maxX);
+    let cx = clampVal(x, minX, maxX);
+    // Keep bottom-left pad labels (e.g., BOUNCE! / ICE SLIDE!) clear of the joystick zone.
+    if (cy + boxH * 0.5 > camera.canvasH - joyH && cx - boxW * 0.5 < joyW) {
+      const aboveJoyY = camera.canvasH - joyH - 6 - boxH * 0.5;
+      if (aboveJoyY >= minY) cy = aboveJoyY;
+      else cx = clampVal(joyW + 8 + boxW * 0.5, minX, maxX);
+    }
+    lastPadLabelRects.push({
+      l: cx - boxW * 0.5,
+      r: cx + boxW * 0.5,
+      t: cy - boxH * 0.5,
+      b: cy + boxH * 0.5,
+    });
 
     ctx.fillStyle = bg;
     ctx.strokeStyle = stroke;
@@ -517,6 +533,7 @@ window.StarlightWorld = (function () {
   }
 
   function drawInteractivePads(ctx, scale) {
+    lastPadLabelRects = [];
     const pulse = 0.5 + 0.5 * Math.sin(ambientTime * 3.6);
     const isArctic = activeBiome.palette && activeBiome.palette.ambientType === 'arctic';
 
@@ -1658,6 +1675,7 @@ window.StarlightWorld = (function () {
     drawSessionTint,
     drawMissionZones,
     getLastSignpostRects: () => lastSignpostRects,
+    getLastPadLabelRects: () => lastPadLabelRects,
     drawForegroundAmbient,
     drawDebugOverlay,
   };

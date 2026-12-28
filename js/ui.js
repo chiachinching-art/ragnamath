@@ -1074,20 +1074,23 @@ window.StarlightUI = (function () {
       els.bossHud.classList.add('hidden');
     }
 
-    // Auto-hide non-essential blocking HUD (Mission Plaque, Emote Tray, Dev Lab button, expanded mobile minimap)
-    // during active close-quarters / Boss combat so the center arena stays clear.
+    // Auto-fold secondary mission plaque chips, collapse Emote Tray, and hide Dev Lab / mobile minimap
+    // during active close-quarters / Boss combat while keeping GO + top-right MAPS/Settings reachable.
+    const bossAliveNow = !!(state.boss && state.boss.alive);
     const inBattleFocus = isBattleFocusActive(state);
     if (els.hudLayer) {
       const prevBattleFocus = els.hudLayer.classList.contains('battle-focus');
+      const prevBossActive = els.hudLayer.classList.contains('boss-active');
       els.hudLayer.classList.toggle('battle-focus', inBattleFocus);
-      if (inBattleFocus) {
+      els.hudLayer.classList.toggle('boss-active', bossAliveNow);
+      if (inBattleFocus || bossAliveNow) {
         closeEmoteTray();
         if (els.hudTopRight && els.hudTopRight.classList.contains('minimap-expanded')) {
           els.hudTopRight.classList.remove('minimap-expanded');
           if (els.minimapToggleBtn) els.minimapToggleBtn.setAttribute('aria-expanded', 'false');
         }
       }
-      if (prevBattleFocus !== inBattleFocus && els.toastBanner && !els.toastBanner.classList.contains('hidden')) {
+      if ((prevBattleFocus !== inBattleFocus || prevBossActive !== bossAliveNow) && els.toastBanner && !els.toastBanner.classList.contains('hidden')) {
         positionToastBelowHud();
       }
     }
@@ -1619,15 +1622,20 @@ window.StarlightUI = (function () {
     if (!els.toastBanner) return;
     const bossVisible = els.bossHud && !els.bossHud.classList.contains('hidden');
     const plaque = document.getElementById('missionPlaque');
-    const battleFocus = !!(els.hudLayer && els.hudLayer.classList.contains('battle-focus'));
-    const plaqueVisible = plaque && !plaque.classList.contains('hidden') && !battleFocus;
-    const anchor = bossVisible ? els.bossHud : plaqueVisible ? plaque : null;
-    if (anchor && typeof anchor.getBoundingClientRect === 'function') {
-      const rect = anchor.getBoundingClientRect();
-      if (rect && rect.bottom > 0) {
-        els.toastBanner.style.top = `${Math.round(rect.bottom + (battleFocus ? 6 : 8))}px`;
-        return;
-      }
+    const battleFocus = !!(els.hudLayer && (els.hudLayer.classList.contains('battle-focus') || els.hudLayer.classList.contains('boss-active')));
+    const plaqueVisible = plaque && !plaque.classList.contains('hidden');
+    let bottomY = 0;
+    if (bossVisible && typeof els.bossHud.getBoundingClientRect === 'function') {
+      const br = els.bossHud.getBoundingClientRect();
+      if (br && br.bottom > bottomY) bottomY = br.bottom;
+    }
+    if (plaqueVisible && typeof plaque.getBoundingClientRect === 'function') {
+      const pr = plaque.getBoundingClientRect();
+      if (pr && pr.bottom > bottomY) bottomY = pr.bottom;
+    }
+    if (bottomY > 0) {
+      els.toastBanner.style.top = `${Math.round(bottomY + (battleFocus ? 6 : 8))}px`;
+      return;
     }
     els.toastBanner.style.top = '12px';
   }

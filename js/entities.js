@@ -2174,6 +2174,11 @@ window.StarlightEntities = (function () {
         const pr = plaque.getBoundingClientRect();
         if (pr && pr.bottom > 0) safeTop = Math.max(safeTop, Math.round(pr.bottom + 8));
       }
+      const bossHud = document.getElementById('bossHud');
+      if (bossHud && !bossHud.classList.contains('hidden')) {
+        const br = bossHud.getBoundingClientRect();
+        if (br && br.bottom > 0) safeTop = Math.max(safeTop, Math.round(br.bottom + 8));
+      }
       const toast = document.getElementById('toastBanner');
       if (toast && !toast.classList.contains('hidden')) {
         const tr = toast.getBoundingClientRect();
@@ -2328,6 +2333,19 @@ window.StarlightEntities = (function () {
         b: labelBounds.compact ? 132 : 178,
       });
     }
+    // Reserve bottom-left joystick zone and top-left hero HUD so canvas pills never stack on them.
+    placedLabels.push({
+      l: 0,
+      r: labelBounds.compact ? 148 : 172,
+      t: labelBounds.h - (labelBounds.compact ? 136 : 166),
+      b: labelBounds.h,
+    });
+    placedLabels.push({
+      l: 0,
+      r: labelBounds.compact ? 228 : 284,
+      t: 0,
+      b: labelBounds.compact ? 88 : 114,
+    });
     // Reserve bottom-right action/HIT cluster so reward popups never clip or overlap buttons.
     placedLabels.push({
       l: labelBounds.w - (labelBounds.compact ? 186 : 230),
@@ -2340,8 +2358,11 @@ window.StarlightEntities = (function () {
       const signRects = World.getLastSignpostRects();
       for (let s = 0; s < signRects.length; s++) placedLabels.push(signRects[s]);
     }
-    // Reserve the SLIDE BACK / HOP BACK pad label rect when visible on screen.
-    if (World.LANDMARKS && World.LANDMARKS.islandReturnPad) {
+    // Reserve visible interactive pad labels (BOUNCE! / ICE SLIDE! / HOP BACK / SLIDE BACK).
+    if (World.getLastPadLabelRects) {
+      const padRects = World.getLastPadLabelRects();
+      for (let p = 0; p < padRects.length; p++) placedLabels.push(padRects[p]);
+    } else if (World.LANDMARKS && World.LANDMARKS.islandReturnPad) {
       const rp = World.LANDMARKS.islandReturnPad;
       const rpos = World.worldToScreen(rp.x, rp.y);
       if (rpos.x >= -24 && rpos.x <= labelBounds.w + 24 && rpos.y >= 12 && rpos.y <= labelBounds.h + 12) {
@@ -2351,6 +2372,18 @@ window.StarlightEntities = (function () {
           r: rpos.x + 56 * scale,
           t: rpY - 12 * scale,
           b: rpY + 12 * scale,
+        });
+      }
+    }
+    // Reserve the Hero's live body rect so combat pills (Tap FIGHT!, boss taunt, FINISH!) don't cover the hero.
+    if (state && state.hero) {
+      const hpos = World.worldToScreen(state.hero.x, state.hero.y);
+      if (hpos.x >= -24 && hpos.x <= labelBounds.w + 24 && hpos.y >= 24 && hpos.y <= labelBounds.h + 24) {
+        placedLabels.push({
+          l: hpos.x - 34 * scale,
+          r: hpos.x + 34 * scale,
+          t: hpos.y - 74 * scale,
+          b: hpos.y + 6 * scale,
         });
       }
     }
@@ -2604,12 +2637,10 @@ window.StarlightEntities = (function () {
             );
           }
 
+          // All 5 bosses now wear hand-painted crowns; skip redundant floating 👑 emoji outside 0.5s Crown-Pop KO!
+          const bossTopY = info.pos.y - info.size * 0.90 - info.zPx;
           if (m.isBoss) {
             ctx.save();
-            const crownY = info.pos.y - info.size * 0.84 - info.zPx + Math.sin(state.time * 3) * 3 * scale;
-            ctx.font = `${Math.round(30 * scale)}px sans-serif`;
-            ctx.textAlign = 'center';
-            ctx.fillText('👑', info.pos.x, crownY);
             if (m.minionShieldActive) {
               const mPulse = 0.5 + 0.5 * Math.sin(state.time * 6);
               ctx.strokeStyle = `rgba(218, 130, 255, ${(0.72 + mPulse * 0.28).toFixed(2)})`;
@@ -2639,29 +2670,6 @@ window.StarlightEntities = (function () {
               ctx.fill();
               ctx.stroke();
             }
-
-            // Playful Boss Comic Taunt Speech Bubble routed through drawClampedPillLabel / placedLabels
-            if (m.taunt && m.taunt.timer > 0) {
-              drawClampedPillLabel(
-                ctx,
-                m.taunt.text,
-                info.pos.x,
-                crownY - (m.charged ? 58 : 34) * scale,
-                {
-                  fontSize: Math.max(10, Math.round(11.5 * scale)),
-                  fill: '#532208',
-                  strokeWidth: 0,
-                  bg: '#fff9df',
-                  border: '#5c2b0c',
-                  borderWidth: 2.4 * scale,
-                  radius: 10 * scale,
-                  padX: 9,
-                  padY: 4,
-                },
-                placedLabels,
-                labelBounds
-              );
-            }
             ctx.restore();
           }
 
@@ -2683,7 +2691,7 @@ window.StarlightEntities = (function () {
             ctx.restore();
           }
 
-          // Charged Monster: Unified Hit Pips + Counter right above monster!
+          // Charged Monster: Unified Hit Pips + Counter right above monster (placed BEFORE boss taunt so priority stays crisp!)
           if (m.charged) {
             ctx.save();
             const topY = info.pos.y - info.size * 0.96 - info.zPx;
@@ -2756,6 +2764,29 @@ window.StarlightEntities = (function () {
                 border: heldNow ? '#ffe066' : '#ffd86b',
                 borderWidth: 1.8,
                 strokeWidth: 2.5,
+              },
+              placedLabels,
+              labelBounds
+            );
+          }
+
+          // Playful Boss Comic Taunt Speech Bubble routed through drawClampedPillLabel / placedLabels AFTER combat pills
+          if (m.isBoss && m.taunt && m.taunt.timer > 0) {
+            drawClampedPillLabel(
+              ctx,
+              m.taunt.text,
+              info.pos.x,
+              bossTopY - (m.charged ? 58 : 26) * scale,
+              {
+                fontSize: Math.max(10, Math.round(11.5 * scale)),
+                fill: '#532208',
+                strokeWidth: 0,
+                bg: '#fff9df',
+                border: '#5c2b0c',
+                borderWidth: 2.4 * scale,
+                radius: 10 * scale,
+                padX: 9,
+                padY: 4,
               },
               placedLabels,
               labelBounds
