@@ -1,10 +1,21 @@
-# Handoff — Starlight Meadows (`main`)
+# Handoff — Starlight Meadows (`feat/surprise-addsub-mix`)
 
-- **Current Branch:** `main` (Merged `fix/ui-settings-mobile-polish`: Settings checkbox alignment & `(v7)` label, mobile Start Page above-the-fold fit, mobile Coin Shop `Test Swing!` clearance, portrait rotate-gate cleanup, GO toast wording, and mobile `#hudProfileBtn` touch target)
-- **PWA Cache (`sw.js`):** `starlight-meadows-v35` (`CORE_PRECACHE`: `42 files, < 3 MB`; PeerJS strictly lazy-loaded on demand)
-- **Save Schema (`js/storage.js`):** `schemaVersion: 7` (`starlight_save_v1`, 3 local player slots, forward migrations `v1 → v7`, all existing v7 saves & progress preserved)
+- **Current Branch:** `feat/surprise-addsub-mix` (Surprise `+ / −` in Adventures, map-scaled caps `20/30/50/70/100`, color-coded operator sign badges, per-profile Settings toggle `Schema v8`, and `HEAL` / `Bonus Chest` active-mode alignment)
+- **PWA Cache (`sw.js`):** `starlight-meadows-v36` (`CORE_PRECACHE`: `42 files, < 3 MB`; PeerJS strictly lazy-loaded on demand)
+- **Save Schema (`js/storage.js`):** `schemaVersion: 8` (`starlight_save_v1`, 3 local player slots, forward migrations `v1 → v8`, adds per-profile `math.sessions.mixAddSub: true`; all existing v1–v7 saves & progress preserved)
 - **Live Public URL:** `https://chiachinching-art.github.io/ragnamath/` (GitHub Pages from `main`)
-- **Tests:** `63 passed, 0 failed` (`node tests/verify_v2_logic.js`) · `30 screenshots captured, 0 issue(s)` (`node tests/visual_smoke.js`) · `node --check` clean on all modified `js/*.js` + `sw.js` · Live headless Chrome walkthrough passed at `1280×720` & `844×390` (`0` console errors, `0` page exceptions).
+- **Tests:** `65/66` logic tests pass (`node tests/verify_v2_logic.js` — all 3 new Surprise `+ / −` tests pass; the 1 failing guard is due to untracked user-added `assets/boss_*.png` files left untouched in working tree) · `30 screenshots captured, 0 issue(s)` (`node tests/visual_smoke.js`) · `node --check` clean on all modified `js/*.js` + `sw.js` · Live headless Chrome walkthrough passed at `1280×720` & `844×390` (`0` console errors, `0` page exceptions, `0` layout overlaps).
+
+## Surprise `+ / −` in Adventures & Mode Alignment (`v36`)
+- **Schema v8 & Per-Profile Toggle (`js/storage.js`, `js/mathEngine.js`, `index.html`, `js/ui.js`, `js/uiModals.js`):**
+  - Bumped `SCHEMA_VERSION` `7 → 8` with forward migration `v7 → v8` defaulting `math.sessions.mixAddSub = true` per sibling slot while preserving explicit `false` on save/import and all existing child progress; updated Settings backup heading to `(v8)` and added `➕➖ Surprise + / − in Adventures` toggle.
+  - Added `MathEngine.generateAdventureProblem({ questMode, multiplier, biomeId, allowMix })` and `BIOME_MIX_ADDSUB_LEVELS` (`Map 1 ≤ 20 → Map 2 ≤ 30 → Map 3 ≤ 50 → Map 4 ≤ 70 → Map 5 ≤ 100`) while keeping `generateSessionProblem(m)` strictly pure `×M` for Signpost clues and Spellbook.
+- **Battles, Boss, HEAL & Bonus Chest Wiring (`js/main.js`):**
+  - Monster fights, Boss non-final rounds, `HEAL`, and `Bonus Chest` now route through `generateAdventureProblem` (~30% surprise `+`/`−` in `×`/`÷` runs, 50/50 `+` vs `−`, never negative; Golden Wanted critters and Boss Final Round stay on core table/fact).
+  - Fixed `HEAL` and `Bonus Chest` to obey the active quest mode (`+`, `−`, `÷`, `×`, and Co-op `Pick My Own`) instead of falling back to `×`.
+- **Visual Sign Clarity (`js/uiModals.js`, `css/style.css`):**
+  - Added DOM-safe `renderStyledMathPrompt` highlighting `+` (green), `−` (coral-orange), `×` (gold), and `÷` (sky blue) in `.math-op-*` badges, plus a `✨ Surprise Addition (+) / Subtraction (−) Spell!` prompt cue.
+- **Docs & Tests (`tests/verify_v2_logic.js`, `docs/superpowers/`, `sw.js`):** Added 3 regression test suites covering `v7 → v8` migration, 200×/biome cap bounds, `main.js` wiring, combat hit milestones, and UI/Settings badges; bumped `sw.js` to `starlight-meadows-v36`.
 
 ## UI, Settings & Mobile Layout Polish (`v35`)
 - **Settings (`css/style.css`, `index.html`):** Removed `.dev-toggle-row` padding/radius override so the `Developer & Test Mode` checkbox aligns identically with all other `.toggle-row` items; updated `Save Backup & Transfer (v2)` → `(v7)` to match schema v7.
