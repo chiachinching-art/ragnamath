@@ -106,6 +106,81 @@ window.StarlightEntities = (function () {
     return Math.hypot(bx - ax, by - ay);
   }
 
+  function createSessionStats(raw) {
+    const src = raw && typeof raw === 'object' ? raw : {};
+    const num = (key) => Math.max(0, Math.round(Number(src[key]) || 0));
+    return {
+      coinsEarned: num('coinsEarned'),
+      speedBonusCoins: num('speedBonusCoins'),
+      starCardsEarned: num('starCardsEarned'),
+      monstersDefeated: num('monstersDefeated'),
+      cardsCollected: num('cardsCollected'),
+      newCards: num('newCards'),
+      duplicateCards: num('duplicateCards'),
+      cardNames: Array.isArray(src.cardNames)
+        ? src.cardNames.map((n) => String(n).slice(0, 48)).filter(Boolean).slice(-12)
+        : [],
+      correctAnswers: num('correctAnswers'),
+      fastAnswers: num('fastAnswers'),
+      hintsUsed: num('hintsUsed'),
+    };
+  }
+
+  function ensureSessionStats(state) {
+    if (!state.sessionStats) state.sessionStats = createSessionStats();
+    return state.sessionStats;
+  }
+
+  // Faster correct answers earn a little more. A hint only caps this bonus;
+  // base monster coins and progress are never reduced. Wrong guesses earn no
+  // speed bonus, so thinking always beats mashing, with no other punishment.
+  function calculateAnswerCoinBonus(elapsedSeconds, opts) {
+    const options = opts || {};
+    if ((Number(options.wrongAttempts) || 0) > 0) return 0;
+    const elapsed = Math.max(0, Number(elapsedSeconds) || 0);
+    let bonus = 0;
+    if (elapsed <= 4) bonus = 5;
+    else if (elapsed <= 8) bonus = 4;
+    else if (elapsed <= 15) bonus = 3;
+    else if (elapsed <= 30) bonus = 2;
+    if (options.usedHint) bonus = Math.min(1, bonus);
+    return bonus;
+  }
+
+  function recordSessionAnswer(state, meta) {
+    if (!state) return null;
+    const stats = ensureSessionStats(state);
+    const info = meta || {};
+    stats.correctAnswers += 1;
+    if (info.usedHint) stats.hintsUsed += 1;
+    const elapsed = Number(info.elapsedSeconds);
+    const fast = typeof info.fast === 'boolean'
+      ? info.fast
+      : Number.isFinite(elapsed) && elapsed <= 8 && !info.usedHint && !(Number(info.wrongAttempts) > 0);
+    if (fast) stats.fastAnswers += 1;
+    return stats;
+  }
+
+  function awardCoins(state, amount, source) {
+    const value = Math.max(0, Math.round(Number(amount) || 0));
+    if (!state || !state.hero || value <= 0) return 0;
+    state.hero.coins += value;
+    const stats = ensureSessionStats(state);
+    stats.coinsEarned += value;
+    if (source === 'speed') stats.speedBonusCoins += value;
+    syncHeroToStorage(state);
+    return value;
+  }
+
+  function awardStarCards(state, amount) {
+    const value = Math.max(0, Math.round(Number(amount) || 0));
+    if (!state || !state.hero || value <= 0) return 0;
+    state.hero.starCards += value;
+    ensureSessionStats(state).starCardsEarned += value;
+    syncHeroToStorage(state);
+    return value;
+  }
+
   function createGameState(multiplier, biomeId, questMode, resume) {
     const m = multiplier != null ? multiplier : MathEngine.getActiveSession();
     const resolvedBiomeId =
@@ -271,6 +346,8 @@ window.StarlightEntities = (function () {
       tapRipples: [],
       pendingToast: null,
       pendingReward: null,
+      pendingCardDrops: [],
+      sessionStats: createSessionStats(canResume ? resume.stats : null),
       resumed: canResume,
     };
 
@@ -318,6 +395,7 @@ window.StarlightEntities = (function () {
       heroHp: Math.round(state.hero.hp),
       chestOpened: !!state.chest.opened,
       retries: mission.retries || 0,
+      stats: createSessionStats(state.sessionStats),
       factsMastered: (mission.factsMastered || []).slice(0, 5),
     };
   }
@@ -575,7 +653,12 @@ window.StarlightEntities = (function () {
     monster.hitsTotal = totalTaps;
     monster.hitsDone = 0;
     monster.targetValue = problem.answer;
-    monster.speedCritCharged = !!opts.speedCrit;
+    const coinBonus = Number.isFinite(Number(opts.coinBonus))
+      ? Math.max(0, Math.round(Number(opts.coinBonus)))
+      : opts.speedCrit ? 3 : 0;
+    const speedCrit = typeof opts.speedCrit === 'boolean' ? opts.speedCrit : coinBonus >= 3;
+    monster.speedCritCharged = speedCrit;
+    monster.coinBonusCharged = coinBonus;
     monster.questionLabel = `${problem.a} ${problem.op || '×'} ${problem.b} = ${problem.answer}`;
     monster.chargeState = 'idle';
     monster.stunTimer = Math.max(monster.stunTimer, 0.6);
@@ -592,17 +675,22 @@ window.StarlightEntities = (function () {
       state.pendingToast = '🌈 FEVER COMBO! x3 — Double Gold & Rainbow Trails!';
       Audio.critFanfare();
       spawnSparkles(state, h.x, h.y, '#ff7be5', 22, 0.12);
-    } else if (opts.speedCrit) {
+    } else if (speedCrit) {
       Audio.critFanfare();
     } else {
       Audio.skillOpen();
     }
 
-    if (opts.speedCrit) {
-      const bonus = h.feverTimer > 0 ? 6 : 3;
-      h.coins += bonus;
-      syncHeroToStorage(state);
-      addPopup(state, h.x, h.y - 0.08, `⚡ SPEED CRIT! +${bonus}🪙`, '#ffe54d', 1.25);
+    recordSessionAnswer(state, opts);
+    if (coinBonus > 0) {
+      const bonus = coinBonus + (h.feverTimer > 0 ? 2 : 0);
+      awardCoins(state, bonus, 'speed');
+      const label = opts.usedHint
+        ? `🦉 HINT BONUS! +${bonus}🪙`
+        : speedCrit
+        ? `⚡ FAST ANSWER! +${bonus}🪙`
+        : `✨ ANSWER BONUS! +${bonus}🪙`;
+      addPopup(state, h.x, h.y - 0.08, label, '#ffe54d', 1.25);
     }
 
     const groupSizes = milestones.map((v, i) => v - (i ? milestones[i - 1] : 0));
@@ -910,9 +998,6 @@ window.StarlightEntities = (function () {
 
     addPopup(state, m.x, m.y - 0.085, `${currentCount}! ${style.title}`, style.color, m.isBoss ? 1.55 : 1.48);
 
-    if (m.speedCritCharged) {
-      spawnLoot(state, m.x, m.y, 'coin', 2);
-    }
     const swordBonus = getGearStats().swordPower || 0;
     if (swordBonus > 0) {
       spawnLoot(state, m.x, m.y, 'coin', swordBonus);
@@ -1202,6 +1287,7 @@ window.StarlightEntities = (function () {
   }
 
   function executeHealSkill(state, opts = {}) {
+    recordSessionAnswer(state, opts);
     const h = state.hero;
     const isCrit = !!opts.speedCrit;
     const healAmt = Math.round(h.maxHp * (isCrit ? 0.55 : 0.4));
@@ -1386,6 +1472,7 @@ window.StarlightEntities = (function () {
     m.alive = false;
     m.charged = false;
     state.hero.defeatedCount += 1;
+    ensureSessionStats(state).monstersDefeated += 1;
 
     const feverMult = state.hero.feverTimer > 0 ? 2 : 1;
     const baseDrops = m.type === 'acorn' ? 4 : m.isBoss ? 12 : 3;
@@ -1406,11 +1493,52 @@ window.StarlightEntities = (function () {
       const colRes = window.StarlightCollection.recordDefeat(
         m.monsterId || m.type,
         m.questionLabel,
-        { shiny: !!(m.isBoss && m.speedCritCharged) }
+        {
+          shiny: !!(m.isBoss && m.speedCritCharged),
+          isBoss: !!m.isBoss,
+          roll: Number.isFinite(Number(m.cardRoll)) ? Number(m.cardRoll) : undefined,
+        }
       );
-      if (colRes.isNewDiscovery) {
-        addPopup(state, m.x, m.y - 0.11, `🃏 NEW CARD: ${m.name}!`, '#ffe878', 1.35);
-        state.pendingToast = `🃏 Monster Card Unlocked: ${m.name}! Check your Album!`;
+      if (colRes.cardDropped) {
+        const stats = ensureSessionStats(state);
+        stats.cardsCollected += 1;
+        if (colRes.isNewCard) stats.newCards += 1;
+        if (colRes.isDuplicate) stats.duplicateCards += 1;
+        if (!stats.cardNames.includes(m.name)) stats.cardNames.push(m.name);
+        let duplicateReward = null;
+        if (colRes.isDuplicate && colRes.duplicateReward) {
+          duplicateReward = Object.assign({}, colRes.duplicateReward);
+          awardCoins(state, duplicateReward.coins, 'duplicate-card');
+          awardStarCards(state, duplicateReward.starCards);
+        }
+        const summary = window.StarlightCollection.getSummary
+          ? window.StarlightCollection.getSummary()
+          : null;
+        if (!Array.isArray(state.pendingCardDrops)) state.pendingCardDrops = [];
+        state.pendingCardDrops.push({
+          monsterId: m.monsterId || m.type,
+          name: m.name,
+          sprite: m.sprite,
+          isBoss: !!m.isBoss,
+          isNewCard: !!colRes.isNewCard,
+          isDuplicate: !!colRes.isDuplicate,
+          becameShiny: !!colRes.becameShiny,
+          shiny: !!(colRes.entry && colRes.entry.shiny),
+          copies: colRes.entry ? colRes.entry.copies || 1 : 1,
+          pityDrop: !!colRes.pityDrop,
+          duplicateReward,
+          discovered: summary ? summary.discovered : null,
+          total: summary ? summary.total : null,
+        });
+        addPopup(
+          state,
+          m.x,
+          m.y - 0.11,
+          colRes.isNewCard ? `🃏 NEW CARD: ${m.name}!` : `🃏 DUPLICATE CARD: ${m.name}!`,
+          '#ffe878',
+          1.35
+        );
+        if (Audio.starCard) Audio.starCard();
       } else if (colRes.becameShiny) {
         addPopup(state, m.x, m.y - 0.11, `✨ SHINY CARD: ${m.name}!`, '#ff9ef0', 1.35);
       }
@@ -1436,7 +1564,10 @@ window.StarlightEntities = (function () {
     }
   }
 
-  function openIslandChest(state, speedCrit) {
+  function openIslandChest(state, speedCritOrMeta) {
+    const meta = speedCritOrMeta && typeof speedCritOrMeta === 'object' ? speedCritOrMeta : {};
+    const speedCrit = typeof speedCritOrMeta === 'boolean' ? speedCritOrMeta : !!meta.speedCrit;
+    recordSessionAnswer(state, meta);
     const ch = state.chest;
     if (ch.opened) return null;
     ch.opened = true;
@@ -1446,8 +1577,8 @@ window.StarlightEntities = (function () {
     const coins = Math.round(5 * bonus) * 3 * feverMult;
     const xp = Math.round(40 * bonus);
     const heal = Math.min(30, Math.max(0, state.hero.maxHp - state.hero.hp));
-    state.hero.coins += coins;
-    state.hero.starCards += 1;
+    awardCoins(state, coins, 'chest');
+    awardStarCards(state, 1);
     state.hero.hp += heal;
     syncHeroToStorage(state);
     awardXp(state, xp);
@@ -1457,6 +1588,21 @@ window.StarlightEntities = (function () {
     addPopup(state, ch.x, ch.y - 0.045, '🧰 TREASURE UNLOCKED!', '#ffe45c', 1.35);
     Audio.chestOpen();
     return reward;
+  }
+
+  function collectRemainingLoot(state) {
+    if (!state || !Array.isArray(state.loots)) return { coins: 0, starCards: 0 };
+    let coins = 0;
+    let starCards = 0;
+    state.loots.forEach((l) => {
+      if (l.kind === 'coin') coins += awardCoins(state, l.value, 'loot');
+      else if (l.kind === 'star') starCards += awardStarCards(state, l.value);
+      else if (l.kind === 'apple') {
+        state.hero.hp = Math.min(state.hero.maxHp, state.hero.hp + (Number(l.value) || 0));
+      }
+    });
+    state.loots = [];
+    return { coins, starCards };
   }
 
   function update(state, simDt, input, callbacks) {
@@ -1751,6 +1897,7 @@ window.StarlightEntities = (function () {
           state.pendingToast = `🧭 Clearing done! Walk to Signpost: ${res.clue.prompt}`;
           if (callbacks.onClueRevealed) callbacks.onClueRevealed(res);
         } else if (res.phase === 'victory') {
+          collectRemainingLoot(state);
           if (
             res.completion &&
             res.completion.starsEarned >= 3 &&
@@ -2113,8 +2260,7 @@ window.StarlightEntities = (function () {
         const d = Math.hypot(dx, dy);
         if (d < 0.022) {
           if (l.kind === 'coin') {
-            h.coins += l.value;
-            syncHeroToStorage(state);
+            awardCoins(state, l.value, 'loot');
             Audio.coin();
             addPopup(state, h.x, h.y - 0.035, `+${l.value} 🪙`, '#ffe55c', 0.9);
           } else if (l.kind === 'apple') {
@@ -2122,7 +2268,7 @@ window.StarlightEntities = (function () {
             Audio.apple();
             addPopup(state, h.x, h.y - 0.045, `+${l.value} HP 🍎`, '#85ff8d', 1.0);
           } else if (l.kind === 'star') {
-            h.starCards += l.value;
+            awardStarCards(state, l.value);
             awardXp(state, 18 * l.value);
             Audio.starCard();
             addPopup(state, h.x, h.y - 0.055, `+${l.value} ⭐ Star Card!`, '#fff078', 1.15);
@@ -4295,6 +4441,12 @@ window.StarlightEntities = (function () {
     getChargedMonster,
     findNearestUnchargedMonster,
     chargeMonsterEncounter,
+    calculateAnswerCoinBonus,
+    recordSessionAnswer,
+    awardCoins,
+    awardStarCards,
+    collectRemainingLoot,
+    createSessionStats,
     performManualHit,
     performActionSkill,
     setAutoRoute,

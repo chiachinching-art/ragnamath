@@ -55,7 +55,10 @@ const SCREENS = [
   { id: '00_start_page', label: 'Start Page — Title & Profiles', kind: 'modal', modalId: 'startPage' },
   { id: '01_hud_windmill_meadow', label: 'HUD — Windmill Meadow (Map 1)', kind: 'hud', biomeId: 'windmill_meadow', session: 1 },
   { id: '01b_hud_clue_prompt', label: 'HUD — Clue Hunt Signpost Prompt', kind: 'hud_clue', biomeId: 'windmill_meadow', session: 1 },
+  { id: '01c_hud_tutorial_gear_badge', label: 'HUD — Guided Tutorial + Gear Badge', kind: 'hud_tutorial', biomeId: 'windmill_meadow', session: 1 },
   { id: '02_shop_modal', label: 'Coin Shop Modal', kind: 'modal', modalId: 'shopModal' },
+  { id: '02b_card_drop', label: 'Monster Card Drop Reveal', kind: 'modal', modalId: 'cardDropModal' },
+  { id: '02c_victory_summary', label: 'Session Summary — Coins/Cards/Gear Goal', kind: 'modal', modalId: 'victoryModal' },
   { id: '03_parent_report', label: 'Parent Progress Report', kind: 'modal', modalId: 'parentModal' },
   { id: '04_biome_arctic_pairs', label: 'Arctic Pairs (Map 2)', kind: 'biome', biomeId: 'arctic_pairs', session: 2 },
   { id: '05_biome_mushroom_forest', label: 'Mushroom Forest (Map 3)', kind: 'biome', biomeId: 'mushroom_forest', session: 3 },
@@ -517,8 +520,53 @@ async function captureViewport(cdp, baseUrl, viewport, outDir) {
           return true;
         })()`
       );
+    } else if (screen.kind === 'hud_tutorial') {
+      await evaluate(
+        cdp,
+        `(() => {
+          window.StarlightUI.closeStartPage(); window.StarlightUI.closeAllOverlays();
+          window.StarlightStorage.updateSection('profile', { tutorialDone: false, tutorialStep: 2, gearReminderItemId: null });
+          const st = window.__STARLIGHT__.state;
+          st.hero.coins = 20;
+          window.StarlightStorage.updateHero({ coins: 20 });
+          return true;
+        })()`
+      );
     } else if (screen.modalId === 'shopModal') {
       await evaluate(cdp, 'window.StarlightUI.openShopModal(); true;');
+    } else if (screen.modalId === 'cardDropModal') {
+      await evaluate(
+        cdp,
+        `(() => {
+          window.StarlightUI.closeStartPage(); window.StarlightUI.closeAllOverlays();
+          const st = window.__STARLIGHT__.state;
+          st.pendingCardDrops = [{
+            monsterId: 'acorn', name: 'Acorn Rascal', sprite: 'monster_acorn',
+            isNewCard: true, isDuplicate: false, copies: 1, discovered: 1, total: 20,
+          }];
+          window.StarlightUI.openNextCardDrop(st);
+          return true;
+        })()`
+      );
+    } else if (screen.modalId === 'victoryModal') {
+      await evaluate(
+        cdp,
+        `(() => {
+          window.StarlightUI.closeStartPage(); window.StarlightUI.closeAllOverlays();
+          const st = window.__STARLIGHT__.state;
+          st.hero.coins = 17; st.hero.starCards = 3;
+          st.sessionStats = {
+            coinsEarned: 42, speedBonusCoins: 9, starCardsEarned: 2,
+            monstersDefeated: 9, cardsCollected: 2, newCards: 1, duplicateCards: 1,
+            cardNames: ['Acorn Rascal'], correctAnswers: 11, fastAnswers: 5, hintsUsed: 2,
+          };
+          window.StarlightUI.openVictoryModal({
+            completion: window.StarlightMath.completeSession(1, 0),
+            factsMastered: ['1 × 4 = 4', '1 × 7 = 7'],
+          }, st, true);
+          return true;
+        })()`
+      );
     } else if (screen.modalId === 'parentModal') {
       await evaluate(cdp, 'window.StarlightUI.openParentModal(); true;');
     } else if (screen.kind === 'biome') {

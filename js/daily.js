@@ -235,6 +235,12 @@ window.StarlightDaily = (function () {
     if (gameState && gameState.hero) {
       gameState.hero.coins = nextCoins;
       gameState.hero.starCards = nextStars;
+      if (gameState.sessionStats) {
+        gameState.sessionStats.coinsEarned =
+          (gameState.sessionStats.coinsEarned || 0) + reward.coins;
+        gameState.sessionStats.starCardsEarned =
+          (gameState.sessionStats.starCardsEarned || 0) + reward.starCards;
+      }
     }
     store.updateHero({ coins: nextCoins, starCards: nextStars });
 

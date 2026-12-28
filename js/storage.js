@@ -1,5 +1,5 @@
 /* ============================================================================
-   js/storage.js — Schema-Versioned LocalStorage Save Engine (v2)
+   js/storage.js — Schema-Versioned LocalStorage Save Engine (v5)
    Handles legacy 2-key migration, sanitization, atomic export/import & reset
    ============================================================================ */
 window.StarlightStorage = (function () {
@@ -9,7 +9,7 @@ window.StarlightStorage = (function () {
   const ACTIVE_PROFILE_KEY = 'starlight_active_profile_v1';
   const LEGACY_MASTERY_KEY = 'starlight_math_mastery_v1';
   const LEGACY_SESSION_KEY = 'starlight_session_progress_v2';
-  const SCHEMA_VERSION = 4;
+  const SCHEMA_VERSION = 5;
   const PROFILE_IDS = [1, 2, 3];
 
   const listeners = new Set();
@@ -69,6 +69,7 @@ window.StarlightStorage = (function () {
       collection: {
         monsters: {},
         stickers: [],
+        cardPityMisses: 0,
       },
       shop: {
         owned: [],
@@ -107,6 +108,7 @@ window.StarlightStorage = (function () {
         avatar: '⚔️',
         tutorialDone: false,
         tutorialStep: 0,
+        gearReminderItemId: null,
       },
       resume: null,
     };
@@ -165,6 +167,33 @@ window.StarlightStorage = (function () {
     return Math.max(min, Math.min(max, n));
   }
 
+  function sanitizeSessionStats(raw) {
+    const base = {
+      coinsEarned: 0,
+      speedBonusCoins: 0,
+      starCardsEarned: 0,
+      monstersDefeated: 0,
+      cardsCollected: 0,
+      newCards: 0,
+      duplicateCards: 0,
+      cardNames: [],
+      correctAnswers: 0,
+      fastAnswers: 0,
+      hintsUsed: 0,
+    };
+    if (!isPlainObject(raw)) return base;
+    Object.keys(base).forEach((key) => {
+      if (key === 'cardNames') {
+        base.cardNames = Array.isArray(raw.cardNames)
+          ? raw.cardNames.map((n) => String(n).slice(0, 48)).filter(Boolean).slice(-12)
+          : [];
+      } else {
+        base[key] = clampInt(raw[key], 0, 999999, 0);
+      }
+    });
+    return base;
+  }
+
   function sanitizeResume(raw) {
     if (!isPlainObject(raw)) return null;
     const phase = raw.phase === 'clue' ? 'clue' : raw.phase === 'battle' ? 'battle' : null;
@@ -190,6 +219,7 @@ window.StarlightStorage = (function () {
       heroHp: clampInt(raw.heroHp, 1, 9999, 120),
       chestOpened: !!raw.chestOpened,
       retries: clampInt(raw.retries, 0, 999, 0),
+      stats: sanitizeSessionStats(raw.stats),
       factsMastered: Array.isArray(raw.factsMastered) ? raw.factsMastered.map((f) => String(f)).slice(0, 5) : [],
     };
   }
@@ -240,16 +270,22 @@ window.StarlightStorage = (function () {
         Object.keys(raw.collection.monsters).forEach((key) => {
           const m = raw.collection.monsters[key];
           if (!isPlainObject(m)) return;
+          const defeated = clampInt(m.defeated, 0, null, 0);
+          // Pre-v5 saves unlocked a card on first defeat; never take that away.
+          const cardOwned = typeof m.cardOwned === 'boolean' ? m.cardOwned : defeated > 0;
           monsters[String(key)] = {
-            defeated: clampInt(m.defeated, 0, null, 0),
+            defeated,
             masteredFacts: Array.isArray(m.masteredFacts)
               ? m.masteredFacts.map((f) => String(f)).slice(0, 60)
               : [],
             shiny: !!m.shiny,
+            cardOwned,
+            copies: clampInt(m.copies, 0, 9999, cardOwned ? 1 : 0),
           };
         });
         base.collection.monsters = monsters;
       }
+      base.collection.cardPityMisses = clampInt(raw.collection.cardPityMisses, 0, 4, 0);
       if (Array.isArray(raw.collection.stickers)) {
         base.collection.stickers = Array.from(
           new Set(raw.collection.stickers.map((s) => String(s)).filter(Boolean))
@@ -307,14 +343,18 @@ window.StarlightStorage = (function () {
           ? raw.profile.avatar.trim().slice(0, 8)
           : '⚔️';
       base.profile.tutorialDone = !!raw.profile.tutorialDone;
-      base.profile.tutorialStep = clampInt(raw.profile.tutorialStep, 0, 3, 0);
+      base.profile.tutorialStep = clampInt(raw.profile.tutorialStep, 0, 7, 0);
+      base.profile.gearReminderItemId =
+        typeof raw.profile.gearReminderItemId === 'string' && raw.profile.gearReminderItemId.trim()
+          ? raw.profile.gearReminderItemId.trim().slice(0, 64)
+          : null;
     }
 
     base.resume = sanitizeResume(raw.resume);
     return base;
   }
 
-  // Forward schema migrations (v0 legacy -> v1 -> v2 equipment -> v3 profile -> v4 resume)
+  // Forward schema migrations (v0 legacy -> v1 -> v2 equipment -> v3 profile -> v4 resume -> v5 guidance/rewards)
   const MIGRATIONS = {
     0: function migrateV0ToV1(raw) {
       const next = createDefaultSave();
@@ -348,7 +388,7 @@ window.StarlightStorage = (function () {
       next.profile = {
         avatar: '⚔️',
         tutorialDone: !!hasProgress,
-        tutorialStep: hasProgress ? 3 : 0,
+        tutorialStep: hasProgress ? 7 : 0,
       };
       next.schemaVersion = 3;
       return next;
@@ -357,6 +397,28 @@ window.StarlightStorage = (function () {
       const next = JSON.parse(JSON.stringify(raw));
       if (!Object.prototype.hasOwnProperty.call(next, 'resume')) next.resume = null;
       next.schemaVersion = 4;
+      return next;
+    },
+    4: function migrateV4ToV5(raw) {
+      const next = JSON.parse(JSON.stringify(raw));
+      if (!isPlainObject(next.profile)) next.profile = {};
+      if (next.profile.tutorialDone) next.profile.tutorialStep = 7;
+      if (!Object.prototype.hasOwnProperty.call(next.profile, 'gearReminderItemId')) {
+        next.profile.gearReminderItemId = null;
+      }
+      if (!isPlainObject(next.collection)) next.collection = {};
+      if (!isPlainObject(next.collection.monsters)) next.collection.monsters = {};
+      Object.keys(next.collection.monsters).forEach((key) => {
+        const entry = next.collection.monsters[key];
+        if (!isPlainObject(entry)) return;
+        const owned = (Number(entry.defeated) || 0) > 0;
+        if (typeof entry.cardOwned !== 'boolean') entry.cardOwned = owned;
+        if (!Number.isFinite(Number(entry.copies))) entry.copies = entry.cardOwned ? 1 : 0;
+      });
+      if (!Number.isFinite(Number(next.collection.cardPityMisses))) {
+        next.collection.cardPityMisses = 0;
+      }
+      next.schemaVersion = 5;
       return next;
     },
   };

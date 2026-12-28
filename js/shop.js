@@ -800,6 +800,46 @@ window.StarlightShop = (function () {
     return true;
   }
 
+  // The one clear next equipment goal: lowest unowned, map-unlocked gear tier.
+  // Recommended only, never a hard gate for trying the next map.
+  function getNextEquipment(gameState) {
+    const st = getShopState(gameState);
+    const categoryOrder = { sword: 0, shield: 1, boots: 2, armour: 3 };
+    const candidates = SHOP_ITEMS
+      .filter((it) => GEAR_CATEGORIES.includes(it.category) && (it.tier || 0) > 0)
+      .filter((it) => !st.owned.includes(it.id))
+      .filter((it) => isItemMapUnlocked(it))
+      .sort((a, b) =>
+        (a.tier - b.tier) ||
+        (a.price - b.price) ||
+        ((categoryOrder[a.category] ?? 9) - (categoryOrder[b.category] ?? 9))
+      );
+    const item = candidates[0] || null;
+    if (!item) {
+      return {
+        item: null,
+        coins: st.coins,
+        price: 0,
+        affordable: false,
+        shortfall: 0,
+        progressPct: 100,
+        complete: true,
+      };
+    }
+    const shortfall = Math.max(0, item.price - st.coins);
+    return {
+      item,
+      coins: st.coins,
+      price: item.price,
+      affordable: shortfall === 0,
+      shortfall,
+      progressPct: item.price > 0
+        ? Math.max(0, Math.min(100, Math.round((st.coins / item.price) * 100)))
+        : 100,
+      complete: false,
+    };
+  }
+
   function buyItem(itemId, category, gameState) {
     const item = getItemById(itemId, category);
     if (!item) return { ok: false, error: 'Item not found.' };
@@ -977,6 +1017,7 @@ window.StarlightShop = (function () {
     getEquippedItem,
     getGearStats,
     getRecommendedGear,
+    getNextEquipment,
     isItemMapUnlocked,
     getItem,
     getCatalog,
