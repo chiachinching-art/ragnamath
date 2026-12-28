@@ -181,6 +181,26 @@ window.StarlightParent = (function () {
     const colSum = col ? col.getSummary() : { discovered: 0, total: 0, shinyCount: 0 };
     const dailySt = daily ? daily.syncForToday() : { streak: 0, questProgress: 0, questTarget: 6 };
 
+    const buildAddSubSummary = (modeKey) => {
+      const p = math && math.getAddSubProgress ? math.getAddSubProgress(modeKey) : { unlockedMax: 1, starsBySession: {} };
+      const starsMap = p.starsBySession || {};
+      let stars = 0;
+      let completedLevels = 0;
+      for (let lv = 1; lv <= 10; lv++) {
+        const s = Number(starsMap[lv]) || 0;
+        if (s > 0) completedLevels += 1;
+        stars += Math.max(0, Math.min(3, s));
+      }
+      return {
+        mode: modeKey,
+        stars,
+        maxStars: 30,
+        completedLevels,
+        unlockedMax: p.unlockedMax || 1,
+        starsBySession: Object.assign({}, starsMap),
+      };
+    };
+
     return {
       totalPlaySeconds: parent.totalPlaySeconds || 0,
       playTimeFormatted: formatDuration(parent.totalPlaySeconds || 0),
@@ -197,6 +217,10 @@ window.StarlightParent = (function () {
       totalMonsters: colSum.total,
       shinyMonsters: colSum.shinyCount,
       tables,
+      addSub: {
+        add: buildAddSubSummary('add'),
+        sub: buildAddSubSummary('sub'),
+      },
       weakFacts: weakFacts.slice(0, 10),
       unlockAll: !!sessProg.unlockAll,
     };

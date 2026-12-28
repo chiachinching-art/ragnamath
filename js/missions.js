@@ -41,10 +41,38 @@ window.StarlightMissions = (function () {
     return DEFAULT_WAVE_TEMPLATES;
   }
 
+  function buildAddSubZoneNumbers(mode, level) {
+    const info = MathEngine.getAddSubLevelInfo ? MathEngine.getAddSubLevelInfo(level) : { maxSum: 10 };
+    const maxCap = mode === 'sub' ? Math.max(7, info.maxSum - 2) : Math.max(7, info.maxSum);
+    const minVal = 2;
+    const candidates = [];
+    for (let v = minVal; v <= maxCap; v++) candidates.push(v);
+    // Pick 6 distinct escalating values across the level range (5 stages + 1 distractor)
+    const picked = [];
+    if (candidates.length <= 6) {
+      for (let i = 0; i < 6; i++) picked.push(candidates[i] != null ? candidates[i] : i + 2);
+    } else {
+      const step = (candidates.length - 1) / 5;
+      const used = new Set();
+      for (let i = 0; i < 6; i++) {
+        let idx = Math.round(i * step);
+        while (idx < candidates.length && used.has(candidates[idx])) idx += 1;
+        while (idx > 0 && (idx >= candidates.length || used.has(candidates[idx]))) idx -= 1;
+        const val = candidates[idx];
+        used.add(val);
+        picked.push(val);
+      }
+    }
+    return picked;
+  }
+
   function createMissionState(multiplier, biomeId, questMode) {
     const m = Math.max(1, Math.min(10, Math.round(multiplier || 1)));
-    const mode = questMode === 'divide' ? 'divide' : 'multiply';
-    const sessionInfo = MathEngine.getSessionInfo(m);
+    const mode = ['divide', 'add', 'sub'].includes(questMode) ? questMode : 'multiply';
+    const isAddSub = mode === 'add' || mode === 'sub';
+    const sessionInfo = isAddSub && MathEngine.getAddSubLevelInfo
+      ? MathEngine.getAddSubLevelInfo(m)
+      : MathEngine.getSessionInfo(m);
     const activeBiome =
       biomeId && typeof window !== 'undefined' && window.StarlightBiomes
         ? window.StarlightBiomes.getBiome(biomeId)
@@ -63,6 +91,7 @@ window.StarlightMissions = (function () {
     const used = new Set(stageFactors);
     const distractorPool = [2, 3, 4, 5, 6, 7, 8, 9, 10].filter((f) => !used.has(f));
     const distractorFactor = pickOne(distractorPool);
+    const addSubNumbers = isAddSub ? buildAddSubZoneNumbers(mode, m) : null;
 
     const anchors =
       activeBiome && Array.isArray(activeBiome.missionZones)
@@ -83,8 +112,8 @@ window.StarlightMissions = (function () {
       x: anchors[0].x,
       y: anchors[0].y,
       radius: anchors[0].radius,
-      factor: stageFactors[0],
-      number: mode === 'divide' ? stageFactors[0] : m * stageFactors[0],
+      factor: isAddSub ? addSubNumbers[0] : stageFactors[0],
+      number: isAddSub ? addSubNumbers[0] : mode === 'divide' ? stageFactors[0] : m * stageFactors[0],
       stageIndex: 0,
       state: 'active',
     });
@@ -97,8 +126,8 @@ window.StarlightMissions = (function () {
         x: a.x,
         y: a.y,
         radius: a.radius,
-        factor: stageFactors[s],
-        number: mode === 'divide' ? stageFactors[s] : m * stageFactors[s],
+        factor: isAddSub ? addSubNumbers[s] : stageFactors[s],
+        number: isAddSub ? addSubNumbers[s] : mode === 'divide' ? stageFactors[s] : m * stageFactors[s],
         stageIndex: s,
         state: 'locked',
       });
@@ -111,8 +140,8 @@ window.StarlightMissions = (function () {
       x: extra.x,
       y: extra.y,
       radius: extra.radius,
-      factor: distractorFactor,
-      number: mode === 'divide' ? distractorFactor : m * distractorFactor,
+      factor: isAddSub ? addSubNumbers[5] : distractorFactor,
+      number: isAddSub ? addSubNumbers[5] : mode === 'divide' ? distractorFactor : m * distractorFactor,
       stageIndex: -1,
       state: 'locked',
     });
@@ -155,6 +184,9 @@ window.StarlightMissions = (function () {
       curZone.state = 'cleared';
       if (mission.questMode === 'divide') {
         mission.factsMastered.push(`${mission.multiplier * curZone.factor} ÷ ${mission.multiplier} = ${curZone.factor}`);
+      } else if (mission.questMode === 'add' || mission.questMode === 'sub') {
+        const sym = mission.questMode === 'add' ? '+' : '−';
+        mission.factsMastered.push(`${sym} Lv ${mission.multiplier} · Signpost #${curZone.number}`);
       } else {
         mission.factsMastered.push(`${mission.multiplier} × ${curZone.factor} = ${curZone.number}`);
       }
@@ -164,7 +196,10 @@ window.StarlightMissions = (function () {
       mission.phase = 'victory';
       mission.activeClue = null;
       mission.targetZoneId = null;
-      mission.completion = MathEngine.completeSession(mission.multiplier, mission.retries);
+      mission.completion =
+        (mission.questMode === 'add' || mission.questMode === 'sub') && MathEngine.completeAddSubSession
+          ? MathEngine.completeAddSubSession(mission.questMode, mission.multiplier, mission.retries)
+          : MathEngine.completeSession(mission.multiplier, mission.retries);
       return {
         phase: 'victory',
         completion: mission.completion,
@@ -175,7 +210,9 @@ window.StarlightMissions = (function () {
     const nextStage = mission.stageIndex + 1;
     const nextZone = mission.zones.find((z) => z.stageIndex === nextStage);
     const clue =
-      mission.questMode === 'divide' && MathEngine.generateDivisionProblem
+      (mission.questMode === 'add' || mission.questMode === 'sub') && MathEngine.generateAddSubProblem
+        ? MathEngine.generateAddSubProblem(mission.questMode, mission.multiplier, nextZone.number)
+        : mission.questMode === 'divide' && MathEngine.generateDivisionProblem
         ? MathEngine.generateDivisionProblem(mission.multiplier, nextZone.factor)
         : MathEngine.generateSessionProblem(mission.multiplier, nextZone.factor);
 

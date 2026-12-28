@@ -229,6 +229,12 @@ window.StarlightStorage = (function () {
     return base;
   }
 
+  const QUEST_MODES = ['multiply', 'divide', 'add', 'sub'];
+
+  function sanitizeQuestMode(mode) {
+    return QUEST_MODES.includes(mode) ? mode : 'multiply';
+  }
+
   function sanitizeResume(raw) {
     if (!isPlainObject(raw)) return null;
     const phase = raw.phase === 'clue' ? 'clue' : raw.phase === 'battle' ? 'battle' : null;
@@ -242,7 +248,8 @@ window.StarlightStorage = (function () {
         x: clampFloat(z.x, 0.03, 0.97, null),
         y: clampFloat(z.y, 0.04, 0.96, null),
         radius: clampFloat(z.radius, 0.02, 0.12, null),
-        factor: clampInt(z.factor, 1, 10, 1),
+        factor: clampInt(z.factor, 1, 100, 1),
+        number: z.number != null ? clampInt(z.number, 0, 200, null) : null,
         state: ['locked', 'active', 'cleared'].includes(z.state) ? z.state : 'locked',
       };
     });
@@ -250,7 +257,7 @@ window.StarlightStorage = (function () {
     return {
       biomeId: typeof raw.biomeId === 'string' && raw.biomeId.trim() ? raw.biomeId.trim() : 'windmill_meadow',
       multiplier: clampInt(raw.multiplier, 1, 10, 1),
-      questMode: raw.questMode === 'divide' ? 'divide' : 'multiply',
+      questMode: sanitizeQuestMode(raw.questMode),
       stageIndex: clampInt(raw.stageIndex, 0, 4, 0),
       phase,
       zones,
@@ -297,8 +304,7 @@ window.StarlightStorage = (function () {
           typeof raw.math.sessions.activeBiome === 'string' && raw.math.sessions.activeBiome.trim()
             ? raw.math.sessions.activeBiome.trim()
             : 'windmill_meadow';
-        base.math.sessions.questMode =
-          raw.math.sessions.questMode === 'divide' ? 'divide' : 'multiply';
+        base.math.sessions.questMode = sanitizeQuestMode(raw.math.sessions.questMode);
         base.math.sessions.unlockedMax = clampInt(raw.math.sessions.unlockedMax, 1, 10, 1);
         base.math.sessions.unlockAll = !!raw.math.sessions.unlockAll;
         base.math.sessions.starsBySession = sanitizeStarsBySession(raw.math.sessions.starsBySession);

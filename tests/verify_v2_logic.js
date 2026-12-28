@@ -2957,5 +2957,126 @@ test('Milestone 2: 5 Hero Classes (WebP sprites, passives, balance guard, render
   assert.ok(sfxLog.includes('torch'), 'Dragon Castle brazier must play torch ignite SFX');
 });
 
+test('Milestone 3: Gentle Addition & Subtraction (+ / -) quests, non-negative subtraction, 2-step hints, Parent Report & PWA v20', () => {
+  const sb = createSandbox();
+  sb.StarlightAssets = { get: () => null, getAnchor: () => ({ cx: 0.5, footY: 0.9 }), getWhiteFlash: () => null, loadKeys: () => Promise.resolve([]) };
+  sb.StarlightAudio = {
+    swordSwing() {}, hitPop() {}, boing() {}, bounceLaunch() {}, coin() {}, apple() {},
+    starCard() {}, skillOpen() {}, skillBlast() {}, critFanfare() {}, wrongBonk() {},
+    hintChime() {}, chestOpen() {}, bossWarning() {}, levelUp() {}, footstep() {},
+    petAttack() {}, petChirp() {},
+  };
+  loadScript(sb, 'js/biomes.js');
+  loadScript(sb, 'js/storage.js');
+  loadScript(sb, 'js/collection.js');
+  loadScript(sb, 'js/daily.js');
+  loadScript(sb, 'js/mathEngine.js');
+  loadScript(sb, 'js/world.js');
+  loadScript(sb, 'js/missions.js');
+  loadScript(sb, 'js/entities.js');
+  loadScript(sb, 'js/parentReport.js');
+
+  const M = sb.StarlightMath;
+  const MS = sb.StarlightMissions;
+  const E = sb.StarlightEntities;
+  const P = sb.StarlightParent;
+  const S = sb.StarlightStorage;
+
+  assert.strictEqual(M.ADDSUB_LEVELS.length, 10, 'Must define 10 gentle Add/Sub levels');
+  assert.strictEqual(M.ADDSUB_LEVELS[0].maxSum, 10, 'Level 1 starts gently within 10');
+  assert.strictEqual(M.ADDSUB_LEVELS[9].maxSum, 100, 'Level 10 reaches within 100');
+
+  // 1. Test 40 problems per level across all 10 levels for both + and −
+  for (let lv = 1; lv <= 10; lv++) {
+    const cap = M.getAddSubLevelInfo(lv).maxSum;
+    for (let trial = 0; trial < 40; trial++) {
+      const pAdd = M.generateAddSubProblem('add', lv);
+      assert.strictEqual(pAdd.op, '+');
+      assert.strictEqual(pAdd.answer, pAdd.a + pAdd.b);
+      assert.ok(pAdd.answer >= 0 && pAdd.answer <= cap, `Add Lv${lv} answer ${pAdd.answer} must stay within ${cap}`);
+      assert.strictEqual(pAdd.choices.length, 4, 'Add must provide 4 choices');
+      assert.strictEqual(new Set(pAdd.choices).size, 4, 'Add choices must be unique');
+      assert.ok(pAdd.choices.includes(pAdd.answer), 'Add exact answer must be in choices');
+      assert.ok(pAdd.choices.every((c) => c >= 0), 'Add choices must be non-negative');
+      assert.ok(pAdd.hint && pAdd.hint.scaffoldFooter && pAdd.hint.footer, 'Add must provide 2-step scaffolded hint');
+
+      const pSub = M.generateAddSubProblem('sub', lv);
+      assert.strictEqual(pSub.op, '−');
+      assert.strictEqual(pSub.answer, pSub.a - pSub.b);
+      assert.ok(pSub.a >= pSub.b && pSub.answer >= 0, `Subtraction must NEVER be negative (got ${pSub.a} - ${pSub.b} = ${pSub.answer})`);
+      assert.ok(pSub.a <= cap, `Sub Lv${lv} minuend ${pSub.a} must stay within ${cap}`);
+      assert.strictEqual(pSub.choices.length, 4, 'Sub must provide 4 choices');
+      assert.strictEqual(new Set(pSub.choices).size, 4, 'Sub choices must be unique');
+      assert.ok(pSub.choices.includes(pSub.answer), 'Sub exact answer must be in choices');
+      assert.ok(pSub.choices.every((c) => c >= 0), 'Sub choices must be non-negative');
+      assert.ok(pSub.hint && pSub.hint.scaffoldFooter && pSub.hint.footer, 'Sub must provide 2-step scaffolded hint');
+    }
+  }
+
+  // Verify visual hint types: <= 20 uses tenframe, larger uses numline
+  const smallAdd = M.generateAddSubProblem('add', 1, 8);
+  assert.strictEqual(smallAdd.hint.type, 'tenframe');
+  const bigSub = M.generateAddSubProblem('sub', 10, 45);
+  assert.strictEqual(bigSub.hint.type, 'numline');
+  assert.strictEqual(bigSub.answer, 45);
+  assert.ok(bigSub.a >= bigSub.b && bigSub.a - bigSub.b === 45);
+
+  // 2. Complete a full ×1 session first, then verify + and − quests preserve × stars cleanly
+  M.completeSession(1, 0);
+  assert.strictEqual(M.getSessionProgress().starsBySession[1], 3);
+
+  ['add', 'sub'].forEach((mode) => {
+    const mission = MS.createMissionState(1, 'windmill_meadow', mode);
+    assert.strictEqual(mission.questMode, mode);
+    assert.strictEqual(mission.zones.length, 6);
+    assert.strictEqual(new Set(mission.zones.map((z) => z.number)).size, 6, `${mode} zones must have 6 distinct numbers`);
+    for (let s = 0; s < 5; s++) {
+      const res = MS.onSquadCleared(mission);
+      if (s < 4) {
+        const nextZ = mission.zones.find((z) => z.stageIndex === s + 1);
+        assert.strictEqual(res.clue.answer, nextZ.number, `${mode} clue answer must match Stage ${s + 2} signpost`);
+        assert.strictEqual(MS.checkHeroZoneEntry(mission, nextZ.x, nextZ.y).event, 'unlock');
+      } else {
+        assert.strictEqual(res.phase, 'victory');
+        assert.strictEqual(res.completion.starsEarned, 3);
+      }
+    }
+    assert.strictEqual(M.getAddSubProgress(mode).starsBySession[1], 3, `${mode} Lv1 stars saved`);
+    assert.strictEqual(M.getAddSubProgress(mode).unlockedMax, 2, `${mode} Lv2 unlocked`);
+  });
+
+  // Existing ×1 stars & storage persistence remain intact
+  assert.strictEqual(M.getSessionProgress().starsBySession[1], 3, 'Existing ×1 stars must stay untouched');
+  assert.strictEqual(S.getSave().math.addSubProgress.add.starsBySession[1], 3);
+  assert.strictEqual(S.getSave().math.addSubProgress.sub.starsBySession[1], 3);
+
+  // 3. 1-3 tap HIT cadence works cleanly in + and − modes (including edge case answer = 0)
+  const addSt = E.createGameState(1, 'windmill_meadow', 'add');
+  const mob1 = addSt.monsters[0];
+  E.chargeMonsterEncounter(addSt, mob1, M.generateAddSubProblem('add', 1, 9), { coinBonus: 0 });
+  assert.ok(mob1.hitsTotal >= 1 && mob1.hitsTotal <= 3, 'Add mode must keep 1-3 tap cadence');
+  assert.strictEqual(mob1.hitMilestones[mob1.hitsTotal - 1], 9);
+
+  const subSt = E.createGameState(1, 'windmill_meadow', 'sub');
+  const mob2 = subSt.monsters[0];
+  E.chargeMonsterEncounter(subSt, mob2, { a: 5, b: 5, op: '−', answer: 0, ruleId: 'addsub' }, { coinBonus: 0 });
+  assert.strictEqual(mob2.hitsTotal, 1, 'Zero subtraction answer resolves cleanly in 1 snappy tap');
+
+  // 4. Parent Report preserves ×1-×10 tables and includes +/− summary
+  const rep = P.buildReport();
+  assert.strictEqual(rep.tables.length, 10, 'Parent Report keeps all 10 ×1-×10 tables');
+  assert.strictEqual(rep.tables[0].stars, 3);
+  assert.strictEqual(rep.addSub.add.stars, 3);
+  assert.strictEqual(rep.addSub.sub.stars, 3);
+
+  // 5. HTML/SW checks for Milestone 3
+  const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+  const sw = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
+  assert.ok(html.includes('id="sessionsModeTabs"') && html.includes('data-quest-tab="add"') && html.includes('data-quest-tab="sub"'),
+    'Maps/Tables selector must include + and − mode tabs');
+  assert.ok(html.includes('id="parentAddSubRow"'), 'Parent Report must include +/− progress display');
+  assert.ok(sw.includes("starlight-meadows-v20"), 'sw.js CACHE_NAME must bump cleanly to starlight-meadows-v20');
+});
+
 console.log(`SUMMARY: ${passed} passed, ${failed} failed`);
 if (failed > 0) process.exit(1);

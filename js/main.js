@@ -65,12 +65,16 @@
       requestedBiome && MathEngine.isBiomeUnlocked && !MathEngine.isBiomeUnlocked(requestedBiome)
         ? Biomes.getBiome('windmill_meadow')
         : requestedBiome;
-    const safeMultiplier = MathEngine.isSessionUnlocked(multiplier)
-      ? multiplier
-      : MathEngine.getActiveSession();
     const targetMode =
       options.questMode ||
       (MathEngine.getQuestMode ? MathEngine.getQuestMode() : 'multiply');
+    const isAddSub = targetMode === 'add' || targetMode === 'sub';
+    const isUnlocked = isAddSub && MathEngine.isAddSubLevelUnlocked
+      ? MathEngine.isAddSubLevelUnlocked(targetMode, multiplier)
+      : MathEngine.isSessionUnlocked(multiplier);
+    const safeMultiplier = isUnlocked
+      ? multiplier
+      : MathEngine.getActiveSession();
 
     MathEngine.setActiveSession(safeMultiplier);
     if (MathEngine.setActiveBiome && biome) {
@@ -94,12 +98,23 @@
     if (Storage && Storage.updateSection) {
       Storage.updateSection('resume', Entities.serializeResume ? Entities.serializeResume(gameState) : null);
     }
-    if (document && biome) document.title = `Starlight Meadows — ${biome.name} ${targetMode === 'divide' ? '÷' : '×'}${safeMultiplier}`;
+    const modePrefix =
+      targetMode === 'divide' ? `÷${safeMultiplier}`
+      : targetMode === 'add' ? `+Lv${safeMultiplier}`
+      : targetMode === 'sub' ? `−Lv${safeMultiplier}`
+      : `×${safeMultiplier}`;
+    if (document && biome) document.title = `Starlight Meadows — ${biome.name} ${modePrefix}`;
 
-    const info = MathEngine.getSessionInfo(safeMultiplier);
+    const info = isAddSub && MathEngine.getAddSubLevelInfo
+      ? MathEngine.getAddSubLevelInfo(safeMultiplier)
+      : MathEngine.getSessionInfo(safeMultiplier);
     const firstZone = Missions.getActiveZone(gameState.mission);
     const biomeLabel = biome ? `${biome.icon} ${biome.name}` : info.title;
-    const modeTag = targetMode === 'divide' ? `🔄 ÷${safeMultiplier} Reverse Quest` : `×${safeMultiplier}`;
+    const modeTag =
+      targetMode === 'divide' ? `🔄 ÷${safeMultiplier} Reverse Quest`
+      : targetMode === 'add' ? `➕ Addition Lv ${safeMultiplier} (${info.title})`
+      : targetMode === 'sub' ? `➖ Subtraction Lv ${safeMultiplier} (${info.title})`
+      : `×${safeMultiplier}`;
     if (!options.silentToast) {
       UI.showToast(resume
         ? `▶️ Welcome back to ${biomeLabel} (${modeTag}) — Stage ${gameState.mission.stageIndex + 1}/5 resumed!`
@@ -124,16 +139,20 @@
     if (Audio.battleStart) Audio.battleStart();
     else Audio.skillOpen();
     const mult = gameState.mission.multiplier;
-    const isDivide = gameState.mission.questMode === 'divide';
-    const isGoldenWanted = !!(monster.isGoldenWanted && monster.wantedFact && MathEngine.generateFactProblem);
+    const qMode = gameState.mission.questMode || 'multiply';
+    const isDivide = qMode === 'divide';
+    const isAddSub = qMode === 'add' || qMode === 'sub';
+    const isGoldenWanted = !isAddSub && !!(monster.isGoldenWanted && monster.wantedFact && MathEngine.generateFactProblem);
     const problemKey = isGoldenWanted
       ? `wanted:${monster.wantedFact.key}`
-      : `${isDivide ? 'div' : 'mul'}:${mult}:${monster.isBoss ? monster.bossPhase : 0}`;
+      : `${qMode}:${mult}:${monster.isBoss ? monster.bossPhase : 0}`;
     const problem =
       monster.pausedProblem && monster.pausedProblemKey === problemKey
         ? monster.pausedProblem
         : isGoldenWanted
         ? MathEngine.generateFactProblem(monster.wantedFact.a, monster.wantedFact.b)
+        : isAddSub && MathEngine.generateAddSubProblem
+        ? MathEngine.generateAddSubProblem(qMode, mult)
         : isDivide && MathEngine.generateDivisionProblem
         ? MathEngine.generateDivisionProblem(mult)
         : MathEngine.generateSessionProblem(mult);
@@ -142,6 +161,10 @@
     const isBossP3 = monster.isBoss && monster.bossPhase >= 3;
     const stepText = isGoldenWanted
       ? '⭐ Golden Wanted Critter! Defeat for 2× Coins & Lucky Card Boost!'
+      : isAddSub
+      ? qMode === 'add'
+        ? '➕ Addition Quest: Count together to charge a 1–3 Hit Star Finisher!'
+        : '➖ Subtraction Quest: Take away gently to charge a 1–3 Hit Star Finisher!'
       : isDivide
       ? `Reverse Quest: Think what × ${mult} makes ${problem.a}!`
       : isBossP1

@@ -461,7 +461,7 @@
         <div class="sessions-header">
           <div>
             <h2 class="sessions-title">🗺️ World Maps &amp; Math Tables</h2>
-            <p class="sessions-subtitle">Step 1: Pick a World Map (1–5) · Step 2: Pick a Math Table (×1–×10 or ÷ Reverse)!</p>
+            <p class="sessions-subtitle">Step 1: Pick a World Map (1–5) · Step 2: Pick a Math Quest (×, ÷, + or −)!</p>
           </div>
           <label class="unlock-all-pill">
             <input type="checkbox" id="unlockAllToggle" />
@@ -469,6 +469,11 @@
           </label>
         </div>
         <div id="biomeSelectorRow" class="biome-selector-row" aria-label="Choose World Biome"></div>
+        <div id="sessionsModeTabs" class="sessions-mode-tabs" role="tablist" aria-label="Choose Math Mode">
+          <button type="button" class="sessions-mode-tab active" data-quest-tab="muldiv" role="tab" aria-selected="true">✖️ Multiply &amp; Divide (× / ÷)</button>
+          <button type="button" class="sessions-mode-tab" data-quest-tab="add" role="tab" aria-selected="false">➕ Addition (+)</button>
+          <button type="button" class="sessions-mode-tab" data-quest-tab="sub" role="tab" aria-selected="false">➖ Subtraction (−)</button>
+        </div>
         <div id="sessionsGrid" class="sessions-grid"></div>
       </div>
     </div>
@@ -1002,6 +1007,7 @@
           <div class="parent-section">
             <h3 class="settings-heading">⭐ Per-Table Stars &amp; Accuracy (×1–×10)</h3>
             <div id="parentTablesGrid" class="parent-tables-grid"></div>
+            <div id="parentAddSubRow" class="parent-addsub-row"></div>
           </div>
 
           <div class="parent-section parent-pin-change">

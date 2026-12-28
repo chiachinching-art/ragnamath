@@ -4746,7 +4746,7 @@ body {
   display: flex;
   align-items: center;
   gap: 6px;
-  z-index: 24;
+  z-index: 34;
   pointer-events: auto;
 }
 .emote-toggle-btn {
@@ -4770,14 +4770,18 @@ body {
   background: linear-gradient(180deg, #ffe787 0%, #e59e24 100%);
 }
 .emote-tray {
+  position: absolute;
+  left: 0;
+  bottom: calc(100% + 7px);
   display: flex;
   align-items: center;
   gap: 5px;
   padding: 4px 7px;
   border-radius: 999px;
-  background: rgba(66, 34, 12, 0.88);
+  background: rgba(66, 34, 12, 0.92);
   border: 2.5px solid #ffd87a;
-  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.32);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.34);
+  white-space: nowrap;
 }
 .emote-pick-btn {
   width: 34px;
@@ -5006,4 +5010,47 @@ body {
     width: 44px;
     height: 44px;
   }
+}
+
+/* Milestone 3 — Addition & Subtraction Quest Mode Tabs + Parent Summary */
+.sessions-mode-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 4px 0 8px;
+}
+.sessions-mode-tab {
+  flex: 1 1 140px;
+  padding: 6px 10px;
+  border-radius: 999px;
+  border: 2.5px solid rgba(76, 43, 26, 0.35);
+  background: rgba(255, 249, 232, 0.88);
+  color: #54280b;
+  font-family: var(--font-display);
+  font-size: 12px;
+  font-weight: 900;
+  cursor: pointer;
+  transition: transform 0.1s ease, background 0.12s ease;
+}
+.sessions-mode-tab.active {
+  border-color: #21963a;
+  background: linear-gradient(180deg, #e7ffea 0%, #c1f5ca 100%);
+  color: #164f22;
+  box-shadow: 0 2px 0 rgba(33, 150, 58, 0.3);
+}
+.parent-addsub-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+.parent-addsub-pill {
+  flex: 1 1 200px;
+  padding: 7px 11px;
+  border-radius: 12px;
+  background: rgba(255, 250, 236, 0.9);
+  border: 2px solid #d4a65a;
+  color: #4f2208;
+  font-size: 12px;
+  font-weight: 700;
 }

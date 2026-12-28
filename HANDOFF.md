@@ -1,8 +1,8 @@
 # Handoff — Starlight Meadows (`main`)
 
-Current Branch: `main` (Phases 2–5 + Audit Hardening + Playtest UX Polish + Live-Verified Bug Fixes merged & verified)
+Current Branch: `feat/charm-5heroes-plusminus` (branched off `main` `6801c81` — Milestones 1–3 complete & verified)
 Live Public URL: `https://chiachinching-art.github.io/ragnamath/` (GitHub repo set to Public + GitHub Pages deployed from `main`)
-Tests: `44 passed, 0 failed` (`node tests/verify_v2_logic.js`), `30 screenshots captured, 0 issue(s)` (`node tests/visual_smoke.js`), `0` console/network errors on desktop (`1280×720`) & mobile landscape (`844×390`).
+Tests: `48 passed, 0 failed` (`node tests/verify_v2_logic.js`), `30 screenshots captured, 0 issue(s)` (`node tests/visual_smoke.js`), `0` console/network/overlap errors on desktop (`1280×720`) & mobile landscape (`844×390`).
 
 ## Completed & Merged on `main`
 - **Phase 2 — Core Progression & Retention:**
@@ -200,3 +200,18 @@ Validated and fixed all 8 P1–P3 bugs reported from live testing `6091a23` (lan
   - **Rendering & Balance Guards:** Kept `drawWalkingHeroSprite` leg-slicing exclusively on `hero_swordsman` (smooth bob/tilt walking for the 4 new classes), skipped `drawSwordOverlay` on non-Knight classes while keeping gear stats/hats/capes/wings/pet auras working, and verified none of the 5 classes skips the 1–3 tap math cadence.
 - **Interactive Map Toys for Maps 3–5 (`js/biomes.js`, `js/world.js`, `js/entities.js`, `js/audio.js`):** Added walkable canvas-rendered toys for **Mushroom Forest** (springy spore bounce pads with puff particles & playful hop), **Crystal Cave** (musical crystal chimes playing pentatonic notes + shimmer), and **Dragon Castle** (hallway braziers/torches that ignite with animated warm flames & rising embers on run-by).
 - **Verification:** `node --check` clean on all modified JS files + `sw.js`; `node tests/verify_v2_logic.js`: `47 passed, 0 failed` (including Asset & PWA budget guard + Milestone 2 regression suite).
+
+## Milestone 3 — Gentle Addition & Subtraction Mode (`+` / `−`) & Final Verification (`feat/charm-5heroes-plusminus`)
+- **Quest Mode Expansion (`js/mathEngine.js`, `js/missions.js`, `js/entities.js`, `js/storage.js`, `js/ui.js`, `js/main.js`, `js/parentReport.js`, `index.html`, `css/style.css`):**
+  - Added optional **Addition (`+`)** and **Subtraction (`−`)** quest modes alongside `×` and `÷` via a compact 3-tab switcher (`#sessionsModeTabs`) in World Maps & Math Tables (`#sessionsModal`).
+  - Added 10 gentle scaling levels (`ADDSUB_LEVELS`: Lv 1 `Within 10`, Lv 2 `Within 12`, Lv 3 `Within 15`, Lv 4 `Within 20`, Lv 5 `Within 30`, Lv 6 `Within 40`, Lv 7 `Within 50`, Lv 8 `Within 70`, Lv 9 `Within 90`, Lv 10 `Within 100`) with strictly non-negative subtraction (`a >= b`, `answer >= 0`), 4 unique non-negative choices, and 2-step scaffolded visual hints (Ten-Frame dots `<= 20` & Number-Line tens/ones jumps `> 20` with non-spoiling `scaffoldFooter`).
+  - Reused all 5 biomes, 6-signpost clue hunts, 1–3 tap HIT cadence (including edge cases `0` and `1`), Victory Next/Replay mode preservation, and resume persistence (`resume.zones[].number` + `math.addSubProgress`).
+  - Preserved all existing `×` and `÷` mastery stars, biome unlocks, and Parent Report `×1–×10` tables intact, while cleanly displaying `+` and `−` star/level progress (`#parentAddSubRow`).
+- **HUD Polish & PWA Cache Bump (`css/style.css`, `js/ui.js`, `sw.js`):**
+  - Anchored the toggleable 5-emote bar (`#emoteTray`) cleanly above `#emoteToggleBtn` (`z-index: 34`) so all 5 emotes stay unobstructed even while the Guided Tutorial banner is visible at `844×390`, and formatted `+`/`−` Mission Plaque titles concisely (`+≤10` / `−≤10`) with zero truncation.
+  - Bumped `sw.js` `CACHE_NAME` to `starlight-meadows-v20` (initial `CORE_PRECACHE` shell remains `< 2 MB`).
+- **Final Verification:**
+  - `node --check`: clean across all modified JS files + `sw.js` + `tests/verify_v2_logic.js` + `tests/visual_smoke.js`.
+  - `node tests/verify_v2_logic.js`: `48 passed, 0 failed` (covering `v6 → v7` 3-profile migration, Lucky Monster Card perks, RO emotes, Pet Bonding, Golden Wanted critter, Starfall Surprise, all 5 Hero Classes, WebP/PWA budget guard, Maps 3–5 toys, and 800+ randomized `+`/`−` non-negative generation/hint/Parent Report assertions).
+  - `node tests/visual_smoke.js`: `30 screenshots captured, 0 issue(s)` at both Desktop (`1280×720`) and Mobile Landscape (`844×390`), plus live headless Chrome inspection of Silk Ranger in-world + crowned Sparky + popped-up RO emote bar + Hero Profile 5-class picker + Lucky Card badge + Addition selector (`0` overlaps).
+- **Next Steps:** Review branch `feat/charm-5heroes-plusminus` (3 clean milestone commits off `main`) and open a PR / merge to `main` when ready.

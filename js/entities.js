@@ -276,7 +276,12 @@ window.StarlightEntities = (function () {
         if (Number.isFinite(saved.y)) z.y = saved.y;
         if (Number.isFinite(saved.radius)) z.radius = saved.radius;
         z.factor = saved.factor;
-        z.number = mission.questMode === 'divide' ? saved.factor : mission.multiplier * saved.factor;
+        z.number =
+          saved.number != null
+            ? saved.number
+            : mission.questMode === 'divide' || mission.questMode === 'add' || mission.questMode === 'sub'
+            ? saved.factor
+            : mission.multiplier * saved.factor;
         z.state = saved.state;
       });
       mission.stageIndex = Math.max(0, Math.min(4, resume.stageIndex || 0));
@@ -296,9 +301,12 @@ window.StarlightEntities = (function () {
         if (nextZone) {
           nextZone.state = 'locked';
           mission.targetZoneId = nextZone.id;
-          mission.activeClue = mission.questMode === 'divide' && MathEngine.generateDivisionProblem
-            ? MathEngine.generateDivisionProblem(mission.multiplier, nextZone.factor)
-            : MathEngine.generateSessionProblem(mission.multiplier, nextZone.factor);
+          mission.activeClue =
+            (mission.questMode === 'add' || mission.questMode === 'sub') && MathEngine.generateAddSubProblem
+              ? MathEngine.generateAddSubProblem(mission.questMode, mission.multiplier, nextZone.number)
+              : mission.questMode === 'divide' && MathEngine.generateDivisionProblem
+              ? MathEngine.generateDivisionProblem(mission.multiplier, nextZone.factor)
+              : MathEngine.generateSessionProblem(mission.multiplier, nextZone.factor);
         } else {
           mission.phase = 'battle';
         }
@@ -486,7 +494,7 @@ window.StarlightEntities = (function () {
       questMode: mission.questMode,
       stageIndex: mission.stageIndex,
       phase: mission.phase === 'clue' ? 'clue' : 'battle',
-      zones: mission.zones.map((z) => ({ id: z.id, stageIndex: z.stageIndex, name: z.name, x: z.x, y: z.y, radius: z.radius, factor: z.factor, state: z.state })),
+      zones: mission.zones.map((z) => ({ id: z.id, stageIndex: z.stageIndex, name: z.name, x: z.x, y: z.y, radius: z.radius, factor: z.factor, number: z.number, state: z.state })),
       heroX: state.hero.x,
       heroY: state.hero.y,
       heroHp: Math.round(state.hero.hp),
@@ -992,15 +1000,35 @@ window.StarlightEntities = (function () {
   function chargeMonsterEncounter(state, monster, problem, opts = {}) {
     if (!monster || !monster.alive || !problem) return null;
     const h = state.hero;
-    const isDivide = problem.op === '÷' || (state.mission && state.mission.questMode === 'divide');
-    let step = isDivide ? 1 : Math.max(1, state.mission ? state.mission.multiplier : 1);
-    if (!isDivide && problem.answer % step !== 0 && Number(problem.a) > 0 && problem.answer % Number(problem.a) === 0) {
+    const isAddSub = problem.op === '+' || problem.op === '−' || (state.mission && (state.mission.questMode === 'add' || state.mission.questMode === 'sub'));
+    const isDivide = !isAddSub && (problem.op === '÷' || (state.mission && state.mission.questMode === 'divide'));
+    let step = isDivide || isAddSub ? 1 : Math.max(1, state.mission ? state.mission.multiplier : 1);
+    if (!isDivide && !isAddSub && problem.answer % step !== 0 && Number(problem.a) > 0 && problem.answer % Number(problem.a) === 0) {
       step = Number(problem.a);
     }
-    const totalGroups = isDivide
-      ? Math.max(1, Math.round(problem.answer))
-      : Math.max(1, Math.round(problem.answer / step));
-    const milestones = buildHitMilestones(step, totalGroups, problem.answer);
+    let milestones;
+    let totalGroups;
+    if (isAddSub) {
+      const ans = Math.max(0, Math.round(Number(problem.answer) || 0));
+      if (ans <= 1) {
+        milestones = [ans];
+        totalGroups = 1;
+      } else if (ans <= 3) {
+        milestones = [];
+        for (let i = 1; i <= ans; i++) milestones.push(i);
+        totalGroups = ans;
+      } else {
+        const m1 = Math.max(1, Math.floor(ans / 3));
+        const m2 = Math.max(m1 + 1, Math.floor((ans * 2) / 3));
+        milestones = [m1, m2, ans];
+        totalGroups = 3;
+      }
+    } else {
+      totalGroups = isDivide
+        ? Math.max(1, Math.round(problem.answer))
+        : Math.max(1, Math.round(problem.answer / step));
+      milestones = buildHitMilestones(step, totalGroups, problem.answer);
+    }
     const totalTaps = milestones.length;
 
     // Clear any prior charge

@@ -16,6 +16,7 @@ window.StarlightUI = (function () {
   let activeMath = null;
   let activeSpellTab = 'quick';
   let activeAlbumFilter = 'all';
+  let activeSessionsTab = 'muldiv';
   let activeShopGroup = 'gear';
   let activeShopCategory = 'all';
   const SHOP_GROUPS = {
@@ -293,6 +294,7 @@ window.StarlightUI = (function () {
       sessionsModal: document.getElementById('sessionsModal'),
       closeSessionsBtn: document.getElementById('closeSessionsBtn'),
       unlockAllToggle: document.getElementById('unlockAllToggle'),
+      sessionsModeTabs: document.getElementById('sessionsModeTabs'),
       sessionsGrid: document.getElementById('sessionsGrid'),
 
       cardDropModal: document.getElementById('cardDropModal'),
@@ -424,6 +426,7 @@ window.StarlightUI = (function () {
       parentKpiGrid: document.getElementById('parentKpiGrid'),
       parentWeakFactsList: document.getElementById('parentWeakFactsList'),
       parentTablesGrid: document.getElementById('parentTablesGrid'),
+      parentAddSubRow: document.getElementById('parentAddSubRow'),
       parentNewPinInput: document.getElementById('parentNewPinInput'),
       parentSavePinBtn: document.getElementById('parentSavePinBtn'),
       parentPinSaveStatus: document.getElementById('parentPinSaveStatus'),
@@ -940,9 +943,11 @@ window.StarlightUI = (function () {
     }
   }
 
-  /* ---------- 10-Session Multiplier Selector Modal ---------- */
+  /* ---------- 10-Session Multiplier / Add-Sub Selector Modal ---------- */
   function openSessionsModal() {
     closeAllOverlays();
+    const curMode = MathEngine.getQuestMode ? MathEngine.getQuestMode() : 'multiply';
+    activeSessionsTab = curMode === 'add' ? 'add' : curMode === 'sub' ? 'sub' : 'muldiv';
     renderSessionsGrid();
     els.sessionsModal.classList.remove('hidden');
     Audio.hintChime();
@@ -993,11 +998,52 @@ window.StarlightUI = (function () {
       });
     }
 
+    if (els.sessionsModeTabs) {
+      els.sessionsModeTabs.querySelectorAll('.sessions-mode-tab').forEach((tabBtn) => {
+        const isOn = tabBtn.dataset.questTab === activeSessionsTab;
+        tabBtn.classList.toggle('active', isOn);
+        tabBtn.setAttribute('aria-selected', isOn ? 'true' : 'false');
+      });
+    }
+
     els.sessionsGrid.innerHTML = '';
+
+    if ((activeSessionsTab === 'add' || activeSessionsTab === 'sub') && MathEngine.ADDSUB_LEVELS) {
+      const modeKey = activeSessionsTab;
+      const sym = modeKey === 'add' ? '+' : '−';
+      const asProg = MathEngine.getAddSubProgress ? MathEngine.getAddSubProgress(modeKey) : { unlockedMax: 1, starsBySession: {} };
+      MathEngine.ADDSUB_LEVELS.forEach((lv) => {
+        const unlocked = MathEngine.isAddSubLevelUnlocked ? MathEngine.isAddSubLevelUnlocked(modeKey, lv.level) : true;
+        const isActive = prog.activeSession === lv.level && prog.questMode === modeKey;
+        const earned = (asProg.starsBySession && asProg.starsBySession[lv.level]) || 0;
+        let starsHtml = '';
+        for (let s = 1; s <= 3; s++) starsHtml += `<span class="${s <= earned ? 'star-on' : ''}">★</span>`;
+        const card = document.createElement('div');
+        card.className = `session-card${isActive ? ' active' : ''}${unlocked ? '' : ' locked'}`;
+        card.innerHTML = `
+          <button type="button" class="session-main-btn" data-addsub-mode="${modeKey}" data-addsub-level="${lv.level}" ${unlocked ? '' : 'disabled'}>
+            <span style="font-size:24px">${unlocked ? lv.icon : '🔒'}</span>
+            <span class="session-card-mult">${sym} Lv ${lv.level}</span>
+            <span class="session-card-name">${lv.title}</span>
+            <span class="session-card-stars">${starsHtml}</span>
+            <span class="session-card-tag">${isActive ? `PLAYING ${sym}` : unlocked ? `PLAY ${sym} ▶` : `Clear ${sym} Lv ${lv.level - 1}`}</span>
+          </button>
+        `;
+        const mainBtn = card.querySelector('.session-main-btn');
+        if (unlocked && mainBtn) {
+          mainBtn.addEventListener('click', () => {
+            closeSessionsModal();
+            if (onSwitchSessionCb) onSwitchSessionCb(lv.level, null, modeKey);
+          });
+        }
+        els.sessionsGrid.appendChild(card);
+      });
+      return;
+    }
 
     MathEngine.SESSIONS.forEach((sess) => {
       const unlocked = MathEngine.isSessionUnlocked(sess.multiplier);
-      const isActive = prog.activeSession === sess.multiplier && prog.questMode !== 'divide';
+      const isActive = prog.activeSession === sess.multiplier && prog.questMode === 'multiply';
       const isDivActive = prog.activeSession === sess.multiplier && prog.questMode === 'divide';
       const divUnlocked = MathEngine.isDivisionUnlocked && MathEngine.isDivisionUnlocked(sess.multiplier);
       const earned = prog.starsBySession[sess.multiplier] || 0;
@@ -1272,22 +1318,38 @@ window.StarlightUI = (function () {
       lastVictory = null;
     }
     const comp = victoryRes.completion;
+    const questMode = (gs && gs.mission && gs.mission.questMode) || comp.questMode || 'multiply';
+    const isAddSub = questMode === 'add' || questMode === 'sub';
+    const modeLabel =
+      questMode === 'divide' ? `÷${comp.multiplier}`
+      : questMode === 'add' ? `+ Lv ${comp.multiplier}`
+      : questMode === 'sub' ? `− Lv ${comp.multiplier}`
+      : `×${comp.multiplier}`;
+    const nextModeLabel =
+      questMode === 'divide' ? `÷${Math.min(10, comp.multiplier + 1)}`
+      : questMode === 'add' ? `+ Lv ${Math.min(10, comp.multiplier + 1)}`
+      : questMode === 'sub' ? `− Lv ${Math.min(10, comp.multiplier + 1)}`
+      : `×${Math.min(10, comp.multiplier + 1)}`;
     const curBiome =
       (gs && gs.biome) ||
       (window.StarlightBiomes && window.StarlightBiomes.getBiome(gs && gs.biomeId)) ||
       { id: 'windmill_meadow', icon: '🌻', name: 'Windmill Meadow' };
-    const nextDest = MathEngine.getRecommendedNextDestination
+    const nextDest = isAddSub
+      ? { multiplier: Math.min(10, comp.multiplier + 1), biomeId: curBiome.id, biomeName: curBiome.name, biomeIcon: curBiome.icon, isNewMap: false }
+      : MathEngine.getRecommendedNextDestination
       ? MathEngine.getRecommendedNextDestination(comp.multiplier, curBiome.id)
       : { multiplier: Math.min(10, comp.multiplier + 1), biomeId: curBiome.id, biomeName: curBiome.name, biomeIcon: curBiome.icon, isNewMap: false };
     const starsStr = '★'.repeat(comp.starsEarned) + '☆'.repeat(3 - comp.starsEarned);
 
     els.victoryStars.textContent = starsStr;
-    els.victoryTitle.textContent = `${curBiome.icon} ${curBiome.name} (×${comp.multiplier}) Cleared!`;
+    els.victoryTitle.textContent = `${curBiome.icon} ${curBiome.name} (${modeLabel}) Cleared!`;
     els.victorySubtitle.textContent =
       comp.multiplier < 10
         ? nextDest.isNewMap
-          ? `Awesome! You conquered ${curBiome.name} and unlocked ${nextDest.biomeIcon} ${nextDest.biomeName} (×${nextDest.multiplier})!`
-          : `Awesome! You mastered ×${comp.multiplier} — ready for ×${nextDest.multiplier} in ${nextDest.biomeIcon} ${nextDest.biomeName}!`
+          ? `Awesome! You conquered ${curBiome.name} and unlocked ${nextDest.biomeIcon} ${nextDest.biomeName} (${nextModeLabel})!`
+          : `Awesome! You mastered ${modeLabel} — ready for ${nextModeLabel} in ${nextDest.biomeIcon} ${nextDest.biomeName}!`
+        : isAddSub
+        ? `Legendary! You conquered all 10 ${questMode === 'add' ? 'Addition' : 'Subtraction'} levels!`
         : 'Legendary! You conquered every single Math Table from ×1 to ×10!';
 
     els.victoryFactsList.innerHTML = '';
@@ -1315,15 +1377,17 @@ window.StarlightUI = (function () {
     if (comp.multiplier < 10) {
       els.victoryNextBtn.classList.remove('hidden');
       els.victoryNextBtn.textContent = nextDest.isNewMap
-        ? `NEXT MAP: ${nextDest.biomeIcon} ${nextDest.biomeName} (×${nextDest.multiplier}) ▶`
-        : `NEXT QUEST: ×${nextDest.multiplier} in ${nextDest.biomeIcon} ${nextDest.biomeName} ▶`;
+        ? `NEXT MAP: ${nextDest.biomeIcon} ${nextDest.biomeName} (${nextModeLabel}) ▶`
+        : `NEXT QUEST: ${nextModeLabel} in ${nextDest.biomeIcon} ${nextDest.biomeName} ▶`;
       els.victoryNextBtn.dataset.nextMult = String(nextDest.multiplier);
       els.victoryNextBtn.dataset.nextBiome = nextDest.biomeId || '';
+      els.victoryNextBtn.dataset.nextMode = questMode;
     } else {
       els.victoryNextBtn.classList.add('hidden');
     }
     els.victoryReplayBtn.dataset.replayMult = String(comp.multiplier);
     els.victoryReplayBtn.dataset.replayBiome = curBiome.id;
+    els.victoryReplayBtn.dataset.replayMode = questMode;
     els.victoryModal.classList.remove('hidden');
   }
 
@@ -2836,6 +2900,15 @@ window.StarlightUI = (function () {
         })
         .join('');
     }
+
+    if (els.parentAddSubRow && rep.addSub) {
+      const addInfo = rep.addSub.add || { stars: 0, maxStars: 30, completedLevels: 0 };
+      const subInfo = rep.addSub.sub || { stars: 0, maxStars: 30, completedLevels: 0 };
+      els.parentAddSubRow.innerHTML = `
+        <div class="parent-addsub-pill"><strong>➕ Addition (+):</strong> ★ ${addInfo.stars}/${addInfo.maxStars} · ${addInfo.completedLevels}/10 levels cleared</div>
+        <div class="parent-addsub-pill"><strong>➖ Subtraction (−):</strong> ★ ${subInfo.stars}/${subInfo.maxStars} · ${subInfo.completedLevels}/10 levels cleared</div>
+      `;
+    }
   }
 
   /* ---------- Printable Achievement Certificate Modal ---------- */
@@ -2951,7 +3024,8 @@ window.StarlightUI = (function () {
     const biome = window.StarlightBiomes && window.StarlightBiomes.getBiome
       ? window.StarlightBiomes.getBiome(biomeId) : null;
     const multiplier = (save.resume && save.resume.multiplier) || sessions.activeSession || 1;
-    const mode = ((save.resume && save.resume.questMode) || sessions.questMode) === 'divide' ? '÷' : '×';
+    const rawMode = (save.resume && save.resume.questMode) || sessions.questMode || 'multiply';
+    const mode = rawMode === 'divide' ? '÷' : rawMode === 'add' ? '+Lv' : rawMode === 'sub' ? '−Lv' : '×';
     const stage = save.resume ? ` · Stage ${Math.min(5, (save.resume.stageIndex || 0) + 1)}/5` : '';
     const progress = Store.hasProgress ? Store.hasProgress(save) : !!active.hasProgress;
     const name = escapeStartText((save.hero && save.hero.name) || active.name || 'Star Knight');
@@ -3399,7 +3473,11 @@ window.StarlightUI = (function () {
       const label = `${av} ${nm}`;
       if (els.hudProfileBtn.textContent !== label) els.hudProfileBtn.textContent = label;
     }
-    const modeSym = mission.questMode === 'divide' ? '÷' : '×';
+    const modeSym =
+      mission.questMode === 'divide' ? '÷'
+      : mission.questMode === 'add' ? '+Lv'
+      : mission.questMode === 'sub' ? '−Lv'
+      : '×';
     const activeBiome = state.biome || (World.getBiome ? World.getBiome() : null);
     const shortMap = activeBiome ? `${activeBiome.icon} ${activeBiome.shortLabel || activeBiome.name}` : 'Map';
     els.hudSessionPill.textContent = `${shortMap} · ${modeSym}${mission.multiplier} ▾`;
@@ -3514,6 +3592,11 @@ window.StarlightUI = (function () {
     if (mission.questMode === 'divide') {
       const bLabel = activeBiome ? `${activeBiome.icon} ${activeBiome.name}` : '🔄';
       els.missionSessionTitle.textContent = `${bLabel} · ÷${mission.multiplier} Reverse`;
+    } else if (mission.questMode === 'add' || mission.questMode === 'sub') {
+      const bLabel = activeBiome ? `${activeBiome.icon} ${activeBiome.name}` : '🌟';
+      const opTag = mission.questMode === 'add' ? '+' : '−';
+      const maxCap = mission.sessionInfo && mission.sessionInfo.maxSum ? mission.sessionInfo.maxSum : 10;
+      els.missionSessionTitle.textContent = `${bLabel} · ${opTag}≤${maxCap}`;
     } else if (activeBiome) {
       els.missionSessionTitle.textContent = `${activeBiome.icon} ${activeBiome.name} · ×${mission.multiplier}`;
     } else {
@@ -4349,21 +4432,32 @@ window.StarlightUI = (function () {
     if (els.cardDropAlbumBtn) {
       els.cardDropAlbumBtn.addEventListener('click', () => closeCardDropModal(true));
     }
+    if (els.sessionsModeTabs) {
+      els.sessionsModeTabs.querySelectorAll('.sessions-mode-tab').forEach((tabBtn) => {
+        tabBtn.addEventListener('click', () => {
+          activeSessionsTab = tabBtn.dataset.questTab || 'muldiv';
+          renderSessionsGrid();
+          Audio.hintChime();
+        });
+      });
+    }
     els.victoryNextBtn.addEventListener('click', () => {
       const nextM = Number(els.victoryNextBtn.dataset.nextMult || 2);
       const nextBiome = els.victoryNextBtn.dataset.nextBiome || null;
+      const nextMode = els.victoryNextBtn.dataset.nextMode || 'multiply';
       closeVictoryModal();
       lastVictory = null;
       returnToVictoryAfter = null;
-      if (onSwitchSessionCb) onSwitchSessionCb(nextM, nextBiome, 'multiply');
+      if (onSwitchSessionCb) onSwitchSessionCb(nextM, nextBiome, nextMode);
     });
     els.victoryReplayBtn.addEventListener('click', () => {
       const replayM = Number(els.victoryReplayBtn.dataset.replayMult || 1);
       const replayBiome = els.victoryReplayBtn.dataset.replayBiome || null;
+      const replayMode = els.victoryReplayBtn.dataset.replayMode || 'multiply';
       closeVictoryModal();
       lastVictory = null;
       returnToVictoryAfter = null;
-      if (onSwitchSessionCb) onSwitchSessionCb(replayM, replayBiome, 'multiply');
+      if (onSwitchSessionCb) onSwitchSessionCb(replayM, replayBiome, replayMode);
     });
     els.victoryMapBtn.addEventListener('click', () => {
       closeVictoryModal();

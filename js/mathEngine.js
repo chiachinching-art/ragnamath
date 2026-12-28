@@ -42,12 +42,31 @@ window.StarlightMath = (function () {
     { id: 'addsub', tab: 'master', icon: '➕', title: '+ / − Meadow Mix', trick: 'Make 10 or jump on the line!', example: '8 + 7 = 8 + 2 + 5 = 15', factor: null },
   ];
 
+  const ADDSUB_LEVELS = [
+    { level: 1, maxSum: 10, icon: '🌱', title: 'Within 10', subtitle: 'Cozy counting up to 10!' },
+    { level: 2, maxSum: 12, icon: '🌼', title: 'Within 12', subtitle: 'Gentle sums up to 12!' },
+    { level: 3, maxSum: 15, icon: '🍎', title: 'Within 15', subtitle: 'Build 10 and count on to 15!' },
+    { level: 4, maxSum: 20, icon: '⭐', title: 'Within 20', subtitle: 'Double ten-frame adventures!' },
+    { level: 5, maxSum: 30, icon: '🎈', title: 'Within 30', subtitle: 'Jump by tens up to 30!' },
+    { level: 6, maxSum: 40, icon: '🌈', title: 'Within 40', subtitle: 'Tens and ones up to 40!' },
+    { level: 7, maxSum: 50, icon: '🦊', title: 'Within 50', subtitle: 'Halfway to 100!' },
+    { level: 8, maxSum: 70, icon: '🦉', title: 'Within 70', subtitle: 'Big number-line hops up to 70!' },
+    { level: 9, maxSum: 90, icon: '🐉', title: 'Within 90', subtitle: 'Almost 100 — super jumps!' },
+    { level: 10, maxSum: 100, icon: '👑', title: 'Within 100', subtitle: 'Grand Master within 100!' },
+  ];
+
+  const VALID_QUEST_MODES = ['multiply', 'divide', 'add', 'sub'];
+
   const LEITNER_INTERVALS = [1, 2, 4, 8, 16];
 
   let mastery = {};
   let factStats = {};
   let totalAnswered = 0;
   let lastServedFactKey = null;
+  let addSubProgress = {
+    add: { unlockedMax: 1, starsBySession: {} },
+    sub: { unlockedMax: 1, starsBySession: {} },
+  };
   let sessionProgress = {
     activeSession: 1,
     activeBiome: 'windmill_meadow',
@@ -82,11 +101,22 @@ window.StarlightMath = (function () {
         });
       }
       totalAnswered = Number(savedMath.totalAnswered) || 0;
+      const savedAddSub = savedMath.addSubProgress || {};
+      addSubProgress = {
+        add: {
+          unlockedMax: clampSession((savedAddSub.add && savedAddSub.add.unlockedMax) || 1),
+          starsBySession: Object.assign({}, (savedAddSub.add && savedAddSub.add.starsBySession) || {}),
+        },
+        sub: {
+          unlockedMax: clampSession((savedAddSub.sub && savedAddSub.sub.unlockedMax) || 1),
+          starsBySession: Object.assign({}, (savedAddSub.sub && savedAddSub.sub.starsBySession) || {}),
+        },
+      };
       const s = savedMath.sessions || {};
       sessionProgress = {
         activeSession: clampSession(s.activeSession || 1),
         activeBiome: typeof s.activeBiome === 'string' && s.activeBiome ? s.activeBiome : 'windmill_meadow',
-        questMode: s.questMode === 'divide' ? 'divide' : 'multiply',
+        questMode: VALID_QUEST_MODES.includes(s.questMode) ? s.questMode : 'multiply',
         unlockedMax: clampSession(s.unlockedMax || 1),
         unlockAll: !!s.unlockAll,
         starsBySession: Object.assign({}, s.starsBySession || {}),
@@ -100,6 +130,10 @@ window.StarlightMath = (function () {
       }
       factStats = {};
       totalAnswered = 0;
+      addSubProgress = {
+        add: { unlockedMax: 1, starsBySession: {} },
+        sub: { unlockedMax: 1, starsBySession: {} },
+      };
       sessionProgress = {
         activeSession: 1,
         activeBiome: 'windmill_meadow',
@@ -134,7 +168,7 @@ window.StarlightMath = (function () {
   function saveState() {
     const store = getStorage();
     if (store) {
-      store.updateMath({ mastery, factStats, totalAnswered, sessions: sessionProgress });
+      store.updateMath({ mastery, factStats, totalAnswered, addSubProgress, sessions: sessionProgress });
       return;
     }
     try {
@@ -304,6 +338,52 @@ window.StarlightMath = (function () {
     };
   }
 
+  function getAddSubLevelInfo(level) {
+    const lv = clampSession(level);
+    return ADDSUB_LEVELS[lv - 1] || ADDSUB_LEVELS[0];
+  }
+
+  function getAddSubProgress(mode) {
+    const key = mode === 'sub' ? 'sub' : 'add';
+    const cur = addSubProgress[key] || { unlockedMax: 1, starsBySession: {} };
+    return {
+      mode: key,
+      unlockedMax: clampSession(cur.unlockedMax || 1),
+      starsBySession: Object.assign({}, cur.starsBySession || {}),
+    };
+  }
+
+  function isAddSubLevelUnlocked(mode, level) {
+    if (sessionProgress.unlockAll) return true;
+    const prog = getAddSubProgress(mode);
+    return clampSession(level) <= prog.unlockedMax;
+  }
+
+  function completeAddSubSession(mode, level, retries) {
+    const key = mode === 'sub' ? 'sub' : 'add';
+    const lv = clampSession(level);
+    const starsEarned = retries <= 1 ? 3 : retries <= 3 ? 2 : 1;
+    if (!addSubProgress[key]) addSubProgress[key] = { unlockedMax: 1, starsBySession: {} };
+    const prev = addSubProgress[key].starsBySession[lv] || 0;
+    const bestStars = Math.max(prev, starsEarned);
+    addSubProgress[key].starsBySession[lv] = bestStars;
+    addSubProgress[key].unlockedMax = Math.max(addSubProgress[key].unlockedMax || 1, Math.min(10, lv + 1));
+    boostPracticeMastery('addsub', 6);
+    saveState();
+    const petEvolution = getPetEvolution();
+    return {
+      multiplier: lv,
+      questMode: key,
+      starsEarned,
+      bestStars,
+      unlockedMax: addSubProgress[key].unlockedMax,
+      totalStars: petEvolution.totalStars,
+      petEvolution,
+      petEvolved: false,
+      previousPetTitle: petEvolution.title,
+    };
+  }
+
   function resetMastery() {
     mastery = {};
     factStats = {};
@@ -389,12 +469,20 @@ window.StarlightMath = (function () {
           b,
           op,
           answer,
+          scaffoldFooter:
+            op === '+'
+              ? `Count all ${a} blue dots and ${b} orange dots together!`
+              : `Start with ${a} dots, cross out ${b}, and count how many stay!`,
           footer: op === '+' ? `${a} + ${b} = ${answer}` : `${a} − ${b} = ${answer}`,
         };
       }
       const tens = Math.floor(b / 10) * 10;
       const ones = b % 10;
       const mid = op === '+' ? a + tens : a - tens;
+      const stepHint =
+        tens > 0 && ones > 0
+          ? `Start at ${a}, hop ${op}${tens} to ${mid}, then ${op}${ones}!`
+          : `Start at ${a} and hop ${op}${b} along the number line!`;
       return {
         type: 'numline',
         title: op === '+' ? '🦘 Number-Line Jump (+)' : '🦘 Number-Line Hop Back (−)',
@@ -405,6 +493,7 @@ window.StarlightMath = (function () {
         mid,
         op,
         answer,
+        scaffoldFooter: stepHint,
         footer:
           tens > 0 && ones > 0
             ? `${a} ${op} ${tens} = ${mid}, then ${op} ${ones} = ${answer}`
@@ -690,6 +779,69 @@ window.StarlightMath = (function () {
     };
   }
 
+  function generateAddSubProblem(mode, level, forcedAnswer) {
+    const key = mode === 'sub' ? 'sub' : 'add';
+    const lv = clampSession(level);
+    const info = getAddSubLevelInfo(lv);
+    const maxSum = info.maxSum;
+    const op = key === 'sub' ? '−' : '+';
+    let a, b, answer;
+
+    if (forcedAnswer != null) {
+      answer = Math.max(0, Math.min(maxSum, Math.round(Number(forcedAnswer) || 0)));
+      if (key === 'add') {
+        if (answer <= 1) {
+          a = answer;
+          b = 0;
+        } else {
+          const lo = Math.max(1, Math.floor(answer * 0.25));
+          const hi = Math.max(lo, answer - 1);
+          a = randInt(lo, hi);
+          b = answer - a;
+        }
+      } else {
+        const maxB = Math.max(1, Math.min(Math.ceil(maxSum * 0.45), Math.max(1, maxSum - answer)));
+        if (answer >= maxSum) {
+          a = answer;
+          b = 0;
+        } else {
+          b = randInt(1, maxB);
+          a = answer + b;
+        }
+      }
+    } else if (key === 'add') {
+      const minAns = lv <= 2 ? 3 : Math.max(4, Math.floor(maxSum * 0.35));
+      answer = randInt(minAns, maxSum);
+      const lo = Math.max(1, Math.floor(answer * 0.2));
+      const hi = Math.max(lo, answer - 1);
+      a = randInt(lo, hi);
+      b = answer - a;
+    } else {
+      const minA = lv <= 2 ? 3 : Math.max(5, Math.floor(maxSum * 0.35));
+      a = randInt(minA, maxSum);
+      b = randInt(1, Math.max(1, a));
+      answer = a - b; // Guaranteed >= 0 (never negative!)
+    }
+
+    const prompt = `${a} ${op} ${b} = ?`;
+    const choices = buildChoices(answer, 'addsub', a, b);
+    const hint = buildHintPayload('addsub', a, b, op, answer);
+    return {
+      ruleId: 'addsub',
+      multiplier: lv,
+      questMode: key,
+      a,
+      b,
+      op,
+      answer,
+      prompt,
+      choices,
+      hint,
+      factKey: null,
+      isWeakReview: false,
+    };
+  }
+
   function isDivisionUnlocked(m) {
     const id = clampSession(m);
     return !!(sessionProgress.unlockAll || (sessionProgress.starsBySession[id] || 0) >= 1);
@@ -861,6 +1013,7 @@ window.StarlightMath = (function () {
 
   return {
     SESSIONS,
+    ADDSUB_LEVELS,
     SPELL_RULES,
     getRecommendedNextDestination,
     getActiveSession() {
@@ -876,14 +1029,19 @@ window.StarlightMath = (function () {
       return sessionProgress.activeBiome;
     },
     getQuestMode() {
-      return sessionProgress.questMode === 'divide' ? 'divide' : 'multiply';
+      return VALID_QUEST_MODES.includes(sessionProgress.questMode) ? sessionProgress.questMode : 'multiply';
     },
     setQuestMode(mode) {
-      sessionProgress.questMode = mode === 'divide' ? 'divide' : 'multiply';
+      sessionProgress.questMode = VALID_QUEST_MODES.includes(mode) ? mode : 'multiply';
       saveState();
       return sessionProgress.questMode;
     },
     isDivisionUnlocked,
+    getAddSubLevelInfo,
+    getAddSubProgress,
+    isAddSubLevelUnlocked,
+    completeAddSubSession,
+    generateAddSubProblem,
     getBiomeUnlockStars(biome) { return biome && biome.unlockStars != null ? biome.unlockStars : 0; },
     getSessionInfo,
     setActiveSession(m) {
@@ -896,7 +1054,7 @@ window.StarlightMath = (function () {
       return {
         activeSession: sessionProgress.activeSession,
         activeBiome: sessionProgress.activeBiome || 'windmill_meadow',
-        questMode: sessionProgress.questMode === 'divide' ? 'divide' : 'multiply',
+        questMode: VALID_QUEST_MODES.includes(sessionProgress.questMode) ? sessionProgress.questMode : 'multiply',
         unlockedMax: sessionProgress.unlockedMax,
         unlockAll: sessionProgress.unlockAll,
         starsBySession: Object.assign({}, sessionProgress.starsBySession),
