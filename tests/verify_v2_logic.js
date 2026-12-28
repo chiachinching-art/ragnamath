@@ -529,10 +529,10 @@ test('Storage Versioning: default v2 schema, legacy migration, export/import, sa
   loadScript(sb1, 'js/storage.js');
   const S1 = sb1.StarlightStorage;
   assert.strictEqual(S1.STORAGE_KEY, 'starlight_save_v1');
-  assert.strictEqual(S1.SCHEMA_VERSION, 7);
+  assert.strictEqual(S1.SCHEMA_VERSION, 8);
 
   const def = S1.getSave();
-  assert.strictEqual(def.schemaVersion, 7);
+  assert.strictEqual(def.schemaVersion, 8);
   assert.deepStrictEqual(
     JSON.parse(JSON.stringify(def.hero)),
     { name: 'Star Knight', level: 1, xp: 0, xpNext: 100, coins: 0, starCards: 0 }
@@ -557,7 +557,7 @@ test('Storage Versioning: default v2 schema, legacy migration, export/import, sa
   loadScript(sb2, 'js/storage.js');
   const S2 = sb2.StarlightStorage;
   const migrated = S2.getSave();
-  assert.strictEqual(migrated.schemaVersion, 7);
+  assert.strictEqual(migrated.schemaVersion, 8);
   assert.strictEqual(migrated.math.mastery.x2.correct, 8);
   assert.strictEqual(migrated.math.mastery.x2.stars, 2);
   assert.strictEqual(migrated.math.sessions.activeSession, 3);
@@ -755,12 +755,12 @@ test('Storage Hardening: strict session keys, updateSection draft mutation, futu
 
   // 4. Future-version save in localStorage must never be overwritten by loadSave() or saveNow()
   const sbFuture = createSandbox();
-  const futureRaw = JSON.stringify({ schemaVersion: 8, hero: { coins: 999 } });
+  const futureRaw = JSON.stringify({ schemaVersion: 9, hero: { coins: 999 } });
   sbFuture.localStorage.setItem('starlight_save_v1', futureRaw);
   sbFuture.localStorage.setItem('starlight_session_progress_v2', JSON.stringify({ activeSession: 4 }));
   loadScript(sbFuture, 'js/storage.js');
   const SF = sbFuture.StarlightStorage;
-  assert.strictEqual(SF.getSave().schemaVersion, 7, 'In-memory fallback should be safe v7');
+  assert.strictEqual(SF.getSave().schemaVersion, 8, 'In-memory fallback should be safe v8');
   SF.updateHero({ coins: 5 });
   assert.strictEqual(SF.saveNow(), false, 'Write lock must prevent overwriting newer schemaVersion in localStorage');
   assert.strictEqual(
@@ -1861,14 +1861,14 @@ test('Save v3 migration & Local Kid Profiles: v1/v2 saves migrate cleanly, profi
   loadScript(sb, 'js/storage.js');
   const S = sb.StarlightStorage;
   const save = S.getSave();
-  assert.strictEqual(save.schemaVersion, 7);
+  assert.strictEqual(save.schemaVersion, 8);
   assert.strictEqual(save.hero.coins, 77);
   assert.strictEqual(save.shop.equipped.sword, 'sword_frost');
   assert.strictEqual(save.shop.equipped.shield, 'default');
   assert.strictEqual(save.shop.equipped.boots, 'default');
   assert.strictEqual(save.shop.equipped.armour, 'default');
   assert.strictEqual(save.profile.tutorialDone, true, 'Returning players with progress skip beginner tutorial');
-  assert.strictEqual(JSON.parse(sb.localStorage.getItem('starlight_save_v1')).schemaVersion, 7, 'Migrated save persisted');
+  assert.strictEqual(JSON.parse(sb.localStorage.getItem('starlight_save_v1')).schemaVersion, 8, 'Migrated save persisted');
 
   // Switch to Player 2 -> fresh isolated save with beginner tutorial enabled!
   const sw2 = S.switchProfile(2);
@@ -2009,7 +2009,7 @@ test('Landscape-only, resume, safe spawn, chest reward, HIT explanation & path p
   st.hero.x = 0.44; st.hero.y = 0.72; st.hero.hp = 77;
   const resume = E.serializeResume(st);
   S.updateSection('resume', resume);
-  assert.strictEqual(S.getSave().schemaVersion, 7);
+  assert.strictEqual(S.getSave().schemaVersion, 8);
   assert.strictEqual(S.getSave().resume.stageIndex, 2);
   const restored = E.createGameState(2, 'arctic_pairs', 'multiply', S.getSave().resume);
   assert.strictEqual(restored.resumed, true);
@@ -2104,7 +2104,7 @@ test('Guidance & rewards: tutorial, fast bonus, gear reminder, 30% cards/pity, s
   }));
   loadScript(sbMig, 'js/storage.js');
   const mig = sbMig.StarlightStorage.getSave();
-  assert.strictEqual(mig.schemaVersion, 7);
+  assert.strictEqual(mig.schemaVersion, 8);
   assert.strictEqual(mig.collection.monsters.acorn.cardOwned, true, 'Old card must not be taken away');
   assert.strictEqual(mig.collection.monsters.acorn.copies, 1);
   assert.strictEqual(mig.collection.cardPityMisses, 0);
@@ -2247,7 +2247,7 @@ test('Kid quests: GO auto-walk, picture guide, daily stars 1/3/5, Owl/Sparky sto
   }));
   loadScript(sbMig, 'js/storage.js');
   const mig = sbMig.StarlightStorage.getSave();
-  assert.strictEqual(mig.schemaVersion, 7);
+  assert.strictEqual(mig.schemaVersion, 8);
   assert.strictEqual(mig.hero.coins, 33);
   assert.strictEqual(mig.daily.starClaims.length, 0);
   assert.strictEqual(mig.story.claimed.length, 0);
@@ -2690,7 +2690,7 @@ test('Milestone 1: v6->v7 migration (3 profiles), Lucky Monster Card slot, RO em
   loadScript(sbMig, 'js/storage.js');
   const SM = sbMig.StarlightStorage;
   const s1 = SM.getSave();
-  assert.strictEqual(s1.schemaVersion, 7, 'v6 save must migrate to schema v7');
+  assert.strictEqual(s1.schemaVersion, 8, 'v6 save must migrate to schema v8');
   assert.strictEqual(s1.hero.name, 'Hero One');
   assert.strictEqual(s1.hero.coins, 88);
   assert.strictEqual(s1.collection.equippedCard, null, 'v7 adds collection.equippedCard default null');
@@ -2701,13 +2701,13 @@ test('Milestone 1: v6->v7 migration (3 profiles), Lucky Monster Card slot, RO em
   // Verify Profiles 2 and 3 migrate cleanly with progress intact
   SM.switchProfile(2);
   const s2 = SM.getSave();
-  assert.strictEqual(s2.schemaVersion, 7);
+  assert.strictEqual(s2.schemaVersion, 8);
   assert.strictEqual(s2.hero.name, 'Hero Two');
   assert.strictEqual(s2.hero.coins, 42);
   assert.strictEqual(s2.profile.heroClass, 'knight');
   SM.switchProfile(3);
   const s3 = SM.getSave();
-  assert.strictEqual(s3.schemaVersion, 7);
+  assert.strictEqual(s3.schemaVersion, 8);
   assert.strictEqual(s3.hero.name, 'Hero Three');
   assert.strictEqual(s3.hero.coins, 15);
   SM.switchProfile(1);
@@ -3533,7 +3533,7 @@ test('Checkpoint B: No Ground Tap, Option B Hold, Zero Mid-Run Modals, Boss Sign
   assert.strictEqual(pin4.ok, false, '4th sticker pin must be gently rejected instead of silently shifting');
   assert.strictEqual(pin4.error, '3 stickers max — unpin one first!');
   assert.deepStrictEqual(Shop.getPinnedStickers(), ['sticker_crown', 'sticker_owl', 'sticker_dragon'], 'Pinned stickers stay intact at max 3 until user unpins one');
-  assert.strictEqual(S.getSave().schemaVersion, 7, 'pinnedStickers preserves schema v7');
+  assert.strictEqual(S.getSave().schemaVersion, 8, 'pinnedStickers preserves schema v8');
   assert.strictEqual(Shop.getActiveSticker().id, 'sticker_crown');
 
   // Boss final KO auto-stamps active sticker overhead!
@@ -4986,6 +4986,140 @@ test('Persistent On-Hero Equipment (All 5 Classes + Walking Boots) & Kid-Readabl
 
   const uiShopCode = fs.readFileSync(path.join(root, 'js/uiShop.js'), 'utf8');
   assert.ok(uiShopCode.includes('shopTestSwingTimer = 0.78'), 'Shop Test Swing must use 0.78s readable duration');
+});
+
+test('Surprise + / - in Adventures: Schema v8 migration, biome caps & generateAdventureProblem', () => {
+  // 1. Schema v7 -> v8 forward migration across all 3 profiles, preserving existing progress & explicit false
+  const sb = createSandbox();
+  sb.localStorage.setItem('starlight_save_v1', JSON.stringify({
+    schemaVersion: 7,
+    hero: { name: 'Eeson', coins: 64, level: 3 },
+    math: { sessions: { activeSession: 2, activeBiome: 'arctic_pairs', unlockedMax: 3, unlockAll: true, starsBySession: { 1: 3, 2: 2 } } },
+    collection: { monsters: { acorn: { defeated: 4, cardOwned: true, copies: 2 } } },
+  }));
+  sb.localStorage.setItem('starlight_save_v1_p2', JSON.stringify({
+    schemaVersion: 7,
+    hero: { name: 'OlderSib', coins: 120, level: 5 },
+    math: { sessions: { activeSession: 7, unlockAll: false, starsBySession: { 1: 3 } } },
+  }));
+  sb.localStorage.setItem('starlight_save_v1_p3', JSON.stringify({
+    schemaVersion: 7,
+    hero: { name: 'LittleSib', coins: 10, level: 1 },
+    math: { sessions: { activeSession: 1 } },
+  }));
+  loadScript(sb, 'js/storage.js');
+  loadScript(sb, 'js/biomes.js');
+  loadScript(sb, 'js/mathEngine.js');
+
+  const S = sb.StarlightStorage;
+  const M = sb.StarlightMath;
+  assert.strictEqual(S.SCHEMA_VERSION, 8, 'SCHEMA_VERSION must be 8');
+
+  const p1 = S.getSave();
+  assert.strictEqual(p1.schemaVersion, 8);
+  assert.strictEqual(p1.hero.coins, 64);
+  assert.strictEqual(p1.math.sessions.unlockAll, true);
+  assert.strictEqual(p1.math.sessions.mixAddSub, true, 'v7 -> v8 defaults mixAddSub to true');
+  assert.strictEqual(M.getMixAddSub(), true);
+
+  // Per-profile independence: Slot 2 turns mixAddSub OFF while Slot 1 stays ON
+  S.switchProfile(2);
+  assert.strictEqual(S.getSave().schemaVersion, 8);
+  assert.strictEqual(S.getSave().math.sessions.mixAddSub, true);
+  M.setMixAddSub(false);
+  assert.strictEqual(M.getMixAddSub(), false);
+  assert.strictEqual(S.getSave().math.sessions.mixAddSub, false);
+
+  S.switchProfile(3);
+  assert.strictEqual(S.getSave().schemaVersion, 8);
+  assert.strictEqual(M.getMixAddSub(), true, 'Slot 3 keeps default true');
+
+  S.switchProfile(1);
+  assert.strictEqual(M.getMixAddSub(), true, 'Slot 1 keeps true unaffected by Slot 2');
+
+  // Import/export preserves explicit mixAddSub: false
+  S.switchProfile(2);
+  const exported = S.exportSaveString();
+  const parsedExp = JSON.parse(exported);
+  assert.strictEqual(parsedExp.schemaVersion, 8);
+  assert.strictEqual(parsedExp.math.sessions.mixAddSub, false);
+  const impRes = S.importSaveString(exported);
+  assert.strictEqual(impRes.ok, true);
+  assert.strictEqual(S.getSave().math.sessions.mixAddSub, false, 'Importing v8 save with mixAddSub: false must preserve false');
+  S.switchProfile(1);
+
+  // 2. Biome -> Add/Sub level & cap mapping (20 / 30 / 50 / 70 / 100)
+  const expectedBiomeLevels = [
+    ['windmill_meadow', 4, 20],
+    ['arctic_pairs', 5, 30],
+    ['mushroom_forest', 7, 50],
+    ['crystal_cave', 8, 70],
+    ['dragon_castle', 10, 100],
+  ];
+  expectedBiomeLevels.forEach(([biomeId, expectedLv, expectedCap]) => {
+    const lv = M.getMixAddSubLevelForBiome(biomeId);
+    assert.strictEqual(lv, expectedLv, `${biomeId} must map to Add/Sub Lv ${expectedLv}`);
+    assert.strictEqual(M.getAddSubLevelInfo(lv).maxSum, expectedCap, `${biomeId} cap must be ${expectedCap}`);
+  });
+  assert.strictEqual(M.getMixAddSubLevelForBiome('unknown_biome'), 4, 'Unknown biome defaults to Map 1 Lv 4 (<=20)');
+
+  // 3. Surprise + / - generation across all 5 biomes (200 samples each)
+  expectedBiomeLevels.forEach(([biomeId, _lv, cap]) => {
+    let sawAdd = false;
+    let sawSub = false;
+    for (let i = 0; i < 200; i++) {
+      const p = M.generateAdventureProblem({
+        questMode: 'multiply',
+        multiplier: 1,
+        biomeId,
+        allowMix: true,
+        mixChance: 1,
+        rng: () => 0,
+      });
+      assert.strictEqual(p.isMixSurprise, true, `${biomeId} surprise roll must set isMixSurprise: true`);
+      assert.ok(p.op === '+' || p.op === '−', `Surprise op must be + or −, got ${p.op}`);
+      if (p.op === '+') sawAdd = true;
+      if (p.op === '−') sawSub = true;
+      assert.ok(p.answer >= 0 && p.answer <= cap, `${biomeId} answer ${p.answer} must stay in [0..${cap}]`);
+      assert.ok(p.a <= cap, `${biomeId} operand a=${p.a} must stay <= ${cap}`);
+      assert.ok(p.choices.includes(p.answer), 'Exact answer must be in choices');
+      assert.strictEqual(new Set(p.choices).size, p.choices.length, 'Choices must be unique');
+      assert.ok(p.hint && p.hint.title, 'Surprise problem must include valid hint');
+    }
+    assert.ok(sawAdd && sawSub, `${biomeId} surprise mix must generate both + and −`);
+  });
+
+  // 4. allowMix: false or setMixAddSub(false) stays strictly core mode (multiply / divide)
+  const pureMulByFlag = M.generateAdventureProblem({ questMode: 'multiply', multiplier: 3, biomeId: 'windmill_meadow', allowMix: false, mixChance: 1, rng: () => 0 });
+  assert.strictEqual(pureMulByFlag.op, '×');
+  assert.ok(!pureMulByFlag.isMixSurprise);
+
+  M.setMixAddSub(false);
+  const pureMulBySetting = M.generateAdventureProblem({ questMode: 'multiply', multiplier: 4, biomeId: 'arctic_pairs', allowMix: true, mixChance: 1, rng: () => 0 });
+  assert.strictEqual(pureMulBySetting.op, '×');
+  assert.ok(!pureMulBySetting.isMixSurprise);
+  const pureDivBySetting = M.generateAdventureProblem({ questMode: 'divide', multiplier: 4, biomeId: 'arctic_pairs', allowMix: true, mixChance: 1, rng: () => 0 });
+  assert.strictEqual(pureDivBySetting.op, '÷');
+  assert.ok(!pureDivBySetting.isMixSurprise);
+  M.setMixAddSub(true);
+
+  // 5. Dedicated add/sub modes obey their own level cap (never overridden by biome cap)
+  const addLv2 = M.generateAdventureProblem({ questMode: 'add', multiplier: 2, biomeId: 'dragon_castle', allowMix: true, mixChance: 1, rng: () => 0 });
+  assert.strictEqual(addLv2.op, '+');
+  assert.ok(!addLv2.isMixSurprise);
+  assert.ok(addLv2.answer <= 12, 'Dedicated add Lv 2 must stay within 12 even in Dragon Castle');
+
+  const subLv1 = M.generateAdventureProblem({ questMode: 'sub', multiplier: 1, biomeId: 'dragon_castle', allowMix: true, mixChance: 1, rng: () => 0 });
+  assert.strictEqual(subLv1.op, '−');
+  assert.ok(!subLv1.isMixSurprise);
+  assert.ok(subLv1.answer >= 0 && subLv1.a <= 10, 'Dedicated sub Lv 1 must stay non-negative and within 10');
+
+  // 6. generateSessionProblem remains strictly pure ×M even when mixAddSub is ON
+  for (let i = 0; i < 40; i++) {
+    const sp = M.generateSessionProblem(1);
+    assert.strictEqual(sp.op, '×', 'generateSessionProblem must remain strictly ×');
+    assert.ok(!sp.isMixSurprise);
+  }
 });
 
 Promise.all(asyncQueue).then(() => {

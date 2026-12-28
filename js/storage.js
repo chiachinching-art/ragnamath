@@ -9,7 +9,7 @@ window.StarlightStorage = (function () {
   const ACTIVE_PROFILE_KEY = 'starlight_active_profile_v1';
   const LEGACY_MASTERY_KEY = 'starlight_math_mastery_v1';
   const LEGACY_SESSION_KEY = 'starlight_session_progress_v2';
-  const SCHEMA_VERSION = 7;
+  const SCHEMA_VERSION = 8;
   const PROFILE_IDS = [1, 2, 3];
   const HERO_CLASSES = ['knight', 'silk_ranger', 'astral_mystic', 'sunstone_artificer', 'jade_brawler'];
 
@@ -65,6 +65,7 @@ window.StarlightStorage = (function () {
           questMode: 'multiply',
           unlockedMax: 1,
           unlockAll: false,
+          mixAddSub: true,
           starsBySession: {},
         },
       },
@@ -316,6 +317,8 @@ window.StarlightStorage = (function () {
         base.math.sessions.questMode = sanitizeQuestMode(raw.math.sessions.questMode);
         base.math.sessions.unlockedMax = clampInt(raw.math.sessions.unlockedMax, 1, 10, 1);
         base.math.sessions.unlockAll = !!raw.math.sessions.unlockAll;
+        base.math.sessions.mixAddSub =
+          typeof raw.math.sessions.mixAddSub === 'boolean' ? raw.math.sessions.mixAddSub : true;
         base.math.sessions.starsBySession = sanitizeStarsBySession(raw.math.sessions.starsBySession);
       }
     }
@@ -529,6 +532,16 @@ window.StarlightStorage = (function () {
         next.math.addSubProgress = {};
       }
       next.schemaVersion = 7;
+      return next;
+    },
+    7: function migrateV7ToV8(raw) {
+      const next = JSON.parse(JSON.stringify(raw));
+      if (!isPlainObject(next.math)) next.math = {};
+      if (!isPlainObject(next.math.sessions)) next.math.sessions = {};
+      if (typeof next.math.sessions.mixAddSub !== 'boolean') {
+        next.math.sessions.mixAddSub = true;
+      }
+      next.schemaVersion = 8;
       return next;
     },
   };

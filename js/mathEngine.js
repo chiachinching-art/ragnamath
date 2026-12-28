@@ -56,6 +56,7 @@ window.StarlightMath = (function () {
   ];
 
   const VALID_QUEST_MODES = ['multiply', 'divide', 'add', 'sub'];
+  const BIOME_MIX_ADDSUB_LEVELS = { 1: 4, 2: 5, 3: 7, 4: 8, 5: 10 };
 
   const LEITNER_INTERVALS = [1, 2, 4, 8, 16];
 
@@ -73,6 +74,7 @@ window.StarlightMath = (function () {
     questMode: 'multiply',
     unlockedMax: 1,
     unlockAll: false,
+    mixAddSub: true,
     starsBySession: {},
   };
   let recentPromptKeys = [];
@@ -119,6 +121,7 @@ window.StarlightMath = (function () {
         questMode: VALID_QUEST_MODES.includes(s.questMode) ? s.questMode : 'multiply',
         unlockedMax: clampSession(s.unlockedMax || 1),
         unlockAll: !!s.unlockAll,
+        mixAddSub: typeof s.mixAddSub === 'boolean' ? s.mixAddSub : true,
         starsBySession: Object.assign({}, s.starsBySession || {}),
       };
     } else {
@@ -140,6 +143,7 @@ window.StarlightMath = (function () {
         questMode: 'multiply',
         unlockedMax: 1,
         unlockAll: false,
+        mixAddSub: true,
         starsBySession: {},
       };
       try {
@@ -425,6 +429,7 @@ window.StarlightMath = (function () {
       questMode: 'multiply',
       unlockedMax: 1,
       unlockAll: false,
+      mixAddSub: true,
       starsBySession: {},
     };
     saveState();
@@ -894,6 +899,71 @@ window.StarlightMath = (function () {
     };
   }
 
+  function getMixAddSub() {
+    return sessionProgress.mixAddSub !== false;
+  }
+
+  function setMixAddSub(flag) {
+    sessionProgress.mixAddSub = !!flag;
+    saveState();
+    return sessionProgress.mixAddSub;
+  }
+
+  function getMixAddSubLevelForBiome(biomeId) {
+    const id = biomeId || sessionProgress.activeBiome || 'windmill_meadow';
+    const b =
+      typeof window !== 'undefined' && window.StarlightBiomes && window.StarlightBiomes.getBiome
+        ? window.StarlightBiomes.getBiome(id)
+        : null;
+    const order = b && Number.isFinite(Number(b.order)) ? Math.round(Number(b.order)) : 1;
+    return BIOME_MIX_ADDSUB_LEVELS[order] || 4;
+  }
+
+  function generateAdventureProblem(opts) {
+    const o = opts || {};
+    const qMode = VALID_QUEST_MODES.includes(o.questMode)
+      ? o.questMode
+      : VALID_QUEST_MODES.includes(sessionProgress.questMode)
+      ? sessionProgress.questMode
+      : 'multiply';
+    const mult = clampSession(o.multiplier != null ? o.multiplier : sessionProgress.activeSession);
+    const biomeId = o.biomeId || sessionProgress.activeBiome || 'windmill_meadow';
+    const allowMix = o.allowMix !== false;
+    const mixChance = typeof o.mixChance === 'number' ? Math.max(0, Math.min(1, o.mixChance)) : 0.3;
+    const rng = typeof o.rng === 'function' ? o.rng : Math.random;
+    const opRng = typeof o.opRng === 'function' ? o.opRng : Math.random;
+
+    const buildOne = () => {
+      if (qMode === 'add' || qMode === 'sub') {
+        return generateAddSubProblem(qMode, mult);
+      }
+      if (allowMix && getMixAddSub() && rng() < mixChance) {
+        const subMode = opRng() < 0.5 ? 'add' : 'sub';
+        const mixLevel = getMixAddSubLevelForBiome(biomeId);
+        return Object.assign({}, generateAddSubProblem(subMode, mixLevel), { isMixSurprise: true });
+      }
+      if (qMode === 'divide') {
+        return generateDivisionProblem(mult);
+      }
+      return generateSessionProblem(mult);
+    };
+
+    let problem = null;
+    for (let attempt = 0; attempt < 4; attempt++) {
+      const candidate = buildOne();
+      if (!recentPromptKeys.includes(candidate.prompt)) {
+        problem = candidate;
+        break;
+      }
+      problem = candidate;
+    }
+    if (problem && problem.prompt) {
+      recentPromptKeys.push(problem.prompt);
+      if (recentPromptKeys.length > 5) recentPromptKeys.shift();
+    }
+    return problem;
+  }
+
   function isDivisionUnlocked(m) {
     const id = clampSession(m);
     return !!(sessionProgress.unlockAll || (sessionProgress.starsBySession[id] || 0) >= 1);
@@ -1066,6 +1136,7 @@ window.StarlightMath = (function () {
   return {
     SESSIONS,
     ADDSUB_LEVELS,
+    BIOME_MIX_ADDSUB_LEVELS,
     SPELL_RULES,
     getRecommendedNextDestination,
     getActiveSession() {
@@ -1094,6 +1165,10 @@ window.StarlightMath = (function () {
     isAddSubLevelUnlocked,
     completeAddSubSession,
     generateAddSubProblem,
+    getMixAddSub,
+    setMixAddSub,
+    getMixAddSubLevelForBiome,
+    generateAdventureProblem,
     getBiomeUnlockStars(biome) { return biome && biome.unlockStars != null ? biome.unlockStars : 0; },
     getSessionInfo,
     setActiveSession(m) {
@@ -1109,6 +1184,7 @@ window.StarlightMath = (function () {
         questMode: VALID_QUEST_MODES.includes(sessionProgress.questMode) ? sessionProgress.questMode : 'multiply',
         unlockedMax: sessionProgress.unlockedMax,
         unlockAll: sessionProgress.unlockAll,
+        mixAddSub: sessionProgress.mixAddSub !== false,
         starsBySession: Object.assign({}, sessionProgress.starsBySession),
       };
     },
