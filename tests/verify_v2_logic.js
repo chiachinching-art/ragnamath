@@ -3078,5 +3078,181 @@ test('Milestone 3: Gentle Addition & Subtraction (+ / -) quests, non-negative su
   assert.ok(/starlight-meadows-v2\d+/.test(sw), 'sw.js CACHE_NAME must be bumped to v20+');
 });
 
+// ---------------- Live-Playtest Bugfix & Polish Regression Suite (v23) ----------------
+test('Live-playtest fixes (v23): 0-attempt Parent Report, Boss Round reload, +/− distractors & HIT wording, Crystal Cave warp sync & toy/preview guards', () => {
+  const sb = createSandbox();
+  sb.StarlightAssets = { get: () => null, getAnchor: () => ({ cx: 0.5, footY: 0.9 }), getWhiteFlash: () => null };
+  sb.StarlightAudio = {
+    swordSwing() {}, hitPop() {}, boing() {}, bounceLaunch() {}, coin() {}, apple() {},
+    starCard() {}, skillOpen() {}, skillBlast() {}, critFanfare() {}, wrongBonk() {},
+    hintChime() {}, chestOpen() {}, bossWarning() {}, levelUp() {}, crystalChime() {}, torchIgnite() {},
+  };
+  loadScript(sb, 'js/biomes.js');
+  loadScript(sb, 'js/storage.js');
+  loadScript(sb, 'js/collection.js');
+  loadScript(sb, 'js/daily.js');
+  loadScript(sb, 'js/mathEngine.js');
+  loadScript(sb, 'js/parentReport.js');
+  loadScript(sb, 'js/world.js');
+  loadScript(sb, 'js/missions.js');
+  loadScript(sb, 'js/entities.js');
+
+  const S = sb.StarlightStorage;
+  const M = sb.StarlightMath;
+  const P = sb.StarlightParent;
+  const E = sb.StarlightEntities;
+
+  // 1. Parent Report 0-Attempt Accuracy: never 100% for tables/modes with 0 real attempts
+  const freshRep = P.buildReport();
+  assert.strictEqual(freshRep.totalAttempts, 0);
+  assert.strictEqual(freshRep.accuracyPct, null, 'Fresh overall accuracy must be null, not 100%');
+  freshRep.tables.forEach((t) => {
+    assert.strictEqual(t.attempts, 0, `Fresh ×${t.multiplier} attempts must be 0`);
+    assert.strictEqual(t.accuracyPct, null, `Fresh ×${t.multiplier} accuracyPct must be null, not 100%`);
+  });
+  assert.strictEqual(freshRep.divide.attempts, 0);
+  assert.strictEqual(freshRep.divide.accuracyPct, null);
+  assert.strictEqual(freshRep.addSub.add.attempts, 0);
+  assert.strictEqual(freshRep.addSub.add.accuracyPct, null);
+  assert.strictEqual(freshRep.addSub.sub.attempts, 0);
+  assert.strictEqual(freshRep.addSub.sub.accuracyPct, null);
+
+  // Completing ×1 & ×2 without answering individual facts (or answering only ×3 facts) must NOT give unplayed tables 100%
+  M.completeSession(1, 0);
+  M.completeSession(2, 0);
+  M.recordResult('x3', false, false, { a: 3, b: 8, op: '×' });
+  M.recordResult('x3', true, false, { a: 3, b: 2, op: '×' });
+  M.recordResult('x3', true, false, { a: 3, b: 4, op: '×' });
+  const partialRep = P.buildReport();
+  assert.strictEqual(partialRep.tables[0].attempts, 0, '×1 with only star completion has 0 real attempts');
+  assert.strictEqual(partialRep.tables[0].accuracyPct, null, '×1 with 0 attempts must stay null, never 100%');
+  assert.strictEqual(partialRep.tables[1].attempts, 0, 'Unplayed ×2 must not inherit 100% from 3×2');
+  assert.strictEqual(partialRep.tables[1].accuracyPct, null);
+  assert.strictEqual(partialRep.tables[2].attempts, 3, 'Played ×3 records 3 attempts');
+  assert.strictEqual(partialRep.tables[2].accuracyPct, 67, 'Played ×3 reports 67%');
+  assert.strictEqual(partialRep.tables[3].attempts, 0, 'Unplayed ×4 must not inherit 100% from 3×4');
+  assert.strictEqual(partialRep.tables[3].accuracyPct, null);
+  assert.strictEqual(partialRep.addSub.add.accuracyPct, null, 'Unplayed + must remain null');
+  M.recordResult('addsub', true, false, { a: 4, b: 3, op: '+', questMode: 'add' });
+  M.recordResult('addsub', false, false, { a: 5, b: 2, op: '+', questMode: 'add' });
+  const afterAddRep = P.buildReport();
+  assert.strictEqual(afterAddRep.addSub.add.attempts, 2);
+  assert.strictEqual(afterAddRep.addSub.add.accuracyPct, 50);
+  assert.strictEqual(afterAddRep.addSub.sub.attempts, 0);
+  assert.strictEqual(afterAddRep.addSub.sub.accuracyPct, null);
+
+  // 2. Persist Boss Round (bossPhase + shieldActive) across save sanitization & reload
+  const bossSt = E.createGameState(1, 'windmill_meadow', 'multiply');
+  bossSt.mission.stageIndex = 4;
+  bossSt.mission.phase = 'battle';
+  const stage5Zone = bossSt.mission.zones.find((z) => z.stageIndex === 4);
+  bossSt.mission.activeZoneId = stage5Zone.id;
+  stage5Zone.state = 'active';
+  bossSt.monsters = [];
+  bossSt.boss = null;
+  E.spawnStageSquad(bossSt, stage5Zone, sb.StarlightMissions.getWaveTemplate(4, 'windmill_meadow'));
+  assert.strictEqual(bossSt.boss.bossPhase, 1);
+  assert.strictEqual(bossSt.boss.shieldActive, true);
+  // Advance boss to Round 2 (shield broken) and serialize -> sanitize -> restore
+  bossSt.boss.bossPhase = 2;
+  bossSt.boss.shieldActive = false;
+  const serializedR2 = E.serializeResume(bossSt);
+  assert.strictEqual(serializedR2.bossPhase, 2, 'serializeResume must persist bossPhase=2');
+  assert.strictEqual(serializedR2.shieldActive, false, 'serializeResume must persist shieldActive=false');
+  S.updateSection('resume', serializedR2);
+  const reloadedResumeR2 = S.getSave().resume;
+  assert.strictEqual(reloadedResumeR2.bossPhase, 2, 'storage sanitizeResume must preserve bossPhase=2');
+  assert.strictEqual(reloadedResumeR2.shieldActive, false);
+  const restoredR2 = E.createGameState(1, 'windmill_meadow', 'multiply', reloadedResumeR2);
+  assert.ok(restoredR2.boss && restoredR2.boss.alive, 'Reloaded Stage 5 must spawn boss');
+  assert.strictEqual(restoredR2.boss.bossPhase, 2, 'Reloaded boss must resume on Round 2');
+  assert.strictEqual(restoredR2.boss.shieldActive, false, 'Reloaded Round 2 boss must keep shield broken');
+  assert.ok(restoredR2.boss.hp < restoredR2.boss.maxHp, 'Reloaded Round 2 boss must restore reduced HP');
+  // Also verify Round 3 reload
+  restoredR2.boss.bossPhase = 3;
+  restoredR2.boss.shieldActive = false;
+  S.updateSection('resume', E.serializeResume(restoredR2));
+  const restoredR3 = E.createGameState(1, 'windmill_meadow', 'multiply', S.getSave().resume);
+  assert.strictEqual(restoredR3.boss.bossPhase, 3, 'Reloaded boss must resume on Round 3');
+  assert.strictEqual(restoredR3.boss.shieldActive, false);
+
+  // 3. Addition (+) & Subtraction (−) tight near-miss distractors & non-multiplication HIT wording
+  for (let lv = 1; lv <= 10; lv++) {
+    for (let i = 0; i < 15; i++) {
+      ['add', 'sub'].forEach((mode) => {
+        const prob = M.generateAddSubProblem(mode, lv);
+        assert.strictEqual(prob.choices.length, 4);
+        assert.strictEqual(new Set(prob.choices).size, 4, `${mode} Lv${lv} choices must be unique`);
+        assert.ok(prob.choices.includes(prob.answer), `${mode} Lv${lv} must include exact answer`);
+        prob.choices.forEach((c) => {
+          assert.ok(c >= 0, `${mode} Lv${lv} choice ${c} must be >= 0`);
+          if (c !== prob.answer) {
+            const diff = Math.abs(c - prob.answer);
+            if (prob.answer <= 11) {
+              assert.ok(diff <= 4, `Small ${mode} answer ${prob.answer} distractor ${c} must be a tight near-miss (diff=${diff})`);
+            } else {
+              assert.ok(diff <= 4 || diff === 10, `2-digit ${mode} answer ${prob.answer} distractor ${c} must be ±1..±4 or ±10 (diff=${diff})`);
+            }
+          }
+        });
+      });
+    }
+  }
+  const addBattleSt = E.createGameState(1, 'windmill_meadow', 'add');
+  const addMob = addBattleSt.monsters[0];
+  E.chargeMonsterEncounter(addBattleSt, addMob, M.generateAddSubProblem('add', 1, 8), { coinBonus: 0 });
+  assert.strictEqual(/group/i.test(addMob.hitExplanation || ''), false, `Addition HIT text must not say "group": ${addMob.hitExplanation}`);
+  const addPopups = addBattleSt.popups.map((p) => p.text).join(' ');
+  assert.strictEqual(/group/i.test(addPopups), false, `Addition HIT popup must not say "group": ${addPopups}`);
+  const subBattleSt = E.createGameState(1, 'windmill_meadow', 'sub');
+  const subMob = subBattleSt.monsters[0];
+  E.chargeMonsterEncounter(subBattleSt, subMob, M.generateAddSubProblem('sub', 2, 7), { coinBonus: 0 });
+  assert.strictEqual(/group/i.test(subMob.hitExplanation || ''), false, `Subtraction HIT text must not say "group": ${subMob.hitExplanation}`);
+
+  // 4. Crystal Cave warp table sync (unlocked via 6 mastery stars even when unlockedMax is 3!)
+  assert.strictEqual(M.getTotalSessionStars(), 6, '×1 + ×2 3-star clears give 6 total stars');
+  assert.strictEqual(M.isBiomeUnlocked('crystal_cave'), true, 'Crystal Cave unlocks at 6 mastery stars');
+  assert.strictEqual(M.isSessionUnlocked(4), true, 'Crystal Cave recommended table ×4 must unlock alongside Crystal Cave');
+  const caveSt = E.createGameState(4, 'crystal_cave', 'multiply');
+  assert.strictEqual(caveSt.biomeId, 'crystal_cave');
+  assert.strictEqual(caveSt.mission.multiplier, 4, 'Crystal Cave warp must immediately use ×4 table');
+  assert.ok(caveSt.monsters.some((m) => m.type === 'cave_bat'), 'Crystal Cave must spawn Crystal Cave monsters');
+  assert.ok(caveSt.mission.zones.every((z) => z.number % 4 === 0), 'Crystal Cave signposts must match ×4 multiples');
+
+  // 5. Biome Toy / Battle Guard (Maps 3-5 toys never interrupt charged battles or auto-route detours)
+  const forestSt = E.createGameState(3, 'mushroom_forest', 'multiply');
+  const spore = forestSt.biomeToys[0];
+  forestSt.hero.x = spore.x;
+  forestSt.hero.y = spore.y;
+  forestSt.autoRoute = { waypoints: [{ x: 0.5, y: 0.5 }], destX: 0.5, destY: 0.5, label: 'Test' };
+  E.update(forestSt, 0.05, { moveX: 0, moveY: 0 }, {});
+  assert.strictEqual(spore.activeTimer, 0, 'Spore pad must not trigger during auto-route detour');
+  forestSt.autoRoute = null;
+  const fMob = forestSt.monsters[0];
+  E.chargeMonsterEncounter(forestSt, fMob, M.generateSessionProblem(3, 2), { coinBonus: 0 });
+  forestSt.hero.x = spore.x;
+  forestSt.hero.y = spore.y;
+  E.update(forestSt, 0.05, { moveX: 0, moveY: 0 }, {});
+  assert.strictEqual(spore.activeTimer, 0, 'Spore pad must not interrupt a charged battle');
+  fMob.charged = false;
+  forestSt.hero.x = spore.x;
+  forestSt.hero.y = spore.y;
+  E.update(forestSt, 0.05, { moveX: 0, moveY: 0 }, {});
+  assert.ok(spore.activeTimer > 0, 'Spore pad must trigger cleanly during manual exploration');
+
+  // 6. Structural checks for v23 polish & cache bump
+  const swSrc = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
+  const assetsSrc = fs.readFileSync(path.join(root, 'js', 'assets.js'), 'utf8');
+  const entitiesSrc = fs.readFileSync(path.join(root, 'js', 'entities.js'), 'utf8');
+  const worldSrc = fs.readFileSync(path.join(root, 'js', 'world.js'), 'utf8');
+  const htmlSrc = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+  assert.ok(swSrc.includes("CACHE_NAME = 'starlight-meadows-v23'"), 'sw.js must be bumped to v23');
+  assert.ok(assetsSrc.includes('img.decode'), 'js/assets.js must pre-decode biome assets via img.decode()');
+  assert.ok(entitiesSrc.includes('getHeroCosmeticSpread'), 'js/entities.js must apply per-class shop preview spread');
+  assert.ok(entitiesSrc.includes("activeHeroCls.id === 'silk_ranger'") && entitiesSrc.includes("activeHeroCls.id === 'jade_brawler'"), 'drawShopPreview must render signature Test Swing VFX for all non-Knight classes');
+  assert.ok(worldSrc.includes('Tall sculpted dark-iron pedestal'), 'js/world.js must draw redesigned tall dark-iron Castle braziers');
+  assert.ok(htmlSrc.includes('id="sessionsConfirmBar"'), 'index.html must include mid-run mode switch confirmation bar');
+});
+
 console.log(`SUMMARY: ${passed} passed, ${failed} failed`);
 if (failed > 0) process.exit(1);

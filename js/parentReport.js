@@ -121,39 +121,52 @@ window.StarlightParent = (function () {
     let totalCorrect = 0;
     let totalMisses = 0;
     const factValues = Object.values(factStats);
-    if (factValues.length > 0) {
-      factValues.forEach((f) => {
-        totalCorrect += f.correct || 0;
-        totalMisses += f.misses || 0;
-      });
-    } else {
-      Object.values(mastery).forEach((m) => {
-        totalCorrect += Math.round((m.correct || 0) / 2);
-        totalMisses += m.misses || 0;
-      });
+    factValues.forEach((f) => {
+      totalCorrect += f.correct || 0;
+      totalMisses += f.misses || 0;
+    });
+    ['divide', 'add', 'sub'].forEach((mk) => {
+      const bm = mastery[mk];
+      if (bm && (bm.attempts || 0) > 0) {
+        totalCorrect += bm.answeredCorrect || 0;
+        totalMisses += bm.misses || 0;
+      }
+    });
+    if (totalCorrect === 0 && totalMisses === 0) {
+      // Fallback only if real recorded attempts exist on per-table mastery entries
+      for (let m = 1; m <= 10; m++) {
+        const rs = mastery[`x${m}`];
+        if (rs && (rs.attempts || 0) > 0) {
+          totalCorrect += rs.answeredCorrect || 0;
+          totalMisses += rs.misses || 0;
+        }
+      }
     }
 
     const totalAttempts = totalCorrect + totalMisses;
     const accuracyPct = totalAttempts > 0 ? Math.round((totalCorrect / totalAttempts) * 100) : null;
+    const hasExplicitAttempts = Object.values(mastery).some((entry) => entry && (entry.attempts || 0) > 0);
 
     const tables = [];
     for (let m = 1; m <= 10; m++) {
       const ruleKey = `x${m}`;
-      const rStat = mastery[ruleKey] || { correct: 0, misses: 0, stars: 0 };
+      const rStat = mastery[ruleKey] || { correct: 0, misses: 0, stars: 0, attempts: 0, answeredCorrect: 0 };
       const sessionStars = (sessProg.starsBySession && sessProg.starsBySession[m]) || 0;
       const bestStars = Math.max(sessionStars, rStat.stars || 0);
 
       let tCorrect = 0;
       let tMisses = 0;
-      factValues.forEach((f) => {
-        if (f.a === m || f.b === m) {
-          tCorrect += f.correct || 0;
-          tMisses += f.misses || 0;
-        }
-      });
-      if (tCorrect === 0 && tMisses === 0 && (rStat.correct > 0 || rStat.misses > 0)) {
-        tCorrect = Math.round((rStat.correct || 0) / 2);
+      if ((rStat.attempts || 0) > 0) {
+        tCorrect = rStat.answeredCorrect || 0;
         tMisses = rStat.misses || 0;
+      } else if (!hasExplicitAttempts && (rStat.correct > 0 || rStat.misses > 0)) {
+        // Legacy save fallback (pre-attempts field): only count real factStats when this table was actually played
+        factValues.forEach((f) => {
+          if (f.a === m || f.b === m) {
+            tCorrect += f.correct || 0;
+            tMisses += f.misses || 0;
+          }
+        });
       }
       const tTotal = tCorrect + tMisses;
       const tAcc = tTotal > 0 ? Math.round((tCorrect / tTotal) * 100) : null;
@@ -170,6 +183,7 @@ window.StarlightParent = (function () {
         multiplier: m,
         stars: bestStars,
         sessionStars,
+        attempts: tTotal,
         correct: tCorrect,
         misses: tMisses,
         accuracyPct: tAcc,
@@ -181,6 +195,19 @@ window.StarlightParent = (function () {
     const colSum = col ? col.getSummary() : { discovered: 0, total: 0, shinyCount: 0 };
     const dailySt = daily ? daily.syncForToday() : { streak: 0, questProgress: 0, questTarget: 6 };
 
+    const buildModeAccuracy = (modeKey) => {
+      const bm = mastery[modeKey] || {};
+      const attempts = bm.attempts || 0;
+      const correct = bm.answeredCorrect || 0;
+      const misses = bm.misses || 0;
+      return {
+        attempts,
+        correct,
+        misses,
+        accuracyPct: attempts > 0 ? Math.round((correct / attempts) * 100) : null,
+      };
+    };
+
     const buildAddSubSummary = (modeKey) => {
       const p = math && math.getAddSubProgress ? math.getAddSubProgress(modeKey) : { unlockedMax: 1, starsBySession: {} };
       const starsMap = p.starsBySession || {};
@@ -191,6 +218,7 @@ window.StarlightParent = (function () {
         if (s > 0) completedLevels += 1;
         stars += Math.max(0, Math.min(3, s));
       }
+      const acc = buildModeAccuracy(modeKey);
       return {
         mode: modeKey,
         stars,
@@ -198,8 +226,14 @@ window.StarlightParent = (function () {
         completedLevels,
         unlockedMax: p.unlockedMax || 1,
         starsBySession: Object.assign({}, starsMap),
+        attempts: acc.attempts,
+        correct: acc.correct,
+        misses: acc.misses,
+        accuracyPct: acc.accuracyPct,
       };
     };
+
+    const divideAcc = buildModeAccuracy('divide');
 
     return {
       totalPlaySeconds: parent.totalPlaySeconds || 0,
@@ -217,6 +251,7 @@ window.StarlightParent = (function () {
       totalMonsters: colSum.total,
       shinyMonsters: colSum.shinyCount,
       tables,
+      divide: divideAcc,
       addSub: {
         add: buildAddSubSummary('add'),
         sub: buildAddSubSummary('sub'),

@@ -474,6 +474,13 @@
           <button type="button" class="sessions-mode-tab" data-quest-tab="add" role="tab" aria-selected="false">➕ Addition (+)</button>
           <button type="button" class="sessions-mode-tab" data-quest-tab="sub" role="tab" aria-selected="false">➖ Subtraction (−)</button>
         </div>
+        <div id="sessionsConfirmBar" class="sessions-confirm-bar hidden" role="alert">
+          <span id="sessionsConfirmText" class="sessions-confirm-text"></span>
+          <div class="sessions-confirm-actions">
+            <button id="sessionsConfirmGoBtn" class="glossy-btn btn-green btn-small" type="button">Switch &amp; Start Fresh</button>
+            <button id="sessionsConfirmCancelBtn" class="glossy-btn btn-blue btn-small" type="button">Keep Run</button>
+          </div>
+        </div>
         <div id="sessionsGrid" class="sessions-grid"></div>
       </div>
     </div>

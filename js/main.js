@@ -26,6 +26,7 @@
   let lastTs = 0;
   let playTimeBuffer = 0;
   let resumeSaveTimer = 0;
+  let sessionLoadSeq = 0;
 
   const keys = {};
 
@@ -52,6 +53,7 @@
 
   async function startSession(multiplier, opts) {
     const options = opts || {};
+    const loadSeq = ++sessionLoadSeq;
     UI.closeAllOverlays();
     if (gameState && !options.skipHeroSync && Entities.syncHeroToStorage) {
       Entities.syncHeroToStorage(gameState);
@@ -69,11 +71,24 @@
       options.questMode ||
       (MathEngine.getQuestMode ? MathEngine.getQuestMode() : 'multiply');
     const isAddSub = targetMode === 'add' || targetMode === 'sub';
+    const desiredMult =
+      multiplier != null
+        ? multiplier
+        : !isAddSub && biome && biome.recommendedMultiplier
+        ? biome.recommendedMultiplier
+        : MathEngine.getActiveSession();
+    const isBiomeSyncedTable =
+      !isAddSub &&
+      biome &&
+      biome.recommendedMultiplier === desiredMult &&
+      (!MathEngine.isBiomeUnlocked || MathEngine.isBiomeUnlocked(biome));
     const isUnlocked = isAddSub && MathEngine.isAddSubLevelUnlocked
-      ? MathEngine.isAddSubLevelUnlocked(targetMode, multiplier)
-      : MathEngine.isSessionUnlocked(multiplier);
+      ? MathEngine.isAddSubLevelUnlocked(targetMode, desiredMult)
+      : isBiomeSyncedTable || MathEngine.isSessionUnlocked(desiredMult);
     const safeMultiplier = isUnlocked
-      ? multiplier
+      ? desiredMult
+      : !isAddSub && biome && biome.recommendedMultiplier && MathEngine.isSessionUnlocked(biome.recommendedMultiplier)
+      ? biome.recommendedMultiplier
       : MathEngine.getActiveSession();
 
     MathEngine.setActiveSession(safeMultiplier);
@@ -87,6 +102,8 @@
     if (biome && Assets.ensureBiomeLoaded) {
       await Assets.ensureBiomeLoaded(biome);
     }
+    // Discard stale async warp if a newer session load started while awaiting assets
+    if (loadSeq !== sessionLoadSeq) return;
     if (Audio && Audio.setBiomeBgm && biome) {
       Audio.setBiomeBgm(biome.id);
     }

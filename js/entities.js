@@ -473,6 +473,14 @@ window.StarlightEntities = (function () {
     const firstZone = Missions.getActiveZone(mission);
     if (firstZone && mission.phase === 'battle') {
       spawnStageSquad(state, firstZone, Missions.getWaveTemplate(mission.stageIndex, state.biomeId));
+      if (canResume && state.boss && state.boss.alive && resume.bossPhase >= 1) {
+        const maxP = state.boss.bossMaxPhases || 3;
+        const restoredPhase = Math.max(1, Math.min(maxP, Math.round(resume.bossPhase)));
+        state.boss.bossPhase = restoredPhase;
+        state.boss.shieldActive = restoredPhase === 1 ? !!resume.shieldActive : false;
+        const hpFrac = Math.max(0.18, (maxP - restoredPhase + 1) / maxP);
+        state.boss.hp = Math.max(1, Math.round(state.boss.maxHp * hpFrac));
+      }
     }
 
     applySavedHero(state);
@@ -499,6 +507,8 @@ window.StarlightEntities = (function () {
       heroY: state.hero.y,
       heroHp: Math.round(state.hero.hp),
       chestOpened: !!state.chest.opened,
+      bossPhase: state.boss && state.boss.alive ? (state.boss.bossPhase || 1) : 0,
+      shieldActive: state.boss && state.boss.alive ? !!state.boss.shieldActive : false,
       retries: mission.retries || 0,
       stats: createSessionStats(state.sessionStats),
       factsMastered: (mission.factsMastered || []).slice(0, 5),
@@ -1097,9 +1107,18 @@ window.StarlightEntities = (function () {
     }
 
     const groupSizes = milestones.map((v, i) => v - (i ? milestones[i - 1] : 0));
-    monster.hitExplanation = totalGroups === totalTaps
-      ? `${totalGroups} group${totalGroups === 1 ? '' : 's'} = ${totalTaps} tap${totalTaps === 1 ? '' : 's'}`
-      : `Grouped ${groupSizes.join(' + ')} = ${problem.answer} in ${totalTaps} taps`;
+    if (isAddSub) {
+      monster.hitExplanation =
+        totalTaps === 1
+          ? problem.answer === 0
+            ? '1 instant star hit!'
+            : `1 star hit = ${problem.answer}`
+          : `Step up ${milestones.join(' → ')} (${totalTaps} hits)`;
+    } else {
+      monster.hitExplanation = totalGroups === totalTaps
+        ? `${totalGroups} group${totalGroups === 1 ? '' : 's'} = ${totalTaps} tap${totalTaps === 1 ? '' : 's'}`
+        : `Grouped ${groupSizes.join(' + ')} = ${problem.answer} in ${totalTaps} taps`;
+    }
     const tapMsg = totalTaps === 1
       ? `✨ 1 HIT FINISHER! (${monster.hitExplanation})`
       : `⚔️ TAP HIT ${totalTaps}× → ${problem.answer}! ${monster.hitExplanation}`;
@@ -1459,6 +1478,9 @@ window.StarlightEntities = (function () {
       };
       state.engagedMonsterId = null;
       setEncounterHold(state);
+      if (typeof window !== 'undefined' && window.StarlightStorage && window.StarlightStorage.updateSection) {
+        window.StarlightStorage.updateSection('resume', serializeResume(state));
+      }
       state.hitStopTimer = 0.07;
 
       state.beams.push({ x: m.x, y: m.y, color: opts.color || (nextPhase === 2 ? '#6ee8ff' : '#ffd84d'), life: 0.78, maxLife: 0.78 });
@@ -2319,6 +2341,14 @@ window.StarlightEntities = (function () {
   function updateBiomeToys(state, simDt) {
     if (!state || !Array.isArray(state.biomeToys) || state.biomeToys.length === 0) return;
     const h = state.hero;
+    const mathActive = !!(
+      typeof window !== 'undefined' &&
+      window.StarlightUI &&
+      window.StarlightUI.isMathActive &&
+      window.StarlightUI.isMathActive()
+    );
+    const hasCharged = !!getChargedMonster(state);
+    const autoRouting = !!(state.autoRoute && !state.autoRoute.allowToys);
     for (let i = 0; i < state.biomeToys.length; i++) {
       const toy = state.biomeToys[i];
       if (toy.cooldown > 0) toy.cooldown = Math.max(0, toy.cooldown - simDt);
@@ -2328,7 +2358,7 @@ window.StarlightEntities = (function () {
       if (toy.kind === 'castle_brazier' && toy.lit && Math.random() < simDt * 3.5) {
         state.particles.push({
           x: toy.x + (Math.random() - 0.5) * 0.012,
-          y: toy.y - 0.025,
+          y: toy.y - 0.042,
           vx: (Math.random() - 0.5) * 0.008,
           vy: -0.028 - Math.random() * 0.014,
           color: Math.random() < 0.5 ? '#ffaa38' : '#ffe66b',
@@ -2338,7 +2368,7 @@ window.StarlightEntities = (function () {
         });
       }
 
-      if (h.bounceArc || toy.cooldown > 0) continue;
+      if (h.bounceArc || toy.cooldown > 0 || mathActive || hasCharged || autoRouting) continue;
       if (dist(h.x, h.y, toy.x, toy.y) <= (toy.radius || 0.04)) {
         if (toy.kind === 'spore_pad') {
           toy.activeTimer = 0.55;
@@ -3530,8 +3560,28 @@ window.StarlightEntities = (function () {
 
   /* ===================== SPLIT-LAYER COSMETICS & SHOP PREVIEW RENDERERS ===================== */
 
-  function drawWingLayer(ctx, x, y, size, scale, facing, rot, time, moving, wingVis, layer) {
+  function getHeroCosmeticSpread(classId, isPreview) {
+    const base = {
+      knight: { wingSpanMul: 1.06, capeFlare: 4, capeScale: 1.04, shieldX: -0.25, shieldY: -0.31, shieldScale: 1.0 },
+      silk_ranger: { wingSpanMul: 1.28, capeFlare: 14, capeScale: 1.12, shieldX: 0.24, shieldY: -0.26, shieldScale: 0.90 },
+      astral_mystic: { wingSpanMul: 1.32, capeFlare: 16, capeScale: 1.16, shieldX: 0.25, shieldY: -0.25, shieldScale: 0.90 },
+      sunstone_artificer: { wingSpanMul: 1.22, capeFlare: 12, capeScale: 1.10, shieldX: 0.23, shieldY: -0.26, shieldScale: 0.92 },
+      jade_brawler: { wingSpanMul: 1.30, capeFlare: 15, capeScale: 1.14, shieldX: 0.26, shieldY: -0.25, shieldScale: 0.92 },
+    }[classId] || { wingSpanMul: 1.06, capeFlare: 4, capeScale: 1.04, shieldX: -0.25, shieldY: -0.31, shieldScale: 1.0 };
+    if (!isPreview) return base;
+    return {
+      wingSpanMul: base.wingSpanMul * 1.08,
+      capeFlare: base.capeFlare + 5,
+      capeScale: base.capeScale * 1.04,
+      shieldX: classId === 'knight' ? 0.23 : base.shieldX,
+      shieldY: -0.26,
+      shieldScale: base.shieldScale * 0.92,
+    };
+  }
+
+  function drawWingLayer(ctx, x, y, size, scale, facing, rot, time, moving, wingVis, layer, spread) {
     if (!wingVis || !wingVis.style || wingVis.style === 'none') return;
+    const sp = spread || {};
     const flapFreq = moving ? 10.5 : 4.6;
     const flapWave = Math.sin(time * flapFreq + (layer === 'back' ? 0.25 : 0));
     const flapAngle = flapWave * (moving ? 0.36 : 0.2);
@@ -3550,16 +3600,16 @@ window.StarlightEntities = (function () {
     if (rot) ctx.rotate(rot);
     ctx.scale(facing === -1 ? -1 : 1, 1);
 
-    // Anchor behind hero's upper shoulder blades; both wings render behind hero so they never cover the body
-    const ax = layer === 'back' ? size * 0.05 : -size * 0.09;
+    // Keep wing roots anchored snugly to hero's shoulder blades; flare span outward so both wings stay clearly visible
+    const ax = layer === 'back' ? size * 0.04 : -size * 0.06;
     const ay = -size * 0.50;
     ctx.translate(ax, ay);
     if (layer === 'back') {
-      ctx.scale(0.84, 0.88);
-      ctx.rotate(-0.26 - flapAngle * 0.85);
+      ctx.scale(-0.84, 0.88);
+      ctx.rotate(-0.14 - flapAngle * 0.85);
     } else {
-      ctx.rotate(0.18 + flapAngle);
-      ctx.scale(foldScale * 0.94, 0.94);
+      ctx.rotate(0.14 + flapAngle);
+      ctx.scale(foldScale * 0.96, 0.96);
     }
 
     ctx.strokeStyle = outline;
@@ -3567,7 +3617,7 @@ window.StarlightEntities = (function () {
     ctx.lineJoin = 'round';
     ctx.lineCap = 'round';
 
-    const span = size * 0.52;
+    const span = size * 0.54 * (sp.wingSpanMul || 1);
     const grad = ctx.createLinearGradient(0, -span * 0.6, -span, span * 0.3);
     grad.addColorStop(0, primary);
     grad.addColorStop(1, secondary);
@@ -3650,10 +3700,13 @@ window.StarlightEntities = (function () {
     ctx.restore();
   }
 
-  function drawCapeVisual(ctx, x, y, scale, facing, time, moving, capeVis) {
+  function drawCapeVisual(ctx, x, y, scale, facing, time, moving, capeVis, spread) {
     if (!capeVis || (!capeVis.color && !capeVis.rainbow)) return;
-    const wave1 = Math.sin(time * (moving ? 11 : 4.2)) * (moving ? 7 : 3.5) * scale;
-    const wave2 = Math.sin(time * (moving ? 11 : 4.2) - 1.1) * (moving ? 10 : 5) * scale;
+    const sp = spread || {};
+    const cScale = scale * (sp.capeScale || 1);
+    const flare = (sp.capeFlare || 0) * scale;
+    const wave1 = Math.sin(time * (moving ? 11 : 4.2)) * (moving ? 7 : 3.5) * cScale;
+    const wave2 = Math.sin(time * (moving ? 11 : 4.2) - 1.1) * (moving ? 10 : 5) * cScale;
     const baseHue = Math.floor((time * 130) % 360);
     const capeTop = capeVis.rainbow ? `hsl(${baseHue}, 84%, 64%)` : capeVis.innerColor || capeVis.color;
     const capeBot = capeVis.rainbow ? `hsl(${(baseHue + 70) % 360}, 86%, 54%)` : capeVis.color;
@@ -3668,8 +3721,12 @@ window.StarlightEntities = (function () {
     ctx.stroke();
     ctx.globalAlpha = 1;
 
+    // Keep cape neck pinned snugly to hero's shoulder; flare only the flowing body & hem wider behind wide sprites
     ctx.translate(x, y);
-    const grad = ctx.createLinearGradient(-facing * 8 * scale, -50 * scale, -facing * 42 * scale, -10 * scale);
+    const tipX = -facing * (42 * cScale + flare);
+    const midX1 = -facing * (20 * cScale + flare * 0.45);
+    const midX2 = -facing * (34 * cScale + flare * 0.85);
+    const grad = ctx.createLinearGradient(-facing * 6 * scale, -48 * scale, tipX, -10 * cScale);
     grad.addColorStop(0, capeTop);
     grad.addColorStop(0.65, capeBot);
     grad.addColorStop(1, capeBot);
@@ -3680,19 +3737,19 @@ window.StarlightEntities = (function () {
     ctx.lineWidth = Math.max(1.6, 2.0 * scale);
     ctx.lineJoin = 'round';
     ctx.beginPath();
-    ctx.moveTo(-facing * 8 * scale, -48 * scale);
+    ctx.moveTo(-facing * 5 * scale, -48 * scale);
     ctx.bezierCurveTo(
-      -facing * 20 * scale,
-      -42 * scale + wave1 * 0.35,
-      -facing * 34 * scale,
-      -28 * scale + wave1 * 0.85,
-      -facing * 42 * scale,
-      -12 * scale + wave2 * 0.85
+      midX1,
+      -42 * cScale + wave1 * 0.35,
+      midX2,
+      -28 * cScale + wave1 * 0.85,
+      tipX,
+      -12 * cScale + wave2 * 0.85
     );
     ctx.quadraticCurveTo(
-      -facing * 26 * scale,
-      -5 * scale + wave1 * 0.6,
-      -facing * 10 * scale,
+      -facing * (26 * cScale + flare * 0.55),
+      -5 * cScale + wave1 * 0.6,
+      -facing * 7 * scale,
       -14 * scale
     );
     ctx.closePath();
@@ -3702,9 +3759,9 @@ window.StarlightEntities = (function () {
     // Soft painterly shading fold
     ctx.fillStyle = 'rgba(40, 18, 8, 0.14)';
     ctx.beginPath();
-    ctx.moveTo(-facing * 12 * scale, -42 * scale);
-    ctx.quadraticCurveTo(-facing * 24 * scale, -26 * scale + wave1 * 0.55, -facing * 31 * scale, -10 * scale + wave2 * 0.65);
-    ctx.quadraticCurveTo(-facing * 20 * scale, -13 * scale, -facing * 11 * scale, -18 * scale);
+    ctx.moveTo(-facing * 9 * scale, -42 * scale);
+    ctx.quadraticCurveTo(-facing * (24 * cScale + flare * 0.5), -26 * cScale + wave1 * 0.55, -facing * (31 * cScale + flare * 0.72), -10 * cScale + wave2 * 0.65);
+    ctx.quadraticCurveTo(-facing * (19 * cScale + flare * 0.3), -13 * cScale, -facing * 9 * scale, -18 * scale);
     ctx.closePath();
     ctx.fill();
 
@@ -3714,8 +3771,8 @@ window.StarlightEntities = (function () {
       ctx.lineWidth = 2.2 * scale;
       ctx.lineCap = 'round';
       ctx.beginPath();
-      ctx.moveTo(-facing * 40 * scale, -13 * scale + wave2 * 0.85);
-      ctx.quadraticCurveTo(-facing * 26 * scale, -7 * scale + wave1 * 0.6, -facing * 12 * scale, -15 * scale);
+      ctx.moveTo(-facing * (40 * cScale + flare * 0.94), -13 * cScale + wave2 * 0.85);
+      ctx.quadraticCurveTo(-facing * (26 * cScale + flare * 0.55), -7 * cScale + wave1 * 0.6, -facing * 9 * scale, -15 * scale);
       ctx.stroke();
     }
 
@@ -3725,8 +3782,8 @@ window.StarlightEntities = (function () {
       ctx.fillStyle = capeVis.trim || '#fff080';
       ctx.globalAlpha = tw;
       [
-        { px: -facing * 24 * scale, py: -28 * scale + wave1 * 0.5, r: 3.1 * scale },
-        { px: -facing * 32 * scale, py: -18 * scale + wave2 * 0.6, r: 2.3 * scale },
+        { px: -facing * (24 * cScale + flare * 0.52), py: -28 * cScale + wave1 * 0.5, r: 3.1 * scale },
+        { px: -facing * (32 * cScale + flare * 0.75), py: -18 * cScale + wave2 * 0.6, r: 2.3 * scale },
       ].forEach((s) => {
         ctx.beginPath();
         ctx.moveTo(s.px, s.py - s.r);
@@ -3740,8 +3797,8 @@ window.StarlightEntities = (function () {
       ctx.strokeStyle = '#ffffff';
       ctx.lineWidth = 1.2 * scale;
       ctx.globalAlpha = 0.85;
-      const sx = -facing * 27 * scale;
-      const sy = -24 * scale + wave1 * 0.55;
+      const sx = -facing * (27 * cScale + flare * 0.6);
+      const sy = -24 * cScale + wave1 * 0.55;
       const r = 3.2 * scale;
       ctx.beginPath();
       ctx.moveTo(sx - r, sy); ctx.lineTo(sx + r, sy);
@@ -3754,9 +3811,9 @@ window.StarlightEntities = (function () {
       ctx.lineWidth = 1.8 * scale;
       ctx.globalAlpha = 0.9;
       ctx.beginPath();
-      ctx.moveTo(-facing * 17 * scale, -34 * scale + wave1 * 0.35);
-      ctx.lineTo(-facing * 26 * scale, -25 * scale + wave1 * 0.55);
-      ctx.lineTo(-facing * 35 * scale, -20 * scale + wave2 * 0.65);
+      ctx.moveTo(-facing * (16 * cScale + flare * 0.32), -34 * cScale + wave1 * 0.35);
+      ctx.lineTo(-facing * (26 * cScale + flare * 0.58), -25 * cScale + wave1 * 0.55);
+      ctx.lineTo(-facing * (35 * cScale + flare * 0.8), -20 * cScale + wave2 * 0.65);
       ctx.stroke();
     }
     ctx.restore();
@@ -4185,8 +4242,10 @@ window.StarlightEntities = (function () {
     ctx.restore();
   }
 
-  function drawHeroShieldOverlay(ctx, x, y, size, scale, facing, rot, time, shieldVis) {
+  function drawHeroShieldOverlay(ctx, x, y, size, scale, facing, rot, time, shieldVis, spread) {
     if (!shieldVis || !shieldVis.id || shieldVis.id === 'default') return;
+    const sp = spread || {};
+    const sScale = scale * (sp.shieldScale || 1);
     const col = shieldVis.color || '#63d8f2';
     const tier = shieldVis.tier || 1;
     const bob = Math.sin(time * 4.0) * 0.9 * scale;
@@ -4195,33 +4254,33 @@ window.StarlightEntities = (function () {
     if (rot) ctx.rotate(rot);
     ctx.scale(facing === -1 ? -1 : 1, 1);
 
-    // Compact storybook kite shield slung at hero's trailing hip/side (never covers face or torso)
-    const sx = -size * 0.25;
-    const sy = -size * 0.31;
+    // Compact storybook kite shield positioned cleanly per hero class so trailing capes stay unobstructed
+    const sx = size * (sp.shieldX != null ? sp.shieldX : -0.25);
+    const sy = size * (sp.shieldY != null ? sp.shieldY : -0.31);
     ctx.translate(sx, sy);
-    ctx.rotate(-0.18);
+    ctx.rotate(sx >= 0 ? 0.14 : -0.18);
 
     ctx.fillStyle = tier >= 5 ? '#ffd447' : tier >= 4 ? '#f2d9ff' : '#ffe999';
     ctx.strokeStyle = '#4c2b1a';
-    ctx.lineWidth = Math.max(1.4, 1.7 * scale);
+    ctx.lineWidth = Math.max(1.4, 1.7 * sScale);
     ctx.lineJoin = 'round';
     ctx.beginPath();
-    ctx.moveTo(0, -8.8 * scale);
-    ctx.quadraticCurveTo(8.0 * scale, -7.4 * scale, 7.6 * scale, -0.5 * scale);
-    ctx.quadraticCurveTo(6.8 * scale, 7.0 * scale, 0, 10.4 * scale);
-    ctx.quadraticCurveTo(-6.8 * scale, 7.0 * scale, -7.6 * scale, -0.5 * scale);
-    ctx.quadraticCurveTo(-8.0 * scale, -7.4 * scale, 0, -8.8 * scale);
+    ctx.moveTo(0, -8.8 * sScale);
+    ctx.quadraticCurveTo(8.0 * sScale, -7.4 * sScale, 7.6 * sScale, -0.5 * sScale);
+    ctx.quadraticCurveTo(6.8 * sScale, 7.0 * sScale, 0, 10.4 * sScale);
+    ctx.quadraticCurveTo(-6.8 * sScale, 7.0 * sScale, -7.6 * sScale, -0.5 * sScale);
+    ctx.quadraticCurveTo(-8.0 * sScale, -7.4 * sScale, 0, -8.8 * sScale);
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
 
     ctx.fillStyle = col;
     ctx.beginPath();
-    ctx.moveTo(0, -6.4 * scale);
-    ctx.quadraticCurveTo(5.8 * scale, -5.4 * scale, 5.5 * scale, -0.3 * scale);
-    ctx.quadraticCurveTo(4.9 * scale, 5.2 * scale, 0, 7.6 * scale);
-    ctx.quadraticCurveTo(-4.9 * scale, 5.2 * scale, -5.5 * scale, -0.3 * scale);
-    ctx.quadraticCurveTo(-5.8 * scale, -5.4 * scale, 0, -6.4 * scale);
+    ctx.moveTo(0, -6.4 * sScale);
+    ctx.quadraticCurveTo(5.8 * sScale, -5.4 * sScale, 5.5 * sScale, -0.3 * sScale);
+    ctx.quadraticCurveTo(4.9 * sScale, 5.2 * sScale, 0, 7.6 * sScale);
+    ctx.quadraticCurveTo(-4.9 * sScale, 5.2 * sScale, -5.5 * sScale, -0.3 * sScale);
+    ctx.quadraticCurveTo(-5.8 * sScale, -5.4 * sScale, 0, -6.4 * sScale);
     ctx.closePath();
     ctx.fill();
 
@@ -4230,44 +4289,44 @@ window.StarlightEntities = (function () {
     if (tier === 1) {
       // Meadow leaf emblem
       ctx.beginPath();
-      ctx.ellipse(0, 0.2 * scale, 2.2 * scale, 3.6 * scale, 0.35, 0, Math.PI * 2);
+      ctx.ellipse(0, 0.2 * sScale, 2.2 * sScale, 3.6 * sScale, 0.35, 0, Math.PI * 2);
       ctx.fill();
     } else if (tier === 2) {
       // Arctic snowflake cross
       ctx.strokeStyle = '#ffffff';
-      ctx.lineWidth = 1.4 * scale;
+      ctx.lineWidth = 1.4 * sScale;
       ctx.beginPath();
-      ctx.moveTo(-3.2 * scale, 0); ctx.lineTo(3.2 * scale, 0);
-      ctx.moveTo(0, -3.2 * scale); ctx.lineTo(0, 3.2 * scale);
+      ctx.moveTo(-3.2 * sScale, 0); ctx.lineTo(3.2 * sScale, 0);
+      ctx.moveTo(0, -3.2 * sScale); ctx.lineTo(0, 3.2 * sScale);
       ctx.stroke();
     } else if (tier === 3) {
       // Firefly mushroom cap emblem
       ctx.beginPath();
-      ctx.arc(0, -0.6 * scale, 3.2 * scale, Math.PI, 0);
+      ctx.arc(0, -0.6 * sScale, 3.2 * sScale, Math.PI, 0);
       ctx.closePath();
       ctx.fill();
-      ctx.fillRect(-1.1 * scale, -0.6 * scale, 2.2 * scale, 3.0 * scale);
+      ctx.fillRect(-1.1 * sScale, -0.6 * sScale, 2.2 * sScale, 3.0 * sScale);
     } else if (tier >= 5) {
       // Royal dragon star crest
       ctx.fillStyle = '#fff4a8';
       ctx.beginPath();
-      ctx.moveTo(0, -4.2 * scale);
-      ctx.lineTo(1.5 * scale, -1.2 * scale);
-      ctx.lineTo(4.2 * scale, 0);
-      ctx.lineTo(1.5 * scale, 1.2 * scale);
-      ctx.lineTo(0, 4.2 * scale);
-      ctx.lineTo(-1.5 * scale, 1.2 * scale);
-      ctx.lineTo(-4.2 * scale, 0);
-      ctx.lineTo(-1.5 * scale, -1.2 * scale);
+      ctx.moveTo(0, -4.2 * sScale);
+      ctx.lineTo(1.5 * sScale, -1.2 * sScale);
+      ctx.lineTo(4.2 * sScale, 0);
+      ctx.lineTo(1.5 * sScale, 1.2 * sScale);
+      ctx.lineTo(0, 4.2 * sScale);
+      ctx.lineTo(-1.5 * sScale, 1.2 * sScale);
+      ctx.lineTo(-4.2 * sScale, 0);
+      ctx.lineTo(-1.5 * sScale, -1.2 * sScale);
       ctx.closePath();
       ctx.fill();
     } else {
       // Prism crystal diamond
       ctx.beginPath();
-      ctx.moveTo(0, -3.6 * scale);
-      ctx.lineTo(2.6 * scale, 0);
-      ctx.lineTo(0, 3.6 * scale);
-      ctx.lineTo(-2.6 * scale, 0);
+      ctx.moveTo(0, -3.6 * sScale);
+      ctx.lineTo(2.6 * sScale, 0);
+      ctx.lineTo(0, 3.6 * sScale);
+      ctx.lineTo(-2.6 * sScale, 0);
       ctx.closePath();
       ctx.fill();
     }
@@ -4431,25 +4490,26 @@ window.StarlightEntities = (function () {
       typeof window !== 'undefined' && window.StarlightShop
         ? window.StarlightShop.getEquippedVisuals()
         : null;
+    const activeHeroCls = getActiveHeroClass();
+    const previewSpread = getHeroCosmeticSpread(activeHeroCls.id, true);
     const scale = 1.28;
     const heroX = width * 0.36;
     const heroY = height * 0.83;
     const heroSize = 98;
     const bob = Math.sin(time * 3.4) * 3;
-    const swingU = testSwingTimer > 0 ? Math.min(1, testSwingTimer / 0.36) : 0;
+    const swingU = testSwingTimer > 0 ? Math.min(1, testSwingTimer / 0.48) : 0;
     const rot = swingU > 0 ? Math.sin(swingU * Math.PI) * 0.24 : Math.sin(time * 2.2) * 0.03;
 
-    // 1. Both Wings + Equipped Cape cleanly BEHIND Hero (never blocks Hero's body or face)
+    // 1. Both Wings + Equipped Cape cleanly BEHIND Hero with per-class spread (never occluded by sprite or shield)
     if (shopVis && shopVis.wing) {
-      drawWingLayer(ctx, heroX, heroY - bob, heroSize, scale, 1, rot, time, true, shopVis.wing, 'back');
-      drawWingLayer(ctx, heroX, heroY - bob, heroSize, scale, 1, rot, time, true, shopVis.wing, 'front');
+      drawWingLayer(ctx, heroX, heroY - bob, heroSize, scale, 1, rot, time, true, shopVis.wing, 'back', previewSpread);
+      drawWingLayer(ctx, heroX, heroY - bob, heroSize, scale, 1, rot, time, true, shopVis.wing, 'front', previewSpread);
     }
     if (shopVis && shopVis.cape) {
-      drawCapeVisual(ctx, heroX, heroY - bob, scale, 1, time, true, shopVis.cape);
+      drawCapeVisual(ctx, heroX, heroY - bob, scale, 1, time, true, shopVis.cape, previewSpread);
     }
 
     // 2. Active Hero Sprite (supports all 5 Hero Classes!)
-    const activeHeroCls = getActiveHeroClass();
     const heroKey = getActiveHeroSpriteKey();
     const heroImg = Assets.get(heroKey) || Assets.get('hero_swordsman');
     if (heroImg) {
@@ -4474,7 +4534,7 @@ window.StarlightEntities = (function () {
       drawHeroBootsOverlay(ctx, heroX, heroY - bob, heroSize, scale, 1, rot, time, shopVis.boots);
     }
     if (shopVis && shopVis.shield) {
-      drawHeroShieldOverlay(ctx, heroX, heroY - bob, heroSize, scale, 1, rot, time, shopVis.shield);
+      drawHeroShieldOverlay(ctx, heroX, heroY - bob, heroSize, scale, 1, rot, time, shopVis.shield, previewSpread);
     }
     if (activeHeroCls.id === 'knight' && shopVis && shopVis.equipped && shopVis.equipped.sword !== 'default' && shopVis.sword) {
       drawSwordOverlay(ctx, heroX, heroY - bob, heroSize, scale, 1, rot, time, shopVis.sword);
@@ -4485,26 +4545,140 @@ window.StarlightEntities = (function () {
       drawHeroHatOverlay(ctx, heroX, heroY - bob, heroSize, scale, 1, rot, time, shopVis.hat);
     }
 
-    // 5. Test Swing Slash Preview!
+    // 5. Class-Specific Test Swing VFX tinted by the equipped elemental weapon tier!
     if (swingU > 0) {
       const sw = (shopVis && shopVis.sword) || {};
-      const slashCol = sw.rainbow
+      const hasTierTint = !!(shopVis && shopVis.equipped && shopVis.equipped.sword && shopVis.equipped.sword !== 'default');
+      const tierCol = sw.rainbow
         ? `hsl(${Math.floor((time * 360) % 360)}, 95%, 64%)`
-        : sw.slashColor || '#fff8c7';
+        : hasTierTint
+        ? sw.slashColor || sw.sparkle || '#fff8c7'
+        : null;
+      const coreCol = sw.coreColor || '#ffffff';
+      const p = 1 - swingU; // 0 -> 1 animation progress
+      const alpha = Math.sin(swingU * Math.PI);
+      const sx = heroX + 20;
+      const sy = heroY - 46;
+      const tx = heroX + 86;
+      const ty = heroY - 48;
+
       ctx.save();
-      ctx.translate(heroX + 26, heroY - 46);
-      ctx.globalAlpha = Math.sin(swingU * Math.PI);
-      ctx.lineWidth = 14;
-      ctx.lineCap = 'round';
-      ctx.strokeStyle = slashCol;
-      ctx.beginPath();
-      ctx.arc(0, 0, 44, -1.15, 1.05);
-      ctx.stroke();
-      ctx.lineWidth = 5;
-      ctx.strokeStyle = sw.coreColor || '#ffffff';
-      ctx.beginPath();
-      ctx.arc(0, 0, 41, -0.95, 0.9);
-      ctx.stroke();
+      ctx.globalAlpha = alpha;
+      if (activeHeroCls.id === 'silk_ranger') {
+        // Star-silk ribbon whip S-curve tinted by equipped weapon tier
+        const whipCol = tierCol || '#7bd8ff';
+        const wave = Math.sin(p * Math.PI * 2.2) * 22;
+        ctx.lineCap = 'round';
+        ctx.strokeStyle = '#4c2b1a';
+        ctx.lineWidth = 13 * (1 - p * 0.25);
+        ctx.beginPath();
+        ctx.moveTo(sx, sy);
+        ctx.bezierCurveTo(sx + 22, sy - wave, sx + 48, sy + wave, tx, ty - 6);
+        ctx.stroke();
+        ctx.strokeStyle = whipCol;
+        ctx.lineWidth = 9 * (1 - p * 0.25);
+        ctx.stroke();
+        ctx.strokeStyle = coreCol;
+        ctx.lineWidth = 3.5;
+        ctx.stroke();
+        // Silk star-sparkle tip
+        ctx.fillStyle = coreCol;
+        ctx.beginPath();
+        ctx.arc(tx, ty - 6, 6 * (1 - p * 0.35), 0, Math.PI * 2);
+        ctx.fill();
+      } else if (activeHeroCls.id === 'astral_mystic') {
+        // Golden rune circle & luminous star burst tinted by equipped weapon tier
+        const runeCol = tierCol || '#ffd94d';
+        const rx = heroX + 66;
+        const ry = heroY - 50;
+        const r = 20 + p * 18;
+        ctx.strokeStyle = runeCol;
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.arc(rx, ry, r, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.beginPath();
+        for (let k = 0; k < 6; k++) {
+          const a = (k / 6) * Math.PI * 2 + p * 2.6;
+          const vx = rx + Math.cos(a) * r * 0.85;
+          const vy = ry + Math.sin(a) * r * 0.85;
+          if (k === 0) ctx.moveTo(vx, vy);
+          else ctx.lineTo(vx, vy);
+        }
+        ctx.closePath();
+        ctx.stroke();
+        const bx = sx + (rx - sx) * Math.min(1, p * 1.6);
+        ctx.fillStyle = coreCol;
+        ctx.strokeStyle = runeCol;
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(bx, ry, 10 * (1 - p * 0.3), 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      } else if (activeHeroCls.id === 'sunstone_artificer') {
+        // Radiant gauntlet star-beam tinted by equipped weapon tier
+        const beamCol = tierCol || '#ff9c24';
+        const reachX = sx + 24 + p * 54;
+        ctx.lineCap = 'round';
+        ctx.strokeStyle = beamCol;
+        ctx.lineWidth = 16 * (1 - p * 0.25);
+        ctx.beginPath();
+        ctx.moveTo(sx, sy);
+        ctx.lineTo(reachX, sy - 2);
+        ctx.stroke();
+        ctx.strokeStyle = coreCol;
+        ctx.lineWidth = 6 * (1 - p * 0.25);
+        ctx.stroke();
+        ctx.fillStyle = beamCol;
+        ctx.beginPath();
+        ctx.arc(reachX, sy - 2, 14 * (1 - p * 0.3), 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = coreCol;
+        ctx.beginPath();
+        ctx.arc(reachX, sy - 2, 6 * (1 - p * 0.3), 0, Math.PI * 2);
+        ctx.fill();
+      } else if (activeHeroCls.id === 'jade_brawler') {
+        // Emerald shockwave ring + crystal slam spikes tinted by equipped weapon tier
+        const slamCol = tierCol || '#38d97c';
+        const gx = heroX + 58;
+        const gy = heroY - 12;
+        const r = 18 + p * 30;
+        ctx.strokeStyle = slamCol;
+        ctx.lineWidth = 5;
+        ctx.beginPath();
+        ctx.ellipse(gx, gy, r, r * 0.45, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.fillStyle = slamCol;
+        ctx.strokeStyle = '#4c2b1a';
+        ctx.lineWidth = 2;
+        for (let k = 0; k < 5; k++) {
+          const a = -Math.PI * 0.85 + (k / 4) * Math.PI * 0.7;
+          const px = gx + Math.cos(a) * r * 0.6;
+          const py = gy + Math.sin(a) * r * 0.28;
+          ctx.beginPath();
+          ctx.moveTo(px, py - (18 - p * 5));
+          ctx.lineTo(px + 6, py + 4);
+          ctx.lineTo(px - 6, py + 4);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+        }
+      } else {
+        // Star Knight classic crescent sword slash
+        const slashCol = tierCol || '#fff8c7';
+        ctx.translate(heroX + 26, heroY - 46);
+        ctx.lineWidth = 14;
+        ctx.lineCap = 'round';
+        ctx.strokeStyle = slashCol;
+        ctx.beginPath();
+        ctx.arc(0, 0, 44, -1.15, 1.05);
+        ctx.stroke();
+        ctx.lineWidth = 5;
+        ctx.strokeStyle = coreCol;
+        ctx.beginPath();
+        ctx.arc(0, 0, 41, -0.95, 0.9);
+        ctx.stroke();
+      }
       ctx.restore();
     }
 
@@ -5299,6 +5473,8 @@ window.StarlightEntities = (function () {
         );
 
         // Split-Layer Z-Sorting: Both Wings & Flowing Cape cleanly BEHIND Hero (never obstructs Hero!)
+        const activeHeroCls = getActiveHeroClass();
+        const worldSpread = getHeroCosmeticSpread(activeHeroCls.id, false);
         const heroPos = World.worldToScreen(h.x + lungeX, h.y);
         const heroZPx = (h.zHeight || 0) * World.camera.mapH;
         const heroDrawSize = 78 * scale;
@@ -5314,7 +5490,8 @@ window.StarlightEntities = (function () {
             state.time,
             moving || h.dashTimer > 0,
             shopVis.wing,
-            'back'
+            'back',
+            worldSpread
           );
           drawWingLayer(
             ctx,
@@ -5327,14 +5504,14 @@ window.StarlightEntities = (function () {
             state.time,
             moving || h.dashTimer > 0,
             shopVis.wing,
-            'front'
+            'front',
+            worldSpread
           );
         }
         if (hasCustomCape) {
-          drawCapeVisual(ctx, heroPos.x, heroPos.y - heroZPx, scale, h.facing, state.time, moving, shopVis.cape);
+          drawCapeVisual(ctx, heroPos.x, heroPos.y - heroZPx, scale, h.facing, state.time, moving, shopVis.cape, worldSpread);
         }
 
-        const activeHeroCls = getActiveHeroClass();
         const heroSpriteKey = getActiveHeroSpriteKey();
         const sporeHopZ = h.sporeHopTimer > 0 ? Math.sin((h.sporeHopTimer / 0.42) * Math.PI) * 0.055 : 0;
         const isArticulatedWalk =
@@ -5381,7 +5558,7 @@ window.StarlightEntities = (function () {
           drawHeroBootsOverlay(ctx, info.pos.x, info.pos.y - info.zPx, info.size, scale, h.facing, drawRot, state.time, shopVis.boots);
         }
         if (info && shopVis && shopVis.shield) {
-          drawHeroShieldOverlay(ctx, info.pos.x, info.pos.y - info.zPx, info.size, scale, h.facing, drawRot, state.time, shopVis.shield);
+          drawHeroShieldOverlay(ctx, info.pos.x, info.pos.y - info.zPx, info.size, scale, h.facing, drawRot, state.time, shopVis.shield, worldSpread);
         }
 
         // Draw Full Custom Elemental Sword Blade Overlay for Star Knight ONLY (skip on non-Knight classes!)
@@ -5455,12 +5632,17 @@ window.StarlightEntities = (function () {
           ctx.restore();
         }
 
-        // Classic RO Overhead Emote Bubble (reusable for co-op peers!)
+        // Classic RO Overhead Emote Bubble raised cleanly above hero sprite + equipped hat/horns
         if (info && h.emoteBubble) {
+          const hatStyle = shopVis && shopVis.hat && shopVis.hat.style && shopVis.hat.style !== 'none'
+            ? shopVis.hat.style
+            : null;
+          const bubbleLift = hatStyle === 'wizard' ? 1.62 : hatStyle ? 1.52 : 1.40;
+          const bubbleY = Math.max(30, info.pos.y - info.size * bubbleLift - info.zPx);
           drawOverheadEmoteBubble(
             ctx,
             info.pos.x,
-            info.pos.y - info.size * 1.18 - info.zPx,
+            bubbleY,
             scale,
             h.emoteBubble,
             state.time

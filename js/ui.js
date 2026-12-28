@@ -81,6 +81,7 @@ window.StarlightUI = (function () {
   let returnToVictoryAfter = null;
   let activeCardDrop = null;
   let gearReminderToastItemId = null;
+  let pendingSessionSwitch = null;
   const DEV_MODE_KEY = 'starlight_dev_mode_v1';
 
   function loadDevModeFlag() {
@@ -295,6 +296,10 @@ window.StarlightUI = (function () {
       closeSessionsBtn: document.getElementById('closeSessionsBtn'),
       unlockAllToggle: document.getElementById('unlockAllToggle'),
       sessionsModeTabs: document.getElementById('sessionsModeTabs'),
+      sessionsConfirmBar: document.getElementById('sessionsConfirmBar'),
+      sessionsConfirmText: document.getElementById('sessionsConfirmText'),
+      sessionsConfirmGoBtn: document.getElementById('sessionsConfirmGoBtn'),
+      sessionsConfirmCancelBtn: document.getElementById('sessionsConfirmCancelBtn'),
       sessionsGrid: document.getElementById('sessionsGrid'),
 
       cardDropModal: document.getElementById('cardDropModal'),
@@ -943,9 +948,44 @@ window.StarlightUI = (function () {
     }
   }
 
+  function hideSessionsConfirm() {
+    pendingSessionSwitch = null;
+    if (els.sessionsConfirmBar) els.sessionsConfirmBar.classList.add('hidden');
+  }
+
+  function formatQuestModeLabel(mode) {
+    if (mode === 'divide') return 'Division (÷)';
+    if (mode === 'add') return 'Addition (+)';
+    if (mode === 'sub') return 'Subtraction (−)';
+    return 'Multiplication (×)';
+  }
+
+  function requestSessionSwitch(multiplier, biomeId, questMode) {
+    const targetMode = questMode || (MathEngine.getQuestMode ? MathEngine.getQuestMode() : 'multiply');
+    const gs = getGameStateCb ? getGameStateCb() : null;
+    const midRunModeChange = !!(
+      gs &&
+      gs.mission &&
+      gs.mission.phase !== 'victory' &&
+      gs.mission.stageIndex >= 1 &&
+      targetMode !== gs.mission.questMode
+    );
+    if (midRunModeChange && els.sessionsConfirmBar && els.sessionsConfirmText) {
+      pendingSessionSwitch = { multiplier, biomeId: biomeId || null, questMode: targetMode };
+      els.sessionsConfirmText.textContent = `⚠️ You're on Stage ${gs.mission.stageIndex + 1}/5 of ${formatQuestModeLabel(gs.mission.questMode)}. Switching to ${formatQuestModeLabel(targetMode)} starts a fresh quest!`;
+      els.sessionsConfirmBar.classList.remove('hidden');
+      Audio.hintChime();
+      return;
+    }
+    hideSessionsConfirm();
+    closeSessionsModal();
+    if (onSwitchSessionCb) onSwitchSessionCb(multiplier, biomeId || null, targetMode);
+  }
+
   /* ---------- 10-Session Multiplier / Add-Sub Selector Modal ---------- */
   function openSessionsModal() {
     closeAllOverlays();
+    hideSessionsConfirm();
     const curMode = MathEngine.getQuestMode ? MathEngine.getQuestMode() : 'multiply';
     activeSessionsTab = curMode === 'add' ? 'add' : curMode === 'sub' ? 'sub' : 'muldiv';
     renderSessionsGrid();
@@ -954,6 +994,7 @@ window.StarlightUI = (function () {
   }
 
   function closeSessionsModal() {
+    hideSessionsConfirm();
     els.sessionsModal.classList.add('hidden');
   }
 
@@ -987,11 +1028,19 @@ window.StarlightUI = (function () {
         `;
         if (unlocked) {
           btn.addEventListener('click', () => {
-            closeSessionsModal();
-            const targetMult = MathEngine.isSessionUnlocked(b.recommendedMultiplier)
-              ? b.recommendedMultiplier
-              : prog.activeSession;
-            if (onSwitchSessionCb) onSwitchSessionCb(targetMult, b.id);
+            const wantMode =
+              activeSessionsTab === 'add' || activeSessionsTab === 'sub'
+                ? activeSessionsTab
+                : prog.questMode === 'divide' &&
+                  MathEngine.isDivisionUnlocked &&
+                  MathEngine.isDivisionUnlocked(b.recommendedMultiplier)
+                ? 'divide'
+                : 'multiply';
+            const targetMult =
+              wantMode === 'add' || wantMode === 'sub'
+                ? prog.activeSession
+                : b.recommendedMultiplier;
+            requestSessionSwitch(targetMult, b.id, wantMode);
           });
         }
         els.biomeSelectorRow.appendChild(btn);
@@ -1032,8 +1081,7 @@ window.StarlightUI = (function () {
         const mainBtn = card.querySelector('.session-main-btn');
         if (unlocked && mainBtn) {
           mainBtn.addEventListener('click', () => {
-            closeSessionsModal();
-            if (onSwitchSessionCb) onSwitchSessionCb(lv.level, null, modeKey);
+            requestSessionSwitch(lv.level, null, modeKey);
           });
         }
         els.sessionsGrid.appendChild(card);
@@ -1070,15 +1118,13 @@ window.StarlightUI = (function () {
       const mainBtn = card.querySelector('.session-main-btn');
       if (unlocked && mainBtn) {
         mainBtn.addEventListener('click', () => {
-          closeSessionsModal();
-          if (onSwitchSessionCb) onSwitchSessionCb(sess.multiplier, null, 'multiply');
+          requestSessionSwitch(sess.multiplier, null, 'multiply');
         });
       }
       const divBtn = card.querySelector('.session-div-btn');
       if (divUnlocked && divBtn) {
         divBtn.addEventListener('click', () => {
-          closeSessionsModal();
-          if (onSwitchSessionCb) onSwitchSessionCb(sess.multiplier, null, 'divide');
+          requestSessionSwitch(sess.multiplier, null, 'divide');
         });
       }
       els.sessionsGrid.appendChild(card);
@@ -2305,7 +2351,7 @@ window.StarlightUI = (function () {
           const res = Shop.equipItem(it.category, it.id);
           if (res.ok) {
             Audio.hintChime();
-            if (it.category === 'sword') shopTestSwingTimer = 0.36;
+            if (it.category === 'sword') shopTestSwingTimer = 0.48;
             const burstCol = (it.visual && (it.visual.bladeColor || it.visual.sparkle || it.visual.sparkleColor || it.visual.trailColor || it.visual.color || it.visual.primary || it.visual.slashColor)) || '#ffe866';
             shopEquipBurst = {
               timer: 0.55,
@@ -2354,7 +2400,7 @@ window.StarlightUI = (function () {
               return;
             }
             Audio.chestOpen();
-            if (it.category === 'sword') shopTestSwingTimer = 0.36;
+            if (it.category === 'sword') shopTestSwingTimer = 0.48;
             const burstCol = (it.visual && (it.visual.bladeColor || it.visual.sparkle || it.visual.sparkleColor || it.visual.trailColor || it.visual.color || it.visual.primary || it.visual.slashColor)) || '#ffe866';
             if (it.category !== 'consumable' && it.category !== 'sticker') {
               shopEquipBurst = {
@@ -2854,7 +2900,7 @@ window.StarlightUI = (function () {
     }
 
     if (els.parentKpiGrid) {
-      const accStr = rep.accuracyPct != null ? `${rep.accuracyPct}%` : '—';
+      const accStr = rep.totalAttempts > 0 && rep.accuracyPct != null ? `${rep.accuracyPct}%` : '—';
       els.parentKpiGrid.innerHTML = `
         <div class="parent-kpi-card"><span class="pk-val">${rep.playTimeFormatted}</span><span class="pk-lbl">Study Time</span></div>
         <div class="parent-kpi-card"><span class="pk-val">${accStr}</span><span class="pk-lbl">Accuracy (${rep.totalCorrect}/${rep.totalAttempts})</span></div>
@@ -2882,7 +2928,7 @@ window.StarlightUI = (function () {
       els.parentTablesGrid.innerHTML = rep.tables
         .map((t) => {
           const starsHtml = '★'.repeat(t.stars) + '☆'.repeat(3 - t.stars);
-          const accText = t.accuracyPct != null ? `${t.accuracyPct}%` : '—';
+          const accText = (t.attempts || 0) > 0 && t.accuracyPct != null ? `${t.accuracyPct}%` : '—';
           const badgeMap = {
             mastered: 'Mastered',
             focus: 'Focus',
@@ -2902,11 +2948,14 @@ window.StarlightUI = (function () {
     }
 
     if (els.parentAddSubRow && rep.addSub) {
-      const addInfo = rep.addSub.add || { stars: 0, maxStars: 30, completedLevels: 0 };
-      const subInfo = rep.addSub.sub || { stars: 0, maxStars: 30, completedLevels: 0 };
+      const divInfo = rep.divide || { attempts: 0, accuracyPct: null };
+      const addInfo = rep.addSub.add || { stars: 0, maxStars: 30, completedLevels: 0, attempts: 0, accuracyPct: null };
+      const subInfo = rep.addSub.sub || { stars: 0, maxStars: 30, completedLevels: 0, attempts: 0, accuracyPct: null };
+      const fmtAcc = (info) => (info && (info.attempts || 0) > 0 && info.accuracyPct != null ? `${info.accuracyPct}%` : '—');
       els.parentAddSubRow.innerHTML = `
-        <div class="parent-addsub-pill"><strong>➕ Addition (+):</strong> ★ ${addInfo.stars}/${addInfo.maxStars} · ${addInfo.completedLevels}/10 levels cleared</div>
-        <div class="parent-addsub-pill"><strong>➖ Subtraction (−):</strong> ★ ${subInfo.stars}/${subInfo.maxStars} · ${subInfo.completedLevels}/10 levels cleared</div>
+        <div class="parent-addsub-pill"><strong>🔄 Division (÷):</strong> Accuracy ${fmtAcc(divInfo)} (${divInfo.attempts || 0} tries)</div>
+        <div class="parent-addsub-pill"><strong>➕ Addition (+):</strong> ★ ${addInfo.stars}/${addInfo.maxStars} · ${addInfo.completedLevels}/10 lv · Acc ${fmtAcc(addInfo)}</div>
+        <div class="parent-addsub-pill"><strong>➖ Subtraction (−):</strong> ★ ${subInfo.stars}/${subInfo.maxStars} · ${subInfo.completedLevels}/10 lv · Acc ${fmtAcc(subInfo)}</div>
       `;
     }
   }
@@ -4033,7 +4082,7 @@ window.StarlightUI = (function () {
 
     if (els.shopTestSwingBtn) {
       els.shopTestSwingBtn.addEventListener('click', () => {
-        shopTestSwingTimer = 0.36;
+        shopTestSwingTimer = 0.48;
         Audio.swordSwing();
       });
     }
@@ -4210,8 +4259,10 @@ window.StarlightUI = (function () {
         const bId = btn.dataset.devBiome;
         const mult = Number(btn.dataset.devMult) || 1;
         MathEngine.setUnlockAll(true);
-        if (onSwitchSessionCb) onSwitchSessionCb(mult, bId, 'multiply');
+        if (els.unlockAllToggle) els.unlockAllToggle.checked = true;
+        if (els.settingsUnlockAllToggle) els.settingsUnlockAllToggle.checked = true;
         closeDevModal();
+        if (onSwitchSessionCb) onSwitchSessionCb(mult, bId, 'multiply');
       });
     });
     if (els.devUnlockAllMapsBtn) {
@@ -4436,9 +4487,27 @@ window.StarlightUI = (function () {
       els.sessionsModeTabs.querySelectorAll('.sessions-mode-tab').forEach((tabBtn) => {
         tabBtn.addEventListener('click', () => {
           activeSessionsTab = tabBtn.dataset.questTab || 'muldiv';
+          hideSessionsConfirm();
           renderSessionsGrid();
           Audio.hintChime();
         });
+      });
+    }
+    if (els.sessionsConfirmGoBtn) {
+      els.sessionsConfirmGoBtn.addEventListener('click', () => {
+        const pending = pendingSessionSwitch;
+        hideSessionsConfirm();
+        closeSessionsModal();
+        if (pending && onSwitchSessionCb) {
+          onSwitchSessionCb(pending.multiplier, pending.biomeId, pending.questMode);
+          showToast(`✨ Switched to ${formatQuestModeLabel(pending.questMode)} — fresh quest started!`);
+        }
+      });
+    }
+    if (els.sessionsConfirmCancelBtn) {
+      els.sessionsConfirmCancelBtn.addEventListener('click', () => {
+        hideSessionsConfirm();
+        Audio.hintChime();
       });
     }
     els.victoryNextBtn.addEventListener('click', () => {

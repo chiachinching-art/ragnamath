@@ -134,6 +134,8 @@ window.StarlightStorage = (function () {
         correct: clampInt(entry.correct, 0, null, 0),
         misses: clampInt(entry.misses, 0, null, 0),
         stars: clampInt(entry.stars, 0, 3, 0),
+        attempts: clampInt(entry.attempts, 0, null, 0),
+        answeredCorrect: clampInt(entry.answeredCorrect, 0, null, 0),
       };
     });
     return out;
@@ -265,6 +267,8 @@ window.StarlightStorage = (function () {
       heroY: clampFloat(raw.heroY, 0.04, 0.96, 0.72),
       heroHp: clampInt(raw.heroHp, 1, 9999, 120),
       chestOpened: !!raw.chestOpened,
+      bossPhase: clampInt(raw.bossPhase, 0, 3, 0),
+      shieldActive: !!raw.shieldActive,
       retries: clampInt(raw.retries, 0, 999, 0),
       stats: sanitizeSessionStats(raw.stats),
       factsMastered: Array.isArray(raw.factsMastered) ? raw.factsMastered.map((f) => String(f)).slice(0, 5) : [],

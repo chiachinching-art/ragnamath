@@ -769,9 +769,9 @@ window.StarlightBiomes = (function () {
         { x: 0.82, y: 0.64 },
       ],
       toys: [
-        { id: 'spore_1', kind: 'spore_pad', x: 0.36, y: 0.46, radius: 0.036, color: '#b47cff' },
-        { id: 'spore_2', kind: 'spore_pad', x: 0.42, y: 0.72, radius: 0.036, color: '#78e89e' },
-        { id: 'spore_3', kind: 'spore_pad', x: 0.29, y: 0.66, radius: 0.036, color: '#ff8cd8' },
+        { id: 'spore_1', kind: 'spore_pad', x: 0.36, y: 0.46, radius: 0.044, color: '#b47cff' },
+        { id: 'spore_2', kind: 'spore_pad', x: 0.42, y: 0.72, radius: 0.044, color: '#78e89e' },
+        { id: 'spore_3', kind: 'spore_pad', x: 0.29, y: 0.66, radius: 0.044, color: '#ff8cd8' },
       ],
       waves: [
         [{ type: 'firefly', count: 2 }],

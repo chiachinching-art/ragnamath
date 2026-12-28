@@ -1,8 +1,8 @@
 # Handoff — Starlight Meadows (`main`)
 
-Current Branch: `feat/charm-5heroes-plusminus` (branched off `main` `6801c81` — Milestones 1–3 complete & verified)
+Current Branch: `main` (includes `feat/charm-5heroes-plusminus` Milestones 1–3 + v22/v23 live-playtest fixes)
 Live Public URL: `https://chiachinching-art.github.io/ragnamath/` (GitHub repo set to Public + GitHub Pages deployed from `main`)
-Tests: `48 passed, 0 failed` (`node tests/verify_v2_logic.js`), `30 screenshots captured, 0 issue(s)` (`node tests/visual_smoke.js`), `0` console/network/overlap errors on desktop (`1280×720`) & mobile landscape (`844×390`).
+Tests: `49 passed, 0 failed` (`node tests/verify_v2_logic.js`), `30 screenshots captured, 0 issue(s)` (`node tests/visual_smoke.js`), `0` console/network/overlap errors on desktop (`1280×720`), mobile landscape (`844×390`), and portrait rotate gate (`390×844`).
 
 ## Completed & Merged on `main`
 - **Phase 2 — Core Progression & Retention:**
@@ -230,3 +230,23 @@ Validated and fixed all 8 P1–P3 bugs reported from live testing `6091a23` (lan
   - On mobile `844×390` Coin Shop, `"Test Swing!"` still slightly grazes the top of hero hair/Sparky crown inside the compact preview box (consider placing it outside the canvas).
   - At `1029px`, `#missionPlaque` title trims `−≤10` behind ellipsis (still visible in the top-left pill `Meadow · −Lv1 ▾`).
   - Ready to commit/merge the working tree changes on `feat/charm-5heroes-plusminus` when desired.
+
+## Live-Playtest Bugs & Visual Polish (v23 — 28 Dec 2026)
+- **Gameplay & Math Fixes:**
+  1. **Parent Report 0-Attempt Accuracy (`js/storage.js`, `js/mathEngine.js`, `js/parentReport.js`, `js/ui.js`):** Tracked explicit real `attempts` and `answeredCorrect` per table (`×1–×10`) and mode (`divide`, `add`, `sub`), guarded legacy fallback behind `!hasExplicitAttempts`, and rendered `—` (never `100%`) whenever `attempts === 0` across all 10 tables and `÷`/`+`/`−` pills.
+  2. **Boss Round Reload Persistence (`js/storage.js`, `js/entities.js`, `js/main.js`):** Added `bossPhase` and `shieldActive` to `serializeResume()` and `sanitizeResume()`, persisted immediately on boss phase transitions, and restored exact Boss Round (Round 2 / Round 3), shield state, and phase HP fraction on reload.
+  3. **Addition / Subtraction HIT Text & Near-Miss Distractors (`js/mathEngine.js`, `js/entities.js`):** Replaced multiplication `"group"` / `"Grouped"` wording on `+`/`−` HIT popups & plaque explanations with clear step-up wording (`Step up a → b → c (3 hits)`), and tightened `+`/`−` choices to realistic near-misses (`±1`, `±2`, `±3`, plus at most one `±10` slip on 2-digit problems, strictly `>= 0` and unique).
+  4. **Biome Warp Table Sync (`js/mathEngine.js`, `js/main.js`, `js/ui.js`):** Unlocked each biome's `recommendedMultiplier` whenever that biome is unlocked (e.g., Crystal Cave at 6 stars immediately unlocks `×4`), synced Biome pills & Dev Lab warps to the biome's table, and guarded async `startSession` with a sequence token (`sessionLoadSeq`) so stale loads never overwrite newer warps.
+  5. **Mode Switch Mid-Run Safety (`index.html`, `css/style.css`, `js/ui.js`):** Added a non-blocking `#sessionsConfirmBar` inside World Maps & Math Tables when switching quest modes (`×`, `÷`, `+`, `−`) on Stage 2+ (`Switch & Start Fresh` / `Keep Run`) with a clear confirmation toast.
+  6. **Biome Toy / Battle Guard (`js/entities.js`, `js/biomes.js`):** Guarded Maps 3–5 interactive toys (`spore_pad`, `crystal_chime`, `castle_brazier`) against triggering during active math prompts, charged battles, or auto-route detours (`state.autoRoute`), while widening Mushroom Forest spore pad radius (`0.044`) for reliable manual triggering.
+- **Equipment Preview & Visual Polish:**
+  1. **Shop Preview Layering & Non-Knight Test Swing (`js/entities.js`, `js/ui.js`):** Added per-class `getHeroCosmeticSpread()` keeping wing roots and cape neck pinned snugly to hero shoulders while flaring wing span and cape hem cleanly behind wider sprites (Silk Ranger, Astral Mystic, Sunstone Artificer, Jade Brawler) and positioning the shield opposite the cape; updated **Test Swing** (`0.48s`) so all 4 non-Knight classes play their own signature attack VFX tinted by the equipped elemental weapon tier.
+  2. **Overhead Speech Bubble Offset (`js/entities.js`):** Raised hero emote speech bubbles cleanly above the hero sprite + equipped hats/crowns/horns (`1.40×` base, `1.52×` hats/horns, `1.62×` wizard hat) so bubbles never cover the hero's face or body.
+  3. **Dragon Castle Braziers & Warp Smoothness (`js/world.js`, `js/entities.js`, `js/assets.js`):** Redesigned Dragon Castle braziers with tall sculpted dark-iron pedestals, wrought-iron collar/brackets, deep fire bowls, smoldering ember beds, and layered animated flame tongues; added `img.decode()` pre-decoding on asset load and lazy `getWhiteFlash()` generation to eliminate warp hitching.
+- **PWA & Verification:**
+  - Bumped `sw.js` `CACHE_NAME` to `starlight-meadows-v23`.
+  - Added v23 regression suite in `tests/verify_v2_logic.js`: `49 passed, 0 failed`.
+  - `node --check` clean across all modified JS files + `sw.js` + `tests/verify_v2_logic.js`.
+  - `node tests/visual_smoke.js`: `30 screenshots captured, 0 issue(s)` across Desktop (`1280×720`) and Mobile Landscape (`844×390`).
+  - Live headless Chrome E2E verification (`1280×720`, `844×390`, and `390×844` portrait gate) + visual screenshot inspection verified `0` console exceptions, Parent Report `—` on 0 attempts, live reload Boss Round 2 restoration, Crystal Cave `×4` warp sync, Stage 2 mode-switch confirmation bar, Addition non-group HIT text, Silk Ranger Shop Preview cape/wing/shield + Test Swing whip, raised emote bubble above Dragon Horns, Dragon Castle tall iron braziers (`152ms` warp), and Portrait Rotate Gate.
+- **Next Steps:** Ready to push `main` (and fast-forward/sync `feat/charm-5heroes-plusminus` if still needed).

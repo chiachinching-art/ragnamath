@@ -1437,67 +1437,146 @@ window.StarlightWorld = (function () {
       }
     } else if (toy.kind === 'castle_brazier') {
       const lit = !!toy.lit;
-      const flicker = lit ? 0.88 + Math.sin(time * 14 + toy.x * 20) * 0.14 : 0;
+      const flicker = lit ? 0.90 + Math.sin(time * 14 + toy.x * 20) * 0.14 : 0;
+      const swayA = lit ? Math.sin(time * 11 + toy.x * 18) * 2.4 * scale : 0;
+      const swayB = lit ? Math.cos(time * 13 + toy.y * 16) * 2.0 * scale : 0;
       ctx.translate(pos.x, pos.y);
-      ctx.fillStyle = 'rgba(28, 16, 12, 0.34)';
+
+      // Ground shadow
+      ctx.fillStyle = 'rgba(24, 14, 14, 0.36)';
       ctx.beginPath();
-      ctx.ellipse(0, 3 * scale, 16 * scale, 7 * scale, 0, 0, Math.PI * 2);
+      ctx.ellipse(0, 3.5 * scale, 15 * scale, 6.5 * scale, 0, 0, Math.PI * 2);
       ctx.fill();
+
+      // Warm radial firelight glow when lit
       if (lit) {
-        ctx.fillStyle = 'rgba(255, 174, 52, 0.24)';
-        ctx.beginPath();
-        ctx.arc(0, -18 * scale, 26 * scale * flicker, 0, Math.PI * 2);
-        ctx.fill();
+        const glowR = 32 * scale * flicker;
+        if (Number.isFinite(glowR) && glowR > 1) {
+          const glow = ctx.createRadialGradient(0, -34 * scale, 2 * scale, 0, -34 * scale, glowR);
+          glow.addColorStop(0, 'rgba(255, 210, 88, 0.36)');
+          glow.addColorStop(0.55, 'rgba(255, 118, 36, 0.18)');
+          glow.addColorStop(1, 'rgba(255, 90, 20, 0)');
+          ctx.fillStyle = glow;
+          ctx.beginPath();
+          ctx.arc(0, -34 * scale, glowR, 0, Math.PI * 2);
+          ctx.fill();
+        }
       }
-      // Stone pedestal & iron bowl
-      ctx.fillStyle = '#6f6574';
+
       ctx.strokeStyle = '#4c2b1a';
+      ctx.lineWidth = 2.1 * scale;
+      ctx.lineJoin = 'round';
+      ctx.lineCap = 'round';
+
+      // Tall sculpted dark-iron pedestal: stepped footed base + slim shaft + collar ring
+      ctx.fillStyle = '#332d3d';
+      ctx.beginPath();
+      ctx.moveTo(-10 * scale, 3 * scale);
+      ctx.lineTo(-7.5 * scale, -3.5 * scale);
+      ctx.lineTo(7.5 * scale, -3.5 * scale);
+      ctx.lineTo(10 * scale, 3 * scale);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = '#443d50';
+      ctx.beginPath();
+      ctx.moveTo(-4.8 * scale, -3 * scale);
+      ctx.lineTo(-3.4 * scale, -24 * scale);
+      ctx.lineTo(3.4 * scale, -24 * scale);
+      ctx.lineTo(4.8 * scale, -3 * scale);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Ornate iron mid-collar ring
+      ctx.fillStyle = '#5c536b';
+      ctx.beginPath();
+      ctx.roundRect(-5.6 * scale, -15.5 * scale, 11.2 * scale, 3.6 * scale, 1.8 * scale);
+      ctx.fill();
+      ctx.stroke();
+
+      // Side wrought-iron support brackets
+      ctx.strokeStyle = '#332d3d';
       ctx.lineWidth = 2.4 * scale;
       ctx.beginPath();
-      ctx.moveTo(-7 * scale, 2 * scale);
-      ctx.lineTo(-5 * scale, -12 * scale);
-      ctx.lineTo(5 * scale, -12 * scale);
-      ctx.lineTo(7 * scale, 2 * scale);
+      ctx.moveTo(-3.6 * scale, -18 * scale);
+      ctx.quadraticCurveTo(-11 * scale, -21 * scale, -11 * scale, -27 * scale);
+      ctx.moveTo(3.6 * scale, -18 * scale);
+      ctx.quadraticCurveTo(11 * scale, -21 * scale, 11 * scale, -27 * scale);
+      ctx.stroke();
+
+      // Deep iron fire bowl with metallic rim
+      ctx.strokeStyle = '#4c2b1a';
+      ctx.lineWidth = 2.1 * scale;
+      ctx.fillStyle = '#363042';
+      ctx.beginPath();
+      ctx.moveTo(-14.5 * scale, -30.5 * scale);
+      ctx.quadraticCurveTo(-12 * scale, -21.5 * scale, -5 * scale, -21.5 * scale);
+      ctx.lineTo(5 * scale, -21.5 * scale);
+      ctx.quadraticCurveTo(12 * scale, -21.5 * scale, 14.5 * scale, -30.5 * scale);
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
 
-      ctx.fillStyle = '#473e4c';
+      // Highlighted cast-iron top lip
+      ctx.fillStyle = '#6d647c';
       ctx.beginPath();
-      ctx.moveTo(-13 * scale, -16 * scale);
-      ctx.lineTo(13 * scale, -16 * scale);
-      ctx.lineTo(9 * scale, -9 * scale);
-      ctx.lineTo(-9 * scale, -9 * scale);
-      ctx.closePath();
+      ctx.roundRect(-15.5 * scale, -32.2 * scale, 31 * scale, 3.4 * scale, 1.7 * scale);
       ctx.fill();
       ctx.stroke();
+
+      // Glowing ember bed nestled in the iron bowl (smoldering coals even before ignition!)
+      ctx.fillStyle = lit ? '#ff6a1a' : '#3a2326';
+      ctx.beginPath();
+      ctx.ellipse(0, -31.8 * scale, 11.5 * scale, 3.2 * scale, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = lit ? '#ffd34d' : 'rgba(255, 110, 40, 0.55)';
+      [[-5.5, -31.8, 2.3], [0, -32.4, 2.8], [5.2, -31.6, 2.1]].forEach(([ex, ey, er]) => {
+        ctx.beginPath();
+        ctx.arc(ex * scale, ey * scale, er * scale, 0, Math.PI * 2);
+        ctx.fill();
+      });
 
       if (lit) {
-        const boost = toy.activeTimer > 0 ? 1 + toy.activeTimer * 0.25 : 1;
-        // Outer orange flame
-        ctx.fillStyle = '#ff7324';
+        const boost = toy.activeTimer > 0 ? 1 + toy.activeTimer * 0.24 : 1;
+        // Side licking crimson-orange flame tongues
+        ctx.fillStyle = '#ff5722';
         ctx.strokeStyle = '#4c2b1a';
-        ctx.lineWidth = 2 * scale;
+        ctx.lineWidth = 1.8 * scale;
         ctx.beginPath();
-        ctx.moveTo(-8 * scale, -15 * scale);
-        ctx.quadraticCurveTo(-11 * scale, -27 * scale * flicker * boost, 0, -35 * scale * flicker * boost);
-        ctx.quadraticCurveTo(11 * scale, -27 * scale * flicker * boost, 8 * scale, -15 * scale);
+        ctx.moveTo(-10 * scale, -31.5 * scale);
+        ctx.quadraticCurveTo(-13 * scale + swayA, -42 * scale * flicker, -5.5 * scale + swayA * 0.7, -47 * scale * flicker * boost);
+        ctx.quadraticCurveTo(-2 * scale, -40 * scale, -2.5 * scale, -31.5 * scale);
         ctx.closePath();
         ctx.fill();
         ctx.stroke();
-        // Inner golden flame
-        ctx.fillStyle = '#ffe55c';
+
         ctx.beginPath();
-        ctx.moveTo(-4 * scale, -15 * scale);
-        ctx.quadraticCurveTo(-5 * scale, -23 * scale * flicker, 0, -28 * scale * flicker);
-        ctx.quadraticCurveTo(5 * scale, -23 * scale * flicker, 4 * scale, -15 * scale);
+        ctx.moveTo(10 * scale, -31.5 * scale);
+        ctx.quadraticCurveTo(13 * scale - swayB, -41 * scale * flicker, 5.8 * scale - swayB * 0.7, -46 * scale * flicker * boost);
+        ctx.quadraticCurveTo(2 * scale, -39 * scale, 2.5 * scale, -31.5 * scale);
         ctx.closePath();
         ctx.fill();
-      } else {
-        // Dark coals waiting to ignite
-        ctx.fillStyle = '#2d232b';
+        ctx.stroke();
+
+        // Tall central amber-orange flame tongue
+        ctx.fillStyle = '#ff8c24';
         ctx.beginPath();
-        ctx.ellipse(0, -16 * scale, 9 * scale, 3 * scale, 0, 0, Math.PI * 2);
+        ctx.moveTo(-8.2 * scale, -31.5 * scale);
+        ctx.quadraticCurveTo(-10.5 * scale + swayA * 0.4, -44 * scale * flicker * boost, swayB * 0.5, -54 * scale * flicker * boost);
+        ctx.quadraticCurveTo(10.5 * scale + swayA * 0.4, -44 * scale * flicker * boost, 8.2 * scale, -31.5 * scale);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // Bright golden-white core flame
+        ctx.fillStyle = '#fff085';
+        ctx.beginPath();
+        ctx.moveTo(-4.2 * scale, -31.5 * scale);
+        ctx.quadraticCurveTo(-5 * scale, -40 * scale * flicker, swayA * 0.3, -46.5 * scale * flicker * boost);
+        ctx.quadraticCurveTo(5 * scale, -40 * scale * flicker, 4.2 * scale, -31.5 * scale);
+        ctx.closePath();
         ctx.fill();
       }
     }

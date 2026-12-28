@@ -211,13 +211,36 @@ window.StarlightMath = (function () {
   }
 
   function recordResult(ruleId, wasCorrect, usedHint, problem) {
-    if (!mastery[ruleId]) mastery[ruleId] = { correct: 0, misses: 0, stars: 0 };
+    if (!mastery[ruleId]) mastery[ruleId] = { correct: 0, misses: 0, stars: 0, attempts: 0, answeredCorrect: 0 };
     const m = mastery[ruleId];
+    m.attempts = (m.attempts || 0) + 1;
     if (wasCorrect) {
       m.correct += usedHint ? 1 : 2;
+      m.answeredCorrect = (m.answeredCorrect || 0) + 1;
       m.stars = computeStars(m.correct);
     } else {
       m.misses += 1;
+    }
+
+    // Track real mode-level attempts separately for ÷, +, − so Parent Report never shows 100% on 0 attempts
+    const modeBucket =
+      problem && (problem.op === '÷' || problem.questMode === 'divide')
+        ? 'divide'
+        : problem && (problem.op === '+' || problem.questMode === 'add')
+        ? 'add'
+        : problem && (problem.op === '−' || problem.questMode === 'sub')
+        ? 'sub'
+        : null;
+    if (modeBucket) {
+      if (!mastery[modeBucket]) mastery[modeBucket] = { correct: 0, misses: 0, stars: 0, attempts: 0, answeredCorrect: 0 };
+      const bm = mastery[modeBucket];
+      bm.attempts = (bm.attempts || 0) + 1;
+      if (wasCorrect) {
+        bm.correct += usedHint ? 1 : 2;
+        bm.answeredCorrect = (bm.answeredCorrect || 0) + 1;
+      } else {
+        bm.misses += 1;
+      }
     }
 
     if (problem && problem.op === '×') {
@@ -421,9 +444,28 @@ window.StarlightMath = (function () {
       candidates.add(Math.max(1, a));
       candidates.add(answer + 1);
     } else if (ruleId === 'addsub') {
-      [-3, -2, -1, 1, 2, 3, 5, -5, 10].forEach((d) => {
-        if (answer + d >= 0 && answer + d !== answer) candidates.add(answer + d);
-      });
+      // Realistic near-miss distractors: prioritize ±1, ±2, ±3; include at most one ±10 tens-place slip on 2-digit problems
+      const tight = shuffle([-1, 1, -2, 2, -3, 3])
+        .map((d) => answer + d)
+        .filter((v) => v >= 0 && v !== answer);
+      const allowTenSlip = answer >= 12 && ((a || 0) >= 10 || (b || 0) >= 10 || answer > 15);
+      const tenSlips = allowTenSlip
+        ? shuffle([answer + 10, answer - 10]).filter((v) => v >= 0 && v !== answer)
+        : [];
+      const picked = [];
+      if (tenSlips.length > 0 && Math.random() < 0.45) {
+        picked.push(tenSlips[0]);
+      }
+      for (let i = 0; i < tight.length && picked.length < 3; i++) {
+        if (!picked.includes(tight[i])) picked.push(tight[i]);
+      }
+      let extraStep = 4;
+      while (picked.length < 3) {
+        if (answer + extraStep !== answer && !picked.includes(answer + extraStep)) picked.push(answer + extraStep);
+        else if (answer - extraStep >= 0 && !picked.includes(answer - extraStep)) picked.push(answer - extraStep);
+        extraStep += 1;
+      }
+      return shuffle([answer, picked[0], picked[1], picked[2]]);
     } else {
       // Pedagogical near-miss distractors: off-by-one group (±a, ±b), addition confusion (a+b), close ±1/±2
       const nearMisses = [
@@ -1061,7 +1103,13 @@ window.StarlightMath = (function () {
       };
     },
     isSessionUnlocked(m) {
-      return sessionProgress.unlockAll || clampSession(m) <= sessionProgress.unlockedMax;
+      const id = clampSession(m);
+      if (sessionProgress.unlockAll || id <= sessionProgress.unlockedMax) return true;
+      if (typeof window !== 'undefined' && window.StarlightBiomes && window.StarlightBiomes.getBiomeList) {
+        const matched = window.StarlightBiomes.getBiomeList().find((b) => b.recommendedMultiplier === id);
+        if (matched && isBiomeUnlocked(matched)) return true;
+      }
+      return false;
     },
     isBiomeUnlocked,
     setUnlockAll(flag) {

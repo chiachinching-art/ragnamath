@@ -661,10 +661,14 @@ window.StarlightAssets = (function () {
           images[entry.key] = img;
           anchors[entry.key] = entry.anchor || { cx: 0.5, footY: 0.9 };
           loadedUrls[entry.key] = url;
-          if (!entry.isMap) {
-            whiteFlashes[entry.key] = buildWhiteFlashSprite(img);
+          const finish = () => {
+            resolve({ key: entry.key, url, width: img.naturalWidth, height: img.naturalHeight });
+          };
+          if (typeof img.decode === 'function') {
+            img.decode().then(finish, finish);
+          } else {
+            finish();
           }
-          resolve({ key: entry.key, url, width: img.naturalWidth, height: img.naturalHeight });
         };
 
         img.onerror = () => {
@@ -752,7 +756,14 @@ window.StarlightAssets = (function () {
       return anchors[key] || (getEntry(key) && getEntry(key).anchor) || { cx: 0.5, footY: 0.9 };
     },
     getWhiteFlash(key) {
-      return whiteFlashes[key] || null;
+      if (whiteFlashes[key]) return whiteFlashes[key];
+      const img = images[key];
+      const entry = getEntry(key);
+      if (img && (!entry || !entry.isMap)) {
+        whiteFlashes[key] = buildWhiteFlashSprite(img);
+        return whiteFlashes[key];
+      }
+      return null;
     },
     getLoadedUrls() {
       return Object.assign({}, loadedUrls);
