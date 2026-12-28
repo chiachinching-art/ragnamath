@@ -510,6 +510,33 @@ window.StarlightAssets = (function () {
       exts: ['webp', 'png'],
       anchor: { cx: 0.501, footY: 0.922 },
     },
+
+    // ---- Hero Attack-Pose Sprites (Lazy-loaded on hero selection; kept out of CORE_PRECACHE < 2 MB) ----
+    hero_swordsman_atk: {
+      key: 'hero_swordsman_atk',
+      exts: ['webp', 'png'],
+      anchor: { cx: 0.48, footY: 0.922 },
+    },
+    hero_silk_ranger_atk: {
+      key: 'hero_silk_ranger_atk',
+      exts: ['webp', 'png'],
+      anchor: { cx: 0.39, footY: 0.922 },
+    },
+    hero_astral_mystic_atk: {
+      key: 'hero_astral_mystic_atk',
+      exts: ['webp', 'png'],
+      anchor: { cx: 0.45, footY: 0.922 },
+    },
+    hero_sunstone_artificer_atk: {
+      key: 'hero_sunstone_artificer_atk',
+      exts: ['webp', 'png'],
+      anchor: { cx: 0.37, footY: 0.922 },
+    },
+    hero_jade_brawler_atk: {
+      key: 'hero_jade_brawler_atk',
+      exts: ['webp', 'png'],
+      anchor: { cx: 0.39, footY: 0.922 },
+    },
   };
 
   const ASSET_MANIFEST = CORE_MANIFEST;

@@ -250,3 +250,20 @@ Validated and fixed all 8 P1–P3 bugs reported from live testing `6091a23` (lan
   - `node tests/visual_smoke.js`: `30 screenshots captured, 0 issue(s)` across Desktop (`1280×720`) and Mobile Landscape (`844×390`).
   - Live headless Chrome E2E verification (`1280×720`, `844×390`, and `390×844` portrait gate) + visual screenshot inspection verified `0` console exceptions, Parent Report `—` on 0 attempts, live reload Boss Round 2 restoration, Crystal Cave `×4` warp sync, Stage 2 mode-switch confirmation bar, Addition non-group HIT text, Silk Ranger Shop Preview cape/wing/shield + Test Swing whip, raised emote bubble above Dragon Horns, Dragon Castle tall iron braziers (`152ms` warp), and Portrait Rotate Gate.
 - **Next Steps:** Ready to push `main` (and fast-forward/sync `feat/charm-5heroes-plusminus` if still needed).
+
+## Checkpoint A — Attack Poses, Unique Class Skills (Q), Biome Skill Feel & Per-Hero Weapons (`feat/action-poses-skills-ux` — 28 Dec 2026)
+- **5 Transparent Hero Attack-Pose Sprites (`assets/`, `js/assets.js`, `js/entities.js`):**
+  - Converted all 5 `_atk.png` hero attack sprites into clean, transparent, foot-anchored `512×512` `.webp` files (`hero_swordsman_atk.webp` `69.2 KB`, `hero_silk_ranger_atk.webp` `71.7 KB`, `hero_astral_mystic_atk.webp` `67.1 KB`, `hero_sunstone_artificer_atk.webp` `60.5 KB` horizontally flipped to face right, `hero_jade_brawler_atk.webp` `75.4 KB`) and deleted all 5 raw `.png` files. (Note: `hero_astral_mystic_atk.webp` was reconstructed from the lossless contact sheet after an interrupted write; if the original 1024px PNG is restored from Drive Trash later, it can optionally be re-converted at source resolution.)
+  - Registered all 5 `_atk` keys in `StarlightAssets.EXTRA_MANIFEST` (lazy-loaded on hero selection, keeping `sw.js` `CORE_PRECACHE < 2 MB`).
+  - Executing `HIT!`, Class Skill (`Q`), Biome Skills (`3`–`6`), or Coin Shop `Test Swing` swaps the hero to their `_atk` pose for `0.35s` with a crisp `~7px` forward lunge, originates hit/ribbon/rune/beam/fist VFX from the raised hand/gauntlet/weapon tip, and hides idle sword/shield overlays during `_atk` frames.
+- **Unique Hero Class Skill Button (`Q`) (`index.html`, `css/style.css`, `js/entities.js`, `js/ui.js`, `js/main.js`):**
+  - Added `#skillClassBtn` (`Key: Q`, to the left of `HEAL`, unlocked from Map 1, `6s` base cooldown) switching icon, name, color, and effect per hero: **Star Knight** (`Star Guard` golden shield + counter-burst), **Silk Ranger** (`Silk Trap` web net slow + coin pull), **Astral Mystic** (`Portal Nova` golden rune AoE + crates), **Sunstone Artificer** (`Star Volley` homing golden star-missiles), and **Jade Brawler** (`Titan Smash` emerald shockwave + heavy shake + crate smash).
+  - Moved Daily Quest keyboard shortcut from `Q` to `J` (`#dailyBtn`).
+- **Distinct Biome Skill Feel (`js/entities.js`, `js/ui.js`):**
+  - `FROST` (Map 2): icy dash + chill (`slowTimer`) + counts as `2` HIT taps (`hitSteps: 2`).
+  - `SPIN` (Map 3): 360° whirlwind smashing nearby crates + bouncing critters + `+2` bonus coins.
+  - `BEAM` (Map 4): long-range sniper laser from afar + counts as `2` HIT taps (`hitSteps: 2`).
+  - `METEOR` (Map 5): dramatic meteor shower finishing remaining taps (`hitSteps: 3`) with heavy shake.
+- **Per-Hero Customized Weapon Shop (`js/shop.js`, `js/ui.js`, `js/entities.js`):**
+  - Kept Tier 1–5 weapon ownership & stats shared across the profile while dynamically adapting the Weapon sub-tab label, item names, custom SVGs, descriptions, and weapon-tinted VFX per hero (`Swords`, `Star-Silk Ribbons`, `Astral Rings`, `Solar Gauntlets`, `Crystal Fists`).
+- **Verification:** `node --check` clean on `js/assets.js`, `js/shop.js`, `js/entities.js`, `js/ui.js`, `js/main.js`, `tests/verify_v2_logic.js`; `node tests/verify_v2_logic.js`: `50 passed, 0 failed`. Proceeding to Checkpoint B (full visual smoke & live browser walkthrough scheduled at Checkpoint B completion).

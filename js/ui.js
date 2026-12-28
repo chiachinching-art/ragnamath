@@ -63,6 +63,7 @@ window.StarlightUI = (function () {
   let startReadyTimer = null;
   let onSwitchSessionCb = null;
   let onDebugToggledCb = null;
+  let onClassSkillCb = null;
   let onActionSkillCb = null;
   let onHitActionCb = null;
   let onOpenMonsterEncounterCb = null;
@@ -261,6 +262,11 @@ window.StarlightUI = (function () {
       hitBtnEmoji: document.getElementById('hitBtnEmoji'),
       hitBtnLabel: document.getElementById('hitBtnLabel'),
       hitBtnSub: document.getElementById('hitBtnSub'),
+      skillClassBtn: document.getElementById('skillClassBtn'),
+      classSkillEmoji: document.getElementById('classSkillEmoji'),
+      classSkillName: document.getElementById('classSkillName'),
+      classSkillSub: document.getElementById('classSkillSub'),
+      cdClass: document.getElementById('cdClass'),
       skillHealBtn: document.getElementById('skillHealBtn'),
       cdHeal: document.getElementById('cdHeal'),
       skillFrostBtn: document.getElementById('skillFrostBtn'),
@@ -2079,17 +2085,49 @@ window.StarlightUI = (function () {
       const edge = it.visual.edgeColor || '#ffffff';
       const guard = it.visual.guardColor || '#ffd859';
       const gem = it.visual.gemColor || '#6ee8ff';
+      const style = it.weaponStyle || 'sword';
+      let inner = '';
+      if (style === 'ribbon') {
+        inner = `
+          <path d="M12 46 C14 20 34 10 46 22 C56 32 42 52 28 46 C18 42 26 24 52 16" fill="none" stroke="#3b1907" stroke-width="11" stroke-linecap="round"/>
+          <path d="M12 46 C14 20 34 10 46 22 C56 32 42 52 28 46 C18 42 26 24 52 16" fill="none" stroke="${blade}" stroke-width="6.5" stroke-linecap="round"/>
+          <path d="M12 46 C14 20 34 10 46 22 C56 32 42 52 28 46 C18 42 26 24 52 16" fill="none" stroke="${edge}" stroke-width="2" stroke-linecap="round" opacity="0.85"/>
+          <circle cx="52" cy="16" r="4.5" fill="${gem}" stroke="#3b1907" stroke-width="2"/>`;
+      } else if (style === 'ring') {
+        inner = `
+          <circle cx="32" cy="32" r="20" fill="none" stroke="#3b1907" stroke-width="10"/>
+          <circle cx="32" cy="32" r="20" fill="none" stroke="${blade}" stroke-width="6"/>
+          <circle cx="32" cy="32" r="14" fill="none" stroke="${edge}" stroke-width="1.8" stroke-dasharray="4 4"/>
+          <polygon points="32,16 36,28 48,32 36,36 32,48 28,36 16,32 28,28" fill="${guard}" stroke="#3b1907" stroke-width="2.2"/>
+          <circle cx="32" cy="32" r="5" fill="${gem}"/>`;
+      } else if (style === 'gauntlet') {
+        inner = `
+          <rect x="18" y="34" width="28" height="22" rx="6" fill="${guard}" stroke="#3b1907" stroke-width="3.2"/>
+          <path d="M16 36 L14 22 Q14 14 22 14 L42 14 Q50 14 50 22 L48 36 Z" fill="${blade}" stroke="#3b1907" stroke-width="3.2" stroke-linejoin="round"/>
+          <circle cx="32" cy="26" r="7" fill="${gem}" stroke="#3b1907" stroke-width="2.4"/>
+          <circle cx="32" cy="26" r="3" fill="${edge}"/>
+          <line x1="22" y1="44" x2="42" y2="44" stroke="#3b1907" stroke-width="2.5"/>`;
+      } else if (style === 'fist') {
+        inner = `
+          <path d="M14 34 L18 18 L28 12 L42 14 L52 24 L48 44 L34 52 L18 48 Z" fill="${blade}" stroke="#3b1907" stroke-width="3.4" stroke-linejoin="round"/>
+          <polygon points="28,12 36,24 26,34 18,18" fill="${edge}" opacity="0.55"/>
+          <polygon points="42,14 52,24 40,34 36,24" fill="${gem}" opacity="0.8"/>
+          <path d="M22 38 L44 36" stroke="#3b1907" stroke-width="3" stroke-linecap="round"/>`;
+      } else {
+        inner = `
+          <g transform="rotate(45 32 32)">
+            <path d="M26 42 L26 14 L32 4 L38 14 L38 42 Z" fill="${blade}" stroke="#3b1907" stroke-width="3.2" stroke-linejoin="round"/>
+            <path d="M30 40 L30 14 L32 8 L34 14 L34 40 Z" fill="${edge}" opacity="0.85"/>
+            <rect x="19" y="40" width="26" height="7" rx="3" fill="${guard}" stroke="#3b1907" stroke-width="3"/>
+            <rect x="29" y="47" width="6" height="11" rx="2" fill="#8f5324" stroke="#3b1907" stroke-width="2.5"/>
+            <circle cx="32" cy="43.5" r="3" fill="${gem}"/>
+          </g>`;
+      }
       const svg = `<svg viewBox="0 0 64 64" aria-hidden="true">
         <defs><linearGradient id="swRb" x1="0" y1="1" x2="1" y2="0">
           <stop offset="0%" stop-color="#ff6ec7"/><stop offset="50%" stop-color="#ffe45c"/><stop offset="100%" stop-color="#5ce6ff"/>
         </linearGradient></defs>
-        <g transform="rotate(45 32 32)">
-          <path d="M26 42 L26 14 L32 4 L38 14 L38 42 Z" fill="${blade}" stroke="#3b1907" stroke-width="3.2" stroke-linejoin="round"/>
-          <path d="M30 40 L30 14 L32 8 L34 14 L34 40 Z" fill="${edge}" opacity="0.85"/>
-          <rect x="19" y="40" width="26" height="7" rx="3" fill="${guard}" stroke="#3b1907" stroke-width="3"/>
-          <rect x="29" y="47" width="6" height="11" rx="2" fill="#8f5324" stroke="#3b1907" stroke-width="2.5"/>
-          <circle cx="32" cy="43.5" r="3" fill="${gem}"/>
-        </g>
+        ${inner}
       </svg>`;
       return `<div class="shop-item-icon">${svg}</div>`;
     }
@@ -2251,6 +2289,7 @@ window.StarlightUI = (function () {
       });
     }
 
+    const weaponTheme = Shop.getHeroWeaponTheme ? Shop.getHeroWeaponTheme() : { tabLabel: '⚔️ Swords' };
     if (els.shopSubFilterRow) {
       if (grp.cats.length > 1) {
         els.shopSubFilterRow.classList.remove('hidden');
@@ -2260,7 +2299,7 @@ window.StarlightUI = (function () {
           b.type = 'button';
           b.className = `shop-sub-pill${activeShopCategory === c.id ? ' active' : ''}`;
           b.dataset.shopCat = c.id;
-          b.textContent = c.label;
+          b.textContent = c.id === 'sword' ? weaponTheme.tabLabel : c.label;
           b.addEventListener('click', () => {
             activeShopCategory = c.id;
             if (els.shopGrid) els.shopGrid.scrollTop = 0;
@@ -2281,6 +2320,9 @@ window.StarlightUI = (function () {
       });
     } else {
       items = Shop.getCatalog(activeShopCategory);
+    }
+    if (Shop.getWeaponDisplay) {
+      items = items.map((it) => (it.category === 'sword' ? Shop.getWeaponDisplay(it) : it));
     }
     els.shopGrid.innerHTML = '';
 
@@ -3739,6 +3781,7 @@ window.StarlightUI = (function () {
       els.bossHud.classList.add('hidden');
     }
 
+    updateClassSkillButton(state);
     updateSkillButton(els.skillHealBtn, els.cdHeal, h.cooldowns.heal);
     updateActionSkillButtons(state);
     updateHitActionButton(state);
@@ -3798,6 +3841,36 @@ window.StarlightUI = (function () {
       els.hitBtnLabel.textContent = near ? 'FIGHT!' : 'HIT!';
       els.hitBtnSub.textContent = near ? shortMonsterName(near) : 'Walk to mob';
     }
+  }
+
+  function updateClassSkillButton(state) {
+    const Entities = window.StarlightEntities;
+    if (!els.skillClassBtn || !Entities || !Entities.getClassSkill || !state || !state.hero) return;
+    const hc = Entities.getActiveHeroClass ? Entities.getActiveHeroClass() : { id: 'knight' };
+    const sk = Entities.getClassSkill(hc.id);
+    if (!sk) return;
+    const clsName = `class-${hc.id}`;
+    if (els.skillClassBtn.dataset.heroClass !== hc.id) {
+      els.skillClassBtn.dataset.heroClass = hc.id;
+      els.skillClassBtn.classList.remove(
+        'class-knight',
+        'class-silk_ranger',
+        'class-astral_mystic',
+        'class-sunstone_artificer',
+        'class-jade_brawler'
+      );
+      els.skillClassBtn.classList.add(clsName);
+      if (els.classSkillEmoji) els.classSkillEmoji.textContent = sk.emoji;
+      if (els.classSkillName) els.classSkillName.textContent = sk.shortName;
+      els.skillClassBtn.title = `${sk.emoji} ${sk.fullName} (Key: Q) — ${sk.desc}`;
+    }
+    const cd = state.hero.cooldowns.class_skill || 0;
+    updateSkillButton(els.skillClassBtn, els.cdClass, cd);
+    if (els.classSkillSub) {
+      els.classSkillSub.textContent = cd > 0.05 ? `${Math.ceil(cd)}s` : 'Ready!';
+    }
+    const charged = Entities.getChargedMonster && Entities.getChargedMonster(state);
+    els.skillClassBtn.classList.toggle('charged-ready', !!(cd <= 0.05 && charged));
   }
 
   function updateSkillButton(btn, maskEl, cd) {
@@ -4021,6 +4094,7 @@ window.StarlightUI = (function () {
     cacheElements();
     onSwitchSessionCb = callbacks.onSwitchSession;
     onDebugToggledCb = callbacks.onDebugToggled;
+    onClassSkillCb = callbacks.onClassSkill;
     onActionSkillCb = callbacks.onActionSkill;
     onHitActionCb = callbacks.onHitAction;
     onOpenMonsterEncounterCb = callbacks.onOpenMonsterEncounter;
@@ -4070,8 +4144,13 @@ window.StarlightUI = (function () {
       });
     }
 
-    // Manual HIT / Finisher + HEAL + Map-Unlocked Action Skills buttons
+    // Manual HIT / Finisher + Class Skill (Q) + HEAL + Map-Unlocked Action Skills buttons
     els.hitActionBtn.addEventListener('click', () => callbacks.onHitAction());
+    if (els.skillClassBtn) {
+      els.skillClassBtn.addEventListener('click', () => {
+        if (onClassSkillCb) onClassSkillCb();
+      });
+    }
     els.skillHealBtn.addEventListener('click', () => callbacks.onHealTap());
     [els.skillFrostBtn, els.skillSpinBtn, els.skillBeamBtn, els.skillMeteorBtn].forEach((btn) => {
       if (!btn) return;

@@ -939,6 +939,31 @@ body {
   background: radial-gradient(circle at 35% 25%, #89f589 0%, #2ab549 62%, #147028 100%);
 }
 
+.skill-class {
+  background: radial-gradient(circle at 35% 25%, #ffe680 0%, #3b96f5 62%, #1a4ea8 100%);
+}
+.skill-class.class-knight {
+  background: radial-gradient(circle at 35% 25%, #fff099 0%, #3d98f2 60%, #1c4e9e 100%);
+}
+.skill-class.class-silk_ranger {
+  background: radial-gradient(circle at 35% 25%, #c4f7ff 0%, #30b5d6 60%, #166a8a 100%);
+}
+.skill-class.class-astral_mystic {
+  background: radial-gradient(circle at 35% 25%, #ffe991 0%, #9b5de5 60%, #50228c 100%);
+}
+.skill-class.class-sunstone_artificer {
+  background: radial-gradient(circle at 35% 25%, #fff099 0%, #ff9824 60%, #b84a0b 100%);
+}
+.skill-class.class-jade_brawler {
+  background: radial-gradient(circle at 35% 25%, #a8ffb8 0%, #28b867 60%, #116b3a 100%);
+}
+.skill-class.charged-ready {
+  box-shadow:
+    0 0 16px rgba(255, 232, 110, 0.85),
+    inset 0 4px 0 rgba(255, 255, 255, 0.58),
+    0 6px 0 var(--wood-dark);
+}
+
 .math-subhint-line {
   text-align: center;
   margin-bottom: 5px;

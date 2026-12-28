@@ -237,6 +237,16 @@
     }
   }
 
+  function handleClassSkill() {
+    if (!gameState || UI.isMathActive() || UI.isModalOpen()) return;
+    Audio.unlock();
+    if (!Entities.performClassSkill) return;
+    const res = Entities.performClassSkill(gameState);
+    if (res && !res.ok && res.reason === 'cooldown' && res.skill) {
+      UI.showToast(`⏳ ${res.skill.emoji} ${res.skill.fullName} recharging (${Math.ceil(res.remaining)}s)!`);
+    }
+  }
+
   function handleActionSkill(skillId) {
     if (!gameState || UI.isMathActive() || UI.isModalOpen()) return;
     Audio.unlock();
@@ -548,12 +558,19 @@
         return;
       }
 
-      if (key === 'q') {
+      if (key === 'j') {
         const dailyEl = document.getElementById('dailyModal');
         if (dailyEl && dailyEl.classList.contains('hidden')) {
           UI.openDailyModal();
         } else {
           UI.closeDailyModal();
+        }
+        return;
+      }
+
+      if (key === 'q') {
+        if (!UI.isMathActive() && !UI.isModalOpen()) {
+          handleClassSkill();
         }
         return;
       }
@@ -765,6 +782,7 @@
       onHitAction: handleHitAction,
       onOpenMonsterEncounter: (monster) => openMonsterEncounter(monster, { manual: true }),
       onHealTap: triggerHeal,
+      onClassSkill: handleClassSkill,
       onActionSkill: handleActionSkill,
       onOpenSpellbook: () => UI.openSpellbook(gameState),
       onOpenSettings: () => UI.openSettings(debugMode),

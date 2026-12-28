@@ -670,6 +670,95 @@ window.StarlightShop = (function () {
     },
   ];
 
+  const HERO_WEAPON_THEMES = {
+    knight: {
+      tabLabel: '⚔️ Swords',
+      svgStyle: 'sword',
+      items: {
+        default: { name: 'Classic Starblade', icon: '⚔️', desc: 'Trusted silver-gold knight blade.' },
+        sword_meadow: { name: 'Meadow Star Sword', icon: '🗡️', desc: 'First hero sword! Stronger hits, bigger knockback and +1 bonus coin on finishers.' },
+        sword_frost: { name: 'Glacius Frostblade', icon: '🧊', desc: 'Wields an icy crystal blade with freezing snow-slash waves!' },
+        sword_sunfire: { name: 'Sunfire Blade', icon: '🔥', desc: 'Blazing magma-gold greatsword trailing fiery embers on every HIT!' },
+        sword_crystal: { name: 'Amethyst Crystal Blade', icon: '💎', desc: 'Dazzling violet prism crystal blade with radiant star slashes!' },
+        sword_rainbow: { name: 'Rainbow Starblade', icon: '🌟', desc: 'Legendary rainbow prism blade with swirling starlight arcs!' },
+      },
+    },
+    silk_ranger: {
+      tabLabel: '🎀 Star-Silk Ribbons',
+      svgStyle: 'ribbon',
+      items: {
+        default: { name: 'Classic Ribbon', icon: '🎀', desc: 'Graceful silver star-silk streamer for swift whip strikes.' },
+        sword_meadow: { name: 'Meadow Star Silk', icon: '🌿', desc: 'Sunny meadow silk ribbon! Stronger whips, bigger knockback and +1 finisher coin.' },
+        sword_frost: { name: 'Glacius Frost Ribbon', icon: '❄️', desc: 'Shimmering icy silk ribbon leaving sparkling snow trails on every HIT!' },
+        sword_sunfire: { name: 'Sunfire Weaver', icon: '🔥', desc: 'Radiant flame-gold silk ribbon weaving fiery star arcs!' },
+        sword_crystal: { name: 'Amethyst Prism Ribbon', icon: '💎', desc: 'Dazzling violet crystal silk trailing luminous prism ribbons!' },
+        sword_rainbow: { name: 'Rainbow Star Silk', icon: '🌈', desc: 'Legendary rainbow star-silk ribbon swirling with prismatic light!' },
+      },
+    },
+    astral_mystic: {
+      tabLabel: '✨ Astral Rings',
+      svgStyle: 'ring',
+      items: {
+        default: { name: 'Acolyte Ring', icon: '✨', desc: 'Warm golden apprentice halo for casting star runes.' },
+        sword_meadow: { name: 'Meadow Star Orb', icon: '🌟', desc: 'Luminous meadow orb! Stronger runes, bigger knockback and +1 finisher coin.' },
+        sword_frost: { name: 'Glacius Rune Ring', icon: '❄️', desc: 'Crystalline frost rune halo casting shimmering ice-star bolts!' },
+        sword_sunfire: { name: 'Sunfire Astral Ring', icon: '🔥', desc: 'Blazing solar rune ring pulsing with golden ember magic!' },
+        sword_crystal: { name: 'Amethyst Prism Halo', icon: '💎', desc: 'Radiant violet crystal halo channeling dazzling prism runes!' },
+        sword_rainbow: { name: 'Rainbow Starlight Ring', icon: '🌈', desc: 'Legendary prismatic astral ring bursting with rainbow starlight!' },
+      },
+    },
+    sunstone_artificer: {
+      tabLabel: '☀️ Solar Gauntlets',
+      svgStyle: 'gauntlet',
+      items: {
+        default: { name: 'Starter Gauntlet', icon: '☀️', desc: 'Sturdy brass sunstone gauntlet firing warm star beams.' },
+        sword_meadow: { name: 'Meadow Beam Gauntlet', icon: '🌻', desc: 'Upgraded solar gauntlet! Stronger beams, bigger knockback and +1 finisher coin.' },
+        sword_frost: { name: 'Glacius Pulse Gauntlet', icon: '🧊', desc: 'Cryo-core gauntlet firing crisp icy blue pulse lasers!' },
+        sword_sunfire: { name: 'Sunfire Laser Gauntlet', icon: '🔥', desc: 'Blazing magma-gold gauntlet unleashing fiery solar beams!' },
+        sword_crystal: { name: 'Amethyst Prism Gauntlet', icon: '💎', desc: 'Violet crystal-core gauntlet focusing radiant prism lasers!' },
+        sword_rainbow: { name: 'Rainbow Solar Gauntlet', icon: '🌈', desc: 'Legendary rainbow-core gauntlet blasting prismatic starlight beams!' },
+      },
+    },
+    jade_brawler: {
+      tabLabel: '💚 Crystal Fists',
+      svgStyle: 'fist',
+      items: {
+        default: { name: 'Stone Knuckles', icon: '🪨', desc: 'Sturdy meadow stone knuckles ready to smash crates & critters.' },
+        sword_meadow: { name: 'Meadow Jade Fists', icon: '💚', desc: 'Gleaming emerald jade fists! Stronger slams, bigger knockback and +1 finisher coin.' },
+        sword_frost: { name: 'Glacius Frost Fists', icon: '🧊', desc: 'Frozen glacier crystal fists sending icy shockwaves on impact!' },
+        sword_sunfire: { name: 'Sunfire Magma Fists', icon: '🔥', desc: 'Blazing volcanic magma fists bursting with fiery embers!' },
+        sword_crystal: { name: 'Amethyst Geode Fists', icon: '💎', desc: 'Faceted violet geode fists shattering foes with prism shockwaves!' },
+        sword_rainbow: { name: 'Rainbow Titan Fists', icon: '🌈', desc: 'Legendary rainbow crystal gauntlets unleashing dazzling titan shockwaves!' },
+      },
+    },
+  };
+
+  function getActiveHeroClassId(overrideClassId) {
+    if (overrideClassId && HERO_WEAPON_THEMES[overrideClassId]) return overrideClassId;
+    const store = getStorage();
+    const save = store && store.getSave ? store.getSave() : null;
+    const saved = save && save.profile && save.profile.heroClass;
+    return HERO_WEAPON_THEMES[saved] ? saved : 'knight';
+  }
+
+  function getHeroWeaponTheme(classId) {
+    const id = getActiveHeroClassId(classId);
+    return Object.assign({ heroClassId: id }, HERO_WEAPON_THEMES[id] || HERO_WEAPON_THEMES.knight);
+  }
+
+  function getWeaponDisplay(item, classId) {
+    if (!item || item.category !== 'sword') return item;
+    const theme = getHeroWeaponTheme(classId);
+    const custom = theme.items && theme.items[item.id];
+    if (!custom) return Object.assign({}, item, { weaponStyle: theme.svgStyle });
+    return Object.assign({}, item, {
+      name: custom.name,
+      icon: custom.icon,
+      desc: custom.desc,
+      weaponStyle: theme.svgStyle,
+    });
+  }
+
   function getStorage() {
     return typeof window !== 'undefined' && window.StarlightStorage ? window.StarlightStorage : null;
   }
@@ -844,7 +933,7 @@ window.StarlightShop = (function () {
         (a.price - b.price) ||
         ((categoryOrder[a.category] ?? 9) - (categoryOrder[b.category] ?? 9))
       );
-    const item = candidates[0] || null;
+    const item = candidates[0] ? getWeaponDisplay(candidates[0]) : null;
     if (!item) {
       return {
         item: null,
@@ -1074,6 +1163,8 @@ window.StarlightShop = (function () {
     DEFAULT_EQUIPPED,
     MAX_PET_FRIENDSHIP,
     getEquippedItem,
+    getHeroWeaponTheme,
+    getWeaponDisplay,
     getGearStats,
     getRecommendedGear,
     getNextEquipment,

@@ -30,7 +30,7 @@ window.StarlightEntities = (function () {
       unlockBiomeName: 'Arctic Pairs',
       cooldown: 3.5,
       color: '#6ce8ff',
-      desc: 'Zip forward in an icy streak and chill nearby critters!',
+      desc: 'Fast icy dash + chill that counts as 2 HIT taps on charged critters!',
     },
     {
       id: 'star_whirlwind',
@@ -42,7 +42,7 @@ window.StarlightEntities = (function () {
       unlockBiomeName: 'Mushroom Forest',
       cooldown: 4.5,
       color: '#7cff8f',
-      desc: '360° starlight tornado that smashes crates & hits monsters!',
+      desc: '360° whirlwind smashing all nearby crates, bouncing critters & +2 bonus coins!',
     },
     {
       id: 'prism_beam',
@@ -54,7 +54,7 @@ window.StarlightEntities = (function () {
       unlockBiomeName: 'Crystal Cave',
       cooldown: 5.5,
       color: '#d48aff',
-      desc: 'Blast a long-range crystal laser beam across the arena!',
+      desc: 'Long-range sniper laser from afar that counts as 2 HIT taps!',
     },
     {
       id: 'dragon_meteor',
@@ -66,9 +66,62 @@ window.StarlightEntities = (function () {
       unlockBiomeName: 'Dragon Castle',
       cooldown: 7.5,
       color: '#ff9c38',
-      desc: 'Summon a golden meteor shower for DOUBLE skip-count hits!',
+      desc: 'Dramatic meteor shower that finishes remaining taps (3 HITs) with heavy shake!',
     },
   ];
+
+  const CLASS_SKILLS = {
+    knight: {
+      id: 'star_guard',
+      shortName: 'GUARD',
+      fullName: 'Star Guard',
+      emoji: '🛡️',
+      color: '#5ecbff',
+      cooldown: 6.0,
+      desc: 'Brief golden shield + light counter-burst around hero!',
+    },
+    silk_ranger: {
+      id: 'silk_trap',
+      shortName: 'TRAP',
+      fullName: 'Silk Trap',
+      emoji: '🕸️',
+      color: '#78eeff',
+      cooldown: 6.0,
+      desc: 'Glowing star-silk web net that slows nearby critters and pulls nearby coins!',
+    },
+    astral_mystic: {
+      id: 'portal_nova',
+      shortName: 'NOVA',
+      fullName: 'Portal Nova',
+      emoji: '🌀',
+      color: '#ffd966',
+      cooldown: 6.0,
+      desc: 'Expanding golden rune ring that hits charged targets & damages nearby crates!',
+    },
+    sunstone_artificer: {
+      id: 'star_volley',
+      shortName: 'VOLLEY',
+      fullName: 'Star Volley',
+      emoji: '🌟',
+      color: '#ffad38',
+      cooldown: 6.0,
+      desc: 'Fires homing golden gauntlet star-missiles at nearby targets & crates!',
+    },
+    jade_brawler: {
+      id: 'titan_smash',
+      shortName: 'SMASH',
+      fullName: 'Titan Smash',
+      emoji: '💥',
+      color: '#56e88d',
+      cooldown: 6.0,
+      desc: 'Heavy emerald ground-pound shockwave that bounces critters & smashes nearby crates!',
+    },
+  };
+
+  function getClassSkill(classId) {
+    const id = classId || getActiveHeroClass().id;
+    return CLASS_SKILLS[id] || CLASS_SKILLS.knight;
+  }
 
   let devUnlockAllSkills = false;
 
@@ -350,6 +403,7 @@ window.StarlightEntities = (function () {
         hitCooldown: 0,
         attackWindup: 0,
         attackLunge: 0,
+        attackPoseTimer: 0,
         spinTimer: 0,
         dashTimer: 0,
         hitFlash: 0,
@@ -362,6 +416,7 @@ window.StarlightEntities = (function () {
         islandEdgePushTimer: 0,
         bounceArc: null,
         cooldowns: {
+          class_skill: 0,
           heal: 0,
           frost_dash: 0,
           star_whirlwind: 0,
@@ -369,6 +424,7 @@ window.StarlightEntities = (function () {
           dragon_meteor: 0,
         },
         maxCooldowns: {
+          class_skill: 6.0,
           heal: 5.5,
           frost_dash: 3.5,
           star_whirlwind: 4.5,
@@ -658,10 +714,46 @@ window.StarlightEntities = (function () {
 
   function getActiveHeroSpriteKey() {
     const cls = getActiveHeroClass();
-    if (cls.sprite !== 'hero_swordsman' && Assets && !Assets.get(cls.sprite) && Assets.loadKeys) {
-      Assets.loadKeys([cls.sprite]);
+    const atkKey = `${cls.sprite}_atk`;
+    if (Assets && Assets.loadKeys) {
+      const toLoad = [];
+      if (cls.sprite !== 'hero_swordsman' && !Assets.get(cls.sprite)) toLoad.push(cls.sprite);
+      if (!Assets.get(atkKey)) toLoad.push(atkKey);
+      if (toLoad.length > 0) Assets.loadKeys(toLoad);
     }
     return cls.sprite && Assets && Assets.get(cls.sprite) ? cls.sprite : 'hero_swordsman';
+  }
+
+  function getActiveHeroAttackSpriteKey() {
+    const cls = getActiveHeroClass();
+    const atkKey = `${cls.sprite}_atk`;
+    if (Assets && !Assets.get(atkKey) && Assets.loadKeys) {
+      Assets.loadKeys([atkKey]);
+    }
+    return Assets && Assets.get(atkKey) ? atkKey : getActiveHeroSpriteKey();
+  }
+
+  function getHeroVfxOrigin(classId, hero) {
+    const f = (hero && hero.facing) || 1;
+    const hx = hero ? hero.x : 0.5;
+    const hy = hero ? hero.y : 0.5;
+    const offsets = {
+      knight: { dx: 0.022, dy: -0.024 },
+      silk_ranger: { dx: 0.026, dy: -0.028 },
+      astral_mystic: { dx: 0.024, dy: -0.024 },
+      sunstone_artificer: { dx: 0.021, dy: -0.032 },
+      jade_brawler: { dx: 0.027, dy: -0.025 },
+    };
+    const off = offsets[classId] || offsets.knight;
+    return { x: hx + f * off.dx, y: hy + off.dy };
+  }
+
+  function triggerHeroAttackPose(state, duration = 0.35) {
+    if (!state || !state.hero) return;
+    const dur = Math.max(0.2, Number(duration) || 0.35);
+    state.hero.attackPoseTimer = Math.max(state.hero.attackPoseTimer || 0, dur);
+    state.hero.attackLunge = Math.max(state.hero.attackLunge || 0, dur);
+    getActiveHeroAttackSpriteKey();
   }
 
   function setHeroClass(classId, state) {
@@ -670,8 +762,10 @@ window.StarlightEntities = (function () {
     if (store) {
       store.updateSection('profile', { heroClass: cls.id });
     }
-    if (cls.sprite !== 'hero_swordsman' && Assets && Assets.loadKeys) {
-      Assets.loadKeys([cls.sprite]);
+    if (Assets && Assets.loadKeys) {
+      const keysToLoad = [`${cls.sprite}_atk`];
+      if (cls.sprite !== 'hero_swordsman') keysToLoad.unshift(cls.sprite);
+      Assets.loadKeys(keysToLoad);
     }
     if (state && state.hero) {
       applyEquipment(state);
@@ -680,33 +774,53 @@ window.StarlightEntities = (function () {
     return { ok: true, heroClass: cls };
   }
 
+  function getEquippedWeaponTint(time) {
+    const shopVis =
+      typeof window !== 'undefined' && window.StarlightShop
+        ? window.StarlightShop.getEquippedVisuals()
+        : null;
+    const hasCustom = !!(shopVis && shopVis.equipped && shopVis.equipped.sword && shopVis.equipped.sword !== 'default');
+    if (!hasCustom || !shopVis.sword) return { color: null, core: '#ffffff', rainbow: false };
+    const sw = shopVis.sword;
+    return {
+      color: sw.rainbow ? `hsl(${Math.floor(((time || 0) * 360) % 360)}, 95%, 64%)` : (sw.slashColor || sw.bladeColor || sw.sparkle || null),
+      core: sw.coreColor || '#ffffff',
+      rainbow: !!sw.rainbow,
+    };
+  }
+
   function addClassHitVfx(state, classId, hx, hy, tx, ty, angle, isBig) {
     if (!state || !Array.isArray(state.classEffects)) return;
+    const origin = getHeroVfxOrigin(classId, state.hero || { x: hx, y: hy, facing: tx >= hx ? 1 : -1 });
+    const tint = getEquippedWeaponTint(state.time);
     if (classId === 'knight') {
-      addSlash(state, hx, hy, angle, isBig ? 0.135 : 0.088 + (getGearStats().swordPower || 0) * 0.008, state.hero.feverTimer > 0 || isBig, isBig);
+      addSlash(state, origin.x, origin.y + 0.02, angle, isBig ? 0.135 : 0.088 + (getGearStats().swordPower || 0) * 0.008, state.hero.feverTimer > 0 || isBig, isBig);
       return;
     }
     const maxLife = isBig ? 0.42 : 0.28;
     state.classEffects.push({
       kind: classId,
-      sx: hx,
-      sy: hy - 0.02,
+      sx: origin.x,
+      sy: origin.y,
       tx,
       ty: ty - 0.02,
       angle,
       isBig: !!isBig,
+      tintColor: tint.color,
+      coreColor: tint.core,
+      rainbow: tint.rainbow,
       life: maxLife,
       maxLife,
     });
     if (classId === 'silk_ranger') {
-      spawnSparkles(state, tx, ty - 0.015, '#c4f2ff', isBig ? 18 : 10, 0.08);
+      spawnSparkles(state, tx, ty - 0.015, tint.color || '#c4f2ff', isBig ? 18 : 10, 0.08);
     } else if (classId === 'astral_mystic') {
-      spawnSparkles(state, tx, ty - 0.015, '#ffe066', isBig ? 20 : 12, 0.09);
+      spawnSparkles(state, tx, ty - 0.015, tint.color || '#ffe066', isBig ? 20 : 12, 0.09);
     } else if (classId === 'sunstone_artificer') {
-      spawnSparkles(state, tx, ty - 0.015, '#ffb738', isBig ? 20 : 12, 0.09);
+      spawnSparkles(state, tx, ty - 0.015, tint.color || '#ffb738', isBig ? 20 : 12, 0.09);
     } else if (classId === 'jade_brawler') {
       addBurst(state, tx, ty, 'bounce', isBig ? 0.16 : 0.10);
-      spawnSparkles(state, tx, ty - 0.015, '#62f295', isBig ? 22 : 14, 0.10);
+      spawnSparkles(state, tx, ty - 0.015, tint.color || '#62f295', isBig ? 22 : 14, 0.10);
       World.triggerShake(isBig ? 11 : 6, isBig ? 0.34 : 0.18);
     }
   }
@@ -735,8 +849,12 @@ window.StarlightEntities = (function () {
     const h = state.hero;
     const gear = getGearStats();
     const heroClass = getActiveHeroClass();
-    if (heroClass.sprite !== 'hero_swordsman' && Assets && !Assets.get(heroClass.sprite) && Assets.loadKeys) {
-      Assets.loadKeys([heroClass.sprite]);
+    if (Assets && Assets.loadKeys) {
+      const toLoad = [];
+      if (heroClass.sprite !== 'hero_swordsman' && !Assets.get(heroClass.sprite)) toLoad.push(heroClass.sprite);
+      const atkKey = `${heroClass.sprite}_atk`;
+      if (!Assets.get(atkKey)) toLoad.push(atkKey);
+      if (toLoad.length > 0) Assets.loadKeys(toLoad);
     }
     const cardInfo = getEquippedCardInfo();
     const cardPerk = cardInfo && cardInfo.perk ? cardInfo.perk : null;
@@ -749,6 +867,7 @@ window.StarlightEntities = (function () {
     h.feverDuration = heroClass.feverDuration || 18;
     const cdMult = heroClass.skillCooldownMult || 1.0;
     h.maxCooldowns = {
+      class_skill: Number((6.0 * cdMult).toFixed(2)),
       heal: Number((5.5 * cdMult).toFixed(2)),
       frost_dash: Number((3.5 * cdMult).toFixed(2)),
       star_whirlwind: Number((4.5 * cdMult).toFixed(2)),
@@ -1579,7 +1698,7 @@ window.StarlightEntities = (function () {
     if (m) {
       h.hitCooldown = 0.22;
       h.attackWindup = 0.05;
-      h.attackLunge = 0.24;
+      triggerHeroAttackPose(state, 0.35);
 
       // Gently pull Hero into range (Sunstone Artificer has longer ranged beam reach!)
       const dx = m.x - h.x;
@@ -1607,7 +1726,7 @@ window.StarlightEntities = (function () {
     const crate = state.crates.find((c) => c.alive && dist(h.x, h.y, c.x, c.y) <= crateReach);
     if (crate) {
       h.hitCooldown = 0.28;
-      h.attackLunge = 0.18;
+      triggerHeroAttackPose(state, 0.35);
       const ang = Math.atan2(crate.y - h.y, crate.x - h.x);
       h.facing = crate.x >= h.x ? 1 : -1;
       addClassHitVfx(state, hc.id, h.x, h.y, crate.x, crate.y, ang, hc.id === 'jade_brawler');
@@ -1628,12 +1747,212 @@ window.StarlightEntities = (function () {
 
     // Playful dry swing so pressing HIT! always feels snappy
     h.hitCooldown = 0.3;
-    h.attackLunge = 0.16;
+    triggerHeroAttackPose(state, 0.35);
     const dryTx = h.x + h.facing * (hc.id === 'sunstone_artificer' ? 0.12 : 0.075);
     addClassHitVfx(state, hc.id, h.x, h.y, dryTx, h.y, h.facing > 0 ? 0 : Math.PI, false);
     spawnDustPuff(state, h.x, h.y, 2, 0.01);
     Audio.swordSwing();
     return { hit: false, drySwing: true };
+  }
+
+  function performClassSkill(state) {
+    if (!state || !state.hero) return { ok: false, reason: 'invalid' };
+    const h = state.hero;
+    if (h.bounceArc) return { ok: false, reason: 'bouncing' };
+    const hc = getActiveHeroClass();
+    const sk = getClassSkill(hc.id);
+    if ((h.cooldowns.class_skill || 0) > 0.05) {
+      return { ok: false, reason: 'cooldown', skill: sk, remaining: h.cooldowns.class_skill };
+    }
+    const cdMult = hc.skillCooldownMult || 1.0;
+    h.cooldowns.class_skill = Number((sk.cooldown * cdMult).toFixed(2));
+    triggerHeroAttackPose(state, 0.35);
+
+    const m = getChargedMonster(state);
+    const origin = getHeroVfxOrigin(hc.id, h);
+
+    if (hc.id === 'knight') {
+      // Star Guard: brief golden shield + light counter-burst around hero
+      h.shieldTimer = Math.max(h.shieldTimer || 0, 4.5);
+      h.guardFlash = 0.65;
+      addBurst(state, h.x, h.y, 'shieldBreak', 0.15);
+      addBurst(state, h.x, h.y, 'heal', 0.11);
+      spawnSparkles(state, h.x, h.y, '#ffe866', 24, 0.12);
+      state.classEffects.push({ kind: 'star_guard', sx: h.x, sy: h.y - 0.02, tx: h.x, ty: h.y - 0.02, life: 0.55, maxLife: 0.55 });
+      if (Audio.skillBlast) Audio.skillBlast('heal');
+      state.crates.forEach((c) => {
+        if (c.alive && dist(h.x, h.y, c.x, c.y) <= 0.16) damageCrate(state, c, 35);
+      });
+      state.monsters.forEach((mob) => {
+        if (!mob.alive || (m && mob.id === m.id)) return;
+        const d = dist(h.x, h.y, mob.x, mob.y);
+        if (d < 0.16 && d > 0.001) {
+          mob.knockX = ((mob.x - h.x) / d) * 0.05;
+          mob.knockY = ((mob.y - h.y) / d) * 0.05;
+          mob.stunTimer = Math.max(mob.stunTimer || 0, 0.9);
+        }
+      });
+      if (m && dist(h.x, h.y, m.x, m.y) <= 0.24) {
+        const res = applyChargedHit(state, m, {
+          label: '🛡️ STAR GUARD!',
+          color: '#ffe866',
+          emote: '🛡️',
+          stunSec: 1.1,
+        });
+        return Object.assign({ ok: true, classSkill: sk.id }, res);
+      }
+      addPopup(state, h.x, h.y - 0.065, '🛡️ STAR GUARD!', '#ffe866', 1.28);
+      return { ok: true, classSkill: sk.id, hit: false };
+    }
+
+    if (hc.id === 'silk_ranger') {
+      // Silk Trap: glowing star-silk web net that slows nearby critters & pulls nearby coins
+      const cx = m ? m.x : h.x + h.facing * 0.07;
+      const cy = m ? m.y : h.y;
+      state.classEffects.push({ kind: 'silk_trap', sx: origin.x, sy: origin.y, tx: cx, ty: cy, life: 0.72, maxLife: 0.72 });
+      spawnSparkles(state, cx, cy, '#96f2ff', 24, 0.13);
+      if (Audio.frostDash) Audio.frostDash();
+      else Audio.hintChime();
+      let slowedCount = 0;
+      state.monsters.forEach((mob) => {
+        if (!mob.alive) return;
+        if (dist(cx, cy, mob.x, mob.y) <= 0.24 || dist(h.x, h.y, mob.x, mob.y) <= 0.24) {
+          mob.slowTimer = Math.max(mob.slowTimer || 0, 4.0);
+          mob.stunTimer = Math.max(mob.stunTimer || 0, 0.65);
+          slowedCount += 1;
+        }
+      });
+      state.crates.forEach((c) => {
+        if (c.alive && dist(cx, cy, c.x, c.y) <= 0.15) damageCrate(state, c, 25);
+      });
+      // Pull nearby coins/loots cleanly straight to hero (including any freshly dropped crate coins!)
+      let pulled = 0;
+      (state.loots || []).forEach((lt) => {
+        if (dist(h.x, h.y, lt.x, lt.y) <= 0.48) {
+          lt.magnetized = true;
+          pulled += 1;
+        }
+      });
+      if (m && dist(h.x, h.y, m.x, m.y) <= 0.25) {
+        const res = applyChargedHit(state, m, {
+          label: '🕸️ SILK TRAP!',
+          color: '#78eeff',
+          emote: '🕸️',
+          stunSec: 1.2,
+          skipDefaultSlash: true,
+        });
+        return Object.assign({ ok: true, classSkill: sk.id, slowedCount, pulled }, res);
+      }
+      addPopup(state, cx, cy - 0.06, pulled > 0 ? '🕸️ SILK TRAP! +Coins!' : '🕸️ SILK TRAP!', '#8cf4ff', 1.28);
+      return { ok: true, classSkill: sk.id, slowedCount, pulled, hit: false };
+    }
+
+    if (hc.id === 'astral_mystic') {
+      // Portal Nova: expanding golden rune ring that hits charged target & damages nearby crates
+      state.classEffects.push({ kind: 'portal_nova', sx: origin.x, sy: origin.y, tx: h.x, ty: h.y, life: 0.65, maxLife: 0.65 });
+      addBurst(state, h.x, h.y, 'strike', 0.18);
+      spawnSparkles(state, h.x, h.y, '#ffe066', 26, 0.14);
+      World.triggerShake(5, 0.22);
+      if (Audio.prismBeam) Audio.prismBeam();
+      else Audio.skillBlast('strike');
+      state.crates.forEach((c) => {
+        if (c.alive && dist(h.x, h.y, c.x, c.y) <= 0.24) damageCrate(state, c, 50);
+      });
+      if (m && dist(h.x, h.y, m.x, m.y) <= 0.30) {
+        const res = applyChargedHit(state, m, {
+          label: '🌀 PORTAL NOVA!',
+          color: '#ffe066',
+          emote: '✨',
+          stunSec: 1.0,
+          skipDefaultSlash: true,
+        });
+        return Object.assign({ ok: true, classSkill: sk.id }, res);
+      }
+      addPopup(state, h.x, h.y - 0.065, '🌀 PORTAL NOVA!', '#ffe066', 1.3);
+      return { ok: true, classSkill: sk.id, hit: false };
+    }
+
+    if (hc.id === 'sunstone_artificer') {
+      // Star Volley: homing golden gauntlet star-missiles at nearby target & crates
+      const targets = [];
+      if (m) targets.push({ x: m.x, y: m.y, kind: 'monster', ref: m });
+      state.crates.forEach((c) => {
+        if (c.alive && dist(h.x, h.y, c.x, c.y) <= 0.34) {
+          targets.push({ x: c.x, y: c.y, kind: 'crate', ref: c });
+        }
+      });
+      if (targets.length === 0) {
+        targets.push({ x: h.x + h.facing * 0.20, y: h.y - 0.02, kind: 'air' });
+        targets.push({ x: h.x + h.facing * 0.24, y: h.y + 0.015, kind: 'air' });
+      }
+      if (m) h.facing = m.x >= h.x ? 1 : -1;
+      const fireOrigin = getHeroVfxOrigin('sunstone_artificer', h);
+      const volleyCount = Math.max(3, Math.min(4, targets.length));
+      for (let i = 0; i < volleyCount; i++) {
+        const tgt = targets[i % targets.length];
+        state.classEffects.push({
+          kind: 'star_volley',
+          sx: fireOrigin.x,
+          sy: fireOrigin.y,
+          tx: tgt.x + (i - 1) * 0.01,
+          ty: tgt.y - 0.015 + (i % 2 ? -0.01 : 0.01),
+          arcDir: i % 2 === 0 ? -1 : 1,
+          life: 0.44 + i * 0.05,
+          maxLife: 0.44 + i * 0.05,
+        });
+        if (tgt.kind === 'crate' && tgt.ref && tgt.ref.alive) {
+          damageCrate(state, tgt.ref, 50);
+        }
+      }
+      spawnSparkles(state, fireOrigin.x, fireOrigin.y, '#ffb838', 18, 0.11);
+      World.triggerShake(5, 0.2);
+      if (Audio.skillBlast) Audio.skillBlast('strike');
+      if (m) {
+        const res = applyChargedHit(state, m, {
+          label: '🌟 STAR VOLLEY!',
+          color: '#ffb838',
+          emote: '🌟',
+          knockScale: 0.045,
+          skipDefaultSlash: true,
+        });
+        return Object.assign({ ok: true, classSkill: sk.id }, res);
+      }
+      addPopup(state, h.x, h.y - 0.065, '🌟 STAR VOLLEY!', '#ffb838', 1.3);
+      return { ok: true, classSkill: sk.id, hit: false };
+    }
+
+    // Jade Brawler: Titan Smash — heavy emerald ground-pound shockwave with shake bouncing critters & smashing crates
+    state.classEffects.push({ kind: 'titan_smash', sx: origin.x, sy: origin.y, tx: h.x + h.facing * 0.03, ty: h.y, life: 0.56, maxLife: 0.56 });
+    addBurst(state, h.x, h.y, 'bounce', 0.20);
+    spawnSparkles(state, h.x, h.y, '#56e88d', 30, 0.15);
+    World.triggerShake(12, 0.36);
+    if (Audio.meteorCrash) Audio.meteorCrash();
+    else Audio.skillBlast('bash');
+    state.crates.forEach((c) => {
+      if (c.alive && dist(h.x, h.y, c.x, c.y) <= 0.24) damageCrate(state, c, 50);
+    });
+    state.monsters.forEach((mob) => {
+      if (!mob.alive || (m && mob.id === m.id)) return;
+      const d = dist(h.x, h.y, mob.x, mob.y);
+      if (d < 0.23 && d > 0.001) {
+        mob.knockX = ((mob.x - h.x) / d) * 0.08;
+        mob.knockY = ((mob.y - h.y) / d) * 0.08;
+        mob.stunTimer = Math.max(mob.stunTimer || 0, 1.4);
+      }
+    });
+    if (m && dist(h.x, h.y, m.x, m.y) <= 0.26) {
+      const res = applyChargedHit(state, m, {
+        label: '💥 TITAN SMASH!',
+        color: '#56e88d',
+        emote: '💥',
+        stunSec: 1.5,
+        knockScale: 0.065,
+        skipDefaultSlash: true,
+      });
+      return Object.assign({ ok: true, classSkill: sk.id }, res);
+    }
+    addPopup(state, h.x, h.y - 0.065, '💥 TITAN SMASH!', '#56e88d', 1.35);
+    return { ok: true, classSkill: sk.id, hit: false };
   }
 
   function performActionSkill(state, skillId) {
@@ -1660,6 +1979,7 @@ window.StarlightEntities = (function () {
 
     const cdMult = (getActiveHeroClass().skillCooldownMult) || 1.0;
     h.cooldowns[skillId] = Number((sk.cooldown * cdMult).toFixed(2));
+    triggerHeroAttackPose(state, 0.35);
     const m = getChargedMonster(state);
 
     if (skillId === 'frost_dash') {
@@ -1678,7 +1998,6 @@ window.StarlightEntities = (function () {
       }
       if (Math.abs(dirX) > 0.05) h.facing = dirX >= 0 ? 1 : -1;
       h.dashTimer = 0.28;
-      h.attackLunge = 0.26;
       const dashDist = m ? Math.min(0.16, Math.max(0.05, dist(h.x, h.y, m.x, m.y) - 0.04)) : 0.14;
       for (let step = 1; step <= 4; step++) {
         const next = World.resolveMovement(h.x, h.y, h.x + dirX * (dashDist / 4), h.y + dirY * (dashDist / 4));
@@ -1690,12 +2009,20 @@ window.StarlightEntities = (function () {
           if (c.alive && dist(h.x, h.y, c.x, c.y) <= 0.085) damageCrate(state, c, 25);
         });
       }
+      // Chill nearby critters along the frost trail
+      state.monsters.forEach((mob) => {
+        if (mob.alive && dist(h.x, h.y, mob.x, mob.y) <= 0.16) {
+          mob.slowTimer = Math.max(mob.slowTimer || 0, 3.5);
+        }
+      });
       addBurst(state, h.x, h.y, 'shieldBreak', 0.12);
       if (Audio.frostDash) Audio.frostDash();
       else Audio.skillBlast('strike');
       if (m) {
+        m.slowTimer = Math.max(m.slowTimer || 0, 3.5);
         const res = applyChargedHit(state, m, {
-          label: '❄️ FROST!',
+          hitSteps: 2,
+          label: '❄️ FROST ×2!',
           color: '#78f0ff',
           emote: '❄️',
           stunSec: 1.4,
@@ -1722,21 +2049,24 @@ window.StarlightEntities = (function () {
       if (Audio.whirlwind) Audio.whirlwind();
       else Audio.skillBlast('bash');
 
+      // Smash all nearby crates cleanly in one 360° whirlwind
       state.crates.forEach((c) => {
-        if (c.alive && dist(h.x, h.y, c.x, c.y) <= 0.18) damageCrate(state, c, 30);
+        if (c.alive && dist(h.x, h.y, c.x, c.y) <= 0.20) damageCrate(state, c, 50);
       });
       // Gently bounce any uncharged nearby critters back playfully
       state.monsters.forEach((mob) => {
         if (!mob.alive || (m && mob.id === m.id)) return;
         const d = dist(h.x, h.y, mob.x, mob.y);
-        if (d < 0.18 && d > 0.001) {
-          mob.knockX = ((mob.x - h.x) / d) * 0.06;
-          mob.knockY = ((mob.y - h.y) / d) * 0.06;
-          mob.stunTimer = Math.max(mob.stunTimer || 0, 1.0);
+        if (d < 0.20 && d > 0.001) {
+          mob.knockX = ((mob.x - h.x) / d) * 0.065;
+          mob.knockY = ((mob.y - h.y) / d) * 0.065;
+          mob.stunTimer = Math.max(mob.stunTimer || 0, 1.1);
         }
       });
 
       if (m) {
+        awardCoins(state, 2, 'skill');
+        addPopup(state, h.x, h.y - 0.075, '🌪️ +2🪙 Spin Bonus!', '#ffe866', 1.18);
         const res = applyChargedHit(state, m, {
           label: '🌪️ SPIN!',
           color: '#7cff9b',
@@ -1746,34 +2076,34 @@ window.StarlightEntities = (function () {
           skipDefaultSlash: true,
           finisherStyle: { key: 'rainbow', title: '🌪️ STARLIGHT TORNADO FINISHER!', color: '#7cff9b', beam: '#7cff9b' },
         });
-        return Object.assign({ ok: true, skillId }, res);
+        return Object.assign({ ok: true, skillId, bonusCoins: 2 }, res);
       }
       addPopup(state, h.x, h.y - 0.065, '🌪️ STAR WHIRLWIND!', '#8dff9b', 1.28);
       return { ok: true, skillId, hit: false };
     }
 
     if (skillId === 'prism_beam') {
-      let tx = h.x + h.facing * 0.26;
+      let tx = h.x + h.facing * 0.34;
       let ty = h.y;
       if (m) {
         tx = m.x;
         ty = m.y;
         h.facing = m.x >= h.x ? 1 : -1;
       }
-      h.attackLunge = 0.28;
+      const beamOrigin = getHeroVfxOrigin(getActiveHeroClass().id, h);
       state.skillBeams.push({
-        sx: h.x + h.facing * 0.025,
-        sy: h.y - 0.02,
+        sx: beamOrigin.x,
+        sy: beamOrigin.y,
         tx,
         ty: ty - 0.02,
         color: '#d48aff',
         core: '#ffffff',
-        life: 0.45,
-        maxLife: 0.45,
+        life: 0.48,
+        maxLife: 0.48,
       });
       addBurst(state, tx, ty, 'strike', 0.14);
       spawnSparkles(state, tx, ty, '#e0a3ff', 24, 0.13);
-      spawnSparkles(state, h.x, h.y, '#78e8ff', 10, 0.07);
+      spawnSparkles(state, beamOrigin.x, beamOrigin.y, '#78e8ff', 10, 0.07);
       World.triggerShake(6, 0.24);
       if (Audio.prismBeam) Audio.prismBeam();
       else Audio.skillBlast('strike');
@@ -1782,17 +2112,18 @@ window.StarlightEntities = (function () {
         if (!c.alive) return;
         const dLine = dist(c.x, c.y, tx, ty);
         const dMid = dist(c.x, c.y, (h.x + tx) * 0.5, (h.y + ty) * 0.5);
-        if (dLine <= 0.11 || dMid <= 0.1) damageCrate(state, c, 30);
+        if (dLine <= 0.11 || dMid <= 0.1) damageCrate(state, c, 35);
       });
 
       if (m) {
         const res = applyChargedHit(state, m, {
-          label: '💎 PRISM!',
+          hitSteps: 2,
+          label: '💎 BEAM ×2!',
           color: '#e29eff',
           emote: '✨',
           knockScale: 0.045,
           skipDefaultSlash: true,
-          finisherStyle: { key: 'strike', title: '💎 PRISM NOVA FINISHER!', color: '#e29eff', beam: '#d48aff' },
+          finisherStyle: { key: 'strike', title: '💎 PRISM SNIPER FINISHER!', color: '#e29eff', beam: '#d48aff' },
         });
         return Object.assign({ ok: true, skillId }, res);
       }
@@ -1804,42 +2135,41 @@ window.StarlightEntities = (function () {
       const tx = m ? m.x : h.x + h.facing * 0.12;
       const ty = m ? m.y : h.y;
       if (m) h.facing = m.x >= h.x ? 1 : -1;
-      h.attackLunge = 0.3;
       state.pet.zHeight = 0.065;
-      for (let i = 0; i < 3; i++) {
-        const ox = (i - 1) * 0.032;
-        const oy = (i % 2 === 0 ? -1 : 1) * 0.015;
+      for (let i = 0; i < 4; i++) {
+        const ox = (i - 1.5) * 0.028;
+        const oy = (i % 2 === 0 ? -1 : 1) * 0.016;
         state.meteors.push({
           tx: tx + ox,
           ty: ty + oy,
           sx: tx + ox - 0.09,
-          sy: ty + oy - 0.28,
-          life: 0.52 + i * 0.08,
-          maxLife: 0.52 + i * 0.08,
-          color: i === 1 ? '#ffe45c' : '#ff8c38',
+          sy: ty + oy - 0.30,
+          life: 0.54 + i * 0.07,
+          maxLife: 0.54 + i * 0.07,
+          color: i % 2 === 1 ? '#ffe45c' : '#ff8c38',
         });
       }
-      addBurst(state, tx, ty, 'bash', 0.19);
-      addBurst(state, tx, ty, 'bounce', 0.13);
-      spawnSparkles(state, tx, ty, '#ff9c38', 30, 0.16);
-      spawnSparkles(state, tx, ty, '#ffe85c', 22, 0.12);
-      World.triggerShake(9, 0.34);
+      addBurst(state, tx, ty, 'bash', 0.22);
+      addBurst(state, tx, ty, 'bounce', 0.15);
+      spawnSparkles(state, tx, ty, '#ff9c38', 36, 0.18);
+      spawnSparkles(state, tx, ty, '#ffe85c', 26, 0.14);
+      World.triggerShake(13, 0.44);
       if (Audio.meteorCrash) Audio.meteorCrash();
       else Audio.skillBlast('bash');
       Audio.critFanfare();
 
       state.crates.forEach((c) => {
-        if (c.alive && dist(tx, ty, c.x, c.y) <= 0.24) damageCrate(state, c, 30);
+        if (c.alive && dist(tx, ty, c.x, c.y) <= 0.25) damageCrate(state, c, 50);
       });
 
       if (m) {
         const res = applyChargedHit(state, m, {
-          hitSteps: 2,
-          label: '☄️ METEOR ×2!',
+          hitSteps: 3,
+          label: '☄️ METEOR ×3!',
           color: '#ffae38',
           emote: '🔥',
-          stunSec: 1.5,
-          knockScale: 0.06,
+          stunSec: 1.8,
+          knockScale: 0.07,
           skipDefaultSlash: true,
           finisherStyle: { key: 'bash', title: '☄️ DRAGON METEOR FINISHER!', color: '#ffae38', beam: '#ff8c38' },
         });
@@ -2428,6 +2758,7 @@ window.StarlightEntities = (function () {
     if (h.guardFlash > 0) h.guardFlash = Math.max(0, h.guardFlash - simDt);
     if (h.attackWindup > 0) h.attackWindup = Math.max(0, h.attackWindup - simDt);
     if (h.attackLunge > 0) h.attackLunge = Math.max(0, h.attackLunge - simDt);
+    if (h.attackPoseTimer > 0) h.attackPoseTimer = Math.max(0, h.attackPoseTimer - simDt);
     if (h.spinTimer > 0) h.spinTimer = Math.max(0, h.spinTimer - simDt);
     if (h.dashTimer > 0) h.dashTimer = Math.max(0, h.dashTimer - simDt);
     if (h.turnSquish > 0) h.turnSquish = Math.max(0, h.turnSquish - simDt * 5.0);
@@ -2942,6 +3273,7 @@ window.StarlightEntities = (function () {
       if (m.turnSquish > 0) m.turnSquish = Math.max(0, m.turnSquish - simDt * 5);
       if (m.atkCooldown > 0) m.atkCooldown = Math.max(0, m.atkCooldown - simDt);
       if (m.engageCooldown > 0) m.engageCooldown = Math.max(0, m.engageCooldown - simDt);
+      if (m.slowTimer > 0) m.slowTimer = Math.max(0, m.slowTimer - simDt);
       if (m.emote) {
         m.emote.timer -= simDt;
         if (m.emote.timer <= 0) m.emote = null;
@@ -3075,12 +3407,13 @@ window.StarlightEntities = (function () {
       const dx = goalX - m.x;
       const dy = goalY - m.y;
       const d = Math.hypot(dx, dy);
+      const slowMult = m.slowTimer > 0 ? 0.45 : 1.0;
       if (d > 0.012) {
         const res = World.resolveMovement(
           m.x,
           m.y,
-          m.x + (dx / d) * chaseSpeed * simDt,
-          m.y + (dy / d) * chaseSpeed * simDt
+          m.x + (dx / d) * chaseSpeed * slowMult * simDt,
+          m.y + (dy / d) * chaseSpeed * slowMult * simDt
         );
         m.x = res.x;
         m.y = res.y;
@@ -4498,24 +4831,28 @@ window.StarlightEntities = (function () {
     const heroSize = 98;
     const bob = Math.sin(time * 3.4) * 3;
     const swingU = testSwingTimer > 0 ? Math.min(1, testSwingTimer / 0.48) : 0;
-    const rot = swingU > 0 ? Math.sin(swingU * Math.PI) * 0.24 : Math.sin(time * 2.2) * 0.03;
+    const useAtkPose = testSwingTimer > 0.13; // crisp 0.35s attack pose swap on Test Swing
+    const atkProgress = useAtkPose ? (0.48 - testSwingTimer) / 0.35 : 0;
+    const lungePx = useAtkPose ? 7 * Math.sin(Math.min(1, atkProgress) * Math.PI) : 0;
+    const drawHeroX = heroX + lungePx;
+    const rot = useAtkPose ? 0.08 * Math.sin(Math.min(1, atkProgress) * Math.PI) : swingU > 0 ? Math.sin(swingU * Math.PI) * 0.24 : Math.sin(time * 2.2) * 0.03;
 
     // 1. Both Wings + Equipped Cape cleanly BEHIND Hero with per-class spread (never occluded by sprite or shield)
     if (shopVis && shopVis.wing) {
-      drawWingLayer(ctx, heroX, heroY - bob, heroSize, scale, 1, rot, time, true, shopVis.wing, 'back', previewSpread);
-      drawWingLayer(ctx, heroX, heroY - bob, heroSize, scale, 1, rot, time, true, shopVis.wing, 'front', previewSpread);
+      drawWingLayer(ctx, drawHeroX, heroY - bob, heroSize, scale, 1, rot, time, true, shopVis.wing, 'back', previewSpread);
+      drawWingLayer(ctx, drawHeroX, heroY - bob, heroSize, scale, 1, rot, time, true, shopVis.wing, 'front', previewSpread);
     }
     if (shopVis && shopVis.cape) {
-      drawCapeVisual(ctx, heroX, heroY - bob, scale, 1, time, true, shopVis.cape, previewSpread);
+      drawCapeVisual(ctx, drawHeroX, heroY - bob, scale, 1, time, true, shopVis.cape, previewSpread);
     }
 
-    // 2. Active Hero Sprite (supports all 5 Hero Classes!)
-    const heroKey = getActiveHeroSpriteKey();
+    // 2. Active Hero Sprite (swaps to _atk pose during Test Swing!)
+    const heroKey = useAtkPose ? getActiveHeroAttackSpriteKey() : getActiveHeroSpriteKey();
     const heroImg = Assets.get(heroKey) || Assets.get('hero_swordsman');
     if (heroImg) {
       const anc = Assets.getAnchor(heroKey);
       ctx.save();
-      ctx.translate(heroX, heroY - bob);
+      ctx.translate(drawHeroX, heroY - bob);
       ctx.rotate(rot);
       ctx.drawImage(heroImg, -heroSize * anc.cx, -heroSize * anc.footY, heroSize, heroSize);
       ctx.restore();
@@ -4523,29 +4860,29 @@ window.StarlightEntities = (function () {
 
     // 2b. Subtle Cape Shoulder Clasp
     if (shopVis && shopVis.cape) {
-      drawCapeFrontClasp(ctx, heroX, heroY - bob, heroSize, scale, 1, rot, shopVis.cape);
+      drawCapeFrontClasp(ctx, drawHeroX, heroY - bob, heroSize, scale, 1, rot, shopVis.cape);
     }
 
-    // 3. Equipped Battle Gear (Armour, Boots, Shield, Sword overlay for Knight only)
+    // 3. Equipped Battle Gear (hide idle shield/sword overlays during _atk frames so nothing double-stacks!)
     if (shopVis && shopVis.armour) {
-      drawHeroArmourOverlay(ctx, heroX, heroY - bob, heroSize, scale, 1, rot, time, shopVis.armour);
+      drawHeroArmourOverlay(ctx, drawHeroX, heroY - bob, heroSize, scale, 1, rot, time, shopVis.armour);
     }
     if (shopVis && shopVis.boots) {
-      drawHeroBootsOverlay(ctx, heroX, heroY - bob, heroSize, scale, 1, rot, time, shopVis.boots);
+      drawHeroBootsOverlay(ctx, drawHeroX, heroY - bob, heroSize, scale, 1, rot, time, shopVis.boots);
     }
-    if (shopVis && shopVis.shield) {
-      drawHeroShieldOverlay(ctx, heroX, heroY - bob, heroSize, scale, 1, rot, time, shopVis.shield, previewSpread);
+    if (!useAtkPose && shopVis && shopVis.shield) {
+      drawHeroShieldOverlay(ctx, drawHeroX, heroY - bob, heroSize, scale, 1, rot, time, shopVis.shield, previewSpread);
     }
-    if (activeHeroCls.id === 'knight' && shopVis && shopVis.equipped && shopVis.equipped.sword !== 'default' && shopVis.sword) {
-      drawSwordOverlay(ctx, heroX, heroY - bob, heroSize, scale, 1, rot, time, shopVis.sword);
+    if (!useAtkPose && activeHeroCls.id === 'knight' && shopVis && shopVis.equipped && shopVis.equipped.sword !== 'default' && shopVis.sword) {
+      drawSwordOverlay(ctx, drawHeroX, heroY - bob, heroSize, scale, 1, rot, time, shopVis.sword);
     }
 
     // 4. Equipped Hat / Crown
     if (shopVis && shopVis.hat) {
-      drawHeroHatOverlay(ctx, heroX, heroY - bob, heroSize, scale, 1, rot, time, shopVis.hat);
+      drawHeroHatOverlay(ctx, drawHeroX, heroY - bob, heroSize, scale, 1, rot, time, shopVis.hat);
     }
 
-    // 5. Class-Specific Test Swing VFX tinted by the equipped elemental weapon tier!
+    // 5. Class-Specific Test Swing VFX originating directly from raised hand/gauntlet/weapon tip!
     if (swingU > 0) {
       const sw = (shopVis && shopVis.sword) || {};
       const hasTierTint = !!(shopVis && shopVis.equipped && shopVis.equipped.sword && shopVis.equipped.sword !== 'default');
@@ -4557,10 +4894,17 @@ window.StarlightEntities = (function () {
       const coreCol = sw.coreColor || '#ffffff';
       const p = 1 - swingU; // 0 -> 1 animation progress
       const alpha = Math.sin(swingU * Math.PI);
-      const sx = heroX + 20;
-      const sy = heroY - 46;
-      const tx = heroX + 86;
-      const ty = heroY - 48;
+      const previewTip = {
+        knight: { ox: 32, oy: -48 },
+        silk_ranger: { ox: 36, oy: -54 },
+        astral_mystic: { ox: 34, oy: -44 },
+        sunstone_artificer: { ox: 28, oy: -58 },
+        jade_brawler: { ox: 38, oy: -46 },
+      }[activeHeroCls.id] || { ox: 30, oy: -48 };
+      const sx = drawHeroX + previewTip.ox;
+      const sy = heroY - bob + previewTip.oy;
+      const tx = drawHeroX + 94;
+      const ty = heroY - bob - 48;
 
       ctx.save();
       ctx.globalAlpha = alpha;
@@ -5448,13 +5792,24 @@ window.StarlightEntities = (function () {
           sx *= 1.1;
           sy *= 0.94;
         } else if (h.attackWindup > 0) {
-          rot -= h.facing * 0.18;
+          rot -= h.facing * 0.12;
+        } else if (h.attackPoseTimer > 0) {
+          const atkU = Math.max(0, Math.min(1, h.attackPoseTimer / 0.35));
+          rot += h.facing * 0.08 * Math.sin(atkU * Math.PI);
+          sx *= 1.04;
         } else if (h.attackLunge > 0) {
-          rot += h.facing * 0.18;
-          sx *= 1.09;
+          rot += h.facing * 0.14;
+          sx *= 1.07;
         }
 
-        const lungeX = h.attackLunge > 0 ? h.facing * 0.013 * (h.attackLunge / 0.24) : 0;
+        const usingAtkPose = h.attackPoseTimer > 0 && h.spinTimer <= 0;
+        const lungePxWorld = (7 * scale) / Math.max(400, World.camera.mapW || 1600);
+        const lungeFactor = usingAtkPose
+          ? Math.sin(Math.min(1, Math.max(0, h.attackPoseTimer / 0.35)) * Math.PI)
+          : h.attackLunge > 0
+          ? Math.min(1, h.attackLunge / 0.35)
+          : 0;
+        const lungeX = lungeFactor > 0 ? h.facing * lungePxWorld * lungeFactor : 0;
         const shopVis =
           typeof window !== 'undefined' && window.StarlightShop
             ? window.StarlightShop.getEquippedVisuals()
@@ -5512,16 +5867,16 @@ window.StarlightEntities = (function () {
           drawCapeVisual(ctx, heroPos.x, heroPos.y - heroZPx, scale, h.facing, state.time, moving, shopVis.cape, worldSpread);
         }
 
-        const heroSpriteKey = getActiveHeroSpriteKey();
+        const heroSpriteKey = usingAtkPose ? getActiveHeroAttackSpriteKey() : getActiveHeroSpriteKey();
         const sporeHopZ = h.sporeHopTimer > 0 ? Math.sin((h.sporeHopTimer / 0.42) * Math.PI) * 0.055 : 0;
         const isArticulatedWalk =
-          heroSpriteKey === 'hero_swordsman' && moving && !h.bounceArc && h.spinTimer <= 0 && h.attackLunge <= 0;
+          !usingAtkPose && heroSpriteKey === 'hero_swordsman' && moving && !h.bounceArc && h.spinTimer <= 0 && h.attackLunge <= 0;
         const smoothWalkBob =
-          !isArticulatedWalk && moving && !h.bounceArc && h.spinTimer <= 0
+          !usingAtkPose && !isArticulatedWalk && moving && !h.bounceArc && h.spinTimer <= 0
             ? Math.abs(Math.sin(h.walkPhase)) * 0.0085
             : 0;
         const smoothWalkRot =
-          !isArticulatedWalk && moving && !h.bounceArc && h.spinTimer <= 0 && h.attackLunge <= 0
+          !usingAtkPose && !isArticulatedWalk && moving && !h.bounceArc && h.spinTimer <= 0 && h.attackLunge <= 0
             ? Math.sin(h.walkPhase) * 0.065
             : 0;
         const drawZ = (h.zHeight || 0) + sporeHopZ + smoothWalkBob;
@@ -5550,19 +5905,19 @@ window.StarlightEntities = (function () {
           drawCapeFrontClasp(ctx, info.pos.x, info.pos.y - info.zPx, info.size, scale, h.facing, drawRot, shopVis.cape);
         }
 
-        // Draw Equipped Battle Gear (Armour, Boots when idle, Shield) cleanly on Hero!
+        // Draw Equipped Battle Gear (hide idle shield/sword overlays during _atk frames so nothing double-stacks!)
         if (info && shopVis && shopVis.armour) {
           drawHeroArmourOverlay(ctx, info.pos.x, info.pos.y - info.zPx, info.size, scale, h.facing, drawRot, state.time, shopVis.armour);
         }
         if (info && !isArticulatedWalk && shopVis && shopVis.boots) {
           drawHeroBootsOverlay(ctx, info.pos.x, info.pos.y - info.zPx, info.size, scale, h.facing, drawRot, state.time, shopVis.boots);
         }
-        if (info && shopVis && shopVis.shield) {
+        if (info && !usingAtkPose && shopVis && shopVis.shield) {
           drawHeroShieldOverlay(ctx, info.pos.x, info.pos.y - info.zPx, info.size, scale, h.facing, drawRot, state.time, shopVis.shield, worldSpread);
         }
 
-        // Draw Full Custom Elemental Sword Blade Overlay for Star Knight ONLY (skip on non-Knight classes!)
-        if (info && activeHeroCls.id === 'knight' && hasCustomSword) {
+        // Draw Full Custom Elemental Sword Blade Overlay for Star Knight ONLY (hidden during _atk pose!)
+        if (info && !usingAtkPose && activeHeroCls.id === 'knight' && hasCustomSword) {
           drawSwordOverlay(
             ctx,
             info.pos.x,
@@ -5950,35 +6305,38 @@ window.StarlightEntities = (function () {
       ctx.restore();
     });
 
-    // Class-specific signature HIT VFX (Silk Ribbon Whip, Golden Rune Bolt, Amber Star-Beam, Jade Fist Slam)
+    // Class-specific signature HIT VFX + Class Skill (Q) VFX tinted by equipped weapon tier!
     (state.classEffects || []).forEach((ef) => {
       const p1 = World.worldToScreen(ef.sx, ef.sy);
       const p2 = World.worldToScreen(ef.tx, ef.ty);
       const u = 1 - ef.life / ef.maxLife;
       const alpha = Math.max(0, 1 - u);
+      const dynTint = ef.rainbow
+        ? `hsl(${Math.floor((state.time * 360) % 360)}, 95%, 64%)`
+        : ef.tintColor || null;
+      const coreC = ef.coreColor || '#ffffff';
       ctx.save();
       ctx.globalAlpha = alpha;
       if (ef.kind === 'silk_ranger') {
-        // Silver star-silk ribbon whip S-curve
         const mx = (p1.x + p2.x) * 0.5;
         const my = (p1.y + p2.y) * 0.5;
         const nx = -(p2.y - p1.y) * 0.35;
         const ny = (p2.x - p1.x) * 0.35;
         const wave = Math.sin(u * Math.PI * 2) * (ef.isBig ? 1.35 : 0.95);
         ctx.lineCap = 'round';
-        ctx.strokeStyle = '#7bd8ff';
+        ctx.strokeStyle = dynTint || '#7bd8ff';
         ctx.lineWidth = (ef.isBig ? 14 : 9) * scale * (1 - u * 0.35);
         ctx.beginPath();
         ctx.moveTo(p1.x, p1.y);
         ctx.bezierCurveTo(mx + nx * wave, my + ny * wave, mx - nx * wave, my - ny * wave, p2.x, p2.y);
         ctx.stroke();
-        ctx.strokeStyle = '#ffffff';
+        ctx.strokeStyle = coreC;
         ctx.lineWidth = (ef.isBig ? 5.5 : 3.5) * scale;
         ctx.stroke();
       } else if (ef.kind === 'astral_mystic') {
-        // Golden rune-circle + magic bolt
+        const col = dynTint || '#ffd94d';
         const r = (ef.isBig ? 36 : 24) * scale * (0.65 + u * 0.6);
-        ctx.strokeStyle = '#ffd94d';
+        ctx.strokeStyle = col;
         ctx.lineWidth = 3 * scale;
         ctx.beginPath();
         ctx.arc(p2.x, p2.y, r, 0, Math.PI * 2);
@@ -5995,38 +6353,38 @@ window.StarlightEntities = (function () {
         ctx.stroke();
         const bx = p1.x + (p2.x - p1.x) * Math.min(1, u * 1.6);
         const by = p1.y + (p2.y - p1.y) * Math.min(1, u * 1.6);
-        ctx.fillStyle = '#fff399';
-        ctx.strokeStyle = '#d4860b';
+        ctx.fillStyle = coreC;
+        ctx.strokeStyle = col;
         ctx.lineWidth = 2.5 * scale;
         ctx.beginPath();
         ctx.arc(bx, by, (ef.isBig ? 12 : 8.5) * scale, 0, Math.PI * 2);
         ctx.fill();
         ctx.stroke();
       } else if (ef.kind === 'sunstone_artificer') {
-        // Amber gauntlet star-beam
+        const col = dynTint || '#ff9c24';
         ctx.lineCap = 'round';
-        ctx.strokeStyle = '#ff9c24';
+        ctx.strokeStyle = col;
         ctx.lineWidth = (ef.isBig ? 18 : 11) * scale * (1 - u * 0.3);
         ctx.beginPath();
         ctx.moveTo(p1.x, p1.y);
         ctx.lineTo(p2.x, p2.y);
         ctx.stroke();
-        ctx.strokeStyle = '#fff7c2';
+        ctx.strokeStyle = coreC;
         ctx.lineWidth = (ef.isBig ? 7 : 4.5) * scale;
         ctx.stroke();
-        ctx.fillStyle = '#ffd84d';
+        ctx.fillStyle = col;
         ctx.beginPath();
         ctx.arc(p2.x, p2.y, (ef.isBig ? 22 : 14) * scale * (1 - u * 0.4), 0, Math.PI * 2);
         ctx.fill();
       } else if (ef.kind === 'jade_brawler') {
-        // Emerald crystal fist slam spikes + ring
+        const col = dynTint || '#38d97c';
         const r = (ef.isBig ? 42 : 28) * scale * (0.45 + u * 0.9);
-        ctx.strokeStyle = '#38d97c';
+        ctx.strokeStyle = col;
         ctx.lineWidth = (ef.isBig ? 6 : 4) * scale;
         ctx.beginPath();
         ctx.ellipse(p2.x, p2.y + 8 * scale, r, r * 0.56, 0, 0, Math.PI * 2);
         ctx.stroke();
-        ctx.fillStyle = '#6cf5a4';
+        ctx.fillStyle = col;
         ctx.strokeStyle = '#255c37';
         ctx.lineWidth = 2.2 * scale;
         for (let k = 0; k < 5; k++) {
@@ -6038,6 +6396,93 @@ window.StarlightEntities = (function () {
           ctx.moveTo(sx, sy - (ef.isBig ? 20 : 13) * scale * (1 - u * 0.3));
           ctx.lineTo(sx + 6 * scale, sy + 4 * scale);
           ctx.lineTo(sx - 6 * scale, sy + 4 * scale);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+        }
+      } else if (ef.kind === 'star_guard') {
+        const r = (32 + u * 54) * scale;
+        ctx.strokeStyle = '#ffe45c';
+        ctx.lineWidth = 5 * scale * (1 - u * 0.5);
+        ctx.beginPath();
+        ctx.arc(p2.x, p2.y, r, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.fillStyle = 'rgba(255, 234, 118, 0.22)';
+        ctx.fill();
+      } else if (ef.kind === 'silk_trap') {
+        const r = (24 + u * 66) * scale;
+        ctx.strokeStyle = '#8ef4ff';
+        ctx.lineWidth = 2.6 * scale;
+        for (let ring = 1; ring <= 3; ring++) {
+          ctx.beginPath();
+          ctx.ellipse(p2.x, p2.y + 4 * scale, r * (ring / 3), r * 0.52 * (ring / 3), 0, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+        for (let sp = 0; sp < 8; sp++) {
+          const a = (sp / 8) * Math.PI * 2 + u * 0.4;
+          ctx.beginPath();
+          ctx.moveTo(p2.x, p2.y + 4 * scale);
+          ctx.lineTo(p2.x + Math.cos(a) * r, p2.y + 4 * scale + Math.sin(a) * r * 0.52);
+          ctx.stroke();
+        }
+      } else if (ef.kind === 'portal_nova') {
+        const r = (20 + u * 96) * scale;
+        ctx.strokeStyle = '#ffe066';
+        ctx.lineWidth = 4.5 * scale * (1 - u * 0.4);
+        ctx.beginPath();
+        ctx.ellipse(p2.x, p2.y, r, r * 0.58, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.strokeStyle = '#c48aff';
+        ctx.lineWidth = 2.6 * scale;
+        ctx.beginPath();
+        for (let k = 0; k < 6; k++) {
+          const a = (k / 6) * Math.PI * 2 + u * 3.0;
+          const x = p2.x + Math.cos(a) * r * 0.82;
+          const y = p2.y + Math.sin(a) * r * 0.48;
+          if (k === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        }
+        ctx.closePath();
+        ctx.stroke();
+      } else if (ef.kind === 'star_volley') {
+        const mx = (p1.x + p2.x) * 0.5;
+        const my = (p1.y + p2.y) * 0.5 + (ef.arcDir || 1) * 34 * scale;
+        const t = Math.min(1, u * 1.15);
+        const omt = 1 - t;
+        const bx = omt * omt * p1.x + 2 * omt * t * mx + t * t * p2.x;
+        const by = omt * omt * p1.y + 2 * omt * t * my + t * t * p2.y;
+        ctx.strokeStyle = '#ffad38';
+        ctx.lineWidth = 5 * scale;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(p1.x, p1.y);
+        ctx.quadraticCurveTo(mx, my, bx, by);
+        ctx.stroke();
+        ctx.fillStyle = '#fff5b0';
+        ctx.strokeStyle = '#ff7b1c';
+        ctx.lineWidth = 2.5 * scale;
+        ctx.beginPath();
+        ctx.arc(bx, by, 10 * scale, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      } else if (ef.kind === 'titan_smash') {
+        const r = (24 + u * 92) * scale;
+        ctx.strokeStyle = '#40e882';
+        ctx.lineWidth = 7 * scale * (1 - u * 0.5);
+        ctx.beginPath();
+        ctx.ellipse(p2.x, p2.y + 6 * scale, r, r * 0.54, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.fillStyle = '#7dffaf';
+        ctx.strokeStyle = '#1b5e35';
+        ctx.lineWidth = 2.4 * scale;
+        for (let k = 0; k < 7; k++) {
+          const a = (k / 7) * Math.PI * 2;
+          const sx = p2.x + Math.cos(a) * r * 0.68;
+          const sy = p2.y + 6 * scale + Math.sin(a) * r * 0.36;
+          ctx.beginPath();
+          ctx.moveTo(sx, sy - 24 * scale * (1 - u * 0.35));
+          ctx.lineTo(sx + 7 * scale, sy + 5 * scale);
+          ctx.lineTo(sx - 7 * scale, sy + 5 * scale);
           ctx.closePath();
           ctx.fill();
           ctx.stroke();
@@ -6147,12 +6592,17 @@ window.StarlightEntities = (function () {
 
   return {
     ACTION_SKILLS,
+    CLASS_SKILLS,
     HERO_EMOTES,
     HERO_CLASSES,
     getHeroClass,
+    getClassSkill,
     getActiveHeroClass,
     getActiveHeroSpriteKey,
+    getActiveHeroAttackSpriteKey,
     setHeroClass,
+    triggerHeroAttackPose,
+    performClassSkill,
     createGameState,
     serializeResume,
     applySavedHero,

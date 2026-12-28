@@ -1606,30 +1606,34 @@ test('Map-Unlocked Action Skills (Option A): Progressive map unlocks, Dev overri
   E.chargeMonsterEncounter(st2, mob, prob, { speedCrit: false });
   assert.strictEqual(mob.hitsTotal, 3);
 
-  // Frost Dash -> +1 hit (1/3) & triggers cooldown
+  // Frost Dash -> +2 hits (2/3) + chill & triggers cooldown
   const rFrost = E.performActionSkill(st2, 'frost_dash');
   assert.strictEqual(rFrost.ok, true);
-  assert.strictEqual(rFrost.hitsDone, 1);
+  assert.strictEqual(rFrost.hitsDone, 2, 'Frost Dash must count as 2 HIT taps');
+  assert.ok(mob.slowTimer > 0, 'Frost Dash must chill/slow the critter');
   assert.ok(st2.hero.cooldowns.frost_dash > 0);
   const rCd = E.performActionSkill(st2, 'frost_dash');
   assert.strictEqual(rCd.ok, false);
   assert.strictEqual(rCd.reason, 'cooldown');
 
-  // Dragon Meteor deals DOUBLE hit (+2 -> 3/3 -> Finisher & KO!)
+  // Dragon Meteor deals TRIPLE hit (+3 -> finishes remaining taps in 1 dramatic cast!)
   const rMeteor = E.performActionSkill(st2, 'dragon_meteor');
   assert.strictEqual(rMeteor.ok, true);
-  assert.strictEqual(rMeteor.isFinisher, true, 'Dragon Meteor +2 hits must finish 1/3 -> 3/3 monster');
+  assert.strictEqual(rMeteor.isFinisher, true, 'Dragon Meteor +3 hits must finish remaining taps');
   assert.strictEqual(mob.alive, false);
 
-  // Star Whirlwind & Prism Beam also land hits cleanly on the second monster
+  // Star Whirlwind (+2 bonus coins!) & Prism Beam (+2 HIT taps -> finishes 1/3 -> 3/3!)
   const mob2 = st2.monsters[1];
   E.chargeMonsterEncounter(st2, mob2, M.generateSessionProblem(2, 3), { speedCrit: false });
+  const coinsBeforeSpin = st2.hero.coins;
   const rSpin = E.performActionSkill(st2, 'star_whirlwind');
   assert.strictEqual(rSpin.ok, true);
   assert.strictEqual(rSpin.hitsDone, 1);
+  assert.strictEqual(st2.hero.coins, coinsBeforeSpin + 2, 'Star Whirlwind must award +2 bonus coins on charged critter');
   const rBeam = E.performActionSkill(st2, 'prism_beam');
   assert.strictEqual(rBeam.ok, true);
-  assert.strictEqual(rBeam.hitsDone, 2);
+  assert.strictEqual(rBeam.hitsDone, 3, 'Prism Beam must count as 2 HIT taps (1 -> 3)');
+  assert.strictEqual(rBeam.isFinisher, true);
 });
 
 test('Auto-Routing, Wings, Fantasy Pets (Dino/Unicorn/Solar Dragon), Pet Battle Assist & Owl Fireworks', () => {
@@ -3252,6 +3256,130 @@ test('Live-playtest fixes (v23): 0-attempt Parent Report, Boss Round reload, +/�
   assert.ok(entitiesSrc.includes("activeHeroCls.id === 'silk_ranger'") && entitiesSrc.includes("activeHeroCls.id === 'jade_brawler'"), 'drawShopPreview must render signature Test Swing VFX for all non-Knight classes');
   assert.ok(worldSrc.includes('Tall sculpted dark-iron pedestal'), 'js/world.js must draw redesigned tall dark-iron Castle braziers');
   assert.ok(htmlSrc.includes('id="sessionsConfirmBar"'), 'index.html must include mid-run mode switch confirmation bar');
+});
+
+test('Checkpoint A: 5 Attack-Pose WebPs, Unique Class Skills (Q), Upgraded Biome Skills & Per-Hero Weapon Shop', () => {
+  const sb = createSandbox();
+  const loadedKeys = [];
+  sb.StarlightAudio = {
+    swordSwing() {}, hitPop() {}, boing() {}, coin() {}, apple() {}, starCard() {},
+    skillOpen() {}, skillBlast() {}, critFanfare() {}, wrongBonk() {}, hintChime() {},
+    chestOpen() {}, bossWarning() {}, levelUp() {}, petAttack() {}, petChirp() {},
+    frostDash() {}, whirlwind() {}, prismBeam() {}, meteorCrash() {},
+  };
+  loadScript(sb, 'js/assets.js');
+  loadScript(sb, 'js/biomes.js');
+  loadScript(sb, 'js/storage.js');
+  loadScript(sb, 'js/shop.js');
+  loadScript(sb, 'js/mathEngine.js');
+  loadScript(sb, 'js/world.js');
+  loadScript(sb, 'js/missions.js');
+  loadScript(sb, 'js/entities.js');
+
+  const A = sb.StarlightAssets;
+  const E = sb.StarlightEntities;
+  const Shop = sb.StarlightShop;
+  const M = sb.StarlightMath;
+
+  // 1. All 5 _atk WebP assets exist (<80KB), registered in EXTRA_MANIFEST, no raw _atk.png left
+  const atkKeys = [
+    'hero_swordsman_atk',
+    'hero_silk_ranger_atk',
+    'hero_astral_mystic_atk',
+    'hero_sunstone_artificer_atk',
+    'hero_jade_brawler_atk',
+  ];
+  atkKeys.forEach((k) => {
+    assert.ok(A.EXTRA_MANIFEST[k], `${k} must be registered in StarlightAssets.EXTRA_MANIFEST`);
+    const wp = path.join(root, 'assets', `${k}.webp`);
+    const pp = path.join(root, 'assets', `${k}.png`);
+    assert.ok(fs.existsSync(wp), `assets/${k}.webp must exist`);
+    assert.ok(fs.statSync(wp).size > 1000 && fs.statSync(wp).size < 80 * 1024, `assets/${k}.webp must be valid and <80KB`);
+    assert.strictEqual(fs.existsSync(pp), false, `raw assets/${k}.png must be deleted`);
+  });
+
+  // 2. Attack pose triggers for 0.35s on charged HIT, dry swing, Class Skill, and Biome Skills
+  const st = E.createGameState(1, 'windmill_meadow');
+  const stMob = st.monsters[0];
+  E.chargeMonsterEncounter(st, stMob, M.generateSessionProblem(1, 3), { speedCrit: false });
+  E.performManualHit(st);
+  assert.strictEqual(st.hero.attackPoseTimer, 0.35, 'Charged HIT must set attackPoseTimer to 0.35s');
+  stMob.charged = false;
+  st.hero.attackPoseTimer = 0;
+  st.hero.hitCooldown = 0;
+  st.monsters.forEach((m) => { m.x = 0.9; m.y = 0.9; });
+  E.performManualHit(st);
+  assert.strictEqual(st.hero.attackPoseTimer, 0.35, 'Dry swing HIT must set attackPoseTimer to 0.35s');
+
+  // 3. All 5 Hero Class Skills (Q) unlock from Map 1, switch cleanly, and execute unique effects
+  const expectedSkills = [
+    { cls: 'knight', id: 'star_guard', fullName: 'Star Guard' },
+    { cls: 'silk_ranger', id: 'silk_trap', fullName: 'Silk Trap' },
+    { cls: 'astral_mystic', id: 'portal_nova', fullName: 'Portal Nova' },
+    { cls: 'sunstone_artificer', id: 'star_volley', fullName: 'Star Volley' },
+    { cls: 'jade_brawler', id: 'titan_smash', fullName: 'Titan Smash' },
+  ];
+  expectedSkills.forEach(({ cls, id, fullName }) => {
+    E.setHeroClass(cls, st);
+    const sk = E.getClassSkill(cls);
+    assert.strictEqual(sk.id, id);
+    assert.strictEqual(sk.fullName, fullName);
+    st.hero.cooldowns.class_skill = 0;
+    st.hero.attackPoseTimer = 0;
+    // Place a loot coin nearby for Silk Trap magnet verification
+    let testCoin = null;
+    if (cls === 'silk_ranger') {
+      testCoin = { id: 999, kind: 'coin', value: 1, x: st.hero.x + 0.25, y: st.hero.y, tx: st.hero.x + 0.25, ty: st.hero.y, popT: 1, zHeight: 0, life: 10, magnetized: false };
+      st.loots.push(testCoin);
+    }
+    const res = E.performClassSkill(st);
+    assert.strictEqual(res.ok, true, `${cls} class skill must succeed from Map 1`);
+    assert.strictEqual(res.classSkill, id);
+    assert.strictEqual(st.hero.attackPoseTimer, 0.35, `${cls} class skill must trigger 0.35s attack pose`);
+    assert.ok(st.hero.cooldowns.class_skill > 0, `${cls} class skill must enter cooldown`);
+    if (cls === 'knight') assert.ok(st.hero.shieldTimer >= 4.0, 'Star Guard must grant golden shield');
+    if (cls === 'silk_ranger') assert.strictEqual(testCoin.magnetized, true, 'Silk Trap must magnetize nearby coins');
+  });
+
+  // 4. Dragon Meteor finishes a fresh 3-hit critter in 1 cast (hitSteps: 3)
+  E.setDevUnlockAllSkills(true);
+  const st5 = E.createGameState(5, 'dragon_castle');
+  const mob5 = st5.monsters[0];
+  E.chargeMonsterEncounter(st5, mob5, M.generateSessionProblem(5, 6), { speedCrit: false });
+  assert.strictEqual(mob5.hitsTotal, 3);
+  const rMet = E.performActionSkill(st5, 'dragon_meteor');
+  assert.strictEqual(rMet.ok, true);
+  assert.strictEqual(rMet.isFinisher, true, 'Dragon Meteor (hitSteps: 3) must finish a 3-tap critter');
+  assert.strictEqual(mob5.alive, false);
+
+  // 5. Per-Hero Customized Weapon Shop with shared Tier 1-5 ownership
+  st.hero.coins = 500;
+  sb.StarlightStorage.updateHero({ coins: 500 });
+  E.setHeroClass('knight', st);
+  assert.strictEqual(Shop.buyItem('sword_meadow', 'sword', st).ok, true, 'Buying Tier 1 weapon must succeed');
+  const expectedWeaponLabels = [
+    { cls: 'knight', tab: '⚔️ Swords', meadow: 'Meadow Star Sword', rainbow: 'Rainbow Starblade' },
+    { cls: 'silk_ranger', tab: '🎀 Star-Silk Ribbons', meadow: 'Meadow Star Silk', rainbow: 'Rainbow Star Silk' },
+    { cls: 'astral_mystic', tab: '✨ Astral Rings', meadow: 'Meadow Star Orb', rainbow: 'Rainbow Starlight Ring' },
+    { cls: 'sunstone_artificer', tab: '☀️ Solar Gauntlets', meadow: 'Meadow Beam Gauntlet', rainbow: 'Rainbow Solar Gauntlet' },
+    { cls: 'jade_brawler', tab: '💚 Crystal Fists', meadow: 'Meadow Jade Fists', rainbow: 'Rainbow Titan Fists' },
+  ];
+  const rawMeadow = Shop.getItem('sword', 'sword_meadow');
+  const rawRainbow = Shop.getItem('sword', 'sword_rainbow');
+  expectedWeaponLabels.forEach(({ cls, tab, meadow, rainbow }) => {
+    E.setHeroClass(cls, st);
+    assert.strictEqual(Shop.isOwned('sword_meadow', 'sword'), true, `${cls} must share Tier 1 weapon ownership without re-buying`);
+    assert.strictEqual(Shop.getHeroWeaponTheme().tabLabel, tab);
+    assert.strictEqual(Shop.getWeaponDisplay(rawMeadow).name, meadow);
+    assert.strictEqual(Shop.getWeaponDisplay(rawRainbow).name, rainbow);
+  });
+
+  // 6. HTML & Keybind wiring: Q -> Class Skill, J -> Daily Modal
+  const htmlSrc = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+  const mainSrc = fs.readFileSync(path.join(root, 'js', 'main.js'), 'utf8');
+  assert.ok(htmlSrc.includes('id="skillClassBtn"'), 'index.html must include dedicated Class Skill button');
+  assert.ok(mainSrc.includes("if (key === 'q')") && mainSrc.includes('handleClassSkill()'), 'Q key must trigger Class Skill');
+  assert.ok(mainSrc.includes("if (key === 'j')") && mainSrc.includes('openDailyModal'), 'J key must open Daily Modal');
 });
 
 console.log(`SUMMARY: ${passed} passed, ${failed} failed`);
