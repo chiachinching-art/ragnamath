@@ -7,42 +7,52 @@ description: Game development rules and mandatory session handoff workflow for S
 These rules apply to **every session** working in this repository.
 
 ## 1. Mandatory Session Continuity (`HANDOFF.md`)
-- **At the start of a session:** Read `HANDOFF.md` first to see the latest completed features, recent commits, test counts, and pending playtest/next steps before making changes.
-- **Before every commit (or at the end of a session):** Update `HANDOFF.md` with a concise record of:
-  1. What was built, fixed, or changed (with key file paths).
-  2. Current verification/test status (e.g., `node tests/verify_v2_logic.js` pass count and browser checks).
-  3. Any remaining known issues, playtest notes, or next steps for the following session.
-- **Always include `HANDOFF.md` in the commit** whenever progress is committed so the next session can immediately pick up from the exact state of `main`.
+- **At session start:** Read `HANDOFF.md` first for current branch, latest `sw.js` cache version, test counts, and next steps.
+- **Before every commit:** Update `HANDOFF.md` with:
+  1. The **top summary header** (current branch, latest `sw.js` cache version, test/smoke pass counts).
+  2. Concise notes on what changed (with key file paths) and any remaining known issues / next steps.
+- **Keep `HANDOFF.md` lean (< ~200 lines):** Summarize or archive older completed milestones so session-start context stays fast.
+- **Always include `HANDOFF.md` in the commit.**
 
 ## 2. Architecture & Asset Hygiene
-- **Vanilla stack only:** Keep pure HTML, CSS, and JS (`window.Starlight*` modules) with **no build step** and initial app-shell load `< 2 MB`.
-- **WebP sprites only:** Convert all new art/props to compressed, transparent `.webp` (`512×512` for sprites/props, `< 80 KB` each) and remove raw source `.png` files before committing.
-- **PWA cache freshness:** Whenever core JS/CSS/WebP assets are added or replaced, bump `CACHE_NAME` and update `CORE_PRECACHE` in `sw.js`.
+- **Vanilla stack only:** Pure HTML, CSS, and JS (`window.Starlight*` modules), **zero build step**, initial `CORE_PRECACHE` shell `< 2 MB`.
+- **WebP sprites & budgets:** Convert all art/props to compressed, transparent `.webp` (`512×512`, `< 80 KB` per sprite/prop; `< 600 KB` per biome map) and delete raw source `.png` files before committing.
+- **Precache vs. lazy-load:** Keep only Map 1, `hero_swordsman.webp`, and core props in `sw.js` `CORE_PRECACHE`; lazy-load Maps 2–5, extra heroes, `_atk` poses, and extra pets via `StarlightAssets.EXTRA_MANIFEST`. Never precache external CDN scripts.
+- **PWA cache freshness:** Bump `CACHE_NAME` and update `CORE_PRECACHE` in `sw.js` whenever core JS/CSS/WebP files are added or changed.
 - **Save compatibility:** Preserve existing child progress and coins across updates; bump `SCHEMA_VERSION` and add a forward migration in `js/storage.js` whenever save shape changes.
 
 ## 3. Kid-Friendly Gameplay, Math Integrity & Visual Clarity
-- **Math-first, zero punishment:** Wrong answers or wrong zones must gently guide — never reset progress, punish, or add stressful timers by default. No ads, accounts, chat, or IAP.
-- **Math accuracy & parent privacy:** Unit-test any math generator or distractor change in `tests/verify_v2_logic.js` (exact answer present, no duplicate choices, no impossible prompts). Never hardcode, display, or hint at a default Parent PIN in UI/code, and keep all data 100% local.
-- **Equipment & shop delight:** Every equippable shop item must have an unmistakable visual appearance (both in the Coin Shop preview and in-world) and/or clear, gratifying feedback. Gear boosts must feel noticeable without ever skipping skip-count math taps.
-- **Storybook visual clarity:** Avoid additive `'lighter'` blending over bright sprites/backgrounds (it clips colors to white). Use crisp `#4c2b1a` storybook ink outlines, distinct silhouettes/emblems per tier, and clean Z-order (wings & capes behind hero; nothing obstructing the hero's face or pet body).
-- **Clean controls:** Keep `WASD` and Arrow keys strictly for instant movement — never overload `W`, `A`, `S`, or `D` with debug or modal hotkeys (Debug Calibration Overlay is `F8`; Dev Lab is `F9`). Clear held keys on window `blur`.
-- **Map & collision parity:** Whenever adding or editing a biome map, landmark, or collision polygon (`js/biomes.js` / `js/world.js`), verify via tests that spawns, all 6 mission zones, crates, island return pads, and bridge paths are walkable and aligned with the painted artwork.
+- **Math-first, zero punishment:** Wrong answers or wrong zones gently guide — never reset progress, punish, or add stressful timers by default. No ads, accounts, free-text chat, or IAP.
+- **Math accuracy & parent privacy:** Unit-test any math generator or distractor change in `tests/verify_v2_logic.js` (exact answer present, unique choices, within level range, no negative subtraction). Never hardcode, display, or hint at a default Parent PIN. Keep all saves and Parent Reports 100% local on-device; optional Co-op uses structured P2P game packets only.
+- **Parent-gated admin controls:** `F9` Dev Lab, Settings Dev Mode toggle, Unlock All, and Save Reset must require the Parent PIN (or adult math check if no PIN is configured).
+- **Equipment & shop delight:** Every equippable item must have unmistakable visuals in both Shop Preview and live world. Passive gear never skips skip-count math taps; active Biome Skills may condense HIT taps only after the math question is solved.
+- **Storybook visual clarity:** Avoid additive `'lighter'` blending over bright sprites/backgrounds. Use crisp `#4c2b1a` storybook ink outlines, distinct silhouettes/emblems per tier, and clean Z-order (wings & capes behind hero; nothing obstructing hero face or pet body).
+- **Clean controls & reserved hotkeys:** Never overload `WASD`/Arrows. Reserved keys: `WASD`/Arrows (move), `Space`/`Enter` (HIT), `Q` (Class Skill), `1–6` (skills/answers), `B` (Book), `C` (Album), `P` (Shop), `M` (Map), `J` (Daily), `H` (Hint), `V` (Voice), `F8` (Debug Overlay), `F9` (Dev Lab). Clear held keys on window `blur`.
+- **Map & collision parity:** Verify via tests that spawns, all 6 mission zones, crates, toys, island return pads, and bridge paths are walkable and aligned with painted artwork.
 
 ## 4. Verification, Responsive Layout & Git Safety
-- Run `node tests/verify_v2_logic.js` and `node --check` on every modified JS file before committing, and add regression assertions for new features or bug fixes.
-- Run `node tests/visual_smoke.js` before committing any milestone or UI/HUD/shop/canvas/map change, and confirm `0 issue(s)` across both **desktop (`1280×720`)** and **mobile landscape (`844×390`)**. If a workspace lacks Chrome/Edge, explicitly note it as **unverified/blocked** in `HANDOFF.md` rather than silently skipping it.
-- Perform a **live browser walkthrough** of every newly added/changed feature **and** every UI, HUD, movement, collision, modal, or battle-flow bug fix (reproduce first when possible, then verify after the fix — not just existing smoke screens) at both desktop (`1280×720`) and mobile landscape (`844×390`) to confirm unobstructed layouts, working interactions, zero console errors, and comfortable touch targets.
-- **Clean diffs & line endings:** Preserve existing file line endings (respect `.gitattributes`) to avoid noisy full-file CRLF/LF rewrites.
-- Never force-push `main`.
+- Run `node --check` on every modified JS file + `sw.js` and `node tests/verify_v2_logic.js` before committing, adding regression tests for new features or bug fixes.
+- Run `node tests/visual_smoke.js` before committing any milestone or UI/HUD/shop/canvas/map change, confirming `0 issue(s)` across **desktop (`1280×720`)**, **mobile landscape (`844×390`)**, and **portrait rotate gate (`390×844`)**. If a workspace lacks Chrome/Edge, explicitly note it as **unverified/blocked** in `HANDOFF.md`.
+- Perform a **live browser walkthrough** of every new feature and UI/HUD/movement/collision/modal/battle-flow fix at `1280×720` and `844×390` (zero console errors, unobstructed layout, comfortable touch targets).
+- **Git & diff hygiene:** Develop features/refactors on a feature branch (never commit unverified work directly to `main`), preserve existing line endings (`.gitattributes`), and never force-push `main`.
 
 ## 5. Locked Gameplay & UX Decisions
-These gameplay and UX decisions are permanently locked — do not regress or revert them in future sessions without explicit user approval:
-1. **No ground tap-to-walk:** Never re-enable open-ground canvas `setAutoRoute` taps. Movement is strictly **Joystick**, **WASD/Arrows**, **`GO`** button, direct entity taps (Owl Sage / Bonus Chest / Return Pad / Monsters), Big Map taps, and **tap-to-pet** on the companion pet.
-2. **Hero attack-pose swap (`_atk.webp`):** Executing `HIT!`, Class Skill (`Q`), Biome Skills, or Coin Shop `Test Swing` swaps the hero sprite to their `_atk.webp` pose for `0.35s` with a crisp `~6–8px` forward lunge, originates VFX from the raised hand/gauntlet/weapon tip, and hides idle sword/shield overlays during `_atk` frames.
-3. **Dedicated Class Skill (`Q`) + distinct Biome Skills:** Keep the dedicated Map 1 Class Skill button (`Q`, left of `HEAL`, switching icon/name/color/effect per hero) and the distinct multi-tap/utility Biome Skills (`FROST` 2 HIT taps + chill, `SPIN` crate smash + bounce + `+2` coins, `BEAM` long-range 2 HIT taps, `METEOR` 3 HIT taps finisher).
-4. **Shared Tier 1–5 weapon ownership with per-hero customization:** Tier 1–5 weapon ownership and stats stay shared across the profile (kids never re-buy gear), while the Coin Shop dynamically adapts Weapon sub-tab label, names, icons, descriptions, and VFX per active hero (`Swords`, `Star-Silk Ribbons`, `Astral Rings`, `Solar Gauntlets`, `Crystal Fists`).
-5. **Option B auto-battle hold:** Keep walk-up auto-battle seamless, hold post-defeat/post-pause auto-encounters for `2.0s` **or** clear immediately once the hero walks `>= 0.055` away (not requiring both), and show `⚔️ Tap FIGHT!` above the nearest critter while held.
-6. **Math-first Mission Plaque hierarchy:** Keep `Walk to Signpost: [equation]` large and bold as the centerpiece of `#missionPlaque`, with `GO` as a compact secondary helper pill beside `HINT` and `STORY`.
-7. **Zero-interruption mid-run flow:** Never open a Stage 1–4 clear pop-out modal (use crisp toast + floating banner only; reserve full Victory Modal for Stage 5 Boss Clear) and never open a duplicate Monster Card pop-out modal (award duplicate coins/Star Card immediately via floating popup; show full flip modal only for brand-new cards or first-time `✨ SHINY` upgrades).
-8. **Mobile landscape minimap collapsed by default:** On mobile landscape (`max-height: 500px` or `max-width: 960px`), collapse the top-right minimap card by default into a compact `🗺️` toolbar toggle button so the upper-right playfield stays unobstructed.
-9. **Floating Lucky Charm Medallion:** An equipped Lucky Monster Card renders as a small floating circular medallion (`~18–22px`) bobbing beside the hero's upper shoulder (opposite Sparky, never covering face/hats/weapons) in both the live world and Shop Preview (with `👑` glint for Boss cards, rainbow rim + trail for `✨ SHINY` cards, and a mini-icon badge on the HUD portrait).
+Do not regress or revert these without explicit user approval:
+1. **No ground tap-to-walk:** Movement is strictly Joystick, WASD/Arrows, `GO` button, direct entity taps (Owl Sage / Bonus Chest / Return Pad / Monsters), Big Map taps, and tap-to-pet.
+2. **Hero attack-pose swap (`_atk.webp`):** `HIT!`, Class Skill (`Q`), Biome Skills, and Shop `Test Swing` swap to `_atk.webp` for `0.35s` with `~6–8px` forward lunge, hand/weapon-origin VFX, and hidden idle sword/shield overlays.
+3. **Dedicated Class Skill (`Q`) + distinct Biome Skills:** Map 1 Class Skill (`Q`, left of `HEAL`, per hero) + Biome Skills (`FROST` 2 HIT taps + chill, `SPIN` crate smash + bounce + `+2` coins, `BEAM` long-range 2 HIT taps, `METEOR` 3 HIT taps finisher).
+4. **Shared Tier 1–5 weapon ownership with per-hero customization:** Shared ownership/stats across the profile, with dynamic per-hero Coin Shop Weapon tab, names, icons, descriptions, and VFX.
+5. **Option B auto-battle hold:** Walk-up auto-battle stays seamless; post-defeat/post-pause hold lasts `2.0s` OR clears immediately on stepping `>= 0.055` away, showing `⚔️ Tap FIGHT!` while held.
+6. **Math-first Mission Plaque hierarchy:** `Walk to Signpost: [equation]` stays large and bold; `GO` stays a compact helper pill beside `HINT` and `STORY`.
+7. **Zero-interruption mid-run flow:** No Stage 1–4 clear pop-out modal (toast + floating banner only; Victory Modal on Stage 5 only) and no duplicate Monster Card pop-out modal (instant floating reward only; full flip modal for NEW or first-time `✨ SHINY` only).
+8. **Mobile landscape minimap collapsed by default:** Collapse top-right minimap into a compact `🗺️` toggle button on mobile landscape (`max-height: 500px` or `max-width: 960px`).
+9. **Floating Lucky Charm Medallion:** Equipped Lucky Monster Card floats beside the hero's upper shoulder (opposite Sparky) in live world & Shop Preview (`👑` for Boss, rainbow rim + trail for `✨ SHINY`) plus a mini-icon badge on the HUD portrait.
+10. **Mobile landscape character-change visibility:** Keep `#hudPortraitBtn` clickable and `#hudProfileBtn` visible at `844×390`, with all 5 hero classes above the fold in 1 row inside `#profileModal`.
+
+## 6. Modularity & File Map
+- Keep vanilla JS modules focused (`~< 100 KB` each); do not accumulate new subsystems inside `entities.js` or `ui.js` facades once split.
+- Any newly added `js/*.js` file must be registered in the exact same load order in:
+  1. `index.html` (`<script>` tags)
+  2. `sw.js` (`CORE_PRECACHE`, keeping total shell `< 2 MB`)
+  3. `tests/verify_v2_logic.js` (sandbox script loader)
+- *(Update this file map after the `entities.js` / `ui.js` modular split and when `js/coop.js` lands.)*
