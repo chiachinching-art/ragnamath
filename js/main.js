@@ -162,6 +162,26 @@
     }
   }
 
+  function getActiveMathContext() {
+    const coopMath =
+      window.StarlightCoop && window.StarlightCoop.getEffectiveMathConfig
+        ? window.StarlightCoop.getEffectiveMathConfig()
+        : null;
+    return {
+      questMode: coopMath
+        ? coopMath.questMode
+        : (gameState && gameState.mission && gameState.mission.questMode) || 'multiply',
+      multiplier: coopMath
+        ? coopMath.level
+        : gameState && gameState.mission
+        ? gameState.mission.multiplier
+        : 1,
+      biomeId:
+        (gameState && gameState.biomeId) ||
+        (MathEngine.getActiveBiome ? MathEngine.getActiveBiome() : 'windmill_meadow'),
+    };
+  }
+
   function openMonsterEncounter(monster, opts) {
     if (!gameState || !monster || !monster.alive || UI.isMathActive() || UI.isModalOpen()) return;
     if (monster.isBoss && monster.minionShieldActive) {
@@ -186,35 +206,42 @@
     Audio.unlock();
     if (Audio.battleStart) Audio.battleStart();
     else Audio.skillOpen();
-    const coopMath =
-      window.StarlightCoop && window.StarlightCoop.getEffectiveMathConfig
-        ? window.StarlightCoop.getEffectiveMathConfig()
-        : null;
-    const mult = coopMath ? coopMath.level : gameState.mission.multiplier;
-    const qMode = coopMath ? coopMath.questMode : (gameState.mission.questMode || 'multiply');
+    const mCtx = getActiveMathContext();
+    const mult = mCtx.multiplier;
+    const qMode = mCtx.questMode;
     const isDivide = qMode === 'divide';
     const isAddSub = qMode === 'add' || qMode === 'sub';
     const isGoldenWanted = !isAddSub && !!(monster.isGoldenWanted && monster.wantedFact && MathEngine.generateFactProblem);
-    const problemKey = isGoldenWanted
-      ? `wanted:${monster.wantedFact.key}`
-      : `${qMode}:${mult}:${monster.isBoss ? monster.bossPhase : 0}`;
-    const reusePaused = !!(monster.pausedProblem && monster.pausedProblemKey === problemKey);
-    const problem = reusePaused
-      ? monster.pausedProblem
-      : isGoldenWanted
-      ? MathEngine.generateFactProblem(monster.wantedFact.a, monster.wantedFact.b)
-      : isAddSub && MathEngine.generateAddSubProblem
-      ? MathEngine.generateAddSubProblem(qMode, mult)
-      : isDivide && MathEngine.generateDivisionProblem
-      ? MathEngine.generateDivisionProblem(mult)
-      : MathEngine.generateSessionProblem(mult);
     const bossMaxP = monster.bossMaxPhases || 3;
     const bossPh = monster.bossPhase || 1;
     const isBossP1 = monster.isBoss && bossPh === 1;
     const isBossMid = monster.isBoss && bossPh > 1 && bossPh < bossMaxP;
     const isBossFinal = monster.isBoss && bossPh >= bossMaxP;
+    const problemKey = isGoldenWanted
+      ? `wanted:${monster.wantedFact.key}`
+      : `${qMode}:${mult}:${monster.isBoss ? monster.bossPhase : 0}`;
+    const mixAllowedNow = !MathEngine.getMixAddSub || MathEngine.getMixAddSub();
+    const reusePaused = !!(monster.pausedProblem && monster.pausedProblemKey === problemKey && !(monster.pausedProblem.isMixSurprise && !mixAllowedNow));
+    const problem = reusePaused
+      ? monster.pausedProblem
+      : isGoldenWanted
+      ? MathEngine.generateFactProblem(monster.wantedFact.a, monster.wantedFact.b)
+      : MathEngine.generateAdventureProblem
+      ? MathEngine.generateAdventureProblem({
+          questMode: qMode,
+          multiplier: mult,
+          biomeId: mCtx.biomeId,
+          allowMix: !isBossFinal,
+        })
+      : isAddSub && MathEngine.generateAddSubProblem
+      ? MathEngine.generateAddSubProblem(qMode, mult)
+      : isDivide && MathEngine.generateDivisionProblem
+      ? MathEngine.generateDivisionProblem(mult)
+      : MathEngine.generateSessionProblem(mult);
     const stepText = isGoldenWanted
       ? '⭐ Golden Wanted Critter! Defeat for 2× Coins & Lucky Card Boost!'
+      : problem && problem.isMixSurprise
+      ? `✨ Surprise ${problem.op === '+' ? 'Addition (+)' : 'Subtraction (−)'} Spell! Watch the sign and charge a 1–3 Hit Star Finisher!`
       : isAddSub
       ? qMode === 'add'
         ? '➕ Addition Quest: Count together to charge a 1–3 Hit Star Finisher!'
@@ -317,11 +344,19 @@
       UI.showToast(`⏳ HEAL recharging (${Math.ceil(h.cooldowns.heal)}s)!`);
       return;
     }
+    const mCtx = getActiveMathContext();
+    const healProblem = MathEngine.generateAdventureProblem({
+      questMode: mCtx.questMode,
+      multiplier: mCtx.multiplier,
+      biomeId: mCtx.biomeId,
+      allowMix: true,
+    });
     if (Entities.setHeroThinking) Entities.setHeroThinking(gameState, true);
     UI.openMathChallenge({
       context: 'heal',
       skillType: 'heal',
       badgeKey: 'heal',
+      problem: healProblem,
       subHintText: 'Solve to restore +40% HP and gain a golden shield!',
       onWrong: () => Missions.recordWrongMath(gameState.mission),
       onCancel: () => { if (Entities.setHeroThinking) Entities.setHeroThinking(gameState, false); },
@@ -335,9 +370,22 @@
   function triggerChestLock() {
     if (!gameState || gameState.chest.opened || UI.isMathActive() || UI.isModalOpen()) return;
     Audio.unlock();
-    const reuseChest = !!gameState.chestPausedProblem;
-    const chestProblem =
-      gameState.chestPausedProblem || MathEngine.generateProblem();
+    const mCtx = getActiveMathContext();
+    const chestKey = `${mCtx.questMode}:${mCtx.multiplier}`;
+    const mixAllowedNow = !MathEngine.getMixAddSub || MathEngine.getMixAddSub();
+    const reuseChest = !!(
+      gameState.chestPausedProblem &&
+      gameState.chestPausedProblemKey === chestKey &&
+      !(gameState.chestPausedProblem.isMixSurprise && !mixAllowedNow)
+    );
+    const chestProblem = reuseChest
+      ? gameState.chestPausedProblem
+      : MathEngine.generateAdventureProblem({
+          questMode: mCtx.questMode,
+          multiplier: mCtx.multiplier,
+          biomeId: mCtx.biomeId,
+          allowMix: true,
+        });
     if (Entities.setHeroThinking) Entities.setHeroThinking(gameState, true);
     UI.openMathChallenge({
       context: 'chest',
@@ -349,6 +397,7 @@
       onCancel: (pauseState) => {
         if (Entities.setHeroThinking) Entities.setHeroThinking(gameState, false);
         gameState.chestPausedProblem = chestProblem;
+        gameState.chestPausedProblemKey = chestKey;
         gameState.chestPausedState = pauseState || null;
         gameState.chestPausedHold = true;
         if (Entities.clearAutoRoute) Entities.clearAutoRoute(gameState);
@@ -357,6 +406,7 @@
       onSuccess: (answerMeta) => {
         if (Entities.setHeroThinking) Entities.setHeroThinking(gameState, false);
         gameState.chestPausedProblem = null;
+        gameState.chestPausedProblemKey = null;
         gameState.chestPausedState = null;
         gameState.chestPausedHold = false;
         Entities.openIslandChest(gameState, answerMeta || {});
