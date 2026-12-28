@@ -189,6 +189,16 @@ window.StarlightUI = (function () {
       missionStagePips: document.getElementById('missionStagePips'),
       missionClueText: document.getElementById('missionClueText'),
       clueHintBtn: document.getElementById('clueHintBtn'),
+      questGoBtn: document.getElementById('questGoBtn'),
+      storyQuestBtn: document.getElementById('storyQuestBtn'),
+      storyQuestBadge: document.getElementById('storyQuestBadge'),
+      dailyStarsRow: document.getElementById('dailyStarsRow'),
+      storyModal: document.getElementById('storyModal'),
+      closeStoryBtn: document.getElementById('closeStoryBtn'),
+      storyQuestList: document.getElementById('storyQuestList'),
+      storyProgressPill: document.getElementById('storyProgressPill'),
+      claimStoryBtn: document.getElementById('claimStoryBtn'),
+      openGuideBtn: document.getElementById('openGuideBtn'),
 
       feverBanner: document.getElementById('feverBanner'),
       feverText: document.getElementById('feverText'),
@@ -2153,6 +2163,197 @@ window.StarlightUI = (function () {
     }
   }
 
+
+  /* ---------- Kid Quests: big GO button, Picture Guide, Story chain ---------- */
+  function questObjective(state) {
+    if (!state || !state.mission || !state.hero) return null;
+    const mission = state.mission;
+    if (mission.phase === 'clue' && mission.targetZoneId) {
+      const zone = mission.zones.find((z) => z.id === mission.targetZoneId);
+      if (zone) {
+        return {
+          x: zone.x, y: zone.y, kind: 'clue',
+          label: `GO to the ❓ signpost!`,
+          routeLabel: 'Clue Signpost',
+        };
+      }
+    }
+    if (mission.phase === 'battle') {
+      const charged = window.StarlightEntities && window.StarlightEntities.getChargedMonster
+        ? window.StarlightEntities.getChargedMonster(state) : null;
+      if (charged) {
+        return { x: charged.x, y: charged.y, kind: 'hit', label: '⚔️ Tap HIT!', routeLabel: charged.name || 'Critter' };
+      }
+      if (state.boss && state.boss.alive) {
+        return { x: state.boss.x, y: state.boss.y, kind: 'boss', label: 'GO to the 👑 Boss!', routeLabel: 'Boss' };
+      }
+      const alive = (state.monsters || []).filter((m) => m.alive);
+      if (alive.length > 0) {
+        alive.sort((a, b) =>
+          Math.hypot(a.x - state.hero.x, a.y - state.hero.y) -
+          Math.hypot(b.x - state.hero.x, b.y - state.hero.y));
+        const m = alive[0];
+        return { x: m.x, y: m.y, kind: 'battle', label: 'GO to the critter! ⚔️', routeLabel: m.name || 'Critter' };
+      }
+      const zone = mission.zones.find((z) => z.id === mission.activeZoneId);
+      if (zone) return { x: zone.x, y: zone.y, kind: 'zone', label: 'GO to the quest zone!', routeLabel: zone.name || 'Quest Zone' };
+    }
+    if (mission.phase === 'victory') {
+      return { x: state.hero.x, y: state.hero.y, kind: 'done', label: '🏆 Quest Complete!', routeLabel: 'Done' };
+    }
+    return null;
+  }
+
+  function questArrow(state, target) {
+    if (!state || !target) return '➡️';
+    const dx = target.x - state.hero.x;
+    const dy = target.y - state.hero.y;
+    if (Math.hypot(dx, dy) < 0.045) return '⭐';
+    const angle = Math.atan2(dy, dx);
+    const arrows = ['➡️', '↘️', '⬇️', '↙️', '⬅️', '↖️', '⬆️', '↗️'];
+    const idx = ((Math.round(angle / (Math.PI / 4)) % 8) + 8) % 8;
+    return arrows[idx];
+  }
+
+  function updateQuestGo(state) {
+    if (els.questGoBtn) {
+      const target = questObjective(state);
+      if (!target) {
+        els.questGoBtn.textContent = '➡️ GO!';
+        els.questGoBtn.disabled = true;
+      } else {
+        els.questGoBtn.disabled = target.kind === 'done';
+        const text = `${questArrow(state, target)} ${target.label}`;
+        if (els.questGoBtn.textContent !== text) els.questGoBtn.textContent = text;
+      }
+    }
+    if (els.storyQuestBadge && window.StarlightStory) {
+      els.storyQuestBadge.classList.toggle('hidden', !window.StarlightStory.getState().canClaim);
+    }
+  }
+
+  function goToQuest() {
+    const state = getGameStateCb ? getGameStateCb() : null;
+    const target = questObjective(state);
+    if (!state || !target) return { ok: false };
+    if (target.kind === 'done') {
+      showToast('🏆 Quest complete — great job, hero!');
+      return { ok: false, done: true };
+    }
+    if (target.kind === 'hit') {
+      showToast('⚔️ You solved it — now tap the big HIT button!');
+      if (els.hitActionBtn) {
+        els.hitActionBtn.classList.remove('tutorial-highlight');
+        void els.hitActionBtn.offsetWidth;
+        els.hitActionBtn.classList.add('tutorial-highlight');
+        setTimeout(() => els.hitActionBtn.classList.remove('tutorial-highlight'), 1600);
+      }
+      return { ok: false, hit: true };
+    }
+    if (Math.hypot(target.x - state.hero.x, target.y - state.hero.y) < 0.045) {
+      showToast('⭐ You are here! Look around, hero!');
+      return { ok: true, here: true };
+    }
+    if (!window.StarlightEntities || !window.StarlightEntities.setAutoRoute) return { ok: false };
+    const res = window.StarlightEntities.setAutoRoute(state, target.x, target.y, target.routeLabel);
+    if (res && res.ok) {
+      Audio.hintChime();
+      showToast(`${questArrow(state, target)} Walking to your quest… tap the ground anytime to stop.`);
+    } else {
+      showToast('🧭 Hmm, no path there — tap the minimap to look!');
+    }
+    return res || { ok: false };
+  }
+
+  function openStoryModal() {
+    closeAllOverlays();
+    renderStoryModal();
+    if (els.storyModal) els.storyModal.classList.remove('hidden');
+    Audio.hintChime();
+  }
+
+  function closeStoryModal() {
+    if (els.storyModal) els.storyModal.classList.add('hidden');
+  }
+
+  function renderStoryModal() {
+    const Story = window.StarlightStory;
+    if (!Story || !els.storyQuestList) return;
+    const st = Story.getState();
+    if (els.storyProgressPill) {
+      els.storyProgressPill.textContent = st.allDone
+        ? '🏆 All story quests done!'
+        : `${st.claimedCount}/${st.total} done`;
+    }
+    els.storyQuestList.innerHTML = '';
+    st.quests.forEach((q) => {
+      const card = document.createElement('div');
+      card.className = `story-quest-card${q.current ? ' current' : ''}${q.claimed ? ' claimed' : ''}${!q.unlocked ? ' locked' : ''}`;
+      const img = q.npc === 'owl' ? './assets/npc_owl.webp' : './assets/pet_dragon.webp';
+      const status = q.claimed
+        ? '✓ Done!'
+        : !q.unlocked
+        ? '🔒 Finish the story above first'
+        : q.canClaim
+        ? '🎁 Ready — tap Claim below!'
+        : `${q.goalLabel}: ${q.progress}/${q.target}`;
+      card.innerHTML = `
+        <img src="${img}" alt="${q.npcName}" />
+        <div class="story-quest-main">
+          <div class="story-quest-title">${q.icon} ${q.title}</div>
+          <div class="story-quest-text">${q.story}</div>
+          <div class="story-quest-goal">${status}</div>
+        </div>
+        <div class="story-quest-reward">+${q.coins}🪙${q.starCards ? `<br />+${q.starCards}⭐` : ''}</div>`;
+      els.storyQuestList.appendChild(card);
+    });
+    if (els.claimStoryBtn) {
+      if (st.allDone) {
+        els.claimStoryBtn.disabled = true;
+        els.claimStoryBtn.textContent = '🏆 Story Complete — You Are a Hero!';
+      } else if (st.canClaim) {
+        els.claimStoryBtn.disabled = false;
+        els.claimStoryBtn.textContent = `🎁 Claim: +${st.current.coins}🪙${st.current.starCards ? ` +${st.current.starCards}⭐` : ''}`;
+      } else {
+        els.claimStoryBtn.disabled = true;
+        els.claimStoryBtn.textContent = `${st.current.goalLabel}: ${st.current.progress}/${st.current.target}`;
+      }
+    }
+  }
+
+  function openGuideBook() {
+    closeAllOverlays();
+    openStartPage();
+    if (els.startHowPanel) els.startHowPanel.classList.remove('hidden');
+    Audio.hintChime();
+  }
+
+  function guideAction(action) {
+    const gs = getGameStateCb ? getGameStateCb() : null;
+    if (isStartPageOpen()) closeStartPage();
+    closeAllOverlays();
+    Audio.unlock();
+    if (action === 'quest') {
+      showToast('➡️ Tap the big green GO button anytime!');
+      goToQuest();
+    } else if (action === 'battle') {
+      showToast('⚔️ Walk to a critter, solve the spell, then tap HIT! 💡 Hint is safe.');
+      goToQuest();
+    } else if (action === 'map') {
+      openBigMapModal();
+    } else if (action === 'book') {
+      openSpellbook(gs);
+    } else if (action === 'shop') {
+      openShopModal();
+    } else if (action === 'cards') {
+      openAlbumModal();
+    } else if (action === 'daily') {
+      openDailyModal();
+    } else if (action === 'story') {
+      openStoryModal();
+    }
+  }
+
   /* ---------- Daily Quest & Gentle Streak Modal ---------- */
   function openDailyModal() {
     closeAllOverlays();
@@ -2188,6 +2389,33 @@ window.StarlightUI = (function () {
     if (els.dailyBarFill) {
       const pct = Math.min(100, Math.round((st.questProgress / Math.max(1, st.questTarget)) * 100));
       els.dailyBarFill.style.width = `${pct}%`;
+    }
+
+    if (els.dailyStarsRow && st.stars) {
+      els.dailyStarsRow.innerHTML = '';
+      st.stars.milestones.forEach((m) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `daily-star-card${m.reached ? ' reached' : ''}${m.canClaim ? ' can-claim' : ''}${m.claimed ? ' claimed' : ''}`;
+        btn.disabled = !m.canClaim;
+        btn.dataset.dailyStar = String(m.at);
+        btn.innerHTML = `
+          <span class="daily-star-icon">${m.claimed ? '🌟' : '⭐'}</span>
+          <span class="daily-star-name">${m.label}</span>
+          <span class="daily-star-sub">${m.claimed ? '✓ Claimed!' : m.canClaim ? `Tap for +${m.coins}🪙` : `Solve ${m.at} spell${m.at === 1 ? '' : 's'}`}</span>`;
+        btn.addEventListener('click', () => {
+          const gs = getGameStateCb ? getGameStateCb() : null;
+          const res = Daily.claimStar(m.at, gs);
+          if (res.ok) {
+            Audio.levelUp();
+            showToast(`🌟 ${m.label} claimed: +${m.coins}🪙 coins!`);
+            renderDailyModal();
+          } else if (res.error) {
+            showToast(`⭐ ${res.error}`);
+          }
+        });
+        els.dailyStarsRow.appendChild(btn);
+      });
     }
 
     els.dailyRewardsGrid.innerHTML = '';
@@ -2632,13 +2860,13 @@ window.StarlightUI = (function () {
 
   /* ---------- Guided Tutorial: move, battle, minimap, hint, learn, shop, cards ---------- */
   const TUTORIAL_STEPS = [
-    { text: '🦉 Step 1/7 · Move: tap the ground, use the joystick, or WASD / arrow keys to walk to a critter!', target: null },
+    { text: '🦉 Step 1/7 · Move: tap the big green GO button to walk to your quest, or tap the ground / use the joystick!', target: 'questGoBtn' },
     { text: '⚔️ Step 2/7 · Battle: solve the math spell, then tap HIT! 1–3 times to skip-count to the answer!', target: 'hitActionBtn' },
     { text: '🗺️ Step 3/7 · Minimap: this little map shows you, critters and signposts. Tap it for the big map, then tap a place to auto-walk there!', target: 'minimapBtn' },
     { text: '💡 Step 4/7 · Hint: tap HINT during a question or clue for a picture trick. Hints are safe — they only make the fast-answer bonus smaller.', target: 'bookBtn' },
     { text: '📖 Step 5/7 · Learn: tap BOOK (or Owl Sage) to learn fact tricks and practise. Faster correct answers earn extra coins, but there is no rush.', target: 'bookBtn' },
     { text: '🛍️ Step 6/7 · Coin Shop: tap your coins to buy gear for the next map. A red ! badge means new gear is affordable!', target: 'shopBtn' },
-    { text: '🃏 Step 7/7 · Cards & Summary: monsters sometimes drop cards for your Album. Finish a quest to see coins, cards, stars and your next gear goal!', target: 'albumBtn' },
+    { text: '🃏 Step 7/7 · Cards, Stars & Story: monsters drop cards, daily ⭐ treats wait at 1/3/5 spells, and 📜 STORY has Owl & Sparky quests!', target: 'storyQuestBtn' },
   ];
 
   function clearTutorialHighlight() {
@@ -2731,6 +2959,7 @@ window.StarlightUI = (function () {
       (els.certificateModal && !els.certificateModal.classList.contains('hidden')) ||
       (els.shopModal && !els.shopModal.classList.contains('hidden')) ||
       (els.dailyModal && !els.dailyModal.classList.contains('hidden')) ||
+      (els.storyModal && !els.storyModal.classList.contains('hidden')) ||
       (els.parentModal && !els.parentModal.classList.contains('hidden')) ||
       (els.profileModal && !els.profileModal.classList.contains('hidden')) ||
       (els.devModal && !els.devModal.classList.contains('hidden')) ||
@@ -2750,6 +2979,7 @@ window.StarlightUI = (function () {
     closeCertificateModal();
     closeShopModal();
     closeDailyModal();
+    closeStoryModal();
     closeParentModal();
     closeProfileModal();
     closeBigMapModal();
@@ -2838,13 +3068,17 @@ window.StarlightUI = (function () {
     }
     if (els.hudDailyCount && els.dailyBtn && window.StarlightDaily) {
       const dSt = window.StarlightDaily.syncForToday();
-      els.dailyBtn.classList.toggle('daily-ready', !!dSt.canClaim);
+      const starReady = !!(dSt.stars && dSt.stars.canClaimStar);
+      els.dailyBtn.classList.toggle('daily-ready', !!dSt.canClaim || starReady);
       els.hudDailyCount.textContent = dSt.canClaim
         ? 'CLAIM!'
+        : starReady
+        ? '⭐ CLAIM!'
         : dSt.questClaimed
         ? `✓ ${dSt.streak}🔥`
-        : `${dSt.questProgress}/${dSt.questTarget}`;
+        : `⭐${dSt.stars ? dSt.stars.starsEarned : 0}/3`;
     }
+    updateQuestGo(state);
 
     if (els.hudGearPill && window.StarlightShop && window.StarlightShop.getGearStats) {
       const g = window.StarlightShop.getGearStats();
@@ -3812,6 +4046,29 @@ window.StarlightUI = (function () {
       });
     }
 
+    // Kid quests: GO button, story chain, picture guide deep links
+    if (els.questGoBtn) els.questGoBtn.addEventListener('click', goToQuest);
+    if (els.storyQuestBtn) els.storyQuestBtn.addEventListener('click', openStoryModal);
+    if (els.closeStoryBtn) els.closeStoryBtn.addEventListener('click', closeStoryModal);
+    if (els.claimStoryBtn) {
+      els.claimStoryBtn.addEventListener('click', () => {
+        if (!window.StarlightStory) return;
+        const gs = getGameStateCb ? getGameStateCb() : null;
+        const res = window.StarlightStory.claimCurrent(gs);
+        if (res.ok) {
+          Audio.levelUp();
+          showToast(`📜 ${res.quest.title} done: +${res.quest.coins}🪙${res.quest.starCards ? ` +${res.quest.starCards}⭐` : ''}!`);
+          renderStoryModal();
+        } else if (res.error) {
+          showToast(`📜 ${res.error}`);
+        }
+      });
+    }
+    if (els.openGuideBtn) els.openGuideBtn.addEventListener('click', openGuideBook);
+    document.querySelectorAll('[data-guide-action]').forEach((btn) => {
+      btn.addEventListener('click', () => guideAction(btn.dataset.guideAction));
+    });
+
     // Parent Report Modal
     if (els.openParentReportBtn) {
       els.openParentReportBtn.addEventListener('click', openParentModal);
@@ -4069,6 +4326,12 @@ window.StarlightUI = (function () {
     closeDevModal,
     openDailyModal,
     closeDailyModal,
+    openStoryModal,
+    closeStoryModal,
+    goToQuest,
+    questObjective,
+    guideAction,
+    openGuideBook,
     openParentModal,
     closeParentModal,
     openProfileModal,
