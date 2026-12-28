@@ -679,7 +679,7 @@ window.StarlightUI = (function () {
       if (res.islandReturn || res.islandExit) {
         showToast('❄️ Sliding back to safe land, then walking to your quest!');
       } else {
-        showToast(`${questArrow(state, target)} Walking to your quest… 🛡️ GO shield on (no bump damage). Tap the ground anytime to stop.`);
+        showToast(`${questArrow(state, target)} Walking to your quest… 🛡️ GO shield on (no bump damage). Tap anywhere or move to stop.`);
       }
     } else {
       showToast('🧭 Hmm, no path there — tap the minimap to look!');
