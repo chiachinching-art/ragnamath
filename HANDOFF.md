@@ -1,6 +1,6 @@
-# Handoff — Starlight Meadows (`feat/surprise-addsub-mix`)
+# Handoff — Starlight Meadows (`main`)
 
-- **Current Branch:** `feat/surprise-addsub-mix` (Surprise `+ / −` in Adventures, map-scaled caps `20/30/50/70/100`, color-coded operator sign badges, per-profile Settings toggle `Schema v8`, and `HEAL` / `Bonus Chest` active-mode alignment)
+- **Current Branch:** `main` (Merged `feat/surprise-addsub-mix`: Surprise `+ / −` in Adventures, map-scaled caps `20/30/50/70/100`, color-coded operator sign badges, per-profile Settings toggle `Schema v8`, and `HEAL` / `Bonus Chest` active-mode alignment)
 - **PWA Cache (`sw.js`):** `starlight-meadows-v36` (`CORE_PRECACHE`: `42 files, < 3 MB`; PeerJS strictly lazy-loaded on demand)
 - **Save Schema (`js/storage.js`):** `schemaVersion: 8` (`starlight_save_v1`, 3 local player slots, forward migrations `v1 → v8`, adds per-profile `math.sessions.mixAddSub: true`; all existing v1–v7 saves & progress preserved)
 - **Live Public URL:** `https://chiachinching-art.github.io/ragnamath/` (GitHub Pages from `main`)
