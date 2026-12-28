@@ -138,7 +138,10 @@ window.StarlightUI = (function () {
       profileNameInput: document.getElementById('profileNameInput'),
       profileAvatarRow: document.getElementById('profileAvatarRow'),
       profileLuckyCardBadge: document.getElementById('profileLuckyCardBadge'),
+      profileClassGrid: document.getElementById('profileClassGrid'),
       profileSlotsGrid: document.getElementById('profileSlotsGrid'),
+      hudHeroPortrait: document.getElementById('hudHeroPortrait'),
+      startHeroArt: document.getElementById('startHeroArt'),
       emoteDock: document.getElementById('emoteDock'),
       emoteToggleBtn: document.getElementById('emoteToggleBtn'),
       emoteTray: document.getElementById('emoteTray'),
@@ -2922,9 +2925,24 @@ window.StarlightUI = (function () {
     return !!(els.startPage && !els.startPage.classList.contains('hidden'));
   }
 
+  function syncHeroPortraitArt() {
+    const Ent = window.StarlightEntities;
+    const cls = Ent && Ent.getActiveHeroClass ? Ent.getActiveHeroClass() : null;
+    const spriteKey = (cls && cls.sprite) || 'hero_swordsman';
+    const url = `./assets/${spriteKey}.webp`;
+    if (els.hudHeroPortrait && els.hudHeroPortrait.getAttribute('src') !== url) {
+      els.hudHeroPortrait.setAttribute('src', url);
+      els.hudHeroPortrait.setAttribute('alt', (cls && cls.name) || 'Hero');
+    }
+    if (els.startHeroArt && els.startHeroArt.getAttribute('src') !== url) {
+      els.startHeroArt.setAttribute('src', url);
+    }
+  }
+
   function renderStartPage() {
     const Store = window.StarlightStorage;
     if (!Store || !els.startPage) return;
+    syncHeroPortraitArt();
     const save = Store.getSave();
     const profiles = Store.listProfiles ? Store.listProfiles() : [];
     const active = profiles.find((p) => p.active) || profiles[0] || {};
@@ -3137,6 +3155,36 @@ window.StarlightUI = (function () {
         });
       }
     }
+    if (els.profileClassGrid && window.StarlightEntities && window.StarlightEntities.HERO_CLASSES) {
+      const Ent = window.StarlightEntities;
+      const curClassId = (save.profile && save.profile.heroClass) || 'knight';
+      els.profileClassGrid.innerHTML = '';
+      Ent.HERO_CLASSES.forEach((cls) => {
+        const isCurrent = cls.id === curClassId;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `profile-class-card${isCurrent ? ' active' : ''}`;
+        btn.dataset.heroClass = cls.id;
+        btn.setAttribute('aria-pressed', isCurrent ? 'true' : 'false');
+        btn.innerHTML = `
+          <img class="profile-class-sprite" src="./assets/${cls.sprite}.webp" alt="${cls.name}" loading="lazy" />
+          <span class="profile-class-name">${cls.icon} ${cls.name}</span>
+          <span class="profile-class-perk">${cls.perkSummary}</span>
+          <span class="profile-slot-tag">${isCurrent ? 'ACTIVE' : 'PICK FREE'}</span>
+        `;
+        btn.addEventListener('click', () => {
+          if (cls.id === curClassId) return;
+          const gs = getGameStateCb ? getGameStateCb() : null;
+          Ent.setHeroClass(cls.id, gs);
+          syncHeroPortraitArt();
+          Audio.critFanfare();
+          renderProfileModal();
+          showToast(`${cls.icon} Switched hero to ${cls.name}! (${cls.perkSummary})`);
+        });
+        els.profileClassGrid.appendChild(btn);
+      });
+    }
+    syncHeroPortraitArt();
     if (els.profileSlotsGrid && Store.listProfiles) {
       const profiles = Store.listProfiles();
       els.profileSlotsGrid.innerHTML = '';
@@ -3343,6 +3391,7 @@ window.StarlightUI = (function () {
     const mission = state.mission;
 
     els.hudLevelBadge.textContent = `Lv ${h.level}`;
+    syncHeroPortraitArt();
     if (els.hudProfileBtn && window.StarlightStorage) {
       const sv = window.StarlightStorage.getSave();
       const av = (sv.profile && sv.profile.avatar) || '⚔️';

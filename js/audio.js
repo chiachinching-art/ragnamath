@@ -300,6 +300,19 @@ window.StarlightAudio = (function () {
       tone(880, 1318.5, 0.12, 'sine', 0.17, 0.08);
     },
 
+    crystalChime(noteIndex) {
+      const pentatonic = [523.25, 587.33, 659.25, 783.99, 880, 1046.5];
+      const base = pentatonic[Math.abs(Number(noteIndex) || 0) % pentatonic.length];
+      tone(base, base * 1.005, 0.32, 'sine', 0.18, 0);
+      tone(base * 2, base * 2, 0.22, 'triangle', 0.09, 0.03);
+    },
+
+    torchIgnite() {
+      noiseBurst(0.14, 0.16, 650, 0);
+      tone(280, 560, 0.14, 'triangle', 0.14, 0.02);
+      tone(560, 840, 0.16, 'sine', 0.11, 0.08);
+    },
+
     footstep(parity) {
       // Soft natural grass/cobblestone footstep tap
       noiseBurst(0.032, 0.038, parity ? 1200 : 950);

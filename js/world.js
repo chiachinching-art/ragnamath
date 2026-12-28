@@ -1339,9 +1339,176 @@ window.StarlightWorld = (function () {
     }
   }
 
+  function drawBiomeToy(ctx, toy, time) {
+    if (!toy) return;
+    const scale = getScale();
+    const pos = worldToScreen(toy.x, toy.y);
+    if (pos.x < -60 || pos.x > camera.viewportW + 60 || pos.y < -60 || pos.y > camera.viewportH + 60) return;
+
+    ctx.save();
+    if (toy.kind === 'spore_pad') {
+      const spring = toy.activeTimer > 0 ? Math.sin((toy.activeTimer / 0.55) * Math.PI * 2) * 0.22 : 0;
+      const sx = 1 - spring * 0.65;
+      const sy = 1 + spring;
+      const col = toy.color || '#b47cff';
+      ctx.translate(pos.x, pos.y);
+      ctx.fillStyle = 'rgba(26, 20, 38, 0.28)';
+      ctx.beginPath();
+      ctx.ellipse(0, 3 * scale, 22 * scale, 10 * scale, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.scale(sx, sy);
+      // Stem
+      ctx.fillStyle = '#fff3d6';
+      ctx.strokeStyle = '#4c2b1a';
+      ctx.lineWidth = 2.4 * scale;
+      ctx.beginPath();
+      ctx.roundRect(-8 * scale, -10 * scale, 16 * scale, 13 * scale, 5 * scale);
+      ctx.fill();
+      ctx.stroke();
+      // Bouncy spotted mushroom cap
+      ctx.fillStyle = col;
+      ctx.beginPath();
+      ctx.ellipse(0, -11 * scale, 20 * scale, 11 * scale, 0, Math.PI, Math.PI * 2);
+      ctx.ellipse(0, -11 * scale, 20 * scale, 6 * scale, 0, 0, Math.PI);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#fff9df';
+      [[-9, -14, 3.2], [0, -17, 3.6], [9, -13, 2.8]].forEach(([dx, dy, r]) => {
+        ctx.beginPath();
+        ctx.arc(dx * scale, dy * scale, r * scale, 0, Math.PI * 2);
+        ctx.fill();
+      });
+    } else if (toy.kind === 'crystal_chime') {
+      const shim = toy.activeTimer > 0 ? Math.min(1, toy.activeTimer / 0.9) : 0;
+      const col = toy.color || '#6ef0ff';
+      const sway = shim > 0 ? Math.sin(time * 26) * 0.08 * shim : Math.sin(time * 2.2 + toy.x * 12) * 0.02;
+      ctx.translate(pos.x, pos.y);
+      ctx.fillStyle = 'rgba(20, 14, 46, 0.30)';
+      ctx.beginPath();
+      ctx.ellipse(0, 3 * scale, 18 * scale, 8 * scale, 0, 0, Math.PI * 2);
+      ctx.fill();
+      if (shim > 0) {
+        ctx.fillStyle = col;
+        ctx.globalAlpha = 0.24 * shim;
+        ctx.beginPath();
+        ctx.arc(0, -16 * scale, (26 + (1 - shim) * 14) * scale, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.globalAlpha = 1;
+      }
+      ctx.rotate(sway);
+      ctx.strokeStyle = '#4c2b1a';
+      ctx.lineWidth = 2.2 * scale;
+      ctx.lineJoin = 'round';
+      // Left, center, right crystal prisms
+      const prisms = [
+        { ox: -9, h: 20, w: 6, fill: col },
+        { ox: 8, h: 17, w: 5.5, fill: col },
+        { ox: 0, h: 29, w: 7.5, fill: col },
+      ];
+      prisms.forEach((pr) => {
+        ctx.fillStyle = pr.fill;
+        ctx.beginPath();
+        ctx.moveTo(pr.ox * scale, -pr.h * scale);
+        ctx.lineTo((pr.ox + pr.w) * scale, -pr.h * 0.4 * scale);
+        ctx.lineTo((pr.ox + pr.w * 0.7) * scale, 2 * scale);
+        ctx.lineTo((pr.ox - pr.w * 0.7) * scale, 2 * scale);
+        ctx.lineTo((pr.ox - pr.w) * scale, -pr.h * 0.4 * scale);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = 'rgba(255,255,255,0.65)';
+        ctx.beginPath();
+        ctx.moveTo(pr.ox * scale, -pr.h * 0.88 * scale);
+        ctx.lineTo((pr.ox + pr.w * 0.35) * scale, -pr.h * 0.42 * scale);
+        ctx.lineTo(pr.ox * scale, -pr.h * 0.25 * scale);
+        ctx.closePath();
+        ctx.fill();
+      });
+      if (shim > 0) {
+        ctx.font = `900 ${Math.round(15 * scale)}px "Fredoka", sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#fff8b8';
+        ctx.strokeStyle = '#4c2b1a';
+        ctx.lineWidth = 2.4 * scale;
+        const ny = (-34 - (1 - shim) * 14) * scale;
+        ctx.strokeText('♪', 0, ny);
+        ctx.fillText('♪', 0, ny);
+      }
+    } else if (toy.kind === 'castle_brazier') {
+      const lit = !!toy.lit;
+      const flicker = lit ? 0.88 + Math.sin(time * 14 + toy.x * 20) * 0.14 : 0;
+      ctx.translate(pos.x, pos.y);
+      ctx.fillStyle = 'rgba(28, 16, 12, 0.34)';
+      ctx.beginPath();
+      ctx.ellipse(0, 3 * scale, 16 * scale, 7 * scale, 0, 0, Math.PI * 2);
+      ctx.fill();
+      if (lit) {
+        ctx.fillStyle = 'rgba(255, 174, 52, 0.24)';
+        ctx.beginPath();
+        ctx.arc(0, -18 * scale, 26 * scale * flicker, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      // Stone pedestal & iron bowl
+      ctx.fillStyle = '#6f6574';
+      ctx.strokeStyle = '#4c2b1a';
+      ctx.lineWidth = 2.4 * scale;
+      ctx.beginPath();
+      ctx.moveTo(-7 * scale, 2 * scale);
+      ctx.lineTo(-5 * scale, -12 * scale);
+      ctx.lineTo(5 * scale, -12 * scale);
+      ctx.lineTo(7 * scale, 2 * scale);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = '#473e4c';
+      ctx.beginPath();
+      ctx.moveTo(-13 * scale, -16 * scale);
+      ctx.lineTo(13 * scale, -16 * scale);
+      ctx.lineTo(9 * scale, -9 * scale);
+      ctx.lineTo(-9 * scale, -9 * scale);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      if (lit) {
+        const boost = toy.activeTimer > 0 ? 1 + toy.activeTimer * 0.25 : 1;
+        // Outer orange flame
+        ctx.fillStyle = '#ff7324';
+        ctx.strokeStyle = '#4c2b1a';
+        ctx.lineWidth = 2 * scale;
+        ctx.beginPath();
+        ctx.moveTo(-8 * scale, -15 * scale);
+        ctx.quadraticCurveTo(-11 * scale, -27 * scale * flicker * boost, 0, -35 * scale * flicker * boost);
+        ctx.quadraticCurveTo(11 * scale, -27 * scale * flicker * boost, 8 * scale, -15 * scale);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        // Inner golden flame
+        ctx.fillStyle = '#ffe55c';
+        ctx.beginPath();
+        ctx.moveTo(-4 * scale, -15 * scale);
+        ctx.quadraticCurveTo(-5 * scale, -23 * scale * flicker, 0, -28 * scale * flicker);
+        ctx.quadraticCurveTo(5 * scale, -23 * scale * flicker, 4 * scale, -15 * scale);
+        ctx.closePath();
+        ctx.fill();
+      } else {
+        // Dark coals waiting to ignite
+        ctx.fillStyle = '#2d232b';
+        ctx.beginPath();
+        ctx.ellipse(0, -16 * scale, 9 * scale, 3 * scale, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    ctx.restore();
+  }
+
   return {
     get LANDMARKS() {
       return activeBiome.landmarks;
+    },
+    get BIOME_TOYS() {
+      return activeBiome.toys || [];
     },
     get MISSION_ZONES() {
       return activeBiome.missionZones;
@@ -1378,6 +1545,7 @@ window.StarlightWorld = (function () {
     getScale,
     updateAmbient,
     drawBackground,
+    drawBiomeToy,
     drawSessionTint,
     drawMissionZones,
     getLastSignpostRects: () => lastSignpostRects,

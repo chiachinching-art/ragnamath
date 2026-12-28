@@ -45,7 +45,7 @@
     <!-- Start Page: shown before entering the world; game stays paused behind it -->
     <section id="startPage" class="start-page" role="dialog" aria-modal="true" aria-labelledby="startTitle">
       <div class="start-art" aria-hidden="true">
-        <img class="start-hero-art" src="./assets/hero_swordsman.webp" alt="" />
+        <img id="startHeroArt" class="start-hero-art" src="./assets/hero_swordsman.webp" alt="" />
         <img class="start-pet-art" src="./assets/pet_dragon.webp" alt="" />
         <img class="start-owl-art" src="./assets/npc_owl.webp" alt="" />
         <img class="start-monster-art" src="./assets/monster_acorn.webp" alt="" />
@@ -768,6 +768,8 @@
           </div>
           <div id="profileLuckyCardBadge" class="profile-lucky-card-badge"></div>
         </div>
+        <h3 class="settings-heading" style="margin:10px 0 6px">🌟 Hero Class (Free to Switch Anytime!)</h3>
+        <div id="profileClassGrid" class="profile-class-grid" role="group" aria-label="Choose Hero Class"></div>
         <h3 class="settings-heading" style="margin:10px 0 6px">👧👦 Local Player Slots (100% Private on Device)</h3>
         <div id="profileSlotsGrid" class="profile-slots-grid"></div>
         <div class="settings-footer" style="margin-top:12px">

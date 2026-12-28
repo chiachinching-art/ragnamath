@@ -488,6 +488,28 @@ window.StarlightAssets = (function () {
       exts: ['webp', 'png', 'jpg', 'jpeg'],
       anchor: { cx: 0.5, footY: 0.898 },
     },
+
+    // ---- Playable Hero Classes (Lazy-loaded on selection; hero_swordsman stays in CORE_PRECACHE) ----
+    hero_silk_ranger: {
+      key: 'hero_silk_ranger',
+      exts: ['webp', 'png'],
+      anchor: { cx: 0.47, footY: 0.922 },
+    },
+    hero_astral_mystic: {
+      key: 'hero_astral_mystic',
+      exts: ['webp', 'png'],
+      anchor: { cx: 0.48, footY: 0.922 },
+    },
+    hero_sunstone_artificer: {
+      key: 'hero_sunstone_artificer',
+      exts: ['webp', 'png'],
+      anchor: { cx: 0.523, footY: 0.922 },
+    },
+    hero_jade_brawler: {
+      key: 'hero_jade_brawler',
+      exts: ['webp', 'png'],
+      anchor: { cx: 0.501, footY: 0.922 },
+    },
   };
 
   const ASSET_MANIFEST = CORE_MANIFEST;

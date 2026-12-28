@@ -370,6 +370,8 @@ window.StarlightEntities = (function () {
         comboCount: 0,
         feverTimer: 0,
         feverDuration: 18,
+        heroClass: 'knight',
+        sporeHopTimer: 0,
         emoteBubble: null,
         cardPerk: null,
         cardInfo: null,
@@ -412,9 +414,11 @@ window.StarlightEntities = (function () {
       monsters: [],
       boss: null,
       crates: [],
+      biomeToys: (World.BIOME_TOYS || []).map((t) => Object.assign({}, t, { cooldown: 0, activeTimer: 0, lit: false })),
       loots: [],
       popups: [],
       slashes: [],
+      classEffects: [],
       bursts: [],
       beams: [],
       skillBeams: [],
@@ -521,6 +525,174 @@ window.StarlightEntities = (function () {
 
   const HERO_EMOTES = ['❤️', '⭐', '👍', '🎉', '💧'];
 
+  const HERO_CLASSES = [
+    {
+      id: 'knight',
+      name: 'Star Knight',
+      sprite: 'hero_swordsman',
+      icon: '⚔️',
+      role: 'Balanced Blade',
+      perkSummary: '-20% skill cooldowns · +1 finisher coin',
+      accentColor: '#4eb8ff',
+      skillCooldownMult: 0.8,
+      finisherCoinBonus: 1,
+      speedPct: 0,
+      magnetRadius: 0.15,
+      fastAnswerBonus: 0,
+      feverDuration: 18,
+      hitReach: 0.16,
+      autoMagnetStarsApples: false,
+      crateDamage: 25,
+      crateShockwaveRadius: 0,
+      extraShake: 0,
+    },
+    {
+      id: 'silk_ranger',
+      name: 'Silk Ranger',
+      sprite: 'hero_silk_ranger',
+      icon: '🎀',
+      role: 'Swift Scout',
+      perkSummary: '+15% walk speed · 2× coin magnet',
+      accentColor: '#9be7ff',
+      skillCooldownMult: 1.0,
+      finisherCoinBonus: 0,
+      speedPct: 15,
+      magnetRadius: 0.28,
+      fastAnswerBonus: 0,
+      feverDuration: 18,
+      hitReach: 0.16,
+      autoMagnetStarsApples: false,
+      crateDamage: 25,
+      crateShockwaveRadius: 0,
+      extraShake: 0,
+    },
+    {
+      id: 'astral_mystic',
+      name: 'Astral Mystic',
+      sprite: 'hero_astral_mystic',
+      icon: '✨',
+      role: 'Star Mage',
+      perkSummary: '+2 fast answer coins · 25s Fever',
+      accentColor: '#ffd966',
+      skillCooldownMult: 1.0,
+      finisherCoinBonus: 0,
+      speedPct: 0,
+      magnetRadius: 0.15,
+      fastAnswerBonus: 2,
+      feverDuration: 25,
+      hitReach: 0.16,
+      autoMagnetStarsApples: false,
+      crateDamage: 25,
+      crateShockwaveRadius: 0,
+      extraShake: 0,
+    },
+    {
+      id: 'sunstone_artificer',
+      name: 'Sunstone Artificer',
+      sprite: 'hero_sunstone_artificer',
+      icon: '☀️',
+      role: 'Radiant Range',
+      perkSummary: 'Longer HIT reach · auto-magnet stars & apples',
+      accentColor: '#ffaa38',
+      skillCooldownMult: 1.0,
+      finisherCoinBonus: 0,
+      speedPct: 0,
+      magnetRadius: 0.15,
+      fastAnswerBonus: 0,
+      feverDuration: 18,
+      hitReach: 0.23,
+      autoMagnetStarsApples: true,
+      crateDamage: 25,
+      crateShockwaveRadius: 0,
+      extraShake: 0,
+    },
+    {
+      id: 'jade_brawler',
+      name: 'Jade Brawler',
+      sprite: 'hero_jade_brawler',
+      icon: '💚',
+      role: 'Crystal Smasher',
+      perkSummary: '1-hit crate smash · crate shockwave',
+      accentColor: '#5ee88d',
+      skillCooldownMult: 1.0,
+      finisherCoinBonus: 0,
+      speedPct: 0,
+      magnetRadius: 0.15,
+      fastAnswerBonus: 0,
+      feverDuration: 18,
+      hitReach: 0.16,
+      autoMagnetStarsApples: false,
+      crateDamage: 50,
+      crateShockwaveRadius: 0.19,
+      extraShake: 4,
+    },
+  ];
+
+  function getHeroClass(id) {
+    return HERO_CLASSES.find((c) => c.id === id) || HERO_CLASSES[0];
+  }
+
+  function getActiveHeroClass() {
+    const store = typeof window !== 'undefined' && window.StarlightStorage ? window.StarlightStorage : null;
+    const savedId = store && store.getSave && store.getSave().profile ? store.getSave().profile.heroClass : 'knight';
+    return getHeroClass(savedId);
+  }
+
+  function getActiveHeroSpriteKey() {
+    const cls = getActiveHeroClass();
+    if (cls.sprite !== 'hero_swordsman' && Assets && !Assets.get(cls.sprite) && Assets.loadKeys) {
+      Assets.loadKeys([cls.sprite]);
+    }
+    return cls.sprite && Assets && Assets.get(cls.sprite) ? cls.sprite : 'hero_swordsman';
+  }
+
+  function setHeroClass(classId, state) {
+    const cls = getHeroClass(classId);
+    const store = typeof window !== 'undefined' && window.StarlightStorage ? window.StarlightStorage : null;
+    if (store) {
+      store.updateSection('profile', { heroClass: cls.id });
+    }
+    if (cls.sprite !== 'hero_swordsman' && Assets && Assets.loadKeys) {
+      Assets.loadKeys([cls.sprite]);
+    }
+    if (state && state.hero) {
+      applyEquipment(state);
+      spawnSparkles(state, state.hero.x, state.hero.y - 0.02, cls.accentColor || '#ffe866', 18, 0.1);
+    }
+    return { ok: true, heroClass: cls };
+  }
+
+  function addClassHitVfx(state, classId, hx, hy, tx, ty, angle, isBig) {
+    if (!state || !Array.isArray(state.classEffects)) return;
+    if (classId === 'knight') {
+      addSlash(state, hx, hy, angle, isBig ? 0.135 : 0.088 + (getGearStats().swordPower || 0) * 0.008, state.hero.feverTimer > 0 || isBig, isBig);
+      return;
+    }
+    const maxLife = isBig ? 0.42 : 0.28;
+    state.classEffects.push({
+      kind: classId,
+      sx: hx,
+      sy: hy - 0.02,
+      tx,
+      ty: ty - 0.02,
+      angle,
+      isBig: !!isBig,
+      life: maxLife,
+      maxLife,
+    });
+    if (classId === 'silk_ranger') {
+      spawnSparkles(state, tx, ty - 0.015, '#c4f2ff', isBig ? 18 : 10, 0.08);
+    } else if (classId === 'astral_mystic') {
+      spawnSparkles(state, tx, ty - 0.015, '#ffe066', isBig ? 20 : 12, 0.09);
+    } else if (classId === 'sunstone_artificer') {
+      spawnSparkles(state, tx, ty - 0.015, '#ffb738', isBig ? 20 : 12, 0.09);
+    } else if (classId === 'jade_brawler') {
+      addBurst(state, tx, ty, 'bounce', isBig ? 0.16 : 0.10);
+      spawnSparkles(state, tx, ty - 0.015, '#62f295', isBig ? 22 : 14, 0.10);
+      World.triggerShake(isBig ? 11 : 6, isBig ? 0.34 : 0.18);
+    }
+  }
+
   function triggerEntityEmote(state, entity, emoji, duration = 2.5) {
     if (!entity || !emoji) return null;
     const dur = Math.max(0.8, Number(duration) || 2.5);
@@ -539,23 +711,39 @@ window.StarlightEntities = (function () {
     return triggerEntityEmote(state, state.hero, emoji, duration);
   }
 
-  // Re-apply equipped gear & Lucky Monster Card perks to a live hero.
+  // Re-apply equipped gear, Hero Class passives & Lucky Monster Card perks to a live hero.
   function applyEquipment(state) {
     if (!state || !state.hero) return null;
     const h = state.hero;
     const gear = getGearStats();
+    const heroClass = getActiveHeroClass();
+    if (heroClass.sprite !== 'hero_swordsman' && Assets && !Assets.get(heroClass.sprite) && Assets.loadKeys) {
+      Assets.loadKeys([heroClass.sprite]);
+    }
     const cardInfo = getEquippedCardInfo();
     const cardPerk = cardInfo && cardInfo.perk ? cardInfo.perk : null;
     const oldMax = h.maxHp || 120;
     h.gear = gear;
+    h.heroClass = heroClass.id;
+    h.classSpec = heroClass;
     h.cardInfo = cardInfo;
     h.cardPerk = cardPerk;
+    h.feverDuration = heroClass.feverDuration || 18;
+    const cdMult = heroClass.skillCooldownMult || 1.0;
+    h.maxCooldowns = {
+      heal: Number((5.5 * cdMult).toFixed(2)),
+      frost_dash: Number((3.5 * cdMult).toFixed(2)),
+      star_whirlwind: Number((4.5 * cdMult).toFixed(2)),
+      prism_beam: Number((5.5 * cdMult).toFixed(2)),
+      dragon_meteor: Number((7.5 * cdMult).toFixed(2)),
+    };
     const cardHpBonus = (cardPerk && cardPerk.maxHpBonus) || 0;
     const cardSpeedPct = (cardPerk && cardPerk.speedPct) || 0;
+    const classSpeedPct = heroClass.speedPct || 0;
     h.maxHp = 120 + (Math.max(1, h.level || 1) - 1) * 20 + gear.maxHpBonus + cardHpBonus;
     if (h.maxHp > oldMax) h.hp = Math.min(h.maxHp, (h.hp || oldMax) + (h.maxHp - oldMax));
     else h.hp = Math.min(h.hp || h.maxHp, h.maxHp);
-    h.speed = 0.105 * (1 + (gear.speedPct + cardSpeedPct) / 100);
+    h.speed = 0.105 * (1 + (gear.speedPct + cardSpeedPct + classSpeedPct) / 100);
     return gear;
   }
 
@@ -857,12 +1045,20 @@ window.StarlightEntities = (function () {
     }
 
     recordSessionAnswer(state, opts);
-    if (coinBonus > 0) {
-      const bonus = coinBonus + (h.feverTimer > 0 ? 2 : 0);
+    const hc = getActiveHeroClass();
+    const mysticFastBonus =
+      hc.fastAnswerBonus && (opts.fast || speedCrit) && !opts.usedHint && (opts.wrongAttempts || 0) === 0
+        ? hc.fastAnswerBonus
+        : 0;
+    const effectiveCoinBonus = coinBonus + mysticFastBonus;
+    if (effectiveCoinBonus > 0) {
+      const feverBonus = h.feverTimer > 0 && coinBonus > 0 ? 2 : 0;
+      const bonus = effectiveCoinBonus + feverBonus;
       awardCoins(state, bonus, 'speed');
-      const feverBonus = bonus - coinBonus;
       const baseLabel = opts.usedHint
         ? `🦉 Hint bonus +${coinBonus}🪙`
+        : mysticFastBonus > 0
+        ? `✨ Fast +${coinBonus}🪙 + Mystic +${mysticFastBonus}🪙`
         : speedCrit
         ? `⚡ Fast answer +${coinBonus}🪙`
         : `✨ Answer bonus +${coinBonus}🪙`;
@@ -1170,8 +1366,9 @@ window.StarlightEntities = (function () {
         color: opts.color || (m.behavior === 'hop' ? '#61d0ff' : '#ff5252'),
       };
 
+      const heroCls = getActiveHeroClass();
       if (!opts.skipDefaultSlash) {
-        addSlash(state, h.x, h.y, ang, 0.088 + swordPower * 0.008, h.feverTimer > 0, false);
+        addClassHitVfx(state, heroCls.id, h.x, h.y, m.x, m.y, ang, false);
       }
       spawnDustPuff(state, h.x, h.y, 3, 0.012);
       const swordSpk =
@@ -1286,14 +1483,15 @@ window.StarlightEntities = (function () {
       state.beams.push({ x: m.x - 0.025, y: m.y, color: '#6ee8ff', life: 0.68, maxLife: 0.68 });
       state.beams.push({ x: m.x + 0.025, y: m.y, color: '#ffe85c', life: 0.68, maxLife: 0.68 });
     }
+    const finHeroCls = getActiveHeroClass();
     addBurst(state, m.x, m.y, style.key === 'rainbow' ? 'strike' : style.key, m.isBoss ? 0.2 : 0.16);
     addBurst(state, m.x, m.y, 'bounce', 0.12);
     addBurst(state, h.x, h.y, 'shieldBreak', 0.09);
-    addSlash(state, h.x, h.y, ang, 0.135, true, true);
+    addClassHitVfx(state, finHeroCls.id, h.x, h.y, m.x, m.y, ang, true);
     spawnAfterimage(state, h.x, h.y, h.facing, h.zHeight, true);
     spawnSparkles(state, m.x, m.y, style.color, m.isBoss ? 34 : 26, 0.14);
     spawnSparkles(state, m.x, m.y, '#ffe85c', m.isBoss ? 24 : 18, 0.11);
-    World.triggerShake(m.isBoss ? 12 : 10, 0.42);
+    World.triggerShake((m.isBoss ? 12 : 10) + (finHeroCls.extraShake || 0), 0.42);
 
     Audio.skillBlast(style.key === 'bash' ? 'bash' : 'strike');
     Audio.critFanfare();
@@ -1304,9 +1502,10 @@ window.StarlightEntities = (function () {
     const swordBonus = getGearStats().swordPower || 0;
     const cardPerk = getEquippedCardPerk();
     const cardBonus = (cardPerk && cardPerk.finisherCoinBonus) || 0;
+    const classBonus = finHeroCls.finisherCoinBonus || 0;
     const wasBoss = !!m.isBoss;
     if (wasBoss) triggerHeroEmote(state, '🎉', 2.8);
-    killMonster(state, m, { swordBonus, petBonus, cardBonus });
+    killMonster(state, m, { swordBonus, petBonus, cardBonus, classBonus });
 
     return {
       hit: true,
@@ -1324,6 +1523,7 @@ window.StarlightEntities = (function () {
     const h = state.hero;
     if (h.bounceArc) return { hit: false, reason: 'bouncing' };
     if (h.hitCooldown > 0) return { hit: false, reason: 'cooldown' };
+    const hc = getActiveHeroClass();
 
     const m = getChargedMonster(state);
     if (m) {
@@ -1331,12 +1531,14 @@ window.StarlightEntities = (function () {
       h.attackWindup = 0.05;
       h.attackLunge = 0.24;
 
-      // Gently pull Hero into crisp melee range if they drifted a bit
+      // Gently pull Hero into range (Sunstone Artificer has longer ranged beam reach!)
       const dx = m.x - h.x;
       const dy = m.y - h.y;
       const d = Math.hypot(dx, dy);
-      if (d > 0.085) {
-        const pull = Math.min(d - 0.065, 0.06);
+      const meleePullThresh = hc.id === 'sunstone_artificer' ? 0.16 : 0.085;
+      const maxPullStep = hc.id === 'sunstone_artificer' ? 0.095 : 0.06;
+      if (d > meleePullThresh) {
+        const pull = Math.min(d - (meleePullThresh - 0.02), maxPullStep);
         const res = World.resolveMovement(h.x, h.y, h.x + (dx / d) * pull, h.y + (dy / d) * pull);
         h.x = res.x;
         h.y = res.y;
@@ -1345,29 +1547,40 @@ window.StarlightEntities = (function () {
       return applyChargedHit(state, m);
     }
 
-    // No monster currently charged: prioritize nearby uncharged monster (so FIGHT!
-    // always reopens/starts battle cleanly and a nearby crate never steals the tap).
-    const nearby = findNearestUnchargedMonster(state, 0.16);
+    // No monster currently charged: prioritize nearby uncharged monster (Sunstone Artificer reaches farther!)
+    const nearby = findNearestUnchargedMonster(state, hc.hitReach || 0.16);
     if (nearby) {
       return { hit: false, promptMonster: nearby };
     }
 
-    const crate = state.crates.find((c) => c.alive && dist(h.x, h.y, c.x, c.y) <= 0.095);
+    const crateReach = hc.id === 'sunstone_artificer' ? 0.14 : 0.095;
+    const crate = state.crates.find((c) => c.alive && dist(h.x, h.y, c.x, c.y) <= crateReach);
     if (crate) {
       h.hitCooldown = 0.28;
       h.attackLunge = 0.18;
       const ang = Math.atan2(crate.y - h.y, crate.x - h.x);
       h.facing = crate.x >= h.x ? 1 : -1;
-      addSlash(state, h.x, h.y, ang, 0.072, h.feverTimer > 0, false);
+      addClassHitVfx(state, hc.id, h.x, h.y, crate.x, crate.y, ang, hc.id === 'jade_brawler');
       Audio.swordSwing();
-      damageCrate(state, crate, 25 + (getGearStats().swordPower || 0) * 10);
+      const baseCrateDmg = hc.crateDamage || 25;
+      const dmg = Math.max(baseCrateDmg, baseCrateDmg + (getGearStats().swordPower || 0) * 10);
+      damageCrate(state, crate, dmg);
+      if (hc.crateShockwaveRadius > 0) {
+        addBurst(state, crate.x, crate.y, 'bounce', hc.crateShockwaveRadius);
+        state.crates.forEach((other) => {
+          if (other.id !== crate.id && other.alive && dist(crate.x, crate.y, other.x, other.y) <= hc.crateShockwaveRadius) {
+            damageCrate(state, other, baseCrateDmg);
+          }
+        });
+      }
       return { hit: true, isFinisher: false, crateHit: true };
     }
 
     // Playful dry swing so pressing HIT! always feels snappy
     h.hitCooldown = 0.3;
     h.attackLunge = 0.16;
-    addSlash(state, h.x, h.y, h.facing > 0 ? 0 : Math.PI, 0.068, h.feverTimer > 0, false);
+    const dryTx = h.x + h.facing * (hc.id === 'sunstone_artificer' ? 0.12 : 0.075);
+    addClassHitVfx(state, hc.id, h.x, h.y, dryTx, h.y, h.facing > 0 ? 0 : Math.PI, false);
     spawnDustPuff(state, h.x, h.y, 2, 0.01);
     Audio.swordSwing();
     return { hit: false, drySwing: true };
@@ -1395,7 +1608,8 @@ window.StarlightEntities = (function () {
       };
     }
 
-    h.cooldowns[skillId] = sk.cooldown;
+    const cdMult = (getActiveHeroClass().skillCooldownMult) || 1.0;
+    h.cooldowns[skillId] = Number((sk.cooldown * cdMult).toFixed(2));
     const m = getChargedMonster(state);
 
     if (skillId === 'frost_dash') {
@@ -1815,7 +2029,8 @@ window.StarlightEntities = (function () {
     const swordCoins = Math.max(0, Math.round((bonusOpts && bonusOpts.swordBonus) || 0));
     const petCoins = Math.max(0, Math.round((bonusOpts && bonusOpts.petBonus) || 0));
     const cardCoins = Math.max(0, Math.round((bonusOpts && bonusOpts.cardBonus) || 0));
-    const totalDefeatCoins = baseCoins + stolenCoins + swordCoins + petCoins + cardCoins;
+    const classCoins = Math.max(0, Math.round((bonusOpts && bonusOpts.classBonus) || 0));
+    const totalDefeatCoins = baseCoins + stolenCoins + swordCoins + petCoins + cardCoins + classCoins;
 
     // Credit exact integer coins immediately so Coin HUD reconciles 1:1 with
     // the single reward breakdown popup; spawn visual-only orbs for the shower.
@@ -1829,6 +2044,7 @@ window.StarlightEntities = (function () {
     if (swordCoins > 0) parts.push(`${swordCoins}⚔️`);
     if (petCoins > 0) parts.push(`${petCoins}🐾`);
     if (cardCoins > 0) parts.push(`${cardCoins}🃏`);
+    if (classCoins > 0) parts.push(`${classCoins}⭐`);
     const tags = [];
     if (goldenMult > 1) tags.push('⭐×2');
     if (feverMult > 1) tags.push('🌈×2');
@@ -2072,6 +2288,62 @@ window.StarlightEntities = (function () {
     }
   }
 
+  function updateBiomeToys(state, simDt) {
+    if (!state || !Array.isArray(state.biomeToys) || state.biomeToys.length === 0) return;
+    const h = state.hero;
+    for (let i = 0; i < state.biomeToys.length; i++) {
+      const toy = state.biomeToys[i];
+      if (toy.cooldown > 0) toy.cooldown = Math.max(0, toy.cooldown - simDt);
+      if (toy.activeTimer > 0) toy.activeTimer = Math.max(0, toy.activeTimer - simDt);
+
+      // Gentle cozy ember particles rising from already-lit Castle braziers
+      if (toy.kind === 'castle_brazier' && toy.lit && Math.random() < simDt * 3.5) {
+        state.particles.push({
+          x: toy.x + (Math.random() - 0.5) * 0.012,
+          y: toy.y - 0.025,
+          vx: (Math.random() - 0.5) * 0.008,
+          vy: -0.028 - Math.random() * 0.014,
+          color: Math.random() < 0.5 ? '#ffaa38' : '#ffe66b',
+          size: 2.6,
+          life: 0.55,
+          maxLife: 0.55,
+        });
+      }
+
+      if (h.bounceArc || toy.cooldown > 0) continue;
+      if (dist(h.x, h.y, toy.x, toy.y) <= (toy.radius || 0.04)) {
+        if (toy.kind === 'spore_pad') {
+          toy.activeTimer = 0.55;
+          toy.cooldown = 1.3;
+          h.sporeHopTimer = 0.42;
+          h.landSquash = 0.5;
+          addBurst(state, toy.x, toy.y, 'bounce', 0.065);
+          spawnSparkles(state, toy.x, toy.y - 0.015, toy.color || '#c78cff', 14, 0.08);
+          addPopup(state, toy.x, toy.y - 0.045, 'BOING! 🍄', toy.color || '#e3b8ff', 1.05);
+          if (Audio.boing) Audio.boing();
+        } else if (toy.kind === 'crystal_chime') {
+          toy.activeTimer = 1.0;
+          toy.cooldown = 1.2;
+          spawnSparkles(state, toy.x, toy.y - 0.02, toy.color || '#6ef0ff', 12, 0.075);
+          if (Audio.crystalChime) Audio.crystalChime(toy.noteIndex || i);
+          else if (Audio.hintChime) Audio.hintChime();
+        } else if (toy.kind === 'castle_brazier') {
+          const wasLit = !!toy.lit;
+          toy.lit = true;
+          toy.activeTimer = wasLit ? 0.7 : 1.25;
+          toy.cooldown = 2.0;
+          spawnSparkles(state, toy.x, toy.y - 0.024, '#ff9c38', wasLit ? 8 : 16, 0.075);
+          spawnSparkles(state, toy.x, toy.y - 0.028, '#ffe66b', wasLit ? 5 : 10, 0.065);
+          if (!wasLit) {
+            if (Audio.torchIgnite) Audio.torchIgnite();
+            else if (Audio.hintChime) Audio.hintChime();
+            addPopup(state, toy.x, toy.y - 0.05, '🔥 Lit!', '#ffbe4d', 1.0);
+          }
+        }
+      }
+    }
+  }
+
   function update(state, simDt, input, callbacks) {
     if (state.hitStopTimer > 0) {
       state.hitStopTimer = Math.max(0, state.hitStopTimer - simDt);
@@ -2107,6 +2379,7 @@ window.StarlightEntities = (function () {
     if (state.goShieldPopupTimer > 0) state.goShieldPopupTimer = Math.max(0, state.goShieldPopupTimer - simDt);
     if (h.bounceCooldown > 0) h.bounceCooldown = Math.max(0, h.bounceCooldown - simDt);
     if (h.owlCooldown > 0) h.owlCooldown = Math.max(0, h.owlCooldown - simDt);
+    if (h.sporeHopTimer > 0) h.sporeHopTimer = Math.max(0, h.sporeHopTimer - simDt);
     if (h.emoteBubble) {
       h.emoteBubble.timer -= simDt;
       if (h.emoteBubble.timer <= 0) h.emoteBubble = null;
@@ -2484,6 +2757,7 @@ window.StarlightEntities = (function () {
 
     updateLoots(state, simDt);
     updateStarfall(state, simDt);
+    updateBiomeToys(state, simDt);
     updateVfx(state, simDt);
   }
 
@@ -2842,8 +3116,9 @@ window.StarlightEntities = (function () {
 
   function updateLoots(state, simDt) {
     const h = state.hero;
+    const hc = getActiveHeroClass();
     const cardPerk = h.cardPerk || getEquippedCardPerk();
-    const magnetRadius = 0.15 + ((cardPerk && cardPerk.magnetBonus) || 0);
+    const magnetRadius = (hc.magnetRadius || 0.15) + ((cardPerk && cardPerk.magnetBonus) || 0);
     for (let i = state.loots.length - 1; i >= 0; i--) {
       const l = state.loots[i];
       l.life -= simDt;
@@ -2867,7 +3142,10 @@ window.StarlightEntities = (function () {
         l.zHeight = 0.005 + Math.sin(state.time * 3.8 + l.id) * 0.004;
       }
 
-      if (!l.falling && dist(l.x, l.y, h.x, h.y) < magnetRadius) l.magnetized = true;
+      const dToHero = dist(l.x, l.y, h.x, h.y);
+      const isStarOrApple = l.kind === 'star' || l.kind === 'starfall' || l.kind === 'apple';
+      const effectiveRadius = hc.autoMagnetStarsApples && isStarOrApple ? Math.max(magnetRadius, 0.38) : magnetRadius;
+      if (!l.falling && dToHero < effectiveRadius) l.magnetized = true;
 
       if (l.magnetized) {
         const dx = h.x - l.x;
@@ -2924,6 +3202,12 @@ window.StarlightEntities = (function () {
     for (let i = state.slashes.length - 1; i >= 0; i--) {
       state.slashes[i].life -= simDt;
       if (state.slashes[i].life <= 0) state.slashes.splice(i, 1);
+    }
+    if (Array.isArray(state.classEffects)) {
+      for (let i = state.classEffects.length - 1; i >= 0; i--) {
+        state.classEffects[i].life -= simDt;
+        if (state.classEffects[i].life <= 0) state.classEffects.splice(i, 1);
+      }
     }
     for (let i = state.bursts.length - 1; i >= 0; i--) {
       state.bursts[i].life -= simDt;
@@ -3076,9 +3360,10 @@ window.StarlightEntities = (function () {
   }
 
   function drawAfterimages(ctx, state) {
-    const flashImg = Assets.getWhiteFlash('hero_swordsman');
+    const heroKey = getActiveHeroSpriteKey();
+    const flashImg = Assets.getWhiteFlash(heroKey) || Assets.getWhiteFlash('hero_swordsman');
     if (!flashImg) return;
-    const anchor = Assets.getAnchor('hero_swordsman');
+    const anchor = Assets.getAnchor(heroKey);
     const scale = World.getScale();
     const size = 78 * scale;
 
@@ -4135,10 +4420,12 @@ window.StarlightEntities = (function () {
       drawCapeVisual(ctx, heroX, heroY - bob, scale, 1, time, true, shopVis.cape);
     }
 
-    // 2. Hero Sprite
-    const heroImg = Assets.get('hero_swordsman');
+    // 2. Active Hero Sprite (supports all 5 Hero Classes!)
+    const activeHeroCls = getActiveHeroClass();
+    const heroKey = getActiveHeroSpriteKey();
+    const heroImg = Assets.get(heroKey) || Assets.get('hero_swordsman');
     if (heroImg) {
-      const anc = Assets.getAnchor('hero_swordsman');
+      const anc = Assets.getAnchor(heroKey);
       ctx.save();
       ctx.translate(heroX, heroY - bob);
       ctx.rotate(rot);
@@ -4151,7 +4438,7 @@ window.StarlightEntities = (function () {
       drawCapeFrontClasp(ctx, heroX, heroY - bob, heroSize, scale, 1, rot, shopVis.cape);
     }
 
-    // 3. Equipped Battle Gear (Armour, Boots, Shield, Sword)
+    // 3. Equipped Battle Gear (Armour, Boots, Shield, Sword overlay for Knight only)
     if (shopVis && shopVis.armour) {
       drawHeroArmourOverlay(ctx, heroX, heroY - bob, heroSize, scale, 1, rot, time, shopVis.armour);
     }
@@ -4161,7 +4448,7 @@ window.StarlightEntities = (function () {
     if (shopVis && shopVis.shield) {
       drawHeroShieldOverlay(ctx, heroX, heroY - bob, heroSize, scale, 1, rot, time, shopVis.shield);
     }
-    if (shopVis && shopVis.equipped && shopVis.equipped.sword !== 'default' && shopVis.sword) {
+    if (activeHeroCls.id === 'knight' && shopVis && shopVis.equipped && shopVis.equipped.sword !== 'default' && shopVis.sword) {
       drawSwordOverlay(ctx, heroX, heroY - bob, heroSize, scale, 1, rot, time, shopVis.sword);
     }
 
@@ -4673,6 +4960,15 @@ window.StarlightEntities = (function () {
       if (c.alive) renderList.push({ y: c.y, draw: () => drawCrate(ctx, c) });
     });
 
+    (state.biomeToys || []).forEach((toy) => {
+      renderList.push({
+        y: toy.y,
+        draw: () => {
+          if (World.drawBiomeToy) World.drawBiomeToy(ctx, toy, state.time);
+        },
+      });
+    });
+
     state.loots.forEach((l) => {
       renderList.push({ y: l.y, draw: () => drawLoot(ctx, l, state) });
     });
@@ -5010,20 +5306,35 @@ window.StarlightEntities = (function () {
           drawCapeVisual(ctx, heroPos.x, heroPos.y - heroZPx, scale, h.facing, state.time, moving, shopVis.cape);
         }
 
-        const isArticulatedWalk = moving && !h.bounceArc && h.spinTimer <= 0 && h.attackLunge <= 0;
+        const activeHeroCls = getActiveHeroClass();
+        const heroSpriteKey = getActiveHeroSpriteKey();
+        const sporeHopZ = h.sporeHopTimer > 0 ? Math.sin((h.sporeHopTimer / 0.42) * Math.PI) * 0.055 : 0;
+        const isArticulatedWalk =
+          heroSpriteKey === 'hero_swordsman' && moving && !h.bounceArc && h.spinTimer <= 0 && h.attackLunge <= 0;
+        const smoothWalkBob =
+          !isArticulatedWalk && moving && !h.bounceArc && h.spinTimer <= 0
+            ? Math.abs(Math.sin(h.walkPhase)) * 0.0085
+            : 0;
+        const smoothWalkRot =
+          !isArticulatedWalk && moving && !h.bounceArc && h.spinTimer <= 0 && h.attackLunge <= 0
+            ? Math.sin(h.walkPhase) * 0.065
+            : 0;
+        const drawZ = (h.zHeight || 0) + sporeHopZ + smoothWalkBob;
+        const drawRot = rot + smoothWalkRot;
+
         const info = isArticulatedWalk
           ? drawWalkingHeroSprite(ctx, h.x + lungeX, h.y, 78, h.walkPhase, {
               facing: h.facing,
-              zHeight: h.zHeight,
+              zHeight: drawZ,
               rotation: rot,
               scaleX: sx,
               scaleY: sy,
               hitFlash: h.hitFlash,
             })
-          : drawAnimatedSprite(ctx, 'hero_swordsman', h.x + lungeX, h.y, 78, {
+          : drawAnimatedSprite(ctx, heroSpriteKey, h.x + lungeX, h.y, 78, {
               facing: h.facing,
-              zHeight: h.zHeight,
-              rotation: rot,
+              zHeight: drawZ,
+              rotation: drawRot,
               scaleX: sx,
               scaleY: sy,
               hitFlash: h.hitFlash,
@@ -5031,22 +5342,22 @@ window.StarlightEntities = (function () {
 
         // Subtle Cape Shoulder Clasp
         if (info && hasCustomCape) {
-          drawCapeFrontClasp(ctx, info.pos.x, info.pos.y - info.zPx, info.size, scale, h.facing, rot, shopVis.cape);
+          drawCapeFrontClasp(ctx, info.pos.x, info.pos.y - info.zPx, info.size, scale, h.facing, drawRot, shopVis.cape);
         }
 
         // Draw Equipped Battle Gear (Armour, Boots when idle, Shield) cleanly on Hero!
         if (info && shopVis && shopVis.armour) {
-          drawHeroArmourOverlay(ctx, info.pos.x, info.pos.y - info.zPx, info.size, scale, h.facing, rot, state.time, shopVis.armour);
+          drawHeroArmourOverlay(ctx, info.pos.x, info.pos.y - info.zPx, info.size, scale, h.facing, drawRot, state.time, shopVis.armour);
         }
         if (info && !isArticulatedWalk && shopVis && shopVis.boots) {
-          drawHeroBootsOverlay(ctx, info.pos.x, info.pos.y - info.zPx, info.size, scale, h.facing, rot, state.time, shopVis.boots);
+          drawHeroBootsOverlay(ctx, info.pos.x, info.pos.y - info.zPx, info.size, scale, h.facing, drawRot, state.time, shopVis.boots);
         }
         if (info && shopVis && shopVis.shield) {
-          drawHeroShieldOverlay(ctx, info.pos.x, info.pos.y - info.zPx, info.size, scale, h.facing, rot, state.time, shopVis.shield);
+          drawHeroShieldOverlay(ctx, info.pos.x, info.pos.y - info.zPx, info.size, scale, h.facing, drawRot, state.time, shopVis.shield);
         }
 
-        // Draw Full Custom Elemental Sword Blade Overlay right on Hero's Sword!
-        if (info && hasCustomSword) {
+        // Draw Full Custom Elemental Sword Blade Overlay for Star Knight ONLY (skip on non-Knight classes!)
+        if (info && activeHeroCls.id === 'knight' && hasCustomSword) {
           drawSwordOverlay(
             ctx,
             info.pos.x,
@@ -5054,7 +5365,7 @@ window.StarlightEntities = (function () {
             info.size,
             scale,
             h.facing,
-            rot,
+            drawRot,
             state.time,
             shopVis.sword
           );
@@ -5069,7 +5380,7 @@ window.StarlightEntities = (function () {
             info.size,
             scale,
             h.facing,
-            rot,
+            drawRot,
             state.time,
             shopVis.hat
           );
@@ -5429,6 +5740,102 @@ window.StarlightEntities = (function () {
       ctx.restore();
     });
 
+    // Class-specific signature HIT VFX (Silk Ribbon Whip, Golden Rune Bolt, Amber Star-Beam, Jade Fist Slam)
+    (state.classEffects || []).forEach((ef) => {
+      const p1 = World.worldToScreen(ef.sx, ef.sy);
+      const p2 = World.worldToScreen(ef.tx, ef.ty);
+      const u = 1 - ef.life / ef.maxLife;
+      const alpha = Math.max(0, 1 - u);
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      if (ef.kind === 'silk_ranger') {
+        // Silver star-silk ribbon whip S-curve
+        const mx = (p1.x + p2.x) * 0.5;
+        const my = (p1.y + p2.y) * 0.5;
+        const nx = -(p2.y - p1.y) * 0.35;
+        const ny = (p2.x - p1.x) * 0.35;
+        const wave = Math.sin(u * Math.PI * 2) * (ef.isBig ? 1.35 : 0.95);
+        ctx.lineCap = 'round';
+        ctx.strokeStyle = '#7bd8ff';
+        ctx.lineWidth = (ef.isBig ? 14 : 9) * scale * (1 - u * 0.35);
+        ctx.beginPath();
+        ctx.moveTo(p1.x, p1.y);
+        ctx.bezierCurveTo(mx + nx * wave, my + ny * wave, mx - nx * wave, my - ny * wave, p2.x, p2.y);
+        ctx.stroke();
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = (ef.isBig ? 5.5 : 3.5) * scale;
+        ctx.stroke();
+      } else if (ef.kind === 'astral_mystic') {
+        // Golden rune-circle + magic bolt
+        const r = (ef.isBig ? 36 : 24) * scale * (0.65 + u * 0.6);
+        ctx.strokeStyle = '#ffd94d';
+        ctx.lineWidth = 3 * scale;
+        ctx.beginPath();
+        ctx.arc(p2.x, p2.y, r, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.beginPath();
+        for (let k = 0; k < 6; k++) {
+          const a = (k / 6) * Math.PI * 2 + u * 2.2;
+          const x = p2.x + Math.cos(a) * r * 0.85;
+          const y = p2.y + Math.sin(a) * r * 0.85;
+          if (k === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        }
+        ctx.closePath();
+        ctx.stroke();
+        const bx = p1.x + (p2.x - p1.x) * Math.min(1, u * 1.6);
+        const by = p1.y + (p2.y - p1.y) * Math.min(1, u * 1.6);
+        ctx.fillStyle = '#fff399';
+        ctx.strokeStyle = '#d4860b';
+        ctx.lineWidth = 2.5 * scale;
+        ctx.beginPath();
+        ctx.arc(bx, by, (ef.isBig ? 12 : 8.5) * scale, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      } else if (ef.kind === 'sunstone_artificer') {
+        // Amber gauntlet star-beam
+        ctx.lineCap = 'round';
+        ctx.strokeStyle = '#ff9c24';
+        ctx.lineWidth = (ef.isBig ? 18 : 11) * scale * (1 - u * 0.3);
+        ctx.beginPath();
+        ctx.moveTo(p1.x, p1.y);
+        ctx.lineTo(p2.x, p2.y);
+        ctx.stroke();
+        ctx.strokeStyle = '#fff7c2';
+        ctx.lineWidth = (ef.isBig ? 7 : 4.5) * scale;
+        ctx.stroke();
+        ctx.fillStyle = '#ffd84d';
+        ctx.beginPath();
+        ctx.arc(p2.x, p2.y, (ef.isBig ? 22 : 14) * scale * (1 - u * 0.4), 0, Math.PI * 2);
+        ctx.fill();
+      } else if (ef.kind === 'jade_brawler') {
+        // Emerald crystal fist slam spikes + ring
+        const r = (ef.isBig ? 42 : 28) * scale * (0.45 + u * 0.9);
+        ctx.strokeStyle = '#38d97c';
+        ctx.lineWidth = (ef.isBig ? 6 : 4) * scale;
+        ctx.beginPath();
+        ctx.ellipse(p2.x, p2.y + 8 * scale, r, r * 0.56, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.fillStyle = '#6cf5a4';
+        ctx.strokeStyle = '#255c37';
+        ctx.lineWidth = 2.2 * scale;
+        for (let k = 0; k < 5; k++) {
+          const a = -Math.PI * 0.85 + (k / 4) * Math.PI * 0.7;
+          const distR = r * 0.55;
+          const sx = p2.x + Math.cos(a) * distR;
+          const sy = p2.y + Math.sin(a) * distR * 0.55;
+          ctx.beginPath();
+          ctx.moveTo(sx, sy - (ef.isBig ? 20 : 13) * scale * (1 - u * 0.3));
+          ctx.lineTo(sx + 6 * scale, sy + 4 * scale);
+          ctx.lineTo(sx - 6 * scale, sy + 4 * scale);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+        }
+      }
+      ctx.restore();
+    });
+
     state.bursts.forEach((b) => {
       const p = World.worldToScreen(b.x, b.y);
       const u = 1 - b.life / b.maxLife;
@@ -5531,6 +5938,11 @@ window.StarlightEntities = (function () {
   return {
     ACTION_SKILLS,
     HERO_EMOTES,
+    HERO_CLASSES,
+    getHeroClass,
+    getActiveHeroClass,
+    getActiveHeroSpriteKey,
+    setHeroClass,
     createGameState,
     serializeResume,
     applySavedHero,

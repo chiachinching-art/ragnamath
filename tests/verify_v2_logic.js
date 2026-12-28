@@ -2797,5 +2797,165 @@ test('Milestone 1: v6->v7 migration (3 profiles), Lucky Monster Card slot, RO em
     'Wrong answer must auto-trigger gentle 💧 hero emote');
 });
 
+test('Milestone 2: 5 Hero Classes (WebP sprites, passives, balance guard, rendering safety) & Maps 3-5 Biome Toys', () => {
+  // 1. Asset hygiene: all 4 new hero WebPs exist < 80 KB, zero hero_*.png left, lazy-loaded (not in CORE_PRECACHE)
+  const swCode = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
+  const precacheMatch = swCode.match(/const\s+CORE_PRECACHE\s*=\s*\[([\s\S]*?)\];/);
+  const precacheBlock = precacheMatch ? precacheMatch[1] : '';
+  const newHeroes = ['hero_silk_ranger', 'hero_astral_mystic', 'hero_sunstone_artificer', 'hero_jade_brawler'];
+  newHeroes.forEach((key) => {
+    const wp = path.join(root, 'assets', `${key}.webp`);
+    const pp = path.join(root, 'assets', `${key}.png`);
+    assert.ok(fs.existsSync(wp), `assets/${key}.webp must exist`);
+    assert.ok(!fs.existsSync(pp), `Raw assets/${key}.png must be deleted`);
+    assert.ok(fs.statSync(wp).size < 80 * 1024, `assets/${key}.webp must be < 80 KB`);
+    assert.ok(!precacheBlock.includes(key), `${key}.webp must stay lazy-loaded (not in sw.js CORE_PRECACHE)`);
+  });
+  assert.ok(precacheBlock.includes('hero_swordsman.webp'), 'Default hero_swordsman.webp remains in CORE_PRECACHE');
+
+  // 2. Sandbox tests for all 5 classes + lazy manifest + Maps 3-5 toys
+  const sfxLog = [];
+  const sb = createSandbox();
+  loadScript(sb, 'js/assets.js');
+  newHeroes.forEach((key) => {
+    assert.ok(sb.StarlightAssets.EXTRA_MANIFEST[key], `${key} must be registered in StarlightAssets.EXTRA_MANIFEST`);
+  });
+  sb.StarlightAssets.get = () => null;
+  sb.StarlightAssets.getWhiteFlash = () => null;
+  sb.StarlightAssets.loadKeys = () => Promise.resolve([]);
+  sb.StarlightAudio = {
+    swordSwing() {}, hitPop() {}, boing() { sfxLog.push('boing'); }, bounceLaunch() {}, coin() {}, apple() {},
+    starCard() {}, skillOpen() {}, skillBlast() {}, critFanfare() {}, wrongBonk() {},
+    hintChime() {}, chestOpen() {}, bossWarning() {}, levelUp() {}, footstep() {},
+    petAttack() {}, petChirp() {}, frostDash() {},
+    crystalChime(n) { sfxLog.push(`chime:${n}`); },
+    torchIgnite() { sfxLog.push('torch'); },
+  };
+  loadScript(sb, 'js/biomes.js');
+  loadScript(sb, 'js/storage.js');
+  loadScript(sb, 'js/collection.js');
+  loadScript(sb, 'js/shop.js');
+  loadScript(sb, 'js/mathEngine.js');
+  loadScript(sb, 'js/world.js');
+  loadScript(sb, 'js/missions.js');
+  loadScript(sb, 'js/entities.js');
+
+  const E = sb.StarlightEntities;
+  const W = sb.StarlightWorld;
+  const M = sb.StarlightMath;
+  const B = sb.StarlightBiomes;
+  assert.strictEqual(E.HERO_CLASSES.length, 5, 'Must define all 5 hero classes');
+
+  // Balance guard: none of the 5 classes may skip the 1-3 tap math cadence
+  E.HERO_CLASSES.forEach((cls) => {
+    const st = E.createGameState(2, 'windmill_meadow');
+    E.setHeroClass(cls.id, st);
+    const mob = st.monsters[0];
+    E.chargeMonsterEncounter(st, mob, M.generateSessionProblem(2, 7), { coinBonus: 0 });
+    assert.strictEqual(mob.hitsTotal, 3, `${cls.id} must preserve 3-tap math cadence for 2x7`);
+  });
+
+  // Star Knight: -20% skill cooldowns + +1 finisher coin
+  const stKnight = E.createGameState(2, 'arctic_pairs');
+  E.setHeroClass('knight', stKnight);
+  E.setDevUnlockAllSkills(true);
+  const fdRes = E.performActionSkill(stKnight, 'frost_dash');
+  assert.strictEqual(fdRes.ok, true);
+  assert.ok(Math.abs(stKnight.hero.cooldowns.frost_dash - 2.8) < 0.05, 'Star Knight must get -20% cooldown on frost_dash (3.5 -> 2.8)');
+  E.setDevUnlockAllSkills(false);
+  assert.strictEqual(E.getActiveHeroClass().finisherCoinBonus, 1);
+
+  // Silk Ranger: +15% walk speed + 2x coin magnet (0.28) + ribbon whip VFX
+  const stSilk = E.createGameState(1, 'windmill_meadow');
+  E.setHeroClass('silk_ranger', stSilk);
+  assert.ok(Math.abs(stSilk.hero.speed - 0.105 * 1.15) < 1e-9, 'Silk Ranger must get +15% walk speed');
+  stSilk.loots.push({ id: 7771, kind: 'coin', value: 2, x: stSilk.hero.x + 0.24, y: stSilk.hero.y, tx: stSilk.hero.x + 0.24, ty: stSilk.hero.y, popT: 1, zHeight: 0.005, life: 20, magnetized: false });
+  E.update(stSilk, 0.05, { moveX: 0, moveY: 0 }, {});
+  assert.strictEqual(stSilk.loots[0].magnetized, true, 'Silk Ranger 0.28 coin magnet must attract loot at 0.24 distance');
+  E.chargeMonsterEncounter(stSilk, stSilk.monsters[0], M.generateSessionProblem(1, 3), { coinBonus: 0 });
+  stSilk.hero.hitCooldown = 0;
+  E.performManualHit(stSilk);
+  assert.ok(stSilk.classEffects.some((ef) => ef.kind === 'silk_ranger'), 'Silk Ranger must emit ribbon whip VFX');
+
+  // Astral Mystic: +2 bonus coins on fast answers + 25s Fever
+  const stMystic = E.createGameState(1, 'windmill_meadow');
+  E.setHeroClass('astral_mystic', stMystic);
+  assert.strictEqual(stMystic.hero.feverDuration, 25, 'Astral Mystic must extend Fever to 25s');
+  stMystic.hero.coins = 0;
+  E.chargeMonsterEncounter(stMystic, stMystic.monsters[0], M.generateSessionProblem(1, 3), { coinBonus: 5, fast: true, speedCrit: true });
+  assert.strictEqual(stMystic.hero.coins, 7, 'Astral Mystic must add +2 coins on fast answers (5 + 2 = 7)');
+
+  // Sunstone Artificer: longer ranged HIT reach + auto-magnet stars/apples
+  const stSun = E.createGameState(1, 'windmill_meadow');
+  E.setHeroClass('sunstone_artificer', stSun);
+  const sunMob = stSun.monsters[0];
+  sunMob.x = stSun.hero.x + 0.20;
+  sunMob.y = stSun.hero.y;
+  stSun.monsters = [sunMob];
+  stSun.hero.hitCooldown = 0;
+  const sunHit = E.performManualHit(stSun);
+  assert.strictEqual(sunHit.promptMonster && sunHit.promptMonster.id, sunMob.id, 'Sunstone Artificer must reach monsters at 0.20 range');
+  stSun.loots.push({ id: 7772, kind: 'apple', value: 20, x: stSun.hero.x + 0.30, y: stSun.hero.y, tx: stSun.hero.x + 0.30, ty: stSun.hero.y, popT: 1, zHeight: 0.005, life: 20, magnetized: false });
+  E.update(stSun, 0.05, { moveX: 0, moveY: 0 }, {});
+  assert.strictEqual(stSun.loots[0].magnetized, true, 'Sunstone Artificer must auto-magnet nearby apples/stars');
+
+  // Jade Brawler: 1-hit crate smash (50 dmg) + shockwave damages nearby crates
+  const stJade = E.createGameState(1, 'windmill_meadow');
+  E.setHeroClass('jade_brawler', stJade);
+  stJade.monsters = [];
+  stJade.crates = [
+    { id: 8801, alive: true, x: stJade.hero.x + 0.06, y: stJade.hero.y, hp: 50, maxHp: 50, hitFlash: 0 },
+    { id: 8802, alive: true, x: stJade.hero.x + 0.19, y: stJade.hero.y, hp: 50, maxHp: 50, hitFlash: 0 },
+  ];
+  stJade.hero.hitCooldown = 0;
+  const jRes = E.performManualHit(stJade);
+  assert.strictEqual(jRes.crateHit, true);
+  assert.strictEqual(stJade.crates[0].alive, false, 'Jade Brawler must smash crate in 1 hit (50 dmg)');
+  assert.strictEqual(stJade.crates[1].alive, false, 'Jade Brawler shockwave must smash nearby crate');
+
+  // Rendering safety guards in entities.js & Profile picker in HTML/UI
+  const entCode = fs.readFileSync(path.join(root, 'js/entities.js'), 'utf8');
+  const htmlCode = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+  assert.ok(entCode.includes("heroSpriteKey === 'hero_swordsman' && moving"), 'Leg-slicing walk must be Knight-only');
+  assert.ok(entCode.includes("activeHeroCls.id === 'knight' && hasCustomSword"), 'Sword overlay must skip non-Knight classes');
+  assert.ok(htmlCode.includes('id="profileClassGrid"') && htmlCode.includes('id="startHeroArt"'), 'Profile 5-hero class picker & Start Page hero art hooks required');
+
+  // 3. Interactive Map Toys for Maps 3-5 (walkability + live interactions)
+  ['mushroom_forest', 'crystal_cave', 'dragon_castle'].forEach((biomeId) => {
+    W.setBiome(biomeId);
+    const biome = B.getBiome(biomeId);
+    assert.ok(Array.isArray(biome.toys) && biome.toys.length >= 3, `${biomeId} must define interactive toys`);
+    biome.toys.forEach((t) => {
+      assert.strictEqual(W.isWalkable(t.x, t.y, 0.009), true, `${biomeId} toy ${t.id} (${t.x},${t.y}) must be walkable`);
+      assert.strictEqual(W.pointInIsland(t.x, t.y), false, `${biomeId} toy ${t.id} must sit on mainland`);
+    });
+  });
+
+  // Mushroom Forest spore pad hop
+  const stForest = E.createGameState(3, 'mushroom_forest');
+  const pad = stForest.biomeToys[0];
+  stForest.hero.x = pad.x; stForest.hero.y = pad.y;
+  E.update(stForest, 0.04, { moveX: 0, moveY: 0 }, {});
+  assert.ok(stForest.hero.sporeHopTimer > 0, 'Mushroom Forest spore pad must trigger playful hop');
+  assert.ok(sfxLog.includes('boing'), 'Spore pad must play boing sound');
+
+  // Crystal Cave musical crystal chime
+  const stCave = E.createGameState(4, 'crystal_cave');
+  const chime = stCave.biomeToys[0];
+  stCave.hero.x = chime.x; stCave.hero.y = chime.y;
+  E.update(stCave, 0.04, { moveX: 0, moveY: 0 }, {});
+  assert.ok(chime.activeTimer > 0, 'Crystal Cave chime must shimmer on walk-by');
+  assert.ok(sfxLog.includes('chime:0'), 'Crystal Cave chime must play pentatonic note');
+
+  // Dragon Castle hallway brazier ignite
+  const stCastle = E.createGameState(5, 'dragon_castle');
+  const brazier = stCastle.biomeToys[0];
+  assert.strictEqual(brazier.lit, false, 'Castle brazier starts unlit');
+  stCastle.hero.x = brazier.x; stCastle.hero.y = brazier.y;
+  E.update(stCastle, 0.04, { moveX: 0, moveY: 0 }, {});
+  assert.strictEqual(brazier.lit, true, 'Dragon Castle brazier must ignite when hero runs by');
+  assert.ok(sfxLog.includes('torch'), 'Dragon Castle brazier must play torch ignite SFX');
+});
+
 console.log(`SUMMARY: ${passed} passed, ${failed} failed`);
 if (failed > 0) process.exit(1);

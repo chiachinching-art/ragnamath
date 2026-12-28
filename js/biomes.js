@@ -768,6 +768,11 @@ window.StarlightBiomes = (function () {
         { x: 0.34, y: 0.70 },
         { x: 0.82, y: 0.64 },
       ],
+      toys: [
+        { id: 'spore_1', kind: 'spore_pad', x: 0.36, y: 0.46, radius: 0.036, color: '#b47cff' },
+        { id: 'spore_2', kind: 'spore_pad', x: 0.42, y: 0.72, radius: 0.036, color: '#78e89e' },
+        { id: 'spore_3', kind: 'spore_pad', x: 0.29, y: 0.66, radius: 0.036, color: '#ff8cd8' },
+      ],
       waves: [
         [{ type: 'firefly', count: 2 }],
         [{ type: 'frog', count: 2 }, { type: 'firefly', count: 1 }],
@@ -902,6 +907,12 @@ window.StarlightBiomes = (function () {
         { x: 0.34, y: 0.70 },
         { x: 0.82, y: 0.64 },
       ],
+      toys: [
+        { id: 'chime_1', kind: 'crystal_chime', x: 0.36, y: 0.46, radius: 0.044, noteIndex: 0, color: '#6ef0ff' },
+        { id: 'chime_2', kind: 'crystal_chime', x: 0.43, y: 0.72, radius: 0.044, noteIndex: 1, color: '#c48eff' },
+        { id: 'chime_3', kind: 'crystal_chime', x: 0.30, y: 0.65, radius: 0.044, noteIndex: 2, color: '#ff94e8' },
+        { id: 'chime_4', kind: 'crystal_chime', x: 0.54, y: 0.36, radius: 0.044, noteIndex: 3, color: '#ffe678' },
+      ],
       waves: [
         [{ type: 'cave_bat', count: 2 }],
         [{ type: 'crystal_mole', count: 2 }, { type: 'cave_bat', count: 1 }],
@@ -1035,6 +1046,12 @@ window.StarlightBiomes = (function () {
         { x: 0.55, y: 0.46 },
         { x: 0.34, y: 0.70 },
         { x: 0.82, y: 0.64 },
+      ],
+      toys: [
+        { id: 'brazier_1', kind: 'castle_brazier', x: 0.36, y: 0.46, radius: 0.046 },
+        { id: 'brazier_2', kind: 'castle_brazier', x: 0.43, y: 0.72, radius: 0.046 },
+        { id: 'brazier_3', kind: 'castle_brazier', x: 0.30, y: 0.65, radius: 0.046 },
+        { id: 'brazier_4', kind: 'castle_brazier', x: 0.54, y: 0.36, radius: 0.046 },
       ],
       waves: [
         [{ type: 'knight_slime', count: 2 }],
