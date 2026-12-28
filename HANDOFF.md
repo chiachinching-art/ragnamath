@@ -14,6 +14,7 @@
   - **`js/assets.js`:** Removed dead `STORYBOOK_SVGS` fallback block (`39.2 KB → 18.7 KB`).
   - **`js/biomes.js`:** Refreshed Monster Card Album `bio` copy across all 20 monsters & bosses to match the fierce new sprites (Snowball Seal, Frost Fox, Waddle Penguin, Sir Squishy Slime, etc.).
   - **`js/uiStart.js`:** Aligned Start Page hero picker `_atk.webp` flash duration from `350ms` to `620ms` (`HERO_ATTACK_POSE_DURATION = 0.62`) and guarded active flash state (`startHeroAtkKey`) so background `updateHud()` ticks no longer cancel the strike preview early.
+  - **Battle-Focus HUD Auto-Hide (`css/style.css`, `js/ui.js`, `js/uiStart.js`):** Added `.battle-focus` auto-hide during active Boss / close-quarters combat — hides `#missionPlaque` (lifting `#bossHud` straight to the top edge and showing charged `✨ FINISH! → N` / `⚔️ HIT X/Y → N` inline in `#bossShieldTag`), auto-closes `#emoteTray` and hides `#emoteDock`, hides `#tutorialCoachBanner` (Boss fights & Steps 3–7), hides `#devToolsBtn` (`F9` still works), collapses expanded mobile minimaps, compacts/repositions `#toastBanner` right below `#bossHud` (`2s` auto-dismiss), adds outside-tap dismiss + `env(safe-area-inset-left)` joystick clearance on `#emoteDock`, and restores all HUD elements smoothly outside battle.
   - **`sw.js` & Tests:** Updated header comment `(<2MB) → (<3MB)`, bumped `CACHE_NAME` to `starlight-meadows-v37`, and added regression tests in `tests/verify_v2_logic.js`.
 
 ## Recent Milestones (`v33–v36`)

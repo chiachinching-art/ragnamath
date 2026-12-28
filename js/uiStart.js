@@ -412,12 +412,15 @@
         return;
       }
       const prof = Store.getSave().profile || { tutorialDone: false, tutorialStep: 0 };
-      if (prof.tutorialDone || ctx.isModalOpen() || ctx.isMathActive()) {
+      const inBattleFocus = !!(ctx.isBattleFocusActive && ctx.isBattleFocusActive(state));
+      const bossAlive = !!(state.boss && state.boss.alive);
+      let step = Math.max(0, Math.min(TUTORIAL_STEPS.length - 1, prof.tutorialStep || 0));
+      const hideForBattle = bossAlive || (inBattleFocus && step >= 2);
+      if (prof.tutorialDone || ctx.isModalOpen() || ctx.isMathActive() || hideForBattle) {
         clearTutorialHighlight();
         els.tutorialCoachBanner.classList.add('hidden');
         return;
       }
-      let step = Math.max(0, Math.min(TUTORIAL_STEPS.length - 1, prof.tutorialStep || 0));
       const charged = window.StarlightEntities && window.StarlightEntities.getChargedMonster(state);
       // Gentle auto-advance for the first two action steps; the rest are
       // reading steps the child taps through with Next (or Skip anytime).

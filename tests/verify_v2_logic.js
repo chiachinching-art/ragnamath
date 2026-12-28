@@ -5402,6 +5402,16 @@ test('Boss idle WebPs, footY pose sync, STORYBOOK_SVGS removal & Start Hero 620m
   assert.ok(!/toy knight helmet/i.test(M.knight_slime.bio), 'Sir Squishy Slime bio must match fierce sprite');
   assert.ok(!/fluffy white fox/i.test(M.fox.bio), 'Frost Fox bio must match fierce sprite');
   assert.ok(!/cozy scarf-wearing/i.test(M.penguin.bio), 'Waddle Penguin bio must match fierce sprite');
+
+  // 6. Battle-focus auto-hide for Mission Plaque, Emote Tray/Dock, Tutorial Coach & Dev Lab
+  const cssSrc = fs.readFileSync(path.join(root, 'css/style.css'), 'utf8');
+  const uiSrc = fs.readFileSync(path.join(root, 'js/ui.js'), 'utf8');
+  assert.ok(cssSrc.includes('.hud-layer.battle-focus #missionPlaque'), 'CSS must hide #missionPlaque during .battle-focus');
+  assert.ok(cssSrc.includes('.hud-layer.battle-focus .emote-dock'), 'CSS must hide .emote-dock during .battle-focus');
+  assert.ok(cssSrc.includes('.hud-layer.battle-focus .dev-hud-btn'), 'CSS must hide .dev-hud-btn during .battle-focus');
+  assert.ok(cssSrc.includes('env(safe-area-inset-left)) + 122px'), 'Mobile .emote-dock must account for safe-area-inset-left so it clears joystick');
+  assert.ok(uiSrc.includes('function isBattleFocusActive') && uiSrc.includes('closeEmoteTray'), 'js/ui.js must toggle battle-focus and auto-close emote tray');
+  assert.ok(uiStartSrc.includes('hideForBattle'), 'js/uiStart.js must auto-hide tutorial coach during boss/active battles');
 });
 
 Promise.all(asyncQueue).then(() => {
