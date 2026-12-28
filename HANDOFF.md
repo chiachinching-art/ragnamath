@@ -1,10 +1,16 @@
-# Handoff — Starlight Meadows (`feat/on-hero-equipment-and-readable-hits`)
+# Handoff — Starlight Meadows (`main`)
 
-- **Current Branch:** `feat/on-hero-equipment-and-readable-hits` (Persistent on-hero equipment for all 5 heroes + leg-locked walking boots + kid-readable `0.62s` 3-beat hit animations + `AGENTS.md` rule update)
-- **PWA Cache (`sw.js`):** `starlight-meadows-v33` (`CORE_PRECACHE`: `42 files, < 3 MB`; PeerJS strictly lazy-loaded on demand)
+- **Current Branch:** `main` (Merged `art/fiercer-monsters` + `feat/on-hero-equipment-and-readable-hits`: 15 fiercer monster `.webp` sprites + persistent on-hero equipment for all 5 heroes + leg-locked walking boots + kid-readable `0.62s` 3-beat hit animations + `AGENTS.md` rule update)
+- **PWA Cache (`sw.js`):** `starlight-meadows-v34` (`CORE_PRECACHE`: `42 files, < 3 MB`; PeerJS strictly lazy-loaded on demand)
 - **Save Schema (`js/storage.js`):** `schemaVersion: 7` (`starlight_save_v1`, 3 local player slots, forward migrations `v1 → v7`, all existing v7 saves & progress preserved)
 - **Live Public URL:** `https://chiachinching-art.github.io/ragnamath/` (GitHub Pages from `main`)
-- **Tests:** `62 passed` in `node tests/verify_v2_logic.js` (including new `Persistent On-Hero Equipment & Kid-Readable 3-Beat Hit Animations` regression test; 1 pre-existing asset-guard failure solely from untracked `assets/monster_*.png` files on disk, left untouched) · `30 screenshots captured, 0 issue(s)` (`node tests/visual_smoke.js`) · `node --check` clean on all modified `js/*.js` + `sw.js` · Live headless Chrome walkthrough passed at `1280×720` & `844×390` (`0` console errors, `0` page exceptions).
+- **Tests:** `63 passed, 0 failed` (`node tests/verify_v2_logic.js`) · `30 screenshots captured, 0 issue(s)` (`node tests/visual_smoke.js`) · `node --check` clean on all modified `js/*.js` + `sw.js` · Live headless Chrome walkthrough passed at `1280×720` & `844×390` (`0` console errors, `0` page exceptions).
+
+## Fiercer Monster Sprite Upgrade (`v34`)
+- **15 Monster `.webp` Sprites Replaced (`assets/monster_*.webp`, `js/assets.js`, `sw.js`):**
+  - Converted all 15 uploaded `1024×1024` `assets/monster_*.png` sprites (`acorn`, `turnip`, `tortoise`, `penguin`, `seal`, `fox`, `firefly`, `frog`, `snail`, `bat`, `mole`, `crystal_golem`, `knight_slime`, `baby_wyvern`, `stone_guardian`) into crisp, white-halo de-matted, right-facing `512×512` transparent `.webp` files (`54.8–77.7 KB`, all `< 80 KB`; 14 at `q=0.92`, `fox` at `q=0.86`).
+  - Foot-anchored all 12 ground monsters cleanly (`footY = 0.91`, `cx = 0.5`) and center-anchored the 3 hovering creatures (`monster_firefly`, `monster_bat`, `monster_baby_wyvern`, `footY = 0.90` with built-in bottom hover clearance) in `js/assets.js`. `monster_tortoise.webp` cleanly refreshes both Crystal Pebble-Shell and Elder Pebble-Shell's idle sprite.
+  - Visually verified all 15 sprites on a dark/meadow dual-background contact sheet (zero white fringes, clean alpha, right-facing) and in live Chrome world combat + Monster Card Album; deleted all 15 raw `assets/monster_*.png` files and temporary contact-sheet files; bumped `sw.js` to `starlight-meadows-v34`.
 
 ## Persistent On-Hero Equipment & Kid-Readable Hit Animations (`v33`)
 - **Rules (`AGENTS.md`):** Added permanent rule that all hero equipment must have a persistent, unmistakable visual effect directly on the hero across all 5 hero classes (never relying solely on temporary combat/movement animations), and updated Section 5.2 attack timing to kid-readable `0.62s` 3-beat strikes.

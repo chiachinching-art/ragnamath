@@ -25,17 +25,17 @@ window.StarlightAssets = (function () {
     {
       key: 'monster_acorn',
       exts: ['webp', 'png', 'jpg', 'jpeg'],
-      anchor: { cx: 0.504, footY: 0.887 },
+      anchor: { cx: 0.5, footY: 0.91 },
     },
     {
       key: 'monster_turnip',
       exts: ['webp', 'png', 'jpg', 'jpeg'],
-      anchor: { cx: 0.498, footY: 0.906 },
+      anchor: { cx: 0.5, footY: 0.91 },
     },
     {
       key: 'monster_tortoise',
       exts: ['webp', 'png', 'jpg', 'jpeg'],
-      anchor: { cx: 0.5, footY: 0.852 },
+      anchor: { cx: 0.5, footY: 0.91 },
     },
     {
       key: 'prop_chest',
@@ -367,17 +367,17 @@ window.StarlightAssets = (function () {
     monster_penguin: {
       key: 'monster_penguin',
       exts: ['webp', 'png', 'jpg', 'jpeg'],
-      anchor: { cx: 0.492, footY: 0.908 },
+      anchor: { cx: 0.5, footY: 0.91 },
     },
     monster_seal: {
       key: 'monster_seal',
       exts: ['webp', 'png', 'jpg', 'jpeg'],
-      anchor: { cx: 0.472, footY: 0.895 },
+      anchor: { cx: 0.5, footY: 0.91 },
     },
     monster_fox: {
       key: 'monster_fox',
       exts: ['webp', 'png', 'jpg', 'jpeg'],
-      anchor: { cx: 0.553, footY: 0.898 },
+      anchor: { cx: 0.5, footY: 0.91 },
     },
     boss_polar_bear: {
       key: 'boss_polar_bear',
@@ -400,17 +400,17 @@ window.StarlightAssets = (function () {
     monster_firefly: {
       key: 'monster_firefly',
       exts: ['webp', 'png', 'jpg', 'jpeg'],
-      anchor: { cx: 0.499, footY: 0.898 },
+      anchor: { cx: 0.5, footY: 0.9 },
     },
     monster_frog: {
       key: 'monster_frog',
       exts: ['webp', 'png', 'jpg', 'jpeg'],
-      anchor: { cx: 0.499, footY: 0.898 },
+      anchor: { cx: 0.5, footY: 0.91 },
     },
     monster_snail: {
       key: 'monster_snail',
       exts: ['webp', 'png', 'jpg', 'jpeg'],
-      anchor: { cx: 0.499, footY: 0.898 },
+      anchor: { cx: 0.5, footY: 0.91 },
     },
     boss_mushroom_king: {
       key: 'boss_mushroom_king',
@@ -433,17 +433,17 @@ window.StarlightAssets = (function () {
     monster_bat: {
       key: 'monster_bat',
       exts: ['webp', 'png', 'jpg', 'jpeg'],
-      anchor: { cx: 0.5, footY: 0.898 },
+      anchor: { cx: 0.5, footY: 0.9 },
     },
     monster_mole: {
       key: 'monster_mole',
       exts: ['webp', 'png', 'jpg', 'jpeg'],
-      anchor: { cx: 0.5, footY: 0.898 },
+      anchor: { cx: 0.5, footY: 0.91 },
     },
     monster_crystal_golem: {
       key: 'monster_crystal_golem',
       exts: ['webp', 'png', 'jpg', 'jpeg'],
-      anchor: { cx: 0.5, footY: 0.898 },
+      anchor: { cx: 0.5, footY: 0.91 },
     },
     boss_crystal_wyrm: {
       key: 'boss_crystal_wyrm',
@@ -466,17 +466,17 @@ window.StarlightAssets = (function () {
     monster_knight_slime: {
       key: 'monster_knight_slime',
       exts: ['webp', 'png', 'jpg', 'jpeg'],
-      anchor: { cx: 0.5, footY: 0.898 },
+      anchor: { cx: 0.5, footY: 0.91 },
     },
     monster_baby_wyvern: {
       key: 'monster_baby_wyvern',
       exts: ['webp', 'png', 'jpg', 'jpeg'],
-      anchor: { cx: 0.5, footY: 0.898 },
+      anchor: { cx: 0.5, footY: 0.9 },
     },
     monster_stone_guardian: {
       key: 'monster_stone_guardian',
       exts: ['webp', 'png', 'jpg', 'jpeg'],
-      anchor: { cx: 0.5, footY: 0.898 },
+      anchor: { cx: 0.5, footY: 0.91 },
     },
     boss_dragon_lord: {
       key: 'boss_dragon_lord',
