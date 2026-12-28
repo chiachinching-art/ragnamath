@@ -1,6 +1,6 @@
-# Handoff — Starlight Meadows (`refactor/split-entities-ui`)
+# Handoff — Starlight Meadows (`main`)
 
-- **Current Branch:** `refactor/split-entities-ui` (branched from `main` `70356c0`, Checkpoints 1 & 2 complete)
+- **Current Branch:** `main` (merged `refactor/split-entities-ui`, Checkpoints 1 & 2 complete)
 - **PWA Cache (`sw.js`):** `starlight-meadows-v26` (`CORE_PRECACHE` `< 2 MB`)
 - **Save Schema (`js/storage.js`):** `schemaVersion: 7` (`starlight_save_v1`, 3 local player slots, forward migrations `v1 → v7`)
 - **Live Public URL:** `https://chiachinching-art.github.io/ragnamath/` (GitHub Pages from `main`)
