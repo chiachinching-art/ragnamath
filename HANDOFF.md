@@ -1,10 +1,15 @@
 # Handoff — Starlight Meadows (`main`)
 
-- **Current Branch:** `main` (Merged `art/fiercer-monsters` + `feat/on-hero-equipment-and-readable-hits`: 15 fiercer monster `.webp` sprites + persistent on-hero equipment for all 5 heroes + leg-locked walking boots + kid-readable `0.62s` 3-beat hit animations + `AGENTS.md` rule update)
-- **PWA Cache (`sw.js`):** `starlight-meadows-v34` (`CORE_PRECACHE`: `42 files, < 3 MB`; PeerJS strictly lazy-loaded on demand)
+- **Current Branch:** `main` (Merged `fix/ui-settings-mobile-polish`: Settings checkbox alignment & `(v7)` label, mobile Start Page above-the-fold fit, mobile Coin Shop `Test Swing!` clearance, portrait rotate-gate cleanup, GO toast wording, and mobile `#hudProfileBtn` touch target)
+- **PWA Cache (`sw.js`):** `starlight-meadows-v35` (`CORE_PRECACHE`: `42 files, < 3 MB`; PeerJS strictly lazy-loaded on demand)
 - **Save Schema (`js/storage.js`):** `schemaVersion: 7` (`starlight_save_v1`, 3 local player slots, forward migrations `v1 → v7`, all existing v7 saves & progress preserved)
 - **Live Public URL:** `https://chiachinching-art.github.io/ragnamath/` (GitHub Pages from `main`)
 - **Tests:** `63 passed, 0 failed` (`node tests/verify_v2_logic.js`) · `30 screenshots captured, 0 issue(s)` (`node tests/visual_smoke.js`) · `node --check` clean on all modified `js/*.js` + `sw.js` · Live headless Chrome walkthrough passed at `1280×720` & `844×390` (`0` console errors, `0` page exceptions).
+
+## UI, Settings & Mobile Layout Polish (`v35`)
+- **Settings (`css/style.css`, `index.html`):** Removed `.dev-toggle-row` padding/radius override so the `Developer & Test Mode` checkbox aligns identically with all other `.toggle-row` items; updated `Save Backup & Transfer (v2)` → `(v7)` to match schema v7.
+- **Mobile Start Page & Rotate Gate (`css/style.css`):** Tightened `.start-menu` sizing under `@media (max-height: 520px),(max-width: 900px)` so all 3 profiles, all 6 action buttons, and the privacy footer fit above the fold on `844×390`; hid `.start-hero-picker` under `@media (orientation: portrait)` behind `#rotateOverlay`.
+- **Coin Shop, HUD & Copy (`css/style.css`, `js/ui.js`, `sw.js`):** Enlarged mobile `.shop-preview-stage` (`184×92px`) and positioned `Test Swing!` at bottom-right to clear hero/Sparky; increased `.hero-profile-btn` touch target padding; updated GO toast wording to `"Tap anywhere or move to stop."`; bumped `sw.js` to `starlight-meadows-v35`.
 
 ## Fiercer Monster Sprite Upgrade (`v34`)
 - **15 Monster `.webp` Sprites Replaced (`assets/monster_*.webp`, `js/assets.js`, `sw.js`):**
@@ -53,5 +58,5 @@
 
 ## Known Issues & Remaining Unverified Items
 - **Restrictive NAT / UDP-blocked networks (environmental limit of zero-backend P2P):** Co-op uses direct WebRTC DataChannels with Google + Cloudflare STUN (zero backend / zero paid TURN relay). On networks/sandboxes/VPNs that block both local mDNS and UDP STUN hairpinning, WebRTC cannot form a direct P2P channel; guests now time out cleanly after `15s` with an honest network/firewall message instead of sticking at fake `"Joined Room"` `0/4`.
-- **Minor pre-existing visual polish (non-blocking):** On mobile `844×390` Coin Shop, `"Test Swing!"` slightly grazes top of hero hair/Sparky crown; at `1029px` width, `#missionPlaque` title trims `−≤10` behind ellipsis (still visible in top-left pill).
+- **Minor pre-existing visual polish (non-blocking):** At `1029px` width, `#missionPlaque` title trims `−≤10` behind ellipsis (still visible in top-left pill).
 - **Next:** Ready for Muse's independent 4-profile live re-test on GitHub Pages (`main`).
