@@ -19,6 +19,17 @@ window.StarlightCoop = (function () {
     'https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js',
     'https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js',
   ];
+  const ICE_SERVERS = [
+    { urls: 'stun:stun.l.google.com:19302' },
+    { urls: 'stun:stun1.l.google.com:19302' },
+    { urls: 'stun:stun2.l.google.com:19302' },
+    { urls: 'stun:stun3.l.google.com:19302' },
+    { urls: 'stun:stun4.l.google.com:19302' },
+    { urls: 'stun:stun.cloudflare.com:3478' },
+  ];
+  const DEFAULT_HERO_NAMES = new Set(['Star Knight', 'Silk Ranger', 'Astral Mystic', 'Sunstone Artificer', 'Jade Brawler']);
+  const DEFAULT_JOIN_RETRY_MS = 1200;
+  const DEFAULT_JOIN_TIMEOUT_MS = 15000;
   const ALLOWED_PACKET_TYPES = new Set([
     'join_req', 'join_ack', 'party_state', 'player_update', 'ready_toggle',
     'start_game', 'peer_left', 'party_ended', 'error', 'hero_state',
@@ -35,7 +46,32 @@ window.StarlightCoop = (function () {
   const str = (v, max, fb) => (typeof v === 'string' && v ? v.slice(0, max) : fb || '');
   const idStr = (v, max) => str(String(v == null ? '' : v), max || 48);
   const safe = (fn) => { try { fn(); } catch (_) {} };
-  const sendTo = (conn, pkt) => { if (conn && conn.open !== false && pkt) safe(() => conn.send(pkt)); };
+  const pendingQueues = new WeakMap();
+  const isConnOpen = (conn) => {
+    if (!conn) return false;
+    if (conn.open === false && conn.dataChannel && conn.dataChannel.readyState === 'open') {
+      safe(() => { conn._open = true; });
+    }
+    return conn.open !== false;
+  };
+  const flushConn = (conn) => {
+    if (!conn || !isConnOpen(conn)) return;
+    const q = pendingQueues.get(conn);
+    if (!q || !q.length) return;
+    pendingQueues.delete(conn);
+    q.forEach((p) => safe(() => conn.send(p)));
+  };
+  const sendTo = (conn, pkt) => {
+    if (!conn || !pkt) return;
+    if (isConnOpen(conn)) {
+      flushConn(conn);
+      safe(() => conn.send(pkt));
+    } else {
+      let q = pendingQueues.get(conn);
+      if (!q) { q = []; pendingQueues.set(conn, q); }
+      if (q.length < 16) q.push(pkt);
+    }
+  };
 
   function generateRoomCode(rngFn) {
     const rng = typeof rngFn === 'function' ? rngFn : Math.random;
@@ -151,8 +187,12 @@ window.StarlightCoop = (function () {
     }
     const card = w.StarlightCollection && w.StarlightCollection.getEquippedCardInfo ? w.StarlightCollection.getEquippedCardInfo() : null;
     const x = e || {};
+    const rawHeroName = typeof hero.name === 'string' ? hero.name.trim() : '';
+    const resolvedName = (!rawHeroName || (cls && DEFAULT_HERO_NAMES.has(rawHeroName) && rawHeroName !== cls.name))
+      ? ((cls && cls.name) || 'Star Knight')
+      : rawHeroName;
     return sPlayer({
-      id: x.id || 'local', isHost: !!x.isHost, name: hero.name || (cls && cls.name) || 'Star Knight', level: hero.level || 1,
+      id: x.id || 'local', isHost: !!x.isHost, name: resolvedName, level: hero.level || 1,
       heroClass: cid, heroSprite: (cls && cls.sprite) || 'hero_swordsman', avatar: prof.avatar || (cls && cls.icon) || '⚔️',
       ready: !!x.ready, cosmetics: (save.shop && save.shop.equipped) || {}, cosmeticsSummary: gear.slice(0, 3).join(' · ') || '🐉 Sparky · Starter Gear',
       luckyCard: card && card.monster ? { id: card.monster.id, name: card.monster.name, sprite: card.monster.sprite || '', shiny: !!card.shiny, isBoss: !!card.monster.isBoss } : null,
@@ -199,7 +239,12 @@ window.StarlightCoop = (function () {
 
   function createInstance(opts) {
     let customTransport = (opts && opts.transport) || null, peer = null, hostConn = null, localReady = false, lastComboAt = 0;
+    let lastStartPkt = null, joinRetryTimer = null, joinTimeoutTimer = null;
     const guestConns = new Map(), listeners = new Set();
+    const clearJoinTimers = () => {
+      if (joinRetryTimer) { clearTimeout(joinRetryTimer); joinRetryTimer = null; }
+      if (joinTimeoutTimer) { clearTimeout(joinTimeoutTimer); joinTimeoutTimer = null; }
+    };
     const M = typeof window !== 'undefined' ? window.StarlightMath : null;
     const st = {
       role: 'solo', status: 'idle', statusMessage: '', roomCode: null, localId: null, inGame: false,
@@ -210,14 +255,14 @@ window.StarlightCoop = (function () {
 
     const getState = () => ({
       role: st.role, status: st.status, statusMessage: st.statusMessage, roomCode: st.roomCode, localId: st.localId,
-      inGame: st.inGame, partyConfig: Object.assign({}, st.partyConfig), mathPref: Object.assign({}, st.mathPref),
+      inGame: st.inGame, localReady, partyConfig: Object.assign({}, st.partyConfig), mathPref: Object.assign({}, st.mathPref),
       players: st.players.map((p) => Object.assign({}, p, { mathPref: Object.assign({}, p.mathPref) })),
       remotePlayers: Object.assign({}, st.remotePlayers), playerCount: st.players.length, maxPlayers: MAX_PLAYERS, lastDisconnectReason: st.lastDisconnectReason,
     });
     const emit = (evt, pl) => { const snap = getState(); listeners.forEach((fn) => { try { fn(evt, snap, pl); } catch (e) { if (typeof console !== 'undefined' && console.error) console.error(e); } }); };
     const rebuildRemotes = () => { const n = {}; st.players.forEach((p) => { if (p.id !== st.localId) n[p.id] = st.remotePlayers[p.id] ? Object.assign({}, st.remotePlayers[p.id], p) : Object.assign({}, p); }); st.remotePlayers = n; };
-    const cleanup = () => { guestConns.forEach((c) => safe(() => c.close())); guestConns.clear(); if (hostConn) { safe(() => hostConn.close()); hostConn = null; } if (peer) { safe(() => peer.destroy()); peer = null; } };
-    const resetToSolo = (status, msg, reason) => { st.role = 'solo'; cleanup(); Object.assign(st, { role: 'solo', status: status || 'idle', statusMessage: msg || '', roomCode: null, localId: null, inGame: false, players: [], remotePlayers: {}, activeSeals: {}, recentHits: [], lastDisconnectReason: reason || null }); localReady = false; };
+    const cleanup = () => { clearJoinTimers(); guestConns.forEach((c) => safe(() => c.close())); guestConns.clear(); if (hostConn) { safe(() => hostConn.close()); hostConn = null; } if (peer) { safe(() => peer.destroy()); peer = null; } };
+    const resetToSolo = (status, msg, reason) => { st.role = 'solo'; lastStartPkt = null; cleanup(); Object.assign(st, { role: 'solo', status: status || 'idle', statusMessage: msg || '', roomCode: null, localId: null, inGame: false, players: [], remotePlayers: {}, activeSeals: {}, recentHits: [], lastDisconnectReason: reason || null }); localReady = false; };
     const fail = (status, reason, message) => { resetToSolo(status, message, reason); emit('error', { reason, message }); return { ok: false, error: message }; };
     const broadcast = (pkt, skip) => { const p = sanitizePacket(pkt); if (p) guestConns.forEach((c, pid) => { if (!skip || pid !== skip) sendTo(c, p); }); };
     const broadcastParty = () => {
@@ -269,7 +314,8 @@ window.StarlightCoop = (function () {
       if (!pkt) return;
       if (pkt.type === 'join_req') {
         const idx = st.players.findIndex((p) => p.id === pid);
-        if (idx === -1 && st.players.length >= MAX_PLAYERS) {
+        const isNewJoin = idx === -1;
+        if (isNewJoin && st.players.length >= MAX_PLAYERS) {
           sendTo(conn, sanitizePacket({ type: 'error', reason: 'room_full' }));
           setTimeout(() => safe(() => conn.close()), 50);
           return;
@@ -278,13 +324,16 @@ window.StarlightCoop = (function () {
         if (idx >= 0) st.players[idx] = joined; else st.players.push(joined);
         guestConns.set(pid, conn); rebuildRemotes();
         sendTo(conn, sanitizePacket({ type: 'join_ack', playerId: pid, roomCode: st.roomCode, partyConfig: st.partyConfig, players: st.players, inGame: st.inGame }));
-        broadcastParty(); emit('peer_joined', joined);
+        broadcastParty();
+        if (st.inGame && lastStartPkt) sendTo(conn, lastStartPkt);
+        if (isNewJoin) emit('peer_joined', joined);
         return;
       }
       if (!guestConns.has(pid)) return;
       if (pkt.type === 'player_update') { const i = st.players.findIndex((p) => p.id === pid); if (i >= 0) { st.players[i] = Object.assign({}, pkt.player, { id: pid, isHost: false }); broadcastParty(); } return; }
       if (pkt.type === 'ready_toggle') { const p = st.players.find((x) => x.id === pid); if (p) { p.ready = !!pkt.ready; broadcastParty(); } return; }
       if (pkt.type === 'monster_hit') return processHit(Object.assign({}, pkt, { playerId: pid }));
+      if (pkt.type === 'zone_unlock' && lastStartPkt) { lastStartPkt = Object.assign({}, lastStartPkt, { stageIndex: pkt.stageIndex, targetZoneId: null }); }
       const stamped = Object.assign({}, pkt, { playerId: pid });
       applyGamePkt(stamped); broadcast(stamped, pid);
     }
@@ -313,11 +362,12 @@ window.StarlightCoop = (function () {
       if (customTransport && typeof customTransport.createPeer === 'function') return customTransport.createPeer(peerId);
       if (typeof navigator !== 'undefined' && navigator.onLine === false) throw new Error('Offline — Co-op needs Wi-Fi or internet. Solo works offline!');
       const PeerCtor = await ensurePeerJsLoaded();
-      return peerId ? new PeerCtor(peerId, { debug: 0 }) : new PeerCtor(undefined, { debug: 0 });
+      const peerOpts = { debug: 0, config: { iceServers: ICE_SERVERS } };
+      return peerId ? new PeerCtor(peerId, peerOpts) : new PeerCtor(undefined, peerOpts);
     }
 
     async function hostRoom(hOpts) {
-      const o = hOpts || {}; cleanup();
+      const o = hOpts || {}; cleanup(); lastStartPkt = null;
       const norm = o.roomCode ? normalizeRoomCode(o.roomCode) : { ok: true, code: generateRoomCode() };
       if (!norm.ok) return fail('error', 'invalid_code', norm.error);
       const code = norm.code, peerId = PEER_PREFIX + code;
@@ -334,11 +384,17 @@ window.StarlightCoop = (function () {
           emit('hosted', { roomCode: code, peerId: st.localId }); emit('party_state');
           fin({ ok: true, roomCode: code, peerId: st.localId });
         });
+        peer.on('disconnected', () => {
+          if (st.role === 'host' && peer && !peer.destroyed && typeof peer.reconnect === 'function') {
+            setTimeout(() => { if (st.role === 'host' && peer && !peer.destroyed) safe(() => peer.reconnect()); }, 1000);
+          }
+        });
         peer.on('connection', (conn) => {
           if (!conn) return;
+          conn.on('open', () => flushConn(conn));
           conn.on('data', (d) => onGuestData(conn, d));
           conn.on('close', () => {
-            const pid = conn.peer; if (!guestConns.has(pid)) return;
+            const pid = conn.peer; if (guestConns.get(pid) !== conn) return;
             guestConns.delete(pid);
             const left = st.players.find((p) => p.id === pid);
             st.players = st.players.filter((p) => p.id !== pid); rebuildRemotes();
@@ -355,33 +411,63 @@ window.StarlightCoop = (function () {
       });
     }
 
-    async function joinRoom(rawInput) {
+    async function joinRoom(rawInput, jOpts) {
       const norm = normalizeRoomCode(rawInput);
       if (!norm.ok) return fail('error', 'invalid_code', norm.error);
       cleanup();
+      const o = jOpts || {};
+      const retryMs = Math.max(20, Number(o.retryMs) || DEFAULT_JOIN_RETRY_MS);
+      const timeoutMs = Math.max(60, Number(o.joinTimeoutMs) || DEFAULT_JOIN_TIMEOUT_MS);
       const code = norm.code;
-      Object.assign(st, { role: 'guest', roomCode: code, inGame: false, status: 'connecting', statusMessage: `Joining Room ${code}…`, lastDisconnectReason: null });
+      Object.assign(st, { role: 'guest', roomCode: code, inGame: false, players: [], remotePlayers: {}, status: 'connecting', statusMessage: `Connecting to Room ${code}…`, lastDisconnectReason: null });
       localReady = false; emit('status');
       try { peer = await resolvePeer(undefined); } catch (err) { return fail('offline', 'offline', (err && err.message) || 'Offline — could not join room.'); }
       return new Promise((resolve) => {
-        let done = false, acked = false; const fin = (r) => { if (!done) { done = true; resolve(r); } };
+        let done = false, acked = false;
+        const fin = (r) => { if (!done) { done = true; clearJoinTimers(); resolve(r); } };
         const unsub = subscribe((evt, _s, pl) => {
           if (evt === 'joined') { acked = true; unsub(); fin({ ok: true, roomCode: code }); }
           else if (evt === 'error') { unsub(); fin({ ok: false, error: (pl && pl.message) || 'Could not join room.' }); }
           else if (evt === 'left') { unsub(); fin({ ok: false, error: 'Left party.' }); }
         });
+        const sendJoinReq = () => {
+          if (acked || done || st.role !== 'guest' || !hostConn) return;
+          if (!isConnOpen(hostConn)) return;
+          sendTo(hostConn, sanitizePacket({ type: 'join_req', player: buildLocalPlayerSnapshot({ id: st.localId, isHost: false, ready: localReady, mathPref: st.mathPref }) }));
+        };
+        const scheduleRetry = () => {
+          if (acked || done || st.role !== 'guest') return;
+          joinRetryTimer = setTimeout(() => {
+            if (acked || done || st.role !== 'guest') return;
+            sendJoinReq();
+            scheduleRetry();
+          }, retryMs);
+        };
+        joinTimeoutTimer = setTimeout(() => {
+          if (!acked && !done && st.role === 'guest') {
+            fail('error', 'join_timeout', `Could not connect to Room ${code} — check Wi-Fi or firewall/WebRTC settings and try again!`);
+          }
+        }, timeoutMs);
         peer.on('open', (id) => {
+          if (done || st.role !== 'guest') return;
           st.localId = id || `guest_${Date.now()}`;
-          hostConn = peer.connect(PEER_PREFIX + code, { reliable: true });
+          hostConn = peer.connect(PEER_PREFIX + code, { reliable: true, serialization: 'json' });
           if (!hostConn) return fail('error', 'connect_failed', `Could not connect to Room ${code}.`);
-          hostConn.on('open', () => sendTo(hostConn, sanitizePacket({ type: 'join_req', player: buildLocalPlayerSnapshot({ id: st.localId, isHost: false, ready: localReady, mathPref: st.mathPref }) })));
+          hostConn.on('open', () => { flushConn(hostConn); sendJoinReq(); });
           hostConn.on('data', onHostData);
+          hostConn.on('iceStateChanged', (iceState) => {
+            if (st.role === 'guest' && !acked && iceState === 'failed') {
+              fail('error', 'ice_failed', `WebRTC connection to Room ${code} failed — check firewall or network and try again.`);
+            }
+          });
           hostConn.on('close', () => {
             if (st.role !== 'guest') return;
             if (!acked) fail('error', 'closed', `Could not stay connected to Room ${code}.`);
             else { resetToSolo('idle', HOST_ENDED_MSG, 'host_disconnected'); emit('host_disconnected', { reason: 'host_disconnected', message: HOST_ENDED_MSG }); }
           });
           hostConn.on('error', () => { if (st.role === 'guest') fail('error', 'conn_error', `Connection to Room ${code} dropped.`); });
+          if (isConnOpen(hostConn)) sendJoinReq();
+          scheduleRetry();
         });
         peer.on('error', (err) => {
           const type = (err && err.type) || 'network', msg = type === 'peer-unavailable' ? `Room ${code} not found — check the 4-letter code!` : 'Co-op network unreachable (offline or blocked).';
@@ -397,12 +483,14 @@ window.StarlightCoop = (function () {
       if (st.role !== 'host') return { ok: false, error: 'Only the Host can start the party adventure.' };
       const o = sOpts || {}, pkt = sanitizePacket({ type: 'start_game', biomeId: o.biomeId || st.partyConfig.biomeId, questMode: o.questMode || st.partyConfig.questMode, multiplier: o.multiplier != null ? o.multiplier : st.partyConfig.multiplier, seed: o.seed || Math.floor(Math.random() * 1e6) + 1, stageIndex: 0, targetZoneId: o.targetZoneId || null });
       st.partyConfig = sCfg(pkt, st.partyConfig); st.inGame = true; st.status = 'playing'; st.activeSeals = {}; st.recentHits = [];
+      lastStartPkt = pkt;
       broadcast(pkt); broadcastParty(); emit('start_game', pkt);
       return { ok: true, packet: pkt };
     }
 
     function refreshLocalProfile(extra) {
       if (st.role === 'solo') return;
+      if (st.role === 'guest' && st.status === 'connecting') return;
       const snap = buildLocalPlayerSnapshot(Object.assign({ id: st.localId, isHost: st.role === 'host', ready: st.role === 'host' ? true : localReady, mathPref: st.mathPref }, extra || {}));
       const idx = st.players.findIndex((p) => p.id === st.localId);
       if (idx >= 0) st.players[idx] = snap; else if (st.role === 'host') st.players.unshift(snap);
@@ -410,6 +498,7 @@ window.StarlightCoop = (function () {
     }
 
     function setReady(v) {
+      if (st.role === 'guest' && st.status === 'connecting') return false;
       localReady = !!v;
       if (st.role === 'guest' && hostConn) {
         const me = st.players.find((p) => p.id === st.localId); if (me) me.ready = localReady;
@@ -425,15 +514,20 @@ window.StarlightCoop = (function () {
       if (st.role === 'solo') return false;
       const pkt = sanitizePacket(Object.assign({}, rawPkt, { playerId: st.localId }));
       if (!pkt) return false;
-      if (st.role === 'host') { if (pkt.type === 'monster_hit') processHit(pkt); else broadcast(pkt); return true; }
-      if (hostConn && hostConn.open !== false) { sendTo(hostConn, pkt); return true; }
+      if (st.role === 'host') {
+        if (pkt.type === 'zone_unlock' && lastStartPkt) lastStartPkt = Object.assign({}, lastStartPkt, { stageIndex: pkt.stageIndex, targetZoneId: null });
+        else if (pkt.type === 'world_sync' && lastStartPkt) lastStartPkt = Object.assign({}, lastStartPkt, { stageIndex: pkt.stageIndex, targetZoneId: pkt.targetZoneId || null });
+        if (pkt.type === 'monster_hit') processHit(pkt); else broadcast(pkt);
+        return true;
+      }
+      if (hostConn && isConnOpen(hostConn)) { sendTo(hostConn, pkt); return true; }
       return false;
     }
 
     function subscribe(fn) { if (typeof fn !== 'function') return () => {}; listeners.add(fn); return () => listeners.delete(fn); }
 
     return {
-      MAX_PLAYERS, PEER_PREFIX, CODE_ALPHABET, PEERJS_URLS, ALLOWED_PACKET_TYPES, HOST_ENDED_MSG,
+      MAX_PLAYERS, PEER_PREFIX, CODE_ALPHABET, PEERJS_URLS, ICE_SERVERS, ALLOWED_PACKET_TYPES, HOST_ENDED_MSG,
       generateRoomCode, normalizeRoomCode, peerIdForCode, parseRoomCodeFromSearch, buildJoinLink,
       isPeerJsLoaded, ensurePeerJsLoaded, resetPeerJsLoaderForTest, sanitizePacket, sanitizeMathPref,
       formatModeLevel, formatMathBadge, buildLocalPlayerSnapshot, getCoopSealCount,

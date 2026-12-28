@@ -787,8 +787,11 @@ window.StarlightUI = (function () {
     if (coopPart) coopPart.updateCoopHud();
     if (els.hudProfileBtn && window.StarlightStorage) {
       const sv = window.StarlightStorage.getSave();
-      const av = (sv.profile && sv.profile.avatar) || '⚔️';
-      const nm = (sv.hero && sv.hero.name) || 'Star Knight';
+      const Ent = window.StarlightEntities;
+      const cls = Ent && Ent.getHeroClass ? Ent.getHeroClass((sv.profile && sv.profile.heroClass) || 'knight') : null;
+      const av = (sv.profile && sv.profile.avatar) || (cls && cls.icon) || '⚔️';
+      const rawNm = (sv.hero && sv.hero.name) || (cls && cls.name) || 'Star Knight';
+      const nm = cls && Ent && Array.isArray(Ent.HERO_CLASSES) && Ent.HERO_CLASSES.some((c) => c.name === rawNm) && rawNm !== cls.name ? cls.name : rawNm;
       const label = `${av} ${nm}`;
       if (els.hudProfileBtn.textContent !== label) els.hudProfileBtn.textContent = label;
     }

@@ -124,7 +124,12 @@
       const mode = rawMode === 'divide' ? '÷' : rawMode === 'add' ? '+Lv' : rawMode === 'sub' ? '−Lv' : '×';
       const stage = save.resume ? ` · Stage ${Math.min(5, (save.resume.stageIndex || 0) + 1)}/5` : '';
       const progress = Store.hasProgress ? Store.hasProgress(save) : !!active.hasProgress;
-      const name = escapeStartText((save.hero && save.hero.name) || active.name || 'Star Knight');
+      const Ent = window.StarlightEntities;
+      const curClassId = (save.profile && save.profile.heroClass) || 'knight';
+      const activeCls = Ent && Ent.getHeroClass ? Ent.getHeroClass(curClassId) : null;
+      const rawName = (save.hero && save.hero.name) || active.name || 'Star Knight';
+      const isDefaultOther = activeCls && Ent && Array.isArray(Ent.HERO_CLASSES) && Ent.HERO_CLASSES.some((c) => c.name === rawName) && rawName !== activeCls.name;
+      const name = escapeStartText(isDefaultOther ? activeCls.name : rawName);
       const avatar = escapeStartText((save.profile && save.profile.avatar) || active.avatar || '⚔️');
       if (els.startSummary) {
         els.startSummary.innerHTML = progress

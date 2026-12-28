@@ -125,7 +125,7 @@
       options.resume.multiplier === safeMultiplier && options.resume.questMode === targetMode
       ? options.resume : null;
     const coopOpts = isCoopSession
-      ? { coopSeed: options.coopSeed, partySize: window.StarlightCoop ? window.StarlightCoop.getPlayerCount() : 1 }
+      ? { coopSeed: options.coopSeed, coopStageIndex: options.coopStageIndex || 0, partySize: window.StarlightCoop ? window.StarlightCoop.getPlayerCount() : 1 }
       : null;
     gameState = Entities.createGameState(safeMultiplier, biome ? biome.id : 'windmill_meadow', targetMode, resume, coopOpts);
     if (isCoopSession && Entities.syncRemotePlayers) {
@@ -863,6 +863,7 @@
           questMode: (pkt && pkt.questMode) || 'multiply',
           coopSession: true,
           coopSeed: pkt && pkt.seed,
+          coopStageIndex: pkt && pkt.stageIndex ? pkt.stageIndex : 0,
           targetZoneId: pkt && pkt.targetZoneId,
         }),
       onDebugToggled: (val) => {

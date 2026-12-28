@@ -107,8 +107,16 @@
       const Coop = getCoop();
       if (!c.roster || !Coop) return;
       const maxP = Coop.MAX_PLAYERS || 4;
+      const Ent = window.StarlightEntities;
+      const isConnecting = (st.role === 'guest' && st.status === 'connecting') || (st.role === 'host' && st.status === 'loading');
       const list = st.players && st.players.length ? st.players : [Coop.buildLocalPlayerSnapshot({ id: 'local_preview', isHost: activeTab === 'host', ready: activeTab === 'host', mathPref: st.mathPref })];
-      if (c.countBadge) c.countBadge.textContent = st.role === 'solo' ? `Preview · 1/${maxP}` : `${st.players.length}/${maxP} Heroes`;
+      if (c.countBadge) {
+        c.countBadge.textContent = st.role === 'solo'
+          ? `Preview · 1/${maxP}`
+          : isConnecting
+          ? '⏳ Connecting…'
+          : `${st.players.length}/${maxP} Heroes`;
+      }
       const html = [];
       for (let i = 0; i < maxP; i++) {
         const p = list[i];
@@ -117,11 +125,14 @@
           continue;
         }
         const isMe = p.id === st.localId || p.id === 'local_preview';
+        const cls = Ent && Ent.getHeroClass ? Ent.getHeroClass(p.heroClass) : null;
+        const clsLabel = cls ? `${cls.icon || ''} ${cls.name}`.trim() : '';
         const lazy = p.heroSprite === 'hero_swordsman' ? '' : ' loading="lazy"';
         const badge = Coop.formatMathBadge(p.mathPref, st.partyConfig);
         const lucky = p.luckyCard ? `<span class="cp-lucky">${p.luckyCard.isBoss ? '👑' : '🃏'}${p.luckyCard.shiny ? '✨' : ''} ${esc(p.luckyCard.name)}</span>` : '';
         const tag = p.isHost ? '<span class="cp-tag is-host">👑 Host</span>' : isMe ? '<span class="cp-tag">You</span>' : '';
-        html.push(`<div class="cp-slot${isMe ? ' is-me' : ''}"><div class="cp-slot-top"><img class="cp-port" src="./assets/${esc(p.heroSprite || 'hero_swordsman')}.webp" alt=""${lazy} /><div class="cp-head"><div class="cp-row"><span class="cp-name">${esc(p.name)}</span>${tag}</div><div class="cp-meta">Lv ${p.level || 1} · <span class="cp-mbadge">${esc(badge)}</span></div></div><span class="cp-rdy ${p.ready ? 'is-ok' : 'is-wait'}">${p.ready ? '✅ Ready' : '⏳ Waiting'}</span></div><div class="cp-gear"><span>${esc(p.cosmeticsSummary || '🐉 Sparky')}</span>${lucky}</div></div>`);
+        const clsMeta = clsLabel && p.name !== (cls && cls.name) ? `${esc(clsLabel)} · ` : (cls && cls.icon ? `${esc(cls.icon)} ` : '');
+        html.push(`<div class="cp-slot${isMe ? ' is-me' : ''}"><div class="cp-slot-top"><img class="cp-port" src="./assets/${esc(p.heroSprite || 'hero_swordsman')}.webp" alt=""${lazy} /><div class="cp-head"><div class="cp-row"><span class="cp-name">${esc(p.name)}</span>${tag}</div><div class="cp-meta">${clsMeta}Lv ${p.level || 1} · <span class="cp-mbadge">${esc(badge)}</span></div></div><span class="cp-rdy ${p.ready ? 'is-ok' : 'is-wait'}">${p.ready ? '✅ Ready' : '⏳ Waiting'}</span></div><div class="cp-gear"><span>${esc(p.cosmeticsSummary || '🐉 Sparky')}</span>${lucky}</div></div>`);
       }
       c.roster.innerHTML = html.join('');
     }
@@ -130,6 +141,8 @@
       const Coop = getCoop();
       if (!Coop || !c.modal) return;
       const st = Coop.getState(), isHost = st.role === 'host', isGuest = st.role === 'guest', B = window.StarlightBiomes;
+      const isGuestConnecting = isGuest && st.status === 'connecting';
+      const isGuestJoined = isGuest && (st.status === 'lobby' || st.status === 'playing') && st.players.length > 0;
       const isErr = st.status === 'error' || st.status === 'offline';
 
       if (c.codeDisp) c.codeDisp.textContent = isHost && st.roomCode ? st.roomCode : '----';
@@ -148,24 +161,34 @@
         c.hostStatus.className = `cp-status${isErr ? ' is-err' : isHost ? ' is-ok' : ''}`;
       }
 
-      if (c.joinBtn) { c.joinBtn.classList.toggle('hidden', isGuest); c.joinBtn.disabled = st.status === 'connecting' || isHost; }
+      if (c.joinBtn) {
+        c.joinBtn.classList.toggle('hidden', isGuestJoined);
+        c.joinBtn.disabled = isGuestConnecting || isHost;
+        c.joinBtn.textContent = isGuestConnecting ? '⏳ Joining…' : '🤝 Join Room';
+      }
       if (c.joinInput) { c.joinInput.disabled = isGuest || isHost; if (isGuest && st.roomCode) c.joinInput.value = st.roomCode; }
       if (c.readyBtn) {
-        c.readyBtn.classList.toggle('hidden', !isGuest);
-        const me = st.players.find((p) => p.id === st.localId), rdy = !!(me && me.ready);
+        c.readyBtn.classList.toggle('hidden', !isGuestJoined);
+        const me = st.players.find((p) => p.id === st.localId), rdy = me ? !!me.ready : !!st.localReady;
         c.readyBtn.textContent = rdy ? '✅ Ready! (Tap to Pause)' : '🙋 Tap When Ready!';
         c.readyBtn.classList.toggle('btn-green', !rdy); c.readyBtn.classList.toggle('btn-orange', rdy);
+        c.readyBtn.setAttribute('aria-pressed', String(rdy));
       }
-      if (c.guestLeave) c.guestLeave.classList.toggle('hidden', !isGuest);
+      if (c.guestLeave) {
+        c.guestLeave.classList.toggle('hidden', !isGuest);
+        c.guestLeave.textContent = isGuestConnecting ? '✕ Cancel' : '🚪 Leave Party';
+      }
       if (c.joinStatus) {
         let msg = st.statusMessage || peerNote;
-        if (isGuest) {
+        if (isGuestJoined) {
           const b = B && B.getBiome ? B.getBiome(st.partyConfig.biomeId) : null;
           const adv = `${b ? `${b.icon} ${b.name}` : st.partyConfig.biomeId} · ${Coop.formatModeLevel(st.partyConfig.questMode, st.partyConfig.multiplier)}`;
           msg = st.inGame ? `🟢 Playing in Room ${st.roomCode} — ${adv}` : `🟢 Joined Room ${st.roomCode} (${adv}) — waiting for Host!`;
+        } else if (isGuestConnecting) {
+          msg = `⏳ ${st.statusMessage || `Connecting to Room ${st.roomCode}…`}`;
         } else if (!msg) msg = isHost ? `Hosting Room ${st.roomCode}. End Party first to join another room.` : 'Ask the Host for their 4-letter code (no I, O, 0, or 1).';
         c.joinStatus.textContent = msg;
-        c.joinStatus.className = `cp-status${isErr ? ' is-err' : isGuest ? ' is-ok' : ''}`;
+        c.joinStatus.className = `cp-status${isErr ? ' is-err' : isGuestJoined ? ' is-ok' : ''}`;
       }
 
       const custom = !!(st.mathPref && st.mathPref.mode === 'custom');
@@ -182,10 +205,11 @@
     function updateCoopHud() {
       const Coop = getCoop();
       if (!c.hudPill || !Coop) return;
-      const active = Coop.isInCoop();
+      const st = Coop.getState();
+      const active = Coop.isConnected() && st.playerCount > 0;
       c.hudPill.classList.toggle('hidden', !active);
       if (!active) return;
-      const st = Coop.getState(), lbl = `${Math.max(1, st.playerCount || 1)}/${Coop.MAX_PLAYERS}`;
+      const lbl = `${st.playerCount}/${Coop.MAX_PLAYERS}`;
       if (c.hudCount && c.hudCount.textContent !== lbl) c.hudCount.textContent = lbl;
       const title = `Co-op Room ${st.roomCode || '----'} (${lbl} Heroes) — tap for party & Leave`;
       if (c.hudPill.title !== title) { c.hudPill.title = title; c.hudPill.setAttribute('aria-label', title); }
@@ -259,7 +283,12 @@
         c.joinInput.addEventListener('keydown', (e) => { if (e.key === 'Enter' && c.joinBtn && !c.joinBtn.classList.contains('hidden')) c.joinBtn.click(); });
       }
       if (c.joinBtn) c.joinBtn.addEventListener('click', async () => { if (Audio && Audio.unlock) Audio.unlock(); const r = await Coop.joinRoom(c.joinInput ? c.joinInput.value : ''); if (Audio) { if (r && r.ok && Audio.hintChime) Audio.hintChime(); else if (!(r && r.ok) && Audio.wrongBonk) Audio.wrongBonk(); } renderModal(); });
-      if (c.readyBtn) c.readyBtn.addEventListener('click', () => { Coop.toggleReady(); if (Audio && Audio.hintChime) Audio.hintChime(); renderModal(); });
+      if (c.readyBtn) c.readyBtn.addEventListener('click', () => {
+        const nowReady = Coop.toggleReady();
+        if (Audio && Audio.hintChime) Audio.hintChime();
+        ctx.showToast(nowReady ? '✅ Ready! Waiting for Host to start!' : '⏳ Marked as Waiting.');
+        renderModal();
+      });
       if (c.guestLeave) c.guestLeave.addEventListener('click', () => { Coop.leaveParty(); ctx.showToast('👋 Left party — continuing solo with all your loot saved!'); renderModal(); });
 
       const syncCustom = () => { Coop.setMathPreference({ mode: 'custom', questMode: c.customMode ? c.customMode.value : 'multiply', level: c.customLvl ? Number(c.customLvl.value) || 1 : 1 }); renderModal(); };

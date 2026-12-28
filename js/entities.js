@@ -270,6 +270,20 @@ window.StarlightEntities = (function () {
       }
       const safe = World.findNearestWalkable ? World.findNearestWalkable(resume.heroX, resume.heroY) : null;
       if (safe) spawn = safe;
+    } else if (opts && opts.coopStageIndex > 0) {
+      const stIdx = Math.max(0, Math.min(4, Math.round(opts.coopStageIndex)));
+      mission.stageIndex = stIdx;
+      mission.phase = 'battle';
+      mission.zones.forEach((z) => {
+        if (z.stageIndex != null && z.stageIndex < stIdx) z.state = 'cleared';
+        else if (z.stageIndex === stIdx) { z.state = 'active'; mission.activeZoneId = z.id; }
+        else z.state = 'locked';
+      });
+      const rejoinZone = mission.zones.find((z) => z.stageIndex === stIdx);
+      if (rejoinZone) {
+        const safe = World.findNearestWalkable ? World.findNearestWalkable(rejoinZone.x, rejoinZone.y) : null;
+        if (safe) spawn = safe;
+      }
     }
 
     const state = {
@@ -517,8 +531,23 @@ window.StarlightEntities = (function () {
   function setHeroClass(classId, state) {
     const cls = getHeroClass(classId);
     const store = typeof window !== 'undefined' && window.StarlightStorage ? window.StarlightStorage : null;
+    const defaultNames = new Set((HERO_CLASSES || []).map((c) => c.name));
+    const defaultIcons = new Set((HERO_CLASSES || []).map((c) => c.icon).filter(Boolean));
     if (store) {
-      store.updateSection('profile', { heroClass: cls.id });
+      const curSave = store.getSave ? store.getSave() : null;
+      const curAvatar = curSave && curSave.profile ? curSave.profile.avatar : '';
+      const profilePatch = { heroClass: cls.id };
+      if (!curAvatar || defaultIcons.has(curAvatar)) profilePatch.avatar = cls.icon || '⚔️';
+      store.updateSection('profile', profilePatch);
+      const curName = (curSave && curSave.hero && typeof curSave.hero.name === 'string') ? curSave.hero.name.trim() : '';
+      if (!curName || defaultNames.has(curName)) {
+        if (store.updateHero) store.updateHero({ name: cls.name });
+        else store.updateSection('hero', { name: cls.name });
+        if (state && state.hero) state.hero.name = cls.name;
+      }
+    }
+    if (typeof window !== 'undefined' && window.StarlightCoop && window.StarlightCoop.refreshLocalProfile) {
+      window.StarlightCoop.refreshLocalProfile();
     }
     if (Assets && Assets.loadKeys) {
       const keysToLoad = [`${cls.sprite}_atk`];

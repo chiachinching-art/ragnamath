@@ -3130,7 +3130,7 @@ test('Milestone 3: Gentle Addition & Subtraction (+ / -) quests, non-negative su
   assert.ok(html.includes('id="sessionsModeTabs"') && html.includes('data-quest-tab="add"') && html.includes('data-quest-tab="sub"'),
     'Maps/Tables selector must include + and − mode tabs');
   assert.ok(html.includes('id="parentAddSubRow"'), 'Parent Report must include +/− progress display');
-  assert.ok(/starlight-meadows-v2\d+/.test(sw), 'sw.js CACHE_NAME must be bumped to v20+');
+  assert.ok(/starlight-meadows-v(2\d|[3-9]\d|\d{3,})/.test(sw), 'sw.js CACHE_NAME must be bumped to v20+');
 });
 
 // ---------------- Live-Playtest Bugfix & Polish Regression Suite (v23) ----------------
@@ -4661,6 +4661,194 @@ test('Milestone 3 — End-to-End 2-Player Live Co-op Integration (Host ×4 + Gue
   assert.strictEqual(sbGuest.StarlightCoop.getState().role, 'solo');
   assert.strictEqual(Object.keys(guestSt.remotePlayers).length, 0);
   assert.strictEqual(guestSt.hero.coins, savedGuestCoins, 'Guest keeps 100% of earned coins after Host disconnects');
+});
+
+test('Co-op Presence Hardening — Hero class names, PeerJS open/retry/timeout race, mid-game rejoin & lobby UI sync', async () => {
+  // 1. Hero class switching updates default hero name while preserving custom names & progress
+  const sbHero = createSandbox();
+  sbHero.URL = URL; sbHero.URLSearchParams = URLSearchParams; sbHero.setTimeout = setTimeout; sbHero.clearTimeout = clearTimeout;
+  sbHero.StarlightAssets = { get: () => null, getAnchor: () => ({ cx: 0.5, footY: 0.9 }), getWhiteFlash: () => null, loadKeys: () => Promise.resolve([]) };
+  loadScript(sbHero, 'js/storage.js');
+  loadScript(sbHero, 'js/biomes.js');
+  loadScript(sbHero, 'js/collection.js');
+  loadScript(sbHero, 'js/shop.js');
+  loadScript(sbHero, 'js/coop.js');
+  loadScript(sbHero, 'js/mathEngine.js');
+  loadScript(sbHero, 'js/world.js');
+  loadScript(sbHero, 'js/missions.js');
+  loadScript(sbHero, 'js/entities.js');
+
+  sbHero.StarlightStorage.updateHero({ coins: 42 });
+  assert.strictEqual(sbHero.StarlightStorage.getSave().hero.name, 'Star Knight');
+  sbHero.StarlightEntities.setHeroClass('silk_ranger');
+  assert.strictEqual(sbHero.StarlightStorage.getSave().hero.name, 'Silk Ranger', 'Picking Silk Ranger updates default hero name');
+  assert.strictEqual(sbHero.StarlightStorage.getSave().profile.avatar, '🎀', 'Picking Silk Ranger updates default class icon');
+  assert.strictEqual(sbHero.StarlightStorage.getSave().hero.coins, 42, 'Switching hero class preserves coins');
+  sbHero.StarlightEntities.setHeroClass('astral_mystic');
+  assert.strictEqual(sbHero.StarlightStorage.getSave().hero.name, 'Astral Mystic', 'Switching to Astral Mystic updates default hero name');
+  sbHero.StarlightEntities.setHeroClass('sunstone_artificer');
+  assert.strictEqual(sbHero.StarlightStorage.getSave().hero.name, 'Sunstone Artificer', 'Switching to Sunstone Artificer updates default hero name');
+  sbHero.StarlightEntities.setHeroClass('knight');
+  assert.strictEqual(sbHero.StarlightStorage.getSave().hero.name, 'Star Knight', 'Switching back to knight restores Star Knight');
+  // Custom child name must NEVER be overwritten when changing hero class
+  sbHero.StarlightStorage.updateHero({ name: 'Maya' });
+  sbHero.StarlightEntities.setHeroClass('silk_ranger');
+  assert.strictEqual(sbHero.StarlightStorage.getSave().hero.name, 'Maya', 'Custom hero name is preserved across class switches');
+  assert.strictEqual(sbHero.StarlightCoop.buildLocalPlayerSnapshot().name, 'Maya');
+  // Legacy save with mismatched default class name ('Star Knight' on silk_ranger) resolves to 'Silk Ranger' in Co-op snapshot
+  sbHero.StarlightStorage.updateHero({ name: 'Star Knight' });
+  assert.strictEqual(sbHero.StarlightCoop.buildLocalPlayerSnapshot().name, 'Silk Ranger', 'Legacy default Star Knight name on Silk Ranger resolves to Silk Ranger');
+
+  // 2. PeerJS DataConnection race: host conn.open starts false (PeerJS ondatachannel race) + json serialization + clean ICE servers
+  const sbNet = createSandbox();
+  sbNet.URL = URL; sbNet.URLSearchParams = URLSearchParams; sbNet.setTimeout = setTimeout; sbNet.clearTimeout = clearTimeout;
+  loadScript(sbNet, 'js/storage.js');
+  loadScript(sbNet, 'js/biomes.js');
+  loadScript(sbNet, 'js/collection.js');
+  loadScript(sbNet, 'js/shop.js');
+  loadScript(sbNet, 'js/mathEngine.js');
+  loadScript(sbNet, 'js/entitiesData.js');
+  loadScript(sbNet, 'js/coop.js');
+  const C = sbNet.StarlightCoop;
+  assert.ok(Array.isArray(C.ICE_SERVERS) && C.ICE_SERVERS.length >= 2, 'Co-op defines clean multi-STUN ICE_SERVERS');
+  assert.ok(!JSON.stringify(C.ICE_SERVERS).includes('turn.peerjs.com'), 'ICE_SERVERS must not include dead turn.peerjs.com hosts');
+
+  const peers = new Map();
+  let seq = 0, lastConnectOpts = null, dropFirstJoinReq = true;
+  const raceHub = {
+    createPeer(reqId) {
+      const id = reqId || `race_g_${++seq}`;
+      const ev = new Map();
+      const on = (k, fn) => { if (!ev.has(k)) ev.set(k, []); ev.get(k).push(fn); };
+      const emit = (k, ...a) => (ev.get(k) || []).forEach((fn) => fn(...a));
+      const conns = new Set();
+      const p = {
+        id, on, _emit: emit, _conns: conns,
+        connect(rid, opts) {
+          lastConnectOpts = opts;
+          const tgt = peers.get(rid);
+          const mk = (peerId, startOpen) => {
+            const m = new Map();
+            return {
+              peer: peerId, _open: startOpen,
+              get open() { return this._open; },
+              set open(v) { this._open = v; },
+              dataChannel: { readyState: 'open' },
+              on: (k, fn) => { if (!m.has(k)) m.set(k, []); m.get(k).push(fn); },
+              _e: (k, ...a) => (m.get(k) || []).forEach((fn) => fn(...a)),
+            };
+          };
+          const cA = mk(rid, true);
+          // Simulate PeerJS 1.5.4 ondatachannel race: host conn._open is FALSE even though dataChannel is open!
+          const cB = mk(id, false);
+          cA.send = (d) => {
+            if (!cA.open) return;
+            if (dropFirstJoinReq && d && d.type === 'join_req') { dropFirstJoinReq = false; return; }
+            cB._e('data', JSON.parse(JSON.stringify(d)));
+          };
+          cB.send = (d) => {
+            if (!cB.open) return; // PeerJS throws/drops if _open is still false!
+            cA._e('data', JSON.parse(JSON.stringify(d)));
+          };
+          cA.close = () => { cA._open = false; cB._open = false; cA._e('close'); cB._e('close'); };
+          cB.close = cA.close;
+          conns.add(cA); tgt._conns.add(cB);
+          tgt._emit('connection', cB);
+          setTimeout(() => cA._e('open'), 0);
+          return cA;
+        },
+        destroy() { peers.delete(id); Array.from(conns).forEach((c) => c.close()); conns.clear(); },
+      };
+      peers.set(id, p);
+      setTimeout(() => emit('open', id), 0);
+      return p;
+    },
+  };
+
+  const host = C.createInstance({ transport: raceHub });
+  const guest = C.createInstance({ transport: raceHub });
+  await host.hostRoom({ roomCode: 'R8M4' });
+  const jRes = await guest.joinRoom('R8M4', { retryMs: 30, joinTimeoutMs: 1000 });
+  assert.strictEqual(jRes.ok, true, 'Guest must recover from dropped first join_req AND host conn._open===false PeerJS race');
+  assert.strictEqual(lastConnectOpts && lastConnectOpts.serialization, 'json', 'PeerJS connect must use serialization: json');
+  assert.strictEqual(host.getPlayerCount(), 2, 'Host must list 2/4 players');
+  assert.strictEqual(guest.getPlayerCount(), 2, 'Guest must list 2/4 players');
+
+  // Mid-game disconnect & rejoin: rejoining guest immediately receives start_game so they are not stuck in lobby!
+  host.startPartyAdventure({ biomeId: 'windmill_meadow', questMode: 'multiply', multiplier: 1, seed: 54321 });
+  guest.leaveParty();
+  assert.strictEqual(host.getPlayerCount(), 1, 'Host drops to 1/4 when guest leaves');
+  let rejoinStartPkt = null;
+  const guestRejoin = C.createInstance({ transport: raceHub });
+  guestRejoin.subscribe((evt, _sn, pl) => { if (evt === 'start_game') rejoinStartPkt = pl; });
+  const rRes = await guestRejoin.joinRoom('R8M4', { retryMs: 30, joinTimeoutMs: 1000 });
+  assert.strictEqual(rRes.ok, true, 'Rejoining guest connects cleanly mid-game');
+  assert.ok(rejoinStartPkt && rejoinStartPkt.seed === 54321, 'Mid-game rejoining guest receives start_game packet to enter the active map');
+  host.leaveParty();
+
+  // 3. Stalled WebRTC connection times out cleanly instead of hanging forever in connecting state
+  const stallHub = {
+    createPeer(reqId) {
+      const id = reqId || `stall_${++seq}`;
+      const ev = new Map();
+      const on = (k, fn) => { if (!ev.has(k)) ev.set(k, []); ev.get(k).push(fn); };
+      const emit = (k, ...a) => (ev.get(k) || []).forEach((fn) => fn(...a));
+      setTimeout(() => emit('open', id), 0);
+      return {
+        id, on,
+        connect(rid) {
+          const m = new Map();
+          return { peer: rid, open: false, on: (k, fn) => { if (!m.has(k)) m.set(k, []); m.get(k).push(fn); }, send() {}, close() {} };
+        },
+        destroy() {},
+      };
+    },
+  };
+  const stalledGuest = C.createInstance({ transport: stallHub });
+  const stallPromise = stalledGuest.joinRoom('R8M4', { retryMs: 25, joinTimeoutMs: 120 });
+  assert.strictEqual(stalledGuest.getState().status, 'connecting', 'Stalled guest starts in connecting state');
+  assert.strictEqual(stalledGuest.isConnected(), false, 'Connecting guest is NOT reported as connected');
+  const stallRes = await stallPromise;
+  assert.strictEqual(stallRes.ok, false, 'Stalled guest join must time out cleanly instead of hanging forever');
+  assert.strictEqual(stalledGuest.getState().role, 'solo', 'Timed-out guest resets cleanly back to solo');
+
+  // 4. UI Lobby state consistency during connecting vs connected (no fake Joined!, no 0/4 vs 1/4 mismatch, Ready hidden until connected)
+  const makeEl = (id) => {
+    const cls = new Set();
+    const attrs = {};
+    return {
+      id, textContent: '', innerHTML: '', value: '', disabled: false, hidden: false, title: '', dataset: {}, options: [],
+      classList: {
+        add(k) { cls.add(k); }, remove(k) { cls.delete(k); },
+        toggle(k, force) { const on = force !== undefined ? !!force : !cls.has(k); if (on) cls.add(k); else cls.delete(k); return on; },
+        contains(k) { return cls.has(k); },
+      },
+      setAttribute(k, v) { attrs[k] = String(v); }, getAttribute(k) { return attrs[k]; },
+      removeAttribute(k) { delete attrs[k]; }, addEventListener() {}, focus() {},
+    };
+  };
+  const domMap = {};
+  ['coopModal','closeCoopBtn','coopTabHost','coopTabJoin','coopPanelHost','coopPanelJoin','coopRoomCodeDisplay',
+   'coopHostCreateBtn','coopCopyLinkBtn','coopCopyTip','coopHostLeaveBtn','coopHostStatus','coopHostBiomeSelect',
+   'coopHostModeSelect','coopHostLevelSelect','coopStartPartyBtn','coopJoinCodeInput','coopJoinRoomBtn',
+   'coopGuestReadyBtn','coopGuestLeaveBtn','coopJoinStatus','coopPartyRoster','coopRosterCountBadge',
+   'coopMathMatchBtn','coopMathCustomBtn','coopCustomMathControls','coopCustomModeSelect','coopCustomLevelSelect',
+   'startCoopBtn','sessionsCoopBtn','settingsCoopBtn','hudCoopPill','hudCoopCount'].forEach((id) => { domMap[id] = makeEl(id); });
+  domMap.hudCoopPill.classList.add('hidden');
+  sbNet.document = { getElementById: (id) => domMap[id] || null };
+  sbNet.StarlightAudio = { unlock() {}, hintChime() {}, wrongBonk() {}, levelUp() {} };
+  sbNet._StarlightUIParts = {};
+  loadScript(sbNet, 'js/uiCoop.js');
+  const uiCoop = sbNet._StarlightUIParts.createCoop({ els: {}, closeAllOverlays() {}, holdEncountersAfterModal() {}, showToast() {}, isStartPageOpen: () => false });
+  sbNet.StarlightCoop.setTransport(stallHub);
+  uiCoop.bindEvents({});
+  const slowJoin = sbNet.StarlightCoop.joinRoom('R8M4', { retryMs: 30, joinTimeoutMs: 150 });
+  uiCoop.renderCoopModal();
+  assert.ok(!domMap.coopJoinStatus.textContent.includes('Joined Room'), 'Connecting guest must NOT prematurely claim "Joined Room"');
+  assert.ok(!domMap.coopRosterCountBadge.textContent.startsWith('0/4'), 'Connecting guest roster header must NOT show "0/4 Heroes"');
+  assert.strictEqual(domMap.hudCoopPill.classList.contains('hidden'), true, 'HUD Co-op pill must stay hidden while connecting (no 1/4 vs 0/4 mismatch)');
+  assert.strictEqual(domMap.coopGuestReadyBtn.classList.contains('hidden'), true, 'Ready button must stay hidden until actually joined');
+  await slowJoin;
 });
 
 Promise.all(asyncQueue).then(() => {
