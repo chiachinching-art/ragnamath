@@ -131,3 +131,13 @@ See [`AGENTS.md`](AGENTS.md) for the full always-on game development & session h
 - **HP auto-walk:** GO shield — no contact/charge bump damage while auto-routing, explained in GO toast + throttled popup; manual bumps name the critter and HP lost.
 - PWA cache `starlight-meadows-v15`. Tests `41 passed, 0 failed`. Visual smoke not run here (no Chrome/Edge) — needs desktop 1280×720 + mobile landscape 844×390 playtest before merge.
 
+
+## Remaining Full-Run Bugs (local, not pushed — 28 Dec 2026)
+- Based on latest `main` `a205937`. No level-up stat choice (still deferred).
+- **Battle ✕ Pause:** button now labelled `✕ Pause` with aria-label; pointerdown/click stop propagation; encounter hold clears any GO auto-route (root cause of cancel chaining to next question) and holds for a 6s grace window / until hero walks away (`index.html`, `css/style.css`, `js/ui.js`, `js/entities.js`).
+- **FROST unlock:** `isSkillUnlocked` falls back to biomeId order and mastery-star biome unlock, so Arctic always unlocks FROST (`js/entities.js`).
+- **Tutorial replay:** replay sets `tutorialReplay`, shows Step 1 immediately, suppresses experienced-hero auto-advance past Steps 1–2; Step 4 highlight falls back to BOOK when HINT button is hidden (`js/ui.js`).
+- **Coin breakdown:** popups stack in lanes instead of overlapping; sword/pet coins say "coin to collect" vs instant fast/fever bonus (`js/entities.js`).
+- **GO shield / signpost / resume:** 4s shield grace after auto-route arrival; signpost unlock radius tightened to `0.9×` zone radius with "You solved it!" confirmation; resume zones restore by `stageIndex` with saved anchor identity (id/name/x/y/radius), fixing signpost renumbering after reload (`js/entities.js`, `js/missions.js`, `js/storage.js`).
+- **Shop/GO/labels:** shop tip names next gear and notes higher tiers are open; GO/STORY row forced visible when HUD ready; pet evolution label hides while cheer bubble shows (`js/ui.js`, `css/style.css`, `js/entities.js`).
+- PWA cache `starlight-meadows-v16`. Verification: `42 passed, 0 failed` (`node tests/verify_v2_logic.js`), `node --check` clean on modified JS/`sw.js`/tests, functional sandbox checks (FROST Arctic, hold clears route + grace, resume zone identity, GO grace HP), HTTP smoke 200. Visual smoke not run here (no Chrome/Edge) — needs desktop 1280×720 + mobile landscape 844×390 playtest before merge.
