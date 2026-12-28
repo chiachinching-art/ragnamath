@@ -479,10 +479,10 @@ test('Storage Versioning: default v2 schema, legacy migration, export/import, sa
   loadScript(sb1, 'js/storage.js');
   const S1 = sb1.StarlightStorage;
   assert.strictEqual(S1.STORAGE_KEY, 'starlight_save_v1');
-  assert.strictEqual(S1.SCHEMA_VERSION, 4);
+  assert.strictEqual(S1.SCHEMA_VERSION, 5);
 
   const def = S1.getSave();
-  assert.strictEqual(def.schemaVersion, 4);
+  assert.strictEqual(def.schemaVersion, 5);
   assert.deepStrictEqual(
     JSON.parse(JSON.stringify(def.hero)),
     { name: 'Star Knight', level: 1, xp: 0, xpNext: 100, coins: 0, starCards: 0 }
@@ -507,7 +507,7 @@ test('Storage Versioning: default v2 schema, legacy migration, export/import, sa
   loadScript(sb2, 'js/storage.js');
   const S2 = sb2.StarlightStorage;
   const migrated = S2.getSave();
-  assert.strictEqual(migrated.schemaVersion, 4);
+  assert.strictEqual(migrated.schemaVersion, 5);
   assert.strictEqual(migrated.math.mastery.x2.correct, 8);
   assert.strictEqual(migrated.math.mastery.x2.stars, 2);
   assert.strictEqual(migrated.math.sessions.activeSession, 3);
@@ -705,12 +705,12 @@ test('Storage Hardening: strict session keys, updateSection draft mutation, futu
 
   // 4. Future-version save in localStorage must never be overwritten by loadSave() or saveNow()
   const sbFuture = createSandbox();
-  const futureRaw = JSON.stringify({ schemaVersion: 5, hero: { coins: 999 } });
+  const futureRaw = JSON.stringify({ schemaVersion: 6, hero: { coins: 999 } });
   sbFuture.localStorage.setItem('starlight_save_v1', futureRaw);
   sbFuture.localStorage.setItem('starlight_session_progress_v2', JSON.stringify({ activeSession: 4 }));
   loadScript(sbFuture, 'js/storage.js');
   const SF = sbFuture.StarlightStorage;
-  assert.strictEqual(SF.getSave().schemaVersion, 4, 'In-memory fallback should be safe v4');
+  assert.strictEqual(SF.getSave().schemaVersion, 5, 'In-memory fallback should be safe v5');
   SF.updateHero({ coins: 5 });
   assert.strictEqual(SF.saveNow(), false, 'Write lock must prevent overwriting newer schemaVersion in localStorage');
   assert.strictEqual(
@@ -833,6 +833,7 @@ test('Monster Collection: Silhouette -> discovered card with mastered facts, shi
   // Defeat a Waddle Penguin via real combat flow -> discovers card + logs mastered fact!
   const st = E.createGameState(2, 'arctic_pairs');
   const peng = st.monsters[0];
+  peng.cardRoll = 0.1; // deterministic 30% card drop
   const prob = M.generateSessionProblem(2, 3);
   E.chargeMonsterEncounter(st, peng, prob, { speedCrit: false });
   for (let i = 0; i < 3; i++) {
@@ -842,7 +843,7 @@ test('Monster Collection: Silhouette -> discovered card with mastered facts, shi
   assert.strictEqual(peng.alive, false);
 
   const pProg = Col.getMonsterProgress('penguin');
-  assert.strictEqual(pProg.discovered, true, 'Defeated penguin must be discovered in Album');
+  assert.strictEqual(pProg.discovered, true, 'Penguin card drop must discover it in Album');
   assert.strictEqual(pProg.defeated, 1);
   assert.ok(pProg.masteredFacts.includes('2 × 3 = 6'), `Expected fact "2 × 3 = 6", got ${pProg.masteredFacts}`);
   assert.strictEqual(pProg.shiny, false);
@@ -1806,21 +1807,21 @@ test('Save v3 migration & Local Kid Profiles: v1/v2 saves migrate cleanly, profi
   loadScript(sb, 'js/storage.js');
   const S = sb.StarlightStorage;
   const save = S.getSave();
-  assert.strictEqual(save.schemaVersion, 4);
+  assert.strictEqual(save.schemaVersion, 5);
   assert.strictEqual(save.hero.coins, 77);
   assert.strictEqual(save.shop.equipped.sword, 'sword_frost');
   assert.strictEqual(save.shop.equipped.shield, 'default');
   assert.strictEqual(save.shop.equipped.boots, 'default');
   assert.strictEqual(save.shop.equipped.armour, 'default');
   assert.strictEqual(save.profile.tutorialDone, true, 'Returning players with progress skip beginner tutorial');
-  assert.strictEqual(JSON.parse(sb.localStorage.getItem('starlight_save_v1')).schemaVersion, 4, 'Migrated save persisted');
+  assert.strictEqual(JSON.parse(sb.localStorage.getItem('starlight_save_v1')).schemaVersion, 5, 'Migrated save persisted');
 
   // Switch to Player 2 -> fresh isolated save with beginner tutorial enabled!
   const sw2 = S.switchProfile(2);
   assert.strictEqual(sw2.ok, true);
   assert.strictEqual(S.getActiveProfileId(), 2);
   assert.strictEqual(S.getSave().hero.coins, 0, 'Slot 2 starts fresh');
-  assert.strictEqual(S.getSave().profile.tutorialDone, false, 'New player slot shows 3-step tutorial');
+  assert.strictEqual(S.getSave().profile.tutorialDone, false, 'New player slot shows guided tutorial');
   S.updateHero({ name: 'Mia', coins: 35 });
   S.updateSection('profile', { avatar: '🦄' });
 
@@ -1954,7 +1955,7 @@ test('Landscape-only, resume, safe spawn, chest reward, HIT explanation & path p
   st.hero.x = 0.44; st.hero.y = 0.72; st.hero.hp = 77;
   const resume = E.serializeResume(st);
   S.updateSection('resume', resume);
-  assert.strictEqual(S.getSave().schemaVersion, 4);
+  assert.strictEqual(S.getSave().schemaVersion, 5);
   assert.strictEqual(S.getSave().resume.stageIndex, 2);
   const restored = E.createGameState(2, 'arctic_pairs', 'multiply', S.getSave().resume);
   assert.strictEqual(restored.resumed, true);
@@ -2011,6 +2012,150 @@ test('Start page: title art, continue/new/how/parent/settings, profile picker & 
   assert.strictEqual(profiles[1].hasProgress, false, 'New Game resets selected profile');
   assert.strictEqual(profiles[0].coins, 123, 'New Game preserves other profile coins');
   assert.strictEqual(profiles[0].name, 'Eeson', 'New Game preserves other profile identity');
+});
+
+
+test('Guidance & rewards: tutorial, fast bonus, gear reminder, 30% cards/pity, session summary', () => {
+  const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+  const css = fs.readFileSync(path.join(root, 'css/style.css'), 'utf8');
+  const ui = fs.readFileSync(path.join(root, 'js/ui.js'), 'utf8');
+  const sw = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
+  ['tutorialCoachNextBtn','tutorialCoachDismissBtn','shopAffordableBadge','cardDropModal',
+   'cardDropAlbumBtn','cardDropDoneBtn','victorySummaryGrid','victoryGearGoal',
+   'victoryShopBtn','victoryAlbumBtn','victoryNextBtn'].forEach((id) => {
+    assert.ok(html.includes(`id="${id}"`), `Guidance/rewards missing #${id}`);
+  });
+  assert.ok(html.includes('Replay Guided Tour'), 'Tutorial must be replayable from profile');
+  assert.ok(html.includes('<strong>Minimap:</strong>') && html.includes('<strong>Hint &amp; Learn:</strong>'),
+    'How to Play must explain minimap and hint/learn');
+  assert.ok(ui.includes("target: 'minimapBtn'") && ui.includes("target: 'bookBtn'") &&
+    ui.includes("target: 'shopBtn'") && ui.includes("target: 'albumBtn'"),
+    'Tutorial must highlight minimap, learn, shop and album');
+  assert.ok(ui.includes('finishTutorial') && ui.includes('advanceTutorial'),
+    'Tutorial must support skip and next/finish');
+  assert.ok(css.includes('.tutorial-highlight') && css.includes('@keyframes cardDropFlip') &&
+    css.includes('.victory-summary-grid') && css.includes('.shop-affordable-badge'),
+    'Tutorial highlight, card flip, summary grid and gear badge CSS required');
+  assert.ok(sw.includes('starlight-meadows-v13'), 'PWA cache must bump for guidance/rewards');
+
+  // v4 -> v5 migration preserves cards unlocked under the old always-drop rule.
+  const sbMig = createSandbox();
+  sbMig.localStorage.setItem('starlight_save_v1', JSON.stringify({
+    schemaVersion: 4,
+    hero: { coins: 44 },
+    collection: { monsters: { acorn: { defeated: 2, masteredFacts: ['1 × 4 = 4'], shiny: false } }, stickers: [] },
+    profile: { avatar: '⚔️', tutorialDone: true, tutorialStep: 3 },
+    resume: null,
+  }));
+  loadScript(sbMig, 'js/storage.js');
+  const mig = sbMig.StarlightStorage.getSave();
+  assert.strictEqual(mig.schemaVersion, 5);
+  assert.strictEqual(mig.collection.monsters.acorn.cardOwned, true, 'Old card must not be taken away');
+  assert.strictEqual(mig.collection.monsters.acorn.copies, 1);
+  assert.strictEqual(mig.collection.cardPityMisses, 0);
+  assert.strictEqual(mig.profile.tutorialStep, 7);
+  assert.strictEqual(mig.profile.gearReminderItemId, null);
+
+  const sb = createSandbox();
+  sb.StarlightAssets = { get: () => null, getAnchor: () => ({ cx: 0.5, footY: 0.9 }), getWhiteFlash: () => null, loadKeys: () => Promise.resolve([]) };
+  sb.StarlightAudio = { swordSwing(){}, hitPop(){}, boing(){}, coin(){}, apple(){}, starCard(){}, skillOpen(){}, skillBlast(){}, critFanfare(){}, wrongBonk(){}, hintChime(){}, chestOpen(){}, bossWarning(){}, levelUp(){}, petAttack(){}, petChirp(){}, footstep(){} };
+  loadScript(sb, 'js/biomes.js'); loadScript(sb, 'js/storage.js'); loadScript(sb, 'js/collection.js');
+  loadScript(sb, 'js/shop.js'); loadScript(sb, 'js/mathEngine.js'); loadScript(sb, 'js/world.js');
+  loadScript(sb, 'js/missions.js'); loadScript(sb, 'js/entities.js');
+  const S = sb.StarlightStorage, Col = sb.StarlightCollection, Shop = sb.StarlightShop;
+  const E = sb.StarlightEntities, M = sb.StarlightMath;
+
+  // 30% drop: 0.29 drops, 0.31 misses; duplicate converts to coins + star.
+  assert.strictEqual(Col.CARD_DROP_RATE, 0.3);
+  const first = Col.recordDefeat('acorn', '1 × 4 = 4', { roll: 0.29 });
+  assert.strictEqual(first.cardDropped, true);
+  assert.strictEqual(first.isNewCard, true);
+  const miss = Col.recordDefeat('turnip', '1 × 5 = 5', { roll: 0.31 });
+  assert.strictEqual(miss.cardDropped, false);
+  assert.strictEqual(Col.getMonsterProgress('turnip').defeated, 1);
+  assert.strictEqual(Col.getMonsterProgress('turnip').cardOwned, false);
+  assert.strictEqual(Col.getSummary().cardPityMisses, 1);
+  const dup = Col.recordDefeat('acorn', '1 × 6 = 6', { roll: 0.1 });
+  assert.strictEqual(dup.isDuplicate, true);
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(dup.duplicateReward)), { coins: 5, starCards: 1 });
+  assert.strictEqual(Col.getMonsterProgress('acorn').copies, 2);
+  // Four misses arm pity; the fifth defeat drops even on a losing roll.
+  for (let i = 0; i < 4; i++) Col.recordDefeat('turnip', '', { roll: 0.99 });
+  assert.strictEqual(Col.getSummary().cardPityMisses, 4);
+  const pity = Col.recordDefeat('turnip', '', { roll: 0.99 });
+  assert.strictEqual(pity.cardDropped, true);
+  assert.strictEqual(pity.pityDrop, true);
+  assert.strictEqual(pity.isNewCard, true);
+  assert.strictEqual(Col.getSummary().cardPityMisses, 0);
+  // Bosses always drop.
+  const bossDrop = Col.recordDefeat('elder_tortoise', '', { roll: 0.99, isBoss: true });
+  assert.strictEqual(bossDrop.cardDropped, true);
+
+  // Next equipment goal + affordable state (badge/toast source of truth).
+  S.updateHero({ coins: 19 });
+  let nextGear = Shop.getNextEquipment();
+  assert.strictEqual(nextGear.item.id, 'sword_meadow');
+  assert.strictEqual(nextGear.affordable, false);
+  assert.strictEqual(nextGear.shortfall, 1);
+  assert.strictEqual(nextGear.progressPct, 95);
+  S.updateHero({ coins: 20 });
+  nextGear = Shop.getNextEquipment();
+  assert.strictEqual(nextGear.affordable, true);
+  S.updateSection('profile', { gearReminderItemId: nextGear.item.id });
+  assert.strictEqual(S.getSave().profile.gearReminderItemId, 'sword_meadow',
+    'Gear reminder toast is recorded once per item');
+  assert.strictEqual(Shop.buyItem('sword_meadow', 'sword').ok, true);
+  assert.strictEqual(Shop.getNextEquipment().item.id, 'shield_meadow');
+
+  // Faster correct = more bonus; hint caps bonus only; wrong = no bonus.
+  assert.strictEqual(E.calculateAnswerCoinBonus(2, {}), 5);
+  assert.strictEqual(E.calculateAnswerCoinBonus(6, {}), 4);
+  assert.strictEqual(E.calculateAnswerCoinBonus(12, {}), 3);
+  assert.strictEqual(E.calculateAnswerCoinBonus(25, {}), 2);
+  assert.strictEqual(E.calculateAnswerCoinBonus(2, { usedHint: true }), 1);
+  assert.strictEqual(E.calculateAnswerCoinBonus(2, { wrongAttempts: 1 }), 0);
+  assert.strictEqual(E.calculateAnswerCoinBonus(45, {}), 0);
+
+  // Session stats: charge/kill/card queue/duplicate/loot/resume round-trip.
+  S.updateHero({ coins: 0, starCards: 0 });
+  const st = E.createGameState(1, 'windmill_meadow');
+  const mob = st.monsters[0];
+  mob.cardRoll = 0.1;
+  const coinsBefore = st.hero.coins;
+  E.chargeMonsterEncounter(st, mob, M.generateSessionProblem(1, 4), {
+    coinBonus: 5, elapsedSeconds: 2, fast: true, speedCrit: true,
+  });
+  assert.strictEqual(st.hero.coins, coinsBefore + 5, 'Fast bonus paid immediately');
+  assert.strictEqual(st.sessionStats.correctAnswers, 1);
+  assert.strictEqual(st.sessionStats.fastAnswers, 1);
+  assert.strictEqual(st.sessionStats.speedBonusCoins, 5);
+  for (let i = 0; i < 5 && mob.alive; i++) {
+    st.hero.hitCooldown = 0;
+    E.performManualHit(st);
+  }
+  assert.strictEqual(mob.alive, false);
+  assert.strictEqual(st.sessionStats.monstersDefeated, 1);
+  assert.strictEqual(st.sessionStats.cardsCollected, 1);
+  assert.strictEqual(st.pendingCardDrops.length, 1, 'Card drop queued for flip reveal');
+  assert.strictEqual(st.pendingCardDrops[0].isDuplicate, true, 'Acorn already owned in this save');
+
+  st.loots.push(
+    { id: 9991, kind: 'coin', value: 7 },
+    { id: 9992, kind: 'star', value: 2 }
+  );
+  const collected = E.collectRemainingLoot(st);
+  assert.ok(collected.coins >= 7 && collected.starCards >= 2, 'Victory auto-collects remaining loot');
+  assert.ok(st.sessionStats.coinsEarned >= 5 + 5 + 7, 'Summary coins include bonus, duplicate and loot');
+  assert.ok(st.sessionStats.starCardsEarned >= 3, 'Summary stars include duplicate and loot');
+
+  st.mission.stageIndex = 1;
+  st.mission.phase = 'battle';
+  const resume = E.serializeResume(st);
+  S.updateSection('resume', resume);
+  const restored = E.createGameState(1, 'windmill_meadow', 'multiply', S.getSave().resume);
+  assert.strictEqual(restored.sessionStats.correctAnswers, 1, 'Resume preserves summary stats');
+  assert.strictEqual(restored.sessionStats.cardsCollected, 1);
+  assert.strictEqual(restored.sessionStats.monstersDefeated, 1);
 });
 
 

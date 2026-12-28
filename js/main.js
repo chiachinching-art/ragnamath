@@ -150,8 +150,8 @@
       onCancel: () => {
         monster.engageCooldown = 2.6;
       },
-      onSuccess: ({ speedCrit }) => {
-        Entities.chargeMonsterEncounter(gameState, monster, problem, { speedCrit });
+      onSuccess: (answerMeta) => {
+        Entities.chargeMonsterEncounter(gameState, monster, problem, answerMeta || {});
       },
     });
   }
@@ -194,8 +194,8 @@
       badgeKey: 'heal',
       subHintText: 'Solve to restore +40% HP and gain a golden shield!',
       onWrong: () => Missions.recordWrongMath(gameState.mission),
-      onSuccess: ({ speedCrit }) => {
-        Entities.executeHealSkill(gameState, { speedCrit });
+      onSuccess: (answerMeta) => {
+        Entities.executeHealSkill(gameState, answerMeta || {});
       },
     });
   }
@@ -208,8 +208,8 @@
       skillType: 'chest',
       badgeKey: 'chest',
       onWrong: () => Missions.recordWrongMath(gameState.mission),
-      onSuccess: ({ speedCrit }) => {
-        Entities.openIslandChest(gameState, speedCrit);
+      onSuccess: (answerMeta) => {
+        Entities.openIslandChest(gameState, answerMeta || {});
       },
     });
   }

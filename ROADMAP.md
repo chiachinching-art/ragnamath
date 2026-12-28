@@ -69,3 +69,12 @@ Gate: weak fact accuracy improves over 3 short sessions.
 - [x] 3-profile picker with map/session/level/stars/coins summary
 - [x] New Game reset requires Parent PIN or adult math check; other profiles preserved
 - [ ] Browser playtest desktop + mobile landscape before merge
+
+## Phase 9 — Guidance & rewards
+- [x] 7-step guided tutorial: minimap, hint, learn/book, shop, cards; skip/replay
+- [x] Graded fast-answer coin bonus; hint caps bonus only, no punishment
+- [x] Next-equipment affordable badge + one toast per item; shop next-gear highlight
+- [x] Monster card 30% drop, boss guarantee, 4-miss pity, duplicate reward, flip reveal
+- [x] Session summary: coins/cards/stars/monsters/correct/fast/next-gear progress, Shop/Album/Next
+- [x] Save v5 migration preserving old cards; PWA cache v13
+- [ ] Browser playtest desktop + mobile landscape before merge
