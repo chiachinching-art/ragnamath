@@ -410,7 +410,7 @@ window.StarlightWorld = (function () {
   }
 
   function getScale() {
-    return camera.mapW / 2048;
+    return Number.isFinite(camera.mapW) && camera.mapW > 0 ? camera.mapW / 2048 : 0.5;
   }
 
   function updateAmbient(simDt) {
@@ -547,8 +547,9 @@ window.StarlightWorld = (function () {
     }
 
     const rp = activeBiome.landmarks.islandReturnPad;
-    if (rp) {
+    if (rp && Number.isFinite(scale) && scale > 0) {
       const rpos = worldToScreen(rp.x, rp.y);
+      if (!Number.isFinite(rpos.x) || !Number.isFinite(rpos.y)) return;
       ctx.save();
       const grad = ctx.createRadialGradient(rpos.x, rpos.y, 2 * scale, rpos.x, rpos.y, 34 * scale);
       grad.addColorStop(0, `rgba(180, 250, 255, ${(0.75 + pulse * 0.25).toFixed(2)})`);

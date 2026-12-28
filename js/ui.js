@@ -2192,7 +2192,7 @@ window.StarlightUI = (function () {
         : '';
       els.shopLoadoutBar.innerHTML = `
         <span class="loadout-chip gear-power-chip">⭐ ${tierLabel}</span>
-        ${gear ? `<span class="loadout-chip">⚔️ +${gear.swordPower} · 🛡️ -${gear.damageReductionPct}% · 👟 +${gear.speedPct}% · ❤️ +${gear.maxHpBonus}</span>` : ''}
+        ${gear ? `<span class="loadout-chip">⚔️ +${gear.swordPower} · 🛡️ ${gear.damageReductionPct > 0 ? `-${gear.damageReductionPct}%` : '0%'} · 👟 +${gear.speedPct}% · ❤️ +${gear.maxHpBonus}</span>` : ''}
         <span class="loadout-chip">🐾 ${eqPet ? eqPet.name : 'Sparky'}${bondLabel ? ` · ${bondLabel}` : ''} · 🪄 ${st.consumables.fiftyFifty || 0} Wands</span>
         ${nextTip ? `<span class="loadout-chip gear-tip-chip">${nextTip}</span>` : ''}
       `;
@@ -2283,7 +2283,7 @@ window.StarlightUI = (function () {
         btnLabel = 'Equip ▶';
         btnCls = 'btn-orange';
       } else if (mapLocked) {
-        btnLabel = '🔒 Explore map first';
+        btnLabel = '🔒 Map locked';
         disabled = true;
       } else {
         disabled = !canAfford;
@@ -3032,7 +3032,7 @@ window.StarlightUI = (function () {
     const avatar = escapeStartText((save.profile && save.profile.avatar) || active.avatar || '⚔️');
     if (els.startSummary) {
       els.startSummary.innerHTML = progress
-        ? `${avatar} <strong>${name}</strong> · Lv ${active.level || 1}<br />${biome ? `${biome.icon} ${escapeStartText(biome.name)}` : '🌻 Windmill Meadow'} · ${mode}${multiplier}${stage}<br />★ ${active.totalStars || 0} map stars · 🪙 ${active.coins || 0} coins in wallet · ⭐ ${active.starCards || 0} Star Cards in wallet`
+        ? `${avatar} <strong>${name}</strong> · Lv ${active.level || 1}<br />${biome ? `${biome.icon} ${escapeStartText(biome.name)}` : '🌻 Windmill Meadow'} · ${mode}${multiplier}${stage}<br /><span style="white-space:nowrap">★ ${active.totalStars || 0} map stars</span> · <span style="white-space:nowrap">🪙 ${active.coins || 0} coins</span> · <span style="white-space:nowrap">⭐ ${active.starCards || 0} Star Cards</span>`
         : `${avatar} <strong>${name}</strong> is ready!<br />🌻 Windmill Meadow · ×1<br />A brand-new adventure is waiting.`;
     }
     if (els.startContinueBtn && !els.startContinueBtn.disabled) {

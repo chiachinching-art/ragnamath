@@ -30,6 +30,7 @@ These rules apply to **every session** working in this repository.
 
 ## 4. Verification, Responsive Layout & Git Safety
 - Run `node tests/verify_v2_logic.js` and `node --check` on every modified JS file before committing, and add regression assertions for new features or bug fixes.
-- Visually verify UI, HUD, shop, and canvas changes in a live browser at both **desktop (`1280×720`)** and **mobile landscape (`844×390`)** viewports to ensure unobstructed layouts and comfortable touch targets.
+- Run `node tests/visual_smoke.js` before committing any milestone or UI/HUD/shop/canvas/map change, and confirm `0 issue(s)` across both **desktop (`1280×720`)** and **mobile landscape (`844×390`)**. If a workspace lacks Chrome/Edge, explicitly note it as **unverified/blocked** in `HANDOFF.md` rather than silently skipping it.
+- Perform a **live browser walkthrough** of every newly added/changed feature **and** every UI, HUD, movement, collision, modal, or battle-flow bug fix (reproduce first when possible, then verify after the fix — not just existing smoke screens) at both desktop (`1280×720`) and mobile landscape (`844×390`) to confirm unobstructed layouts, working interactions, zero console errors, and comfortable touch targets.
 - **Clean diffs & line endings:** Preserve existing file line endings (respect `.gitattributes`) to avoid noisy full-file CRLF/LF rewrites.
 - Never force-push `main`.

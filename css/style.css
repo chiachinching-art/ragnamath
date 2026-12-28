@@ -1998,7 +1998,7 @@ body {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding-right: 40px;
+  padding-right: 48px;
   margin-bottom: 12px;
 }
 
@@ -3669,6 +3669,7 @@ body {
 }
 
 .profile-shell {
+  position: relative;
   width: min(620px, 94vw);
   max-height: 90vh;
   overflow-y: auto;
@@ -3727,7 +3728,7 @@ body {
 }
 .profile-slot-icon { font-size: 24px; }
 .profile-slot-name { font-size: 13px; font-weight: 900; text-align: center; }
-.profile-slot-meta { font-size: 11px; font-weight: 700; opacity: 0.82; }
+.profile-slot-meta { font-size: 10.5px; font-weight: 700; opacity: 0.82; text-align: center; white-space: nowrap; }
 .profile-slot-tag {
   margin-top: 2px;
   padding: 2px 8px;
@@ -3956,7 +3957,52 @@ body {
   padding: 7px 8px;
 }
 
+@media (max-width: 1120px) and (min-width: 921px) {
+  .hud-top-center {
+    width: min(340px, max(240px, calc(100vw - 680px)));
+  }
+  .hud-top-right {
+    gap: 4px;
+  }
+  .wood-action-btn {
+    padding: 4px 8px 4px 5px;
+    font-size: 11.5px;
+  }
+  .mission-session-title {
+    font-size: 11px;
+  }
+  .minimap-frame {
+    width: 176px;
+    height: 100px;
+  }
+}
+
 @media (max-height: 520px), (max-width: 920px) {
+  .shop-shell {
+    overflow-y: auto;
+    max-height: 94vh;
+    padding: 10px 12px;
+  }
+  .shop-shell .album-header {
+    margin-bottom: 4px;
+    padding-right: 40px;
+  }
+  .shop-shell .sessions-title {
+    font-size: 17px;
+  }
+  .shop-shell .sessions-subtitle {
+    display: none;
+  }
+  .shop-shell .album-filter-tabs {
+    margin-bottom: 4px;
+    gap: 5px;
+  }
+  .shop-shell .shop-grid {
+    overflow-y: visible;
+    flex: 1 0 auto;
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+    gap: 8px;
+  }
   .skills-cluster {
     right: 8px;
     bottom: 6px;
@@ -3985,12 +4031,20 @@ body {
     flex-direction: row;
     align-items: center;
     gap: 8px;
-    padding: 6px 8px;
+    padding: 4px 6px;
+    margin-bottom: 6px;
   }
   .shop-preview-stage {
-    flex: 0 0 176px;
-    width: 176px;
-    height: 86px;
+    flex: 0 0 156px;
+    width: 156px;
+    height: 74px;
+  }
+  .shop-swing-btn {
+    top: 4px;
+    right: 4px;
+    bottom: auto;
+    padding: 2px 7px !important;
+    font-size: 9.5px !important;
   }
 }
 
@@ -4968,6 +5022,7 @@ body {
   flex-direction: column;
   align-items: center;
   gap: 3px;
+  height: 100%;
   padding: 7px 5px;
   border-radius: 13px;
   border: 2.5px solid rgba(76, 43, 26, 0.35);
@@ -4977,6 +5032,9 @@ body {
   cursor: pointer;
   text-align: center;
   transition: transform 0.1s ease, border-color 0.12s ease;
+}
+.profile-class-card .profile-slot-tag {
+  margin-top: auto;
 }
 .profile-class-card:hover {
   transform: translateY(-2px);

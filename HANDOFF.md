@@ -215,3 +215,18 @@ Validated and fixed all 8 P1–P3 bugs reported from live testing `6091a23` (lan
   - `node tests/verify_v2_logic.js`: `48 passed, 0 failed` (covering `v6 → v7` 3-profile migration, Lucky Monster Card perks, RO emotes, Pet Bonding, Golden Wanted critter, Starfall Surprise, all 5 Hero Classes, WebP/PWA budget guard, Maps 3–5 toys, and 800+ randomized `+`/`−` non-negative generation/hint/Parent Report assertions).
   - `node tests/visual_smoke.js`: `30 screenshots captured, 0 issue(s)` at both Desktop (`1280×720`) and Mobile Landscape (`844×390`), plus live headless Chrome inspection of Silk Ranger in-world + crowned Sparky + popped-up RO emote bar + Hero Profile 5-class picker + Lucky Card badge + Addition selector (`0` overlaps).
 - **Next Steps:** Review branch `feat/charm-5heroes-plusminus` (3 clean milestone commits off `main`) and open a PR / merge to `main` when ready.
+
+## Live Browser QA Fixes & Policy Update (`feat/charm-5heroes-plusminus` — 28 Dec 2026)
+- **Rules (`AGENTS.md`):** Explicitly required `node tests/visual_smoke.js` (`0 issue(s)`) **and** a live browser walkthrough for every new feature **and** every UI/HUD/movement/collision/modal/battle-flow bug fix at desktop (`1280×720`) and mobile landscape (`844×390`). Chrome-less workspaces must be noted as unverified/blocked rather than silently skipped.
+- **Crash Fix (`js/world.js`):** Guarded `getScale()` against zero/non-finite `camera.mapW` and guarded `islandReturnPad` `ctx.createRadialGradient(...)` against non-finite coordinates/scale (fixes uncaught `TypeError` caught on reload in live browser QA).
+- **UI/Layout Fixes (`css/style.css`, `js/ui.js`, `sw.js`, `tests/verify_v2_logic.js`):**
+  - Added `position: relative` to `.profile-shell` (keeps `#closeProfileBtn` inside modal card), baseline-aligned all 5 Hero Class `ACTIVE` / `PICK FREE` pills, and kept local player slot meta on one line (`white-space: nowrap`).
+  - Enabled scrolling on mobile landscape `.shop-shell`, hid `.sessions-subtitle`, shrunk the preview stage so shop cards appear above the fold, and moved `.shop-swing-btn` to the top-right sky corner (clears hero feet and Sparky's face/body).
+  - Added `921–1120px` media rule so `#missionPlaque` clears `MAPS` with positive gaps on both sides at ~1029px.
+  - Widened `.sessions-header` right padding (`48px`), formatted Coin Shop defense stat as `0%` (instead of `-0%`), shortened locked button text to `🔒 Map locked`, and prevented awkward wrapping on Start Page summary tokens.
+  - Bumped `sw.js` `CACHE_NAME` to `starlight-meadows-v22` and updated the Milestone 3 cache regex check in `tests/verify_v2_logic.js`.
+- **Verification:** `node --check` clean; `node tests/verify_v2_logic.js` `48 passed, 0 failed`; `node tests/visual_smoke.js` `30 screenshots captured, 0 issue(s)`; live browser walkthrough on `http://127.0.0.1:4173` confirmed `0` console errors, `39/39` network OK, clean Start Page summary, Hero Profile, Coin Shop, World Maps, and no HUD overlap at `1029×720`.
+- **Minor Polish Left / Next Steps:**
+  - On mobile `844×390` Coin Shop, `"Test Swing!"` still slightly grazes the top of hero hair/Sparky crown inside the compact preview box (consider placing it outside the canvas).
+  - At `1029px`, `#missionPlaque` title trims `−≤10` behind ellipsis (still visible in the top-left pill `Meadow · −Lv1 ▾`).
+  - Ready to commit/merge the working tree changes on `feat/charm-5heroes-plusminus` when desired.

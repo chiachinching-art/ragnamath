@@ -3075,7 +3075,7 @@ test('Milestone 3: Gentle Addition & Subtraction (+ / -) quests, non-negative su
   assert.ok(html.includes('id="sessionsModeTabs"') && html.includes('data-quest-tab="add"') && html.includes('data-quest-tab="sub"'),
     'Maps/Tables selector must include + and − mode tabs');
   assert.ok(html.includes('id="parentAddSubRow"'), 'Parent Report must include +/− progress display');
-  assert.ok(sw.includes("starlight-meadows-v20"), 'sw.js CACHE_NAME must bump cleanly to starlight-meadows-v20');
+  assert.ok(/starlight-meadows-v2\d+/.test(sw), 'sw.js CACHE_NAME must be bumped to v20+');
 });
 
 console.log(`SUMMARY: ${passed} passed, ${failed} failed`);
