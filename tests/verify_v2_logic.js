@@ -52,6 +52,7 @@ const UI_MODULE_FILES = [
   'js/uiStart.js',
   'js/uiShop.js',
   'js/uiModals.js',
+  'js/uiCoop.js',
   'js/ui.js',
 ];
 
@@ -87,10 +88,20 @@ function loadScript(sandbox, relPath) {
 
 let passed = 0;
 let failed = 0;
+const asyncQueue = [];
 
 function test(name, fn) {
   try {
-    fn();
+    const res = fn();
+    if (res && typeof res.then === 'function') {
+      asyncQueue.push(
+        res.then(
+          () => { passed += 1; console.log(`  PASS: ${name}`); },
+          (err) => { failed += 1; console.error(`  FAIL: ${name}\n    ${err && err.message ? err.message : err}`); }
+        )
+      );
+      return;
+    }
     passed += 1;
     console.log(`  PASS: ${name}`);
   } catch (err) {
@@ -4004,5 +4015,262 @@ test('Milestone 1 — Epic Boss Overhaul: 10 Boss WebPs, scaled 3/3/4/4/5 rounds
   });
 });
 
-console.log(`SUMMARY: ${passed} passed, ${failed} failed`);
-if (failed > 0) process.exit(1);
+// ---------------- Milestone 2: Zero-Backend 4-Player Room-Code Co-op ----------------
+test('Milestone 2 — Co-op budget guards, load order, room codes, URL join links & PeerJS lazy-load fallback', async () => {
+  const htmlSrc = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+  const swSrc = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
+  const uiModalsSrc = fs.readFileSync(path.join(root, 'js/uiModals.js'), 'utf8');
+  const precacheBlock = swSrc.match(/const\s+CORE_PRECACHE\s*=\s*\[([\s\S]*?)\];/)[1];
+
+  // 1. Strict budget & isolation guards
+  const coopKb = fs.statSync(path.join(root, 'js/coop.js')).size / 1024;
+  const uiCoopKb = fs.statSync(path.join(root, 'js/uiCoop.js')).size / 1024;
+  assert.ok(coopKb + uiCoopKb < 60, `js/coop.js + js/uiCoop.js (${(coopKb + uiCoopKb).toFixed(1)} KB) must stay < 60 KB`);
+  assert.ok(!precacheBlock.includes('peerjs') && !precacheBlock.includes('unpkg.com') && !precacheBlock.includes('jsdelivr.net'), 'sw.js CORE_PRECACHE must NEVER precache external PeerJS CDN scripts');
+  assert.ok(/CACHE_NAME = 'starlight-meadows-v(2[89]|[3-9]\d)'/.test(swSrc), 'sw.js CACHE_NAME must be bumped to v28+');
+  assert.ok(!uiModalsSrc.includes('coopModal'), 'Co-op modal UI must live in js/uiCoop.js, not js/uiModals.js');
+  assert.ok(htmlSrc.indexOf('js/coop.js') > htmlSrc.indexOf('js/pwa.js') && htmlSrc.indexOf('js/coop.js') < htmlSrc.indexOf('js/mathEngine.js'), 'js/coop.js load order in index.html');
+  assert.ok(htmlSrc.indexOf('js/uiCoop.js') > htmlSrc.indexOf('js/uiModals.js') && htmlSrc.indexOf('js/uiCoop.js') < htmlSrc.indexOf('js/ui.js'), 'js/uiCoop.js load order in index.html');
+
+  // 2. HTML entry points & solo-clean HUD pill
+  ['id="startCoopBtn"', 'id="sessionsCoopBtn"', 'id="settingsCoopBtn"', 'id="coopModal"', 'id="coopTabHost"', 'id="coopTabJoin"', 'id="coopCopyLinkBtn"', 'id="coopMathMatchBtn"', 'id="coopMathCustomBtn"', 'id="coopPartyRoster"'].forEach((tok) => {
+    assert.ok(htmlSrc.includes(tok), `index.html missing ${tok}`);
+  });
+  assert.ok(/id="hudCoopPill"[^>]*class="[^"]*\bhidden\b/.test(htmlSrc), '#hudCoopPill must start hidden in solo play');
+
+  // 3. Room code generation (unambiguous 4-char excluding I/O/0/1), peer ID mapping & ?room=XXXX parsing
+  const sb = createSandbox();
+  sb.URL = URL;
+  sb.URLSearchParams = URLSearchParams;
+  sb.setTimeout = setTimeout;
+  sb.clearTimeout = clearTimeout;
+  loadScript(sb, 'js/coop.js');
+  const C = sb.StarlightCoop;
+
+  assert.strictEqual(C.isPeerJsLoaded(), false, 'PeerJS must NOT be loaded on module init');
+  assert.ok(!/[IO01]/.test(C.CODE_ALPHABET), 'CODE_ALPHABET must exclude I, O, 0, 1');
+  for (let i = 0; i < 100; i++) {
+    const code = C.generateRoomCode();
+    assert.strictEqual(code.length, 4);
+    assert.ok(!/[IO01]/.test(code), `Generated code ${code} must exclude I/O/0/1`);
+    assert.strictEqual(C.peerIdForCode(code), `ragnamath-slm-${code}`);
+  }
+  assert.deepStrictEqual(C.normalizeRoomCode(' k7m9 ').code, 'K7M9');
+  assert.strictEqual(C.normalizeRoomCode('https://example.com/ragnamath/?room=k7m9').code, 'K7M9');
+  assert.strictEqual(C.normalizeRoomCode('I234').ok, false, 'Ambiguous char I must be rejected');
+  assert.strictEqual(C.normalizeRoomCode('O234').ok, false, 'Ambiguous char O must be rejected');
+  assert.strictEqual(C.normalizeRoomCode('0234').ok, false, 'Ambiguous char 0 must be rejected');
+  assert.strictEqual(C.normalizeRoomCode('1234').ok, false, 'Ambiguous char 1 must be rejected');
+  assert.strictEqual(C.normalizeRoomCode('AB').ok, false, 'Short code must be rejected');
+  assert.strictEqual(C.parseRoomCodeFromSearch('?room=k7m9&test=1'), 'K7M9');
+  assert.strictEqual(C.parseRoomCodeFromSearch('?room=10IO'), null);
+  assert.strictEqual(C.buildJoinLink('k7m9', 'https://example.com/ragnamath/index.html#foo'), 'https://example.com/ragnamath/index.html?room=K7M9');
+
+  // 4. Lazy PeerJS loader: tries primary unpkg, falls back to jsdelivr on failure
+  const attemptedUrls = [];
+  sb.document = {
+    head: {
+      appendChild(sc) {
+        attemptedUrls.push(sc.src);
+        if (sc.src.includes('unpkg.com')) {
+          sc.onerror();
+        } else {
+          sb.Peer = function FakePeer() {};
+          sc.onload();
+        }
+      },
+    },
+    createElement() { return { parentNode: { removeChild() {} } }; },
+  };
+  const loadedPeer = await C.ensurePeerJsLoaded();
+  assert.strictEqual(typeof loadedPeer, 'function', 'Fallback CDN must resolve window.Peer');
+  assert.strictEqual(attemptedUrls.length, 2, 'Must try primary CDN then fallback CDN');
+  assert.ok(attemptedUrls[0].includes('unpkg.com/peerjs@1.5.4'), 'Primary CDN must be unpkg PeerJS 1.5.4');
+  assert.ok(attemptedUrls[1].includes('cdn.jsdelivr.net/npm/peerjs@1.5.4'), 'Fallback CDN must be jsdelivr PeerJS 1.5.4');
+});
+
+test('Milestone 2 — Co-op Host-Authoritative 4-player lifecycle, 4-player cap, per-player math, multi-seal sync & disconnect recovery (Mock Transport)', async () => {
+  const sb = createSandbox();
+  sb.URL = URL;
+  sb.URLSearchParams = URLSearchParams;
+  sb.setTimeout = setTimeout;
+  sb.clearTimeout = clearTimeout;
+  loadScript(sb, 'js/storage.js');
+  loadScript(sb, 'js/biomes.js');
+  loadScript(sb, 'js/collection.js');
+  loadScript(sb, 'js/shop.js');
+  loadScript(sb, 'js/mathEngine.js');
+  loadScript(sb, 'js/entitiesData.js');
+  loadScript(sb, 'js/coop.js');
+
+  sb.StarlightStorage.updateHero({ name: 'Luna', coins: 77, level: 4 });
+  sb.StarlightStorage.updateSection('profile', { heroClass: 'mystic', avatar: '🔮' });
+
+  // Deterministic in-memory Mock PeerJS Hub for offline Node testing
+  function createMockHub() {
+    const peers = new Map();
+    let seq = 0;
+    function makeEmitter() {
+      const map = new Map();
+      return {
+        on(ev, fn) { if (!map.has(ev)) map.set(ev, []); map.get(ev).push(fn); },
+        emit(ev, ...args) { (map.get(ev) || []).forEach((fn) => fn(...args)); },
+      };
+    }
+    return {
+      createPeer(requestedId) {
+        const id = requestedId || `mock_guest_${++seq}`;
+        const em = makeEmitter();
+        const conns = new Set();
+        const pObj = {
+          id,
+          on: em.on,
+          connect(remoteId) {
+            const target = peers.get(remoteId);
+            const cA = Object.assign(makeEmitter(), { peer: remoteId, open: true });
+            if (!target) {
+              setTimeout(() => em.emit('error', { type: 'peer-unavailable' }), 0);
+              return cA;
+            }
+            const cB = Object.assign(makeEmitter(), { peer: id, open: true });
+            cA.send = (d) => { if (cA.open && cB.open) cB.emit('data', JSON.parse(JSON.stringify(d))); };
+            cB.send = (d) => { if (cA.open && cB.open) cA.emit('data', JSON.parse(JSON.stringify(d))); };
+            cA.close = () => {
+              if (!cA.open) return;
+              cA.open = false; cB.open = false;
+              cA.emit('close'); cB.emit('close');
+            };
+            cB.close = cA.close;
+            conns.add(cA);
+            target._conns.add(cB);
+            target._em.emit('connection', cB);
+            setTimeout(() => cA.emit('open'), 0);
+            return cA;
+          },
+          destroy() {
+            peers.delete(id);
+            Array.from(conns).forEach((c) => c.close());
+            conns.clear();
+          },
+          _em: em,
+          _conns: conns,
+        };
+        peers.set(id, pObj);
+        setTimeout(() => em.emit('open', id), 0);
+        return pObj;
+      },
+    };
+  }
+
+  const hub = createMockHub();
+  const C = sb.StarlightCoop;
+  const host = C.createInstance({ transport: hub });
+  const g1 = C.createInstance({ transport: hub });
+  const g2 = C.createInstance({ transport: hub });
+  const g3 = C.createInstance({ transport: hub });
+  const g4 = C.createInstance({ transport: hub });
+
+  // 1. Host creates room K7M9
+  const hosted = await host.hostRoom({ roomCode: 'K7M9', partyConfig: { biomeId: 'crystal_cave', questMode: 'multiply', multiplier: 4 } });
+  assert.strictEqual(hosted.ok, true);
+  assert.strictEqual(hosted.roomCode, 'K7M9');
+  assert.strictEqual(hosted.peerId, 'ragnamath-slm-K7M9');
+  assert.strictEqual(host.getPlayerCount(), 1);
+  assert.strictEqual(host.getState().players[0].name, 'Luna');
+
+  // 2. 3 Guests join -> 4/4 full party
+  assert.strictEqual((await g1.joinRoom('K7M9')).ok, true);
+  assert.strictEqual((await g2.joinRoom('k7m9')).ok, true);
+  assert.strictEqual((await g3.joinRoom('?room=K7M9')).ok, true);
+  assert.strictEqual(host.getPlayerCount(), 4, 'Host must have 4 players (1 Host + 3 Guests)');
+  assert.strictEqual(g1.getPlayerCount(), 4, 'Guests must receive full 4-player roster');
+  assert.strictEqual(Object.keys(g1.getRemotePlayers()).length, 3, 'Each player sees 3 remote teammates');
+
+  // 3. 5th player rejected with room_full
+  const rej = await g4.joinRoom('K7M9');
+  assert.strictEqual(rej.ok, false, '5th player must be rejected');
+  assert.ok(rej.error.includes('4/4'), `Expected 4/4 full error, got: ${rej.error}`);
+  assert.strictEqual(g4.getState().role, 'solo', 'Rejected 5th player remains solo');
+  assert.strictEqual(host.getPlayerCount(), 4, 'Host roster stays capped at 4');
+
+  // 4. Ready toggle, Host adventure picker & Per-Player Math Override (+, −, ×, ÷)
+  g1.toggleReady();
+  assert.strictEqual(host.getState().players.find((p) => p.id === g1.getState().localId).ready, true, 'Guest Ready toggle syncs to Host');
+
+  host.setPartyConfig({ biomeId: 'crystal_cave', questMode: 'divide', multiplier: 6 });
+  assert.strictEqual(g2.getState().partyConfig.questMode, 'divide');
+  assert.strictEqual(g2.getState().partyConfig.multiplier, 6);
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(g1.getEffectiveMathConfig())), { questMode: 'divide', level: 6, isCustom: false }, 'Match Host tracks Host config');
+
+  g2.setMathPreference({ mode: 'custom', questMode: 'add', level: 3 });
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(g2.getEffectiveMathConfig())), { questMode: 'add', level: 3, isCustom: true });
+  const g2OnHost = host.getState().players.find((p) => p.id === g2.getState().localId);
+  assert.strictEqual(C.formatMathBadge(g2OnHost.mathPref, host.getState().partyConfig), 'Own: +Lv3', 'Per-player math override syncs badge to party roster');
+
+  g3.setMathPreference({ mode: 'custom', questMode: 'sub', level: 5 });
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(g3.getEffectiveMathConfig())), { questMode: 'sub', level: 5, isCustom: true });
+
+  // 5. Strict packet sanitization (zero free-text chat)
+  assert.strictEqual(C.sanitizePacket({ type: 'chat', text: 'hello world' }), null, 'Free-text chat packets must be rejected');
+  const cleanEmote = C.sanitizePacket({ type: 'emote', playerId: 'p1', emoji: '🎉', text: 'secret chat', message: 'nope' });
+  assert.strictEqual(cleanEmote.emoji, '🎉');
+  assert.strictEqual('text' in cleanEmote, false, 'Arbitrary text keys must be stripped');
+  assert.strictEqual('message' in cleanEmote, false, 'Arbitrary message keys must be stripped');
+
+  // 6. Start Party Adventure, state sync, thinking shield & multi-seal team break/combo
+  const startedEvents = [];
+  g1.subscribe((evt, _s, pl) => { if (evt === 'start_game') startedEvents.push(pl); });
+  const startRes = host.startPartyAdventure();
+  assert.strictEqual(startRes.ok, true);
+  assert.strictEqual(startedEvents.length, 1);
+  assert.strictEqual(startedEvents[0].biomeId, 'crystal_cave');
+  assert.strictEqual(g1.getState().inGame, true);
+
+  g1.sendHeroState({ x: 0.72, y: 0.34, facing: -1, vx: 0.05, vy: 0, hp: 100, maxHp: 120 });
+  assert.strictEqual(host.getRemotePlayers()[g1.getState().localId].x, 0.72);
+  assert.strictEqual(g2.getRemotePlayers()[g1.getState().localId].x, 0.72, 'Host relays hero_state to other Guests');
+
+  g2.sendThinking(true);
+  assert.strictEqual(host.getRemotePlayers()[g2.getState().localId].thinking, true, 'Thinking Shield flag syncs across party');
+
+  assert.strictEqual(C.getCoopSealCount('crystal_cave', 'crystal_golem', false, 4), 3, 'Maps 3-5 heavy critter has 3 seals in 4-player Co-op');
+  assert.strictEqual(C.getCoopSealCount('crystal_cave', 'crystal_golem', false, 1), 1, 'Solo heavy critter stays 1 seal');
+  assert.strictEqual(C.getCoopSealCount('windmill_meadow', 'acorn', false, 4), 1, 'Map 1 critter stays 1 seal');
+
+  const sealEvts = [];
+  const comboEvts = [];
+  g1.subscribe((evt, _s, pl) => {
+    if (evt === 'seal_break') sealEvts.push(pl);
+    if (evt === 'team_combo') comboEvts.push(pl);
+  });
+  g1.sendMonsterHit({ monsterUid: 'golem_1', monsterType: 'crystal_golem', totalSeals: 3 });
+  g2.sendMonsterHit({ monsterUid: 'golem_1', monsterType: 'crystal_golem', totalSeals: 3 });
+  host.sendMonsterHit({ monsterUid: 'golem_1', monsterType: 'crystal_golem', totalSeals: 3 });
+  assert.strictEqual(sealEvts.length, 3, 'All 3 seal breaks broadcast to party');
+  assert.strictEqual(sealEvts[2].defeated, true);
+  assert.strictEqual(sealEvts[2].teamBreak, true, '2+ teammates breaking final seal awards TEAM BREAK');
+  assert.strictEqual(sealEvts[2].bonusCoins, 5);
+  assert.ok(comboEvts.length >= 1 && comboEvts[0].bonusCoins === 5, '2+ teammates landing spells within 6s triggers TEAM COMBO +5');
+
+  // 7. Disconnect recovery: Guest leaves cleanly; Host leaves -> Guests continue solo with loot intact
+  const leftEvts = [];
+  host.subscribe((evt, _s, pl) => { if (evt === 'peer_left') leftEvts.push(pl); });
+  g3.leaveParty();
+  assert.strictEqual(host.getPlayerCount(), 3, 'Guest leaving removes them cleanly (3/4)');
+  assert.strictEqual(leftEvts.length, 1);
+
+  const hostDiscEvts = [];
+  g1.subscribe((evt, _s, pl) => { if (evt === 'host_disconnected') hostDiscEvts.push(pl); });
+  host.leaveParty();
+  assert.strictEqual(host.getState().role, 'solo');
+  assert.strictEqual(g1.getState().role, 'solo', 'Guest returns smoothly to solo when Host ends party');
+  assert.strictEqual(Object.keys(g1.getRemotePlayers()).length, 0);
+  assert.strictEqual(hostDiscEvts.length, 1);
+  assert.strictEqual(hostDiscEvts[0].message, C.HOST_ENDED_MSG);
+  assert.strictEqual(sb.StarlightStorage.getSave().hero.coins, 77, 'Local coins/loot remain 100% preserved after Co-op ends');
+});
+
+Promise.all(asyncQueue).then(() => {
+  console.log(`SUMMARY: ${passed} passed, ${failed} failed`);
+  if (failed > 0) process.exit(1);
+});

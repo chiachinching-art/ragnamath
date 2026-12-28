@@ -92,6 +92,9 @@
           if (Store && Store.updateSection) {
             Store.updateSection('profile', { heroClass: cls.id, avatar: cls.icon || '⚔️' });
           }
+          if (window.StarlightCoop && window.StarlightCoop.refreshLocalProfile) {
+            window.StarlightCoop.refreshLocalProfile();
+          }
           Audio.hintChime();
           syncHeroPortraitArt({ flashAtk: true });
           renderStartPage({ skipHeroArtSync: true });
@@ -202,6 +205,9 @@
       if (Store.getActiveProfileId && Store.getActiveProfileId() === profileId) return;
       closeStartPanels();
       Store.switchProfile(profileId);
+      if (window.StarlightCoop && window.StarlightCoop.refreshLocalProfile) {
+        window.StarlightCoop.refreshLocalProfile();
+      }
       Audio.hintChime();
       renderStartPage();
       waitForStartSessionReady();

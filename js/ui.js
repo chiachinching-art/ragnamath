@@ -445,11 +445,14 @@ window.StarlightUI = (function () {
     openParentModal: () => modalsPart.openParentModal(),
     openSettings: (dbg) => modalsPart.openSettings(dbg),
     closeProfileModal: () => modalsPart.closeProfileModal(),
+    openCoopModal: (opts) => coopPart && coopPart.openCoopModal(opts),
+    closeCoopModal: () => coopPart && coopPart.closeCoopModal(),
   };
 
   const startPart = parts.createStart(uiCtx);
   const shopPart = parts.createShop(uiCtx);
   const modalsPart = parts.createModals(uiCtx);
+  const coopPart = parts.createCoop ? parts.createCoop(uiCtx) : null;
 
   const {
     TUTORIAL_STEPS,
@@ -737,7 +740,8 @@ window.StarlightUI = (function () {
       (els.parentModal && !els.parentModal.classList.contains('hidden')) ||
       (els.profileModal && !els.profileModal.classList.contains('hidden')) ||
       (els.devModal && !els.devModal.classList.contains('hidden')) ||
-      (els.bigMapModal && !els.bigMapModal.classList.contains('hidden'))
+      (els.bigMapModal && !els.bigMapModal.classList.contains('hidden')) ||
+      (els.coopModal && !els.coopModal.classList.contains('hidden'))
     );
   }
 
@@ -767,6 +771,7 @@ window.StarlightUI = (function () {
     closeBigMapModal();
     closeDevModal();
     closeSettings();
+    if (coopPart) coopPart.closeCoopModal();
   }
 
   /* ---------- HUD & Numbered Circular Minimap ---------- */
@@ -779,6 +784,7 @@ window.StarlightUI = (function () {
 
     els.hudLevelBadge.textContent = `Lv ${h.level}`;
     syncHeroPortraitArt();
+    if (coopPart) coopPart.updateCoopHud();
     if (els.hudProfileBtn && window.StarlightStorage) {
       const sv = window.StarlightStorage.getSave();
       const av = (sv.profile && sv.profile.avatar) || '⚔️';
@@ -1413,10 +1419,11 @@ window.StarlightUI = (function () {
     devModeEnabled = loadDevModeFlag();
     saveDevModeFlag(devModeEnabled);
 
-    // Delegate modal/start/shop event binding to split parts
+    // Delegate modal/start/shop/coop event binding to split parts
     startPart.bindEvents();
     shopPart.bindEvents();
     modalsPart.bindEvents(callbacks);
+    if (coopPart) coopPart.bindEvents(callbacks);
 
     // Audio & BGM controls
     els.muteBtn.textContent = Audio.isMuted() ? '🔇' : '🔊';
@@ -1646,6 +1653,10 @@ window.StarlightUI = (function () {
     closeSpellbook,
     openSettings,
     closeSettings,
+    openCoopModal: (opts) => coopPart && coopPart.openCoopModal(opts),
+    closeCoopModal: () => coopPart && coopPart.closeCoopModal(),
+    updateCoopHud: () => coopPart && coopPart.updateCoopHud(),
+    checkJoinLinkOnBoot: () => (coopPart && coopPart.checkJoinLinkOnBoot ? coopPart.checkJoinLinkOnBoot() : false),
     closeAllOverlays,
     isMathActive,
     isModalOpen,

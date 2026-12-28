@@ -59,12 +59,13 @@
       Entities.syncHeroToStorage(gameState);
     }
 
+    const isCoopSession = !!options.coopSession;
     const requestedBiomeId =
       options.biomeId ||
       (MathEngine.getActiveBiome ? MathEngine.getActiveBiome() : 'windmill_meadow');
     const requestedBiome = Biomes ? Biomes.getBiome(requestedBiomeId) : null;
     const biome =
-      requestedBiome && MathEngine.isBiomeUnlocked && !MathEngine.isBiomeUnlocked(requestedBiome)
+      !isCoopSession && requestedBiome && MathEngine.isBiomeUnlocked && !MathEngine.isBiomeUnlocked(requestedBiome)
         ? Biomes.getBiome('windmill_meadow')
         : requestedBiome;
     const targetMode =
@@ -82,7 +83,9 @@
       biome &&
       biome.recommendedMultiplier === desiredMult &&
       (!MathEngine.isBiomeUnlocked || MathEngine.isBiomeUnlocked(biome));
-    const isUnlocked = isAddSub && MathEngine.isAddSubLevelUnlocked
+    const isUnlocked = isCoopSession
+      ? true
+      : isAddSub && MathEngine.isAddSubLevelUnlocked
       ? MathEngine.isAddSubLevelUnlocked(targetMode, desiredMult)
       : isBiomeSyncedTable || MathEngine.isSessionUnlocked(desiredMult);
     const safeMultiplier = isUnlocked
@@ -91,12 +94,14 @@
       ? biome.recommendedMultiplier
       : MathEngine.getActiveSession();
 
-    MathEngine.setActiveSession(safeMultiplier);
-    if (MathEngine.setActiveBiome && biome) {
-      MathEngine.setActiveBiome(biome.id);
-    }
-    if (MathEngine.setQuestMode) {
-      MathEngine.setQuestMode(targetMode);
+    if (!isCoopSession) {
+      MathEngine.setActiveSession(safeMultiplier);
+      if (MathEngine.setActiveBiome && biome) {
+        MathEngine.setActiveBiome(biome.id);
+      }
+      if (MathEngine.setQuestMode) {
+        MathEngine.setQuestMode(targetMode);
+      }
     }
 
     if (biome && Assets.ensureBiomeLoaded) {
@@ -163,8 +168,12 @@
     Audio.unlock();
     if (Audio.battleStart) Audio.battleStart();
     else Audio.skillOpen();
-    const mult = gameState.mission.multiplier;
-    const qMode = gameState.mission.questMode || 'multiply';
+    const coopMath =
+      window.StarlightCoop && window.StarlightCoop.getEffectiveMathConfig
+        ? window.StarlightCoop.getEffectiveMathConfig()
+        : null;
+    const mult = coopMath ? coopMath.level : gameState.mission.multiplier;
+    const qMode = coopMath ? coopMath.questMode : (gameState.mission.questMode || 'multiply');
     const isDivide = qMode === 'divide';
     const isAddSub = qMode === 'add' || qMode === 'sub';
     const isGoldenWanted = !isAddSub && !!(monster.isGoldenWanted && monster.wantedFact && MathEngine.generateFactProblem);
@@ -505,7 +514,10 @@
         if (key === 'escape') UI.closeAllOverlays();
         return;
       }
-      if (UI.isStartPageOpen && UI.isStartPageOpen()) return;
+      if (UI.isStartPageOpen && UI.isStartPageOpen()) {
+        if (key === 'escape') UI.closeAllOverlays();
+        return;
+      }
       Audio.unlock();
 
       if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].includes(key)) {
@@ -799,6 +811,12 @@
           biomeId: biomeId || undefined,
           questMode: questMode || 'multiply',
         }),
+      onCoopStartAdventure: (pkt) =>
+        startSession(pkt && pkt.multiplier != null ? pkt.multiplier : 1, {
+          biomeId: (pkt && pkt.biomeId) || 'windmill_meadow',
+          questMode: (pkt && pkt.questMode) || 'multiply',
+          coopSession: true,
+        }),
       onDebugToggled: (val) => {
         debugMode = !!val;
       },
@@ -867,6 +885,7 @@
       parent: window.StarlightParent,
       certificate: window.StarlightCertificate,
       pwa: window.StarlightPWA,
+      coop: window.StarlightCoop,
       storage: Storage,
       world: World,
       missions: Missions,
@@ -874,6 +893,10 @@
       math: MathEngine,
       ui: UI,
     };
+
+    if (UI.checkJoinLinkOnBoot) {
+      UI.checkJoinLinkOnBoot();
+    }
 
     requestAnimationFrame(loop);
   }

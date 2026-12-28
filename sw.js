@@ -5,7 +5,7 @@
    ============================================================================ */
 'use strict';
 
-const CACHE_NAME = 'starlight-meadows-v27';
+const CACHE_NAME = 'starlight-meadows-v28';
 
 const CORE_PRECACHE = [
   './',
@@ -24,6 +24,7 @@ const CORE_PRECACHE = [
   './js/parentReport.js',
   './js/certificate.js',
   './js/pwa.js',
+  './js/coop.js',
   './js/mathEngine.js',
   './js/world.js',
   './js/missions.js',
@@ -35,6 +36,7 @@ const CORE_PRECACHE = [
   './js/uiStart.js',
   './js/uiShop.js',
   './js/uiModals.js',
+  './js/uiCoop.js',
   './js/ui.js',
   './js/main.js',
   './assets/icon-192.png',

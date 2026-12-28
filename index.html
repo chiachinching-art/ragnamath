@@ -67,7 +67,10 @@
         <div id="startProfileGrid" class="start-profile-grid" role="group" aria-label="Choose player profile"></div>
 
         <div class="start-actions">
-          <button id="startContinueBtn" class="glossy-btn btn-green start-continue" type="button">▶ Continue Adventure</button>
+          <div class="start-primary-row">
+            <button id="startContinueBtn" class="glossy-btn btn-green start-continue" type="button">▶ Continue Adventure</button>
+            <button id="startCoopBtn" class="glossy-btn btn-purple start-coop-btn" type="button" title="Play with up to 4 friends using a Room Code">👥 Co-op</button>
+          </div>
           <button id="startNewGameBtn" class="glossy-btn btn-orange" type="button">🌱 New Game</button>
           <button id="startHowBtn" class="glossy-btn btn-blue" type="button">🦉 Picture Guide</button>
           <button id="startParentBtn" class="glossy-btn btn-blue" type="button">👨‍👩‍👧 Parent</button>
@@ -248,6 +251,10 @@
           <button id="muteBtn" class="wood-icon-btn" type="button" title="Toggle All Sound">🔊</button>
           <button id="fullscreenBtn" class="wood-icon-btn" type="button" title="Toggle Fullscreen">⛶</button>
         </div>
+        <button id="hudCoopPill" class="wood-action-btn coop-hud-pill hidden" type="button" title="Co-op Party Status &amp; Room Code">
+          <span>👥</span>
+          <span id="hudCoopCount">1/4</span>
+        </button>
         <button id="minimapBtn" class="minimap-frame" type="button" title="Tap to Expand World Map (M)">
           <canvas id="minimapCanvas" width="448" height="252"></canvas>
           <span id="minimapLabel" class="minimap-label">🗺️ Meadow · 🔍</span>
@@ -481,10 +488,13 @@
             <h2 class="sessions-title">🗺️ World Maps &amp; Math Tables</h2>
             <p class="sessions-subtitle">Step 1: Pick a World Map (1–5) · Step 2: Pick a Math Quest (×, ÷, + or −)!</p>
           </div>
-          <label class="unlock-all-pill">
-            <input type="checkbox" id="unlockAllToggle" />
-            <span>🔓 Unlock All</span>
-          </label>
+          <div class="sessions-header-actions">
+            <button id="sessionsCoopBtn" class="glossy-btn btn-purple btn-small" type="button">👥 Co-op</button>
+            <label class="unlock-all-pill">
+              <input type="checkbox" id="unlockAllToggle" />
+              <span>🔓 Unlock All</span>
+            </label>
+          </div>
         </div>
         <div id="biomeSelectorRow" class="biome-selector-row" aria-label="Choose World Biome"></div>
         <div id="sessionsModeTabs" class="sessions-mode-tabs" role="tablist" aria-label="Choose Math Mode">
@@ -880,6 +890,7 @@
 
         <div class="settings-footer">
           <button id="openParentReportBtn" class="glossy-btn btn-blue btn-small" type="button">👨‍👩‍👧 Parent Report (PIN)</button>
+          <button id="settingsCoopBtn" class="glossy-btn btn-purple btn-small" type="button">👥 Co-op</button>
           <button id="openStartPageBtn" class="glossy-btn btn-green btn-small" type="button">🏠 Start Page</button>
           <button id="resetProgressBtn" class="glossy-btn btn-orange btn-small" type="button">Reset Progress &amp; Stars</button>
           <button id="closeSettingsDoneBtn" class="glossy-btn btn-green" type="button">Back to Adventure!</button>
@@ -1055,6 +1066,71 @@
         </div>
       </div>
     </div>
+
+    <!-- Zero-Backend 4-Player Room-Code Co-op Lobby Modal -->
+    <div id="coopModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="coopModalTitle">
+      <div class="wood-panel cp-shell">
+        <button id="closeCoopBtn" class="modal-close-btn" type="button" aria-label="Close Co-op Party">✕</button>
+        <div class="cp-hd">
+          <div>
+            <h2 id="coopModalTitle" class="sessions-title">👥 Co-op Party (Up to 4 Heroes)</h2>
+            <p class="sessions-subtitle">Private 4-letter Room Code — zero accounts, zero chat, 100% kid-safe!</p>
+          </div>
+          <span id="coopRosterCountBadge" class="album-summary-pill">Preview · 1/4</span>
+        </div>
+        <div class="cp-tabs" role="tablist" aria-label="Co-op Party Mode">
+          <button id="coopTabHost" class="cp-tab" type="button" role="tab" aria-selected="true" data-coop-tab="host">🏠 Host Party</button>
+          <button id="coopTabJoin" class="cp-tab" type="button" role="tab" aria-selected="false" tabindex="-1" data-coop-tab="join">🤝 Join Party</button>
+        </div>
+        <div class="cp-body">
+          <div id="coopPanelHost" role="tabpanel" aria-labelledby="coopTabHost">
+            <div class="cp-box">
+              <div class="cp-code-row">
+                <div class="cp-code-box"><span class="cp-code-lbl">ROOM CODE</span><span id="coopRoomCodeDisplay" class="cp-code-val">----</span></div>
+                <div class="cp-flex">
+                  <button id="coopHostCreateBtn" class="glossy-btn btn-green btn-small" type="button">🏠 Create Room</button>
+                  <span class="cp-copy-wrap"><button id="coopCopyLinkBtn" class="glossy-btn btn-blue btn-small cp-copy-btn" type="button" disabled>📋 Copy Join Link</button><span id="coopCopyTip" class="cp-copy-tip" role="status"></span></span>
+                  <button id="coopHostLeaveBtn" class="glossy-btn btn-orange btn-small hidden" type="button">🚪 End Party</button>
+                </div>
+              </div>
+              <p id="coopHostStatus" class="cp-status" aria-live="polite">Tap Create Room to get a 4-letter code for up to 3 friends!</p>
+              <div class="cp-pickers">
+                <label class="cp-field"><span>🗺️ World Map</span><select id="coopHostBiomeSelect" class="cp-sel"></select></label>
+                <label class="cp-field"><span>🔢 Party Math</span><select id="coopHostModeSelect" class="cp-sel"><option value="multiply">✖️ Multiply (×)</option><option value="divide">➗ Divide (÷)</option><option value="add">➕ Addition (+)</option><option value="sub">➖ Subtraction (−)</option></select></label>
+                <label class="cp-field"><span>⭐ Table / Level</span><select id="coopHostLevelSelect" class="cp-sel"></select></label>
+              </div>
+              <div class="cp-start"><button id="coopStartPartyBtn" class="glossy-btn btn-green" type="button" disabled>▶ Start Party Adventure! (1/4)</button></div>
+            </div>
+          </div>
+          <div id="coopPanelJoin" role="tabpanel" aria-labelledby="coopTabJoin" hidden>
+            <div class="cp-box">
+              <div class="cp-flex">
+                <label class="cp-lbl" for="coopJoinCodeInput">4-Letter Room Code</label>
+                <input id="coopJoinCodeInput" class="cp-jinput" type="text" maxlength="4" placeholder="K7M9" autocomplete="off" spellcheck="false" />
+                <button id="coopJoinRoomBtn" class="glossy-btn btn-green btn-small" type="button">🤝 Join Room</button>
+                <button id="coopGuestReadyBtn" class="glossy-btn btn-green btn-small hidden" type="button">🙋 Tap When Ready!</button>
+                <button id="coopGuestLeaveBtn" class="glossy-btn btn-orange btn-small hidden" type="button">🚪 Leave Party</button>
+              </div>
+              <p id="coopJoinStatus" class="cp-status" aria-live="polite">Ask the Host for their 4-letter code (no I, O, 0, or 1).</p>
+            </div>
+          </div>
+          <div class="cp-math">
+            <div class="cp-flex">
+              <span class="cp-lbl">🧮 My Math Level:</span>
+              <div class="cp-seg" role="group" aria-label="Choose your personal math level mode">
+                <button id="coopMathMatchBtn" class="cp-seg-btn active" type="button" aria-pressed="true">Match Host</button>
+                <button id="coopMathCustomBtn" class="cp-seg-btn" type="button" aria-pressed="false">Pick My Own</button>
+              </div>
+              <div id="coopCustomMathControls" class="cp-flex hidden">
+                <select id="coopCustomModeSelect" class="cp-sel" aria-label="My math operation"><option value="multiply">✖️ Multiply (×)</option><option value="divide">➗ Divide (÷)</option><option value="add">➕ Add (+)</option><option value="sub">➖ Subtract (−)</option></select>
+                <select id="coopCustomLevelSelect" class="cp-sel" aria-label="My math table or level"></select>
+              </div>
+            </div>
+          </div>
+          <div id="coopPartyRoster" class="cp-roster" aria-label="Party Roster (4 slots)"></div>
+        </div>
+      </div>
+    </div>
   </div>
 
   <!-- Modular Game Scripts (no build step required) -->
@@ -1070,6 +1146,7 @@
   <script src="js/parentReport.js"></script>
   <script src="js/certificate.js"></script>
   <script src="js/pwa.js"></script>
+  <script src="js/coop.js"></script>
   <script src="js/mathEngine.js"></script>
   <script src="js/world.js"></script>
   <script src="js/missions.js"></script>
@@ -1081,6 +1158,7 @@
   <script src="js/uiStart.js"></script>
   <script src="js/uiShop.js"></script>
   <script src="js/uiModals.js"></script>
+  <script src="js/uiCoop.js"></script>
   <script src="js/ui.js"></script>
   <script src="js/main.js"></script>
 </body>
