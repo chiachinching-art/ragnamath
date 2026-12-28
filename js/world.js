@@ -575,13 +575,24 @@ window.StarlightWorld = (function () {
     }
   }
 
+  let lastSignpostRects = [];
+
   function drawMissionZones(ctx, mission, time) {
+    lastSignpostRects = [];
     if (!mission || !mission.zones) return;
     const scale = getScale();
     const pulse = 0.5 + 0.5 * Math.sin(time * 3.8);
     const pal = activeBiome.palette || {};
     const signTop = pal.signTop || '#b56c31';
     const signBot = pal.signBot || '#753d16';
+    let plaqueRect = null;
+    if (typeof document !== 'undefined') {
+      const pl = document.getElementById('missionPlaque');
+      if (pl && !pl.classList.contains('hidden')) {
+        const r = pl.getBoundingClientRect();
+        if (r && r.width > 0 && r.bottom > 0) plaqueRect = r;
+      }
+    }
 
     mission.zones.forEach((z) => {
       const pos = worldToScreen(z.x, z.y);
@@ -625,9 +636,34 @@ window.StarlightWorld = (function () {
       }
 
       const postX = pos.x - rx * 0.52;
-      const postY = pos.y - ry * 0.62;
+      let postY = pos.y - ry * 0.62;
       const pw = 48 * scale;
       const ph = 34 * scale;
+      // Keep visible signposts (including ✓ cleared badges) from hiding behind #missionPlaque.
+      if (
+        plaqueRect &&
+        pos.x >= -40 && pos.x <= (camera.canvasW || 1280) + 40 &&
+        pos.y >= 0 && pos.y <= (camera.canvasH || 720) + 60
+      ) {
+        const signL = postX - pw * 0.5;
+        const signR = postX + pw * 0.5;
+        const signT = postY - ph - 6 * scale;
+        const signB = postY - 6 * scale;
+        if (signR > plaqueRect.left - 6 && signL < plaqueRect.right + 6 && signT < plaqueRect.bottom + 6 && signB > plaqueRect.top) {
+          postY = plaqueRect.bottom + 8 + ph + 6 * scale;
+        }
+      }
+      if (
+        postX + pw * 0.5 >= 0 && postX - pw * 0.5 <= (camera.canvasW || 1280) &&
+        postY >= 0 && postY - ph - 6 * scale <= (camera.canvasH || 720)
+      ) {
+        lastSignpostRects.push({
+          l: postX - pw * 0.5 - 4,
+          r: postX + pw * 0.5 + 4,
+          t: postY - ph - 10 * scale,
+          b: postY + 14 * scale,
+        });
+      }
 
       ctx.fillStyle = 'rgba(25, 36, 16, 0.34)';
       ctx.beginPath();
@@ -1325,6 +1361,7 @@ window.StarlightWorld = (function () {
     drawBackground,
     drawSessionTint,
     drawMissionZones,
+    getLastSignpostRects: () => lastSignpostRects,
     drawForegroundAmbient,
     drawDebugOverlay,
   };

@@ -2037,7 +2037,7 @@ test('Guidance & rewards: tutorial, fast bonus, gear reminder, 30% cards/pity, s
   assert.ok(css.includes('.tutorial-highlight') && css.includes('@keyframes cardDropFlip') &&
     css.includes('.victory-summary-grid') && css.includes('.shop-affordable-badge'),
     'Tutorial highlight, card flip, summary grid and gear badge CSS required');
-  assert.ok(sw.includes('starlight-meadows-v17'), 'PWA cache must bump for full-run bug fixes');
+  assert.ok(Number((sw.match(/starlight-meadows-v(\d+)/) || [])[1]) >= 18, 'PWA cache must bump for full-run bug fixes');
 
   // v4 -> v5 migration preserves cards unlocked under the old always-drop rule.
   const sbMig = createSandbox();
@@ -2309,7 +2309,7 @@ test('Remaining full-run bugs: cancel label/route, FROST, tutorial replay, popup
   assert.ok(ui.includes('Higher tiers in the shop are also open'),
     'Shop tip must not hide higher affordable tiers');
   assert.ok(css.includes('.hud-ready .quest-go-row'), 'GO row must be visible immediately');
-  assert.ok(sw.includes('starlight-meadows-v17'), 'PWA cache must bump');
+  assert.ok(Number((sw.match(/starlight-meadows-v(\d+)/) || [])[1]) >= 18, 'PWA cache must bump');
 });
 
 test('Live-verified fixes: Arctic island escape, tutorial replay persistence, battle pause/resume, grouped HIT 0/1/2 of 3, label anti-overlap', () => {
@@ -2451,6 +2451,86 @@ test('Live-verified fixes: Arctic island escape, tutorial replay persistence, ba
     'Canvas labels & popups must resolve screen-space overlaps and clamp inside safe viewport bounds');
   assert.ok(css.includes('tabular-nums') && css.includes('#shopBtn.coin-pop'),
     'Coin HUD updates must use tabular-nums and clean pulse animation');
+});
+
+test('Live-test P1-P3 fixes: pause/idle HP safety, signpost/label overlap, HIT layout, Stage 2->3 summary, Guide GO, critter count & coin settle', () => {
+  const sb = createSandbox();
+  sb.StarlightAssets = { get: () => null, getAnchor: () => ({ cx: 0.5, footY: 0.9 }), getWhiteFlash: () => null };
+  sb.StarlightAudio = {
+    swordSwing() {}, hitPop() {}, boing() {}, bounceLaunch() {}, coin() {}, apple() {},
+    starCard() {}, skillOpen() {}, skillBlast() {}, critFanfare() {}, wrongBonk() {},
+    hintChime() {}, chestOpen() {}, bossWarning() {}, levelUp() {}, footstep() {},
+    petAttack() {}, petChirp() {}, frostDash() {}, whirlwind() {}, prismBeam() {}, meteorCrash() {},
+  };
+  loadScript(sb, 'js/biomes.js');
+  loadScript(sb, 'js/storage.js');
+  loadScript(sb, 'js/collection.js');
+  loadScript(sb, 'js/shop.js');
+  loadScript(sb, 'js/mathEngine.js');
+  loadScript(sb, 'js/world.js');
+  loadScript(sb, 'js/missions.js');
+  loadScript(sb, 'js/entities.js');
+
+  const E = sb.StarlightEntities;
+  const W = sb.StarlightWorld;
+  const ui = fs.readFileSync(path.join(root, 'js/ui.js'), 'utf8');
+  const css = fs.readFileSync(path.join(root, 'css/style.css'), 'utf8');
+  const entities = fs.readFileSync(path.join(root, 'js/entities.js'), 'utf8');
+  const world = fs.readFileSync(path.join(root, 'js/world.js'), 'utf8');
+
+  // P1: Pause / menu / idle HP safety — hitHero must never reduce HP when held, paused, idle, or pending card drop
+  const st = E.createGameState(2, 'arctic_pairs', 'multiply');
+  st.hero.safeSpawnTimer = 0;
+  st.hero.hp = 190;
+  st.hero.maxHp = 190;
+  const mob = st.monsters[0];
+  E.setEncounterHold(st);
+  E.hitHero(st, 10, mob);
+  assert.strictEqual(st.hero.hp, 190, 'Encounter hold (pause/menu close) must block all bump damage');
+
+  E.clearEncounterHold(st);
+  mob.pausedProblem = { a: 4, b: 2, op: '×', answer: 8 };
+  E.hitHero(st, 10, mob);
+  assert.strictEqual(st.hero.hp, 190, 'Paused battle monster must block bump damage');
+
+  mob.pausedProblem = null;
+  st.hero.idleSafeTimer = 2.0;
+  E.hitHero(st, 10, mob);
+  assert.strictEqual(st.hero.hp, 190, 'Standing idle must block bump damage');
+
+  st.hero.idleSafeTimer = 0;
+  st.pendingCardDrops = [{ monsterId: 'seal', name: 'Snowball Seal' }];
+  E.hitHero(st, 10, mob);
+  assert.strictEqual(st.hero.hp, 190, 'Pending card drop must block bump damage');
+
+  // P2: Signposts reserve label rects & dodge #missionPlaque; Sparky hides nameplate near monsters/ROAR
+  assert.strictEqual(typeof W.getLastSignpostRects, 'function', 'World must expose visible signpost rects for label collision');
+  assert.ok(world.includes('plaqueRect') && entities.includes('World.getLastSignpostRects'),
+    'Signposts must dodge #missionPlaque and reserve rects in placedLabels');
+  assert.ok(entities.includes('!nearChestOrOwl && !nearMonster && !p.cheer'),
+    'Sparky passive nameplate must hide while cheering (ROAR!) or near monsters');
+
+  // P2: Circular HIT/FINISH button concise sub-label & right-edge reward clamping
+  assert.ok(ui.includes('els.hitBtnSub.textContent = `→ ${charged.targetValue}!`') && entities.includes('safeRight: w - 22'),
+    'HIT/FINISH orb must use concise sub-text and reward popups must keep safe right-edge padding');
+
+  // P2: Stage 2->3 summary toast persists across card drop & signpost unlock holds newly spawned squad
+  assert.ok(entities.includes('state.pendingStageSummaryToast = summaryMsg') && ui.includes('gs.pendingStageSummaryToast'),
+    'Stage clear summary toast must survive card drop modal and show on close');
+  assert.ok(entities.includes('Unlocked at Signpost #${zEvent.zone.number}! Tap GO or walk to a critter when ready!'),
+    'Signpost unlock must clear auto-route and hold newly spawned squad');
+
+  // P3: No Mushroom Fo... truncation, Arctic card tag nowrap, Guide GO does not auto-battle, clear critter count, coin settle
+  assert.ok(!css.match(/\.biome-pill-name\s*\{[^}]*text-overflow:\s*ellipsis/),
+    'Biome pill names must not truncate Mushroom Forest with ellipsis');
+  assert.ok(css.includes('.mc-biome-tag') && css.match(/\.mc-biome-tag\s*\{[^}]*white-space:\s*nowrap/),
+    'Album biome tags must not wrap onto two lines');
+  assert.ok(ui.includes('Here is your green GO button! Tap it anytime to walk to your quest.'),
+    'Picture Guide GO tile must highlight GO instead of jumping straight into a battle');
+  assert.ok(ui.includes('${defeatedMobs}/${totalMobs} cleared (${alive} left)'),
+    'Mission plaque must show clear defeated/total critter count');
+  assert.ok(ui.includes('window.StarlightEntities.collectRemainingLoot(gs)'),
+    'Opening card drop modal must settle pending coin loot immediately');
 });
 
 console.log(`SUMMARY: ${passed} passed, ${failed} failed`);

@@ -912,6 +912,7 @@ body {
 .skill-hit-main {
   width: 96px;
   height: 96px;
+  padding: 6px 6px 5px;
   background: radial-gradient(circle at 35% 25%, #ffd266 0%, #f57c1f 62%, #b53f0c 100%);
 }
 
@@ -960,23 +961,27 @@ body {
 }
 
 .skill-emoji {
-  font-size: 24px;
+  font-size: 22px;
   line-height: 1;
-  margin-top: 6px;
+  margin-top: 8px;
   text-shadow: 0 2px 0 rgba(0, 0, 0, 0.45);
 }
 
 .skill-name {
   font-size: 11px;
+  line-height: 1.05;
   font-weight: 900;
-  letter-spacing: 0.4px;
+  letter-spacing: 0.3px;
   text-shadow: 0 2px 0 rgba(0, 0, 0, 0.75);
 }
 
 .skill-sub {
-  font-size: 9px;
+  font-size: 9.5px;
+  line-height: 1.05;
   font-weight: 800;
-  opacity: 0.92;
+  opacity: 0.94;
+  max-width: 86%;
+  white-space: nowrap;
 }
 
 .skill-cd-mask {
@@ -2050,7 +2055,7 @@ body {
 }
 
 .biome-pill-btn {
-  flex: 1 1 180px;
+  flex: 1 1 220px;
   display: flex;
   align-items: center;
   gap: 9px;
@@ -2096,10 +2101,8 @@ body {
 .biome-pill-name {
   font-size: 13.5px;
   font-weight: 900;
+  line-height: 1.15;
   color: #4f2208;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 .biome-pill-sub {
@@ -2316,6 +2319,7 @@ body {
   font-family: var(--font-display);
   font-size: 12px;
   font-weight: 900;
+  white-space: nowrap;
   cursor: pointer;
 }
 
@@ -2358,6 +2362,7 @@ body {
 
 .mc-top-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 4px;
@@ -2370,6 +2375,8 @@ body {
   border-radius: 999px;
   background: rgba(92, 48, 16, 0.12);
   color: #572b0c;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .mc-boss-tag {
@@ -2377,6 +2384,8 @@ body {
   border-radius: 999px;
   background: #ffe078;
   color: #5a2606;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .mc-shiny-tag {
@@ -2384,6 +2393,8 @@ body {
   border-radius: 999px;
   background: linear-gradient(90deg, #ff79c6, #ffce54, #5ee7ff);
   color: #421806;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .mc-art-wrap {
@@ -3527,12 +3538,12 @@ body {
   .joystick-base { width: 84px; height: 84px; }
   .joystick-knob { width: 36px; height: 36px; }
 
-  .skills-cluster { right: 10px; bottom: 8px; gap: 10px; }
+  .skills-cluster { right: max(12px, env(safe-area-inset-right)); bottom: max(10px, env(safe-area-inset-bottom)); gap: 10px; }
   .skill-orb { width: 56px; height: 56px; border-width: 3px; }
-  .skill-hit-main { width: 76px; height: 76px; }
-  .skill-emoji { font-size: 20px; margin-top: 4px; }
+  .skill-hit-main { width: 80px; height: 80px; padding: 5px 5px 4px; }
+  .skill-emoji { font-size: 18px; margin-top: 8px; }
   .skill-name { font-size: 10px; }
-  .skill-sub { font-size: 8.5px; }
+  .skill-sub { font-size: 9px; }
 }
 
 /* ============================================================================

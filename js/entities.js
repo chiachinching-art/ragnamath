@@ -202,7 +202,13 @@ window.StarlightEntities = (function () {
     state.autoRoute = null;
     state.encounterHold = { x: state.hero.x, y: state.hero.y, until: (state.time || 0) + 6 };
     (state.monsters || []).forEach((m) => {
-      if (m.alive) m.engageCooldown = Math.max(m.engageCooldown || 0, 2.5);
+      if (!m.alive) return;
+      m.engageCooldown = Math.max(m.engageCooldown || 0, 2.5);
+      m.atkCooldown = Math.max(m.atkCooldown || 0, 3.0);
+      if (m.chargeState === 'telegraph' || m.chargeState === 'charge') {
+        m.chargeState = 'idle';
+        m.chargeTimer = Math.max(m.chargeTimer || 0, 3.0);
+      }
     });
   }
 
@@ -334,6 +340,7 @@ window.StarlightEntities = (function () {
         guardFlash: 0,
         shieldTimer: 0,
         safeSpawnTimer: 3,
+        idleSafeTimer: 0,
         bounceCooldown: 0,
         owlCooldown: 0,
         islandEdgePushTimer: 0,
@@ -1673,6 +1680,19 @@ window.StarlightEntities = (function () {
     ensureSessionStats(state).monstersDefeated += 1;
 
     setEncounterHold(state);
+    const totalInStage = (state.monsters || []).length;
+    const aliveAfter = (state.monsters || []).filter((x) => x.alive).length;
+    const defeatedInStage = Math.max(0, totalInStage - aliveAfter);
+    if (aliveAfter > 0 && totalInStage > 1) {
+      addPopup(
+        state,
+        m.x,
+        m.y - 0.16,
+        `✅ ${defeatedInStage}/${totalInStage} cleared · ${aliveAfter} left!`,
+        '#9effb0',
+        1.05
+      );
+    }
     const feverMult = state.hero.feverTimer > 0 ? 2 : 1;
     const baseDrops = m.type === 'acorn' ? 4 : m.isBoss ? 12 : 3;
     const coinVal = Math.max(1, Math.round((m.coins * feverMult) / baseDrops));
@@ -1943,6 +1963,7 @@ window.StarlightEntities = (function () {
       }
 
       if (mag > 0.05) {
+        h.idleSafeTimer = 0;
         const nx = mx / Math.max(1, mag);
         const ny = my / Math.max(1, mag);
         const spd = h.speed * (h.feverTimer > 0 ? 1.12 : 1.0);
@@ -2052,6 +2073,7 @@ window.StarlightEntities = (function () {
           spawnAfterimage(state, h.x, h.y, h.facing, h.zHeight, true);
         }
       } else {
+        h.idleSafeTimer = (h.idleSafeTimer || 0) + simDt;
         if (h.zHeight > 0.015) h.landSquash = Math.max(h.landSquash, 0.45);
         h.vx *= Math.pow(0.02, simDt);
         h.vy *= Math.pow(0.02, simDt);
@@ -2066,11 +2088,13 @@ window.StarlightEntities = (function () {
           if (callbacks.onOwlWrongZone) callbacks.onOwlWrongZone(zEvent);
         } else if (zEvent.event === 'unlock') {
           Audio.critFanfare();
+          state.autoRoute = null;
           addBurst(state, zEvent.zone.x, zEvent.zone.y, 'strike', zEvent.zone.radius * 1.1);
           spawnSparkles(state, zEvent.zone.x, zEvent.zone.y, '#ffe857', 22, 0.11);
           addPopup(state, zEvent.zone.x, zEvent.zone.y - 0.055, `✨ You solved it! SIGNPOST #${zEvent.zone.number} UNLOCKED!`, '#ffe95c', 1.35);
-          state.pendingToast = `⚔️ Stage ${zEvent.stageNumber}/5 — Walk to a critter to start battle!`;
           spawnStageSquad(state, zEvent.zone, zEvent.wave);
+          setEncounterHold(state);
+          state.pendingToast = `✨ Stage ${zEvent.stageNumber}/5 Unlocked at Signpost #${zEvent.zone.number}! Tap GO or walk to a critter when ready!`;
           if (callbacks.onZoneUnlocked) callbacks.onZoneUnlocked(zEvent);
         }
       }
@@ -2166,8 +2190,11 @@ window.StarlightEntities = (function () {
         if (res.phase === 'clue') {
           Audio.starCard();
           spawnSparkles(state, h.x, h.y, '#ffe857', 22, 0.1);
-          addPopup(state, h.x, h.y - 0.07, `🧭 SIGNPOST CLUE: ${res.clue.prompt}`, '#fff07a', 1.35);
-          state.pendingToast = `🧭 Clearing done! Walk to Signpost: ${res.clue.prompt}`;
+          const clearedStageNum = state.mission.stageIndex + 1;
+          const summaryMsg = `🎉 Stage ${clearedStageNum}/5 Clear! Next: Walk to Signpost for ${res.clue.prompt}`;
+          addPopup(state, h.x, h.y - 0.07, `🎉 STAGE ${clearedStageNum}/5 CLEAR! Clue: ${res.clue.prompt}`, '#fff07a', 1.3);
+          state.pendingToast = summaryMsg;
+          state.pendingStageSummaryToast = summaryMsg;
           if (callbacks.onClueRevealed) callbacks.onClueRevealed(res);
         } else if (res.phase === 'victory') {
           collectRemainingLoot(state);
@@ -2293,9 +2320,22 @@ window.StarlightEntities = (function () {
     }
   }
 
+  function isPlayerSafeFromBump(state) {
+    if (!state || !state.hero) return true;
+    const h = state.hero;
+    if (h.bounceArc || h.safeSpawnTimer > 0) return true;
+    if (isEncounterHeld(state)) return true;
+    if (state.autoRoute || (state.time || 0) < (state.goShieldUntil || 0)) return true;
+    if (state.pendingCardDrops && state.pendingCardDrops.length > 0) return true;
+    if ((h.idleSafeTimer || 0) >= 1.8) return true;
+    if ((state.monsters || []).some((m) => m.alive && m.pausedProblem)) return true;
+    return false;
+  }
+
   function updateMonsters(state, simDt) {
     const h = state.hero;
     const activeCharged = getChargedMonster(state);
+    const bumpSafe = isPlayerSafeFromBump(state);
 
     for (let i = 0; i < state.monsters.length; i++) {
       const m = state.monsters[i];
@@ -2346,7 +2386,12 @@ window.StarlightEntities = (function () {
       }
 
       const dHero = dist(m.x, m.y, h.x, h.y);
-      const heroReachable = !h.bounceArc && !World.pointInIsland(h.x, h.y);
+      const heroReachable = !bumpSafe && !h.bounceArc && !World.pointInIsland(h.x, h.y);
+
+      if (bumpSafe && (m.chargeState === 'telegraph' || m.chargeState === 'charge')) {
+        m.chargeState = 'idle';
+        m.chargeTimer = Math.max(m.chargeTimer || 0, 2.5);
+      }
 
       if (m.behavior === 'charge') {
         if (m.chargeState === 'telegraph') {
@@ -2453,7 +2498,7 @@ window.StarlightEntities = (function () {
       }
 
       const contactR = m.isBoss ? 0.052 : 0.036;
-      if (!h.bounceArc && dHero < contactR && m.atkCooldown <= 0) {
+      if (!bumpSafe && !h.bounceArc && dHero < contactR && m.atkCooldown <= 0) {
         m.atkCooldown = 2.2;
         hitHero(state, m.atk, m);
       }
@@ -2478,6 +2523,16 @@ window.StarlightEntities = (function () {
   function hitHero(state, dmg, sourceMonster) {
     const h = state.hero;
     if (h.bounceArc || h.safeSpawnTimer > 0) return;
+    // Pause / menu / idle / pending-card safety: kids never lose HP while paused,
+    // reading menus/cards, or standing idle.
+    if (
+      isEncounterHeld(state) ||
+      (h.idleSafeTimer || 0) >= 1.8 ||
+      (state.pendingCardDrops && state.pendingCardDrops.length > 0) ||
+      (state.monsters || []).some((m) => m.alive && m.pausedProblem)
+    ) {
+      return;
+    }
     // GO shield: critters cannot bump HP away while auto-walking to a quest
     // or during the short grace window after arriving.
     if (state.autoRoute || (state.time || 0) < (state.goShieldUntil || 0)) {
@@ -2527,21 +2582,21 @@ window.StarlightEntities = (function () {
         continue;
       }
       if (l.popT < 1) {
-        l.popT = Math.min(1, l.popT + simDt * 2.2);
-        l.x += (l.tx - l.x) * Math.min(1, simDt * 6);
-        l.y += (l.ty - l.y) * Math.min(1, simDt * 6);
+        l.popT = Math.min(1, l.popT + simDt * 3.4);
+        l.x += (l.tx - l.x) * Math.min(1, simDt * 8);
+        l.y += (l.ty - l.y) * Math.min(1, simDt * 8);
         l.zHeight = Math.sin(l.popT * Math.PI) * 0.032;
       } else {
         l.zHeight = 0.005 + Math.sin(state.time * 3.8 + l.id) * 0.004;
       }
 
-      if (dist(l.x, l.y, h.x, h.y) < 0.09) l.magnetized = true;
+      if (dist(l.x, l.y, h.x, h.y) < 0.15) l.magnetized = true;
 
       if (l.magnetized) {
         const dx = h.x - l.x;
         const dy = h.y - l.y;
         const d = Math.hypot(dx, dy);
-        if (d < 0.022) {
+        if (d < 0.026) {
           if (l.kind === 'coin') {
             awardCoins(state, l.value, 'loot');
             Audio.coin();
@@ -2563,8 +2618,8 @@ window.StarlightEntities = (function () {
           state.loots.splice(i, 1);
           continue;
         }
-        l.x += (dx / d) * 0.34 * simDt;
-        l.y += (dy / d) * 0.34 * simDt;
+        l.x += (dx / d) * 0.62 * simDt;
+        l.y += (dy / d) * 0.62 * simDt;
       }
     }
   }
@@ -3925,10 +3980,10 @@ window.StarlightEntities = (function () {
       w,
       h,
       compact,
-      safeLeft: 14,
-      safeRight: w - 14,
+      safeLeft: 18,
+      safeRight: w - 22,
       safeTop,
-      safeBottom: h - (compact ? 54 : 66),
+      safeBottom: h - (compact ? 58 : 70),
     };
   }
 
@@ -3999,7 +4054,7 @@ window.StarlightEntities = (function () {
       tw = ctx.measureText(text).width;
     }
     const padX = o.padX != null ? o.padX : 8;
-    const boxW = tw + padX * 2;
+    const boxW = tw + padX * 2 + 10;
     const boxH = fontSize + (o.padY != null ? o.padY * 2 : 8);
     const pos = resolveLabelRect(rawX, rawY, boxW, boxH, placedRects, bounds, !!o.preferDown);
 
@@ -4037,6 +4092,18 @@ window.StarlightEntities = (function () {
       t: 0,
       b: labelBounds.compact ? 132 : 178,
     });
+    // Reserve bottom-right action/HIT cluster so reward popups never clip or overlap buttons.
+    placedLabels.push({
+      l: labelBounds.w - (labelBounds.compact ? 186 : 230),
+      r: labelBounds.w,
+      t: labelBounds.h - (labelBounds.compact ? 116 : 148),
+      b: labelBounds.h,
+    });
+    // Reserve visible mission signpost rects so Meet/Star Buddy/ROAR/coin labels never overlap them.
+    if (World.getLastSignpostRects) {
+      const signRects = World.getLastSignpostRects();
+      for (let s = 0; s < signRects.length; s++) placedLabels.push(signRects[s]);
+    }
     // Reserve the SLIDE BACK / HOP BACK pad label rect when visible on screen.
     if (World.LANDMARKS && World.LANDMARKS.islandReturnPad) {
       const rp = World.LANDMARKS.islandReturnPad;
@@ -4637,13 +4704,16 @@ window.StarlightEntities = (function () {
           ctx.fill();
           ctx.restore();
 
-          // Hide Sparky's passive nameplate when crowded right next to the Bonus Chest,
-          // SLIDE BACK pad, or Owl Sage so island/NPC labels stay clean and readable.
+          // Hide Sparky's passive nameplate while cheering (ROAR!), in active battle,
+          // or when crowded next to monsters, Bonus Chest, SLIDE BACK pad, or Owl Sage.
+          const nearMonster = (state.monsters || []).some(
+            (m) => m.alive && dist(p.x, p.y, m.x, m.y) < 0.14
+          );
           const nearChestOrOwl =
             (state.chest && dist(p.x, p.y, state.chest.x, state.chest.y) < 0.085) ||
             (World.LANDMARKS && World.LANDMARKS.islandReturnPad && dist(p.x, p.y, World.LANDMARKS.islandReturnPad.x, World.LANDMARKS.islandReturnPad.y) < 0.075) ||
             (state.owlNpc && dist(p.x, p.y, state.owlNpc.x, state.owlNpc.y) < 0.09);
-          if (!nearChestOrOwl) {
+          if (!nearChestOrOwl && !nearMonster && !p.cheer && !getChargedMonster(state)) {
             const petShort = (petSpec && petSpec.shortName) || 'Sparky';
             const label = `${evolution.icon} ${evolution.title.replace('Sparky', petShort)}`;
             drawClampedPillLabel(

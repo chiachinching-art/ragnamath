@@ -1042,6 +1042,12 @@ window.StarlightUI = (function () {
     if (blocking.some((el) => el && !el.classList.contains('hidden'))) return false;
     if (isStartPageOpen() || isPortrait()) return false;
 
+    // Collect any just-dropped coin loot immediately so the Coin HUD is settled
+    // while the child views their new Monster Card.
+    if (window.StarlightEntities && window.StarlightEntities.collectRemainingLoot) {
+      window.StarlightEntities.collectRemainingLoot(gs);
+    }
+
     activeCardDrop = gs.pendingCardDrops.shift();
     const drop = activeCardDrop;
     const spriteUrl = Assets && Assets.getSpritePreviewUrl
@@ -1089,6 +1095,7 @@ window.StarlightUI = (function () {
   function closeCardDropModal(openAlbum) {
     if (els.cardDropModal) els.cardDropModal.classList.add('hidden');
     activeCardDrop = null;
+    holdEncountersAfterModal();
     const gs = getGameStateCb ? getGameStateCb() : null;
     if (openAlbum) {
       const shouldReturn = !!lastVictory;
@@ -1098,6 +1105,11 @@ window.StarlightUI = (function () {
     }
     if (gs && Array.isArray(gs.pendingCardDrops) && gs.pendingCardDrops.length > 0) {
       if (openNextCardDrop(gs)) return;
+    }
+    if (gs && gs.pendingStageSummaryToast) {
+      const summaryMsg = gs.pendingStageSummaryToast;
+      gs.pendingStageSummaryToast = null;
+      showToast(summaryMsg);
     }
     if (lastVictory) {
       const pending = lastVictory;
@@ -2383,11 +2395,23 @@ window.StarlightUI = (function () {
     closeAllOverlays();
     Audio.unlock();
     if (action === 'quest') {
-      showToast('➡️ Tap the big green GO button anytime!');
-      goToQuest();
+      holdEncountersAfterModal();
+      showToast('➡️ Here is your green GO button! Tap it anytime to walk to your quest.');
+      if (els.questGoBtn) {
+        els.questGoBtn.classList.remove('tutorial-highlight');
+        void els.questGoBtn.offsetWidth;
+        els.questGoBtn.classList.add('tutorial-highlight');
+        setTimeout(() => els.questGoBtn && els.questGoBtn.classList.remove('tutorial-highlight'), 1800);
+      }
     } else if (action === 'battle') {
-      showToast('⚔️ Walk to a critter, solve the spell, then tap HIT! 💡 Hint is safe.');
-      goToQuest();
+      holdEncountersAfterModal();
+      showToast('⚔️ Walk to a critter or tap FIGHT, solve the spell, then tap HIT! 💡 Hint is safe.');
+      if (els.hitActionBtn) {
+        els.hitActionBtn.classList.remove('tutorial-highlight');
+        void els.hitActionBtn.offsetWidth;
+        els.hitActionBtn.classList.add('tutorial-highlight');
+        setTimeout(() => els.hitActionBtn && els.hitActionBtn.classList.remove('tutorial-highlight'), 1800);
+      }
     } else if (action === 'map') {
       openBigMapModal();
     } else if (action === 'book') {
@@ -3238,7 +3262,11 @@ window.StarlightUI = (function () {
         const maxP = state.boss.bossMaxPhases || 3;
         battleText = `👑 Boss Duel · Round ${ph}/${maxP}`;
       } else {
-        battleText = `⚔️ Stage ${mission.stageIndex + 1}/5 · Signpost #${zNum} (${alive} critter${alive === 1 ? '' : 's'} left)`;
+        const totalMobs = (state.monsters || []).length;
+        const defeatedMobs = Math.max(0, totalMobs - alive);
+        battleText = totalMobs > 1
+          ? `⚔️ Stage ${mission.stageIndex + 1}/5 · #${zNum} · ${defeatedMobs}/${totalMobs} cleared (${alive} left)`
+          : `⚔️ Stage ${mission.stageIndex + 1}/5 · Signpost #${zNum} (${alive} critter${alive === 1 ? '' : 's'} left)`;
       }
       if (els.missionClueText.dataset.clueKey !== battleText) {
         els.missionClueText.dataset.clueKey = battleText;
@@ -3336,16 +3364,13 @@ window.StarlightUI = (function () {
           : '1 HIT';
         els.hitBtnEmoji.textContent = isShieldBreak ? '🛡️' : isArmorBreak ? '⚡' : '✨';
         els.hitBtnLabel.textContent = isShieldBreak ? 'SHATTER!' : isArmorBreak ? 'SMASH!' : 'FINISH!';
-        els.hitBtnSub.textContent =
-          charged.hitsTotal > 1
-            ? `Hit ${charged.hitsDone} of ${charged.hitsTotal} → ${charged.targetValue}`
-            : `→ ${charged.targetValue}!`;
+        els.hitBtnSub.textContent = `→ ${charged.targetValue}!`;
       } else {
         els.hitActionBtn.classList.add('mode-charged');
         els.hitBtnBadge.textContent = `HIT ${charged.hitsDone}/${charged.hitsTotal}`;
         els.hitBtnEmoji.textContent = '⚔️';
         els.hitBtnLabel.textContent = 'HIT!';
-        els.hitBtnSub.textContent = `Hit ${charged.hitsDone} of ${charged.hitsTotal} → ${charged.targetValue}`;
+        els.hitBtnSub.textContent = `→ ${charged.targetValue}`;
       }
     } else {
       const near = window.StarlightEntities && window.StarlightEntities.findNearestUnchargedMonster(state, 0.16);
