@@ -1,10 +1,20 @@
-# Handoff — Starlight Meadows (`main`)
+# Handoff — Starlight Meadows (`feat/on-hero-equipment-and-readable-hits`)
 
-- **Current Branch:** `main` (Co-op presence, PeerJS handshake, mid-game rejoin & hero-class name hardening complete & live-verified)
-- **PWA Cache (`sw.js`):** `starlight-meadows-v32` (`CORE_PRECACHE`: `42 files, 2072.2 KB` on Windows CRLF disk / `2044.9 KB` LF-normalized, `< 3 MB`; PeerJS strictly lazy-loaded on demand)
+- **Current Branch:** `feat/on-hero-equipment-and-readable-hits` (Persistent on-hero equipment for all 5 heroes + leg-locked walking boots + kid-readable `0.62s` 3-beat hit animations + `AGENTS.md` rule update)
+- **PWA Cache (`sw.js`):** `starlight-meadows-v33` (`CORE_PRECACHE`: `42 files, < 3 MB`; PeerJS strictly lazy-loaded on demand)
 - **Save Schema (`js/storage.js`):** `schemaVersion: 7` (`starlight_save_v1`, 3 local player slots, forward migrations `v1 → v7`, all existing v7 saves & progress preserved)
 - **Live Public URL:** `https://chiachinching-art.github.io/ragnamath/` (GitHub Pages from `main`)
-- **Tests:** `62 passed, 0 failed` (`node tests/verify_v2_logic.js`) · `30 screenshots captured, 0 issue(s)` (`node tests/visual_smoke.js`) · `node --check` clean on all modified `js/*.js` + `sw.js` · Live 4-profile Chrome Co-op E2E passed (`1280×720` Host/G1/G2 + `844×390` Mobile G3, real PeerJS `0.peerjs.com`, `0` console errors, `0` page exceptions).
+- **Tests:** `62 passed` in `node tests/verify_v2_logic.js` (including new `Persistent On-Hero Equipment & Kid-Readable 3-Beat Hit Animations` regression test; 1 pre-existing asset-guard failure solely from untracked `assets/monster_*.png` files on disk, left untouched) · `30 screenshots captured, 0 issue(s)` (`node tests/visual_smoke.js`) · `node --check` clean on all modified `js/*.js` + `sw.js` · Live headless Chrome walkthrough passed at `1280×720` & `844×390` (`0` console errors, `0` page exceptions).
+
+## Persistent On-Hero Equipment & Kid-Readable Hit Animations (`v33`)
+- **Rules (`AGENTS.md`):** Added permanent rule that all hero equipment must have a persistent, unmistakable visual effect directly on the hero across all 5 hero classes (never relying solely on temporary combat/movement animations), and updated Section 5.2 attack timing to kid-readable `0.62s` 3-beat strikes.
+- **Persistent On-Hero Weapons & Walking Boots (`js/entitiesCosmetics.js`):**
+  - Added unified `drawHeroWeaponOverlay` for **all 5 hero classes** (Knight elemental blades, Silk Ranger looping Star-Silk Ribbons, Astral Mystic dual palm Rune Rings, Sunstone Artificer crystal Solar Gauntlets, Jade Brawler faceted Crystal Fists) in live world, Shop Preview, and remote Co-op players.
+  - Added per-class `ankleL`/`ankleR` coordinates to `HERO_WALK_RIGS` and shared `drawBootAnkleVisual` rendered inside `drawWalkingHeroSprite`'s per-leg transform so equipped boots stay locked to both striding ankles while walking (local & remote Co-op).
+- **Kid-Readable 3-Beat Hit Animations (`js/entitiesData.js`, `js/entitiesCombat.js`, `js/entitiesCosmetics.js`, `js/uiShop.js`):**
+  - Centralized `HERO_ATTACK_POSE_DURATION = 0.62` and added `computeHeroAttackMotion` (Beat 1 `~0.10s` anticipation wind-up lean back → Beat 2 smooth `~10px` forward lunge in `_atk.webp` → Beat 3 readable follow-through hold & return).
+  - Slowed regular hit VFX (`classEffects`: `0.28s → 0.56s`, `slashes`: `0.32s → 0.58s`; finishers `0.74–0.75s`), Class/Biome skill VFX (`0.60–0.70s`), Shop `Test Swing` (`0.48s → 0.78s`), and `hitCooldown` (`0.22s → 0.38s` on monsters, `0.42s` crates/dry swing).
+- **Tests & Cache (`tests/verify_v2_logic.js`, `sw.js`, `docs/superpowers/`):** Added full regression test for all 5 classes' weapons, walking boots, 3-beat curve, and hit timings; bumped `sw.js` to `starlight-meadows-v33`; saved design spec & plan under `docs/superpowers/`.
 
 ## Project & Art Summary
 - **Phases 2–5 & Modular Split (Complete):** Versioned local save engine, Monster Card Album (20 monsters + `✨ SHINY`), Coin Shop (gear tiers 1–5, per-hero weapons, cosmetics, stickers, `50/50 Star Wand`, `Starlight Treat`), Daily Quest (6-spell goal, Daily Stars `1/3/5`, Grace Day streak), **Owl & Sparky** 6-step Story Quest (`js/story.js`), 5 data-driven Biomes (**Windmill Meadow**, **Arctic Pairs**, **Mushroom Forest**, **Crystal Cave**, **Dragon Castle**), adaptive Leitner weak-fact math (`×1–×10`, `÷1–÷10`, `+`/`−` `Lv 1–10`), Voice Read-Aloud, local Parent PIN Report, printable Certificate, Offline PWA (`sw.js`), and modular entities/UI/co-op architecture (`entitiesData`, `entitiesCosmetics`, `entitiesCombat`, `entitiesBoss`, `entities` + `coop` + `uiStart`, `uiShop`, `uiModals`, `uiCoop`, `ui`).

@@ -27,6 +27,7 @@
 
     const {
       nextId,
+      HERO_ATTACK_POSE_DURATION,
       FINISHER_STYLES,
       BOSS_TAUNTS,
       dist,
@@ -46,9 +47,9 @@
       getEquippedWeaponTint,
     } = data;
 
-    function triggerHeroAttackPose(state, duration = 0.35) {
+    function triggerHeroAttackPose(state, duration = HERO_ATTACK_POSE_DURATION) {
       if (!state || !state.hero) return;
-      const dur = Math.max(0.2, Number(duration) || 0.35);
+      const dur = Math.max(0.25, Number(duration) || HERO_ATTACK_POSE_DURATION);
       state.hero.attackPoseTimer = Math.max(state.hero.attackPoseTimer || 0, dur);
       state.hero.attackLunge = Math.max(state.hero.attackLunge || 0, dur);
       getActiveHeroAttackSpriteKey();
@@ -62,7 +63,7 @@
         addSlash(state, origin.x, origin.y + 0.02, angle, isBig ? 0.135 : 0.088 + (getGearStats().swordPower || 0) * 0.008, state.hero.feverTimer > 0 || isBig, isBig);
         return;
       }
-      const maxLife = isBig ? 0.42 : 0.28;
+      const maxLife = isBig ? 0.74 : 0.56;
       state.classEffects.push({
         kind: classId,
         sx: origin.x,
@@ -252,7 +253,7 @@
       const totalXp = Math.max(20, (monster && monster.xp) || 26);
       awardCoins(state, totalCoins, 'assist');
       awardXp(state, totalXp);
-      triggerHeroAttackPose(state, 0.35);
+      triggerHeroAttackPose(state, HERO_ATTACK_POSE_DURATION);
       addBurst(state, h.x, h.y, 'strike', 0.14);
       spawnSparkles(state, h.x, h.y - 0.02, '#ff9ef0', 22, 0.12);
       spawnSparkles(state, h.x, h.y - 0.02, '#ffe85c', 16, 0.1);
@@ -655,9 +656,9 @@
 
       const m = getChargedMonster(state);
       if (m) {
-        h.hitCooldown = 0.22;
-        h.attackWindup = 0.05;
-        triggerHeroAttackPose(state, 0.35);
+        h.hitCooldown = 0.38;
+        h.attackWindup = 0.10;
+        triggerHeroAttackPose(state, HERO_ATTACK_POSE_DURATION);
 
         // Gently pull Hero into range (Sunstone Artificer has longer ranged beam reach!)
         const dx = m.x - h.x;
@@ -684,8 +685,8 @@
       const crateReach = hc.id === 'sunstone_artificer' ? 0.14 : 0.095;
       const crate = state.crates.find((c) => c.alive && dist(h.x, h.y, c.x, c.y) <= crateReach);
       if (crate) {
-        h.hitCooldown = 0.28;
-        triggerHeroAttackPose(state, 0.35);
+        h.hitCooldown = 0.42;
+        triggerHeroAttackPose(state, HERO_ATTACK_POSE_DURATION);
         const ang = Math.atan2(crate.y - h.y, crate.x - h.x);
         h.facing = crate.x >= h.x ? 1 : -1;
         addClassHitVfx(state, hc.id, h.x, h.y, crate.x, crate.y, ang, hc.id === 'jade_brawler');
@@ -705,8 +706,8 @@
       }
 
       // Playful dry swing so pressing HIT! always feels snappy
-      h.hitCooldown = 0.3;
-      triggerHeroAttackPose(state, 0.35);
+      h.hitCooldown = 0.42;
+      triggerHeroAttackPose(state, HERO_ATTACK_POSE_DURATION);
       const dryTx = h.x + h.facing * (hc.id === 'sunstone_artificer' ? 0.12 : 0.075);
       addClassHitVfx(state, hc.id, h.x, h.y, dryTx, h.y, h.facing > 0 ? 0 : Math.PI, false);
       spawnDustPuff(state, h.x, h.y, 2, 0.01);
@@ -725,7 +726,7 @@
       }
       const cdMult = hc.skillCooldownMult || 1.0;
       h.cooldowns.class_skill = Number((sk.cooldown * cdMult).toFixed(2));
-      triggerHeroAttackPose(state, 0.35);
+      triggerHeroAttackPose(state, HERO_ATTACK_POSE_DURATION);
 
       const m = getChargedMonster(state);
       const origin = getHeroVfxOrigin(hc.id, h);
@@ -737,7 +738,7 @@
         addBurst(state, h.x, h.y, 'shieldBreak', 0.15);
         addBurst(state, h.x, h.y, 'heal', 0.11);
         spawnSparkles(state, h.x, h.y, '#ffe866', 24, 0.12);
-        state.classEffects.push({ kind: 'star_guard', sx: h.x, sy: h.y - 0.02, tx: h.x, ty: h.y - 0.02, life: 0.55, maxLife: 0.55 });
+        state.classEffects.push({ kind: 'star_guard', sx: h.x, sy: h.y - 0.02, tx: h.x, ty: h.y - 0.02, life: 0.68, maxLife: 0.68 });
         if (Audio.skillBlast) Audio.skillBlast('heal');
         if (typeof window !== 'undefined' && window.StarlightCoop && window.StarlightCoop.isInCoop && window.StarlightCoop.isInCoop()) {
           window.StarlightCoop.sendSkillRipple('star_guard', h.x, h.y);
@@ -862,8 +863,8 @@
             tx: tgt.x + (i - 1) * 0.01,
             ty: tgt.y - 0.015 + (i % 2 ? -0.01 : 0.01),
             arcDir: i % 2 === 0 ? -1 : 1,
-            life: 0.44 + i * 0.05,
-            maxLife: 0.44 + i * 0.05,
+            life: 0.60 + i * 0.06,
+            maxLife: 0.60 + i * 0.06,
           });
           if (tgt.kind === 'crate' && tgt.ref && tgt.ref.alive) {
             damageCrate(state, tgt.ref, 50);
@@ -887,7 +888,7 @@
       }
 
       // Jade Brawler: Titan Smash — heavy emerald ground-pound shockwave with shake bouncing critters & smashing crates
-      state.classEffects.push({ kind: 'titan_smash', sx: origin.x, sy: origin.y, tx: h.x + h.facing * 0.03, ty: h.y, life: 0.56, maxLife: 0.56 });
+      state.classEffects.push({ kind: 'titan_smash', sx: origin.x, sy: origin.y, tx: h.x + h.facing * 0.03, ty: h.y, life: 0.70, maxLife: 0.70 });
       addBurst(state, h.x, h.y, 'bounce', 0.20);
       spawnSparkles(state, h.x, h.y, '#56e88d', 30, 0.15);
       World.triggerShake(12, 0.36);
@@ -944,7 +945,7 @@
 
       const cdMult = (getActiveHeroClass().skillCooldownMult) || 1.0;
       h.cooldowns[skillId] = Number((sk.cooldown * cdMult).toFixed(2));
-      triggerHeroAttackPose(state, 0.35);
+      triggerHeroAttackPose(state, HERO_ATTACK_POSE_DURATION);
       const m = getChargedMonster(state);
 
       if (skillId === 'frost_dash') {
@@ -1067,8 +1068,8 @@
           ty: ty - 0.02,
           color: '#d48aff',
           core: '#ffffff',
-          life: 0.48,
-          maxLife: 0.48,
+          life: 0.64,
+          maxLife: 0.64,
         });
         addBurst(state, tx, ty, 'strike', 0.14);
         spawnSparkles(state, tx, ty, '#e0a3ff', 24, 0.13);
@@ -1117,8 +1118,8 @@
             ty: ty + oy,
             sx: tx + ox - 0.09,
             sy: ty + oy - 0.30,
-            life: 0.54 + i * 0.07,
-            maxLife: 0.54 + i * 0.07,
+            life: 0.68 + i * 0.08,
+            maxLife: 0.68 + i * 0.08,
             color: i % 2 === 1 ? '#ffe45c' : '#ff8c38',
           });
         }
@@ -1222,8 +1223,8 @@
         radius,
         isRainbow: !!isRainbow,
         isBig: !!isBig,
-        life: isBig ? 0.44 : 0.32,
-        maxLife: isBig ? 0.44 : 0.32,
+        life: isBig ? 0.75 : 0.58,
+        maxLife: isBig ? 0.75 : 0.58,
       });
     }
 

@@ -290,6 +290,317 @@
     ctx.restore();
   }
 
+  function computeHeroAttackMotion(timer, duration) {
+    const dur = Math.max(0.25, Number(duration) || (data && data.HERO_ATTACK_POSE_DURATION) || 0.62);
+    if (!timer || timer <= 0) {
+      return { active: false, useAtkPose: false, lungePx: 0, rot: 0, scaleX: 1, scaleY: 1, progress: 0 };
+    }
+    const p = Math.max(0, Math.min(1, 1 - timer / dur));
+    // Beat 1 (0.00..0.16): brief anticipation wind-up coil back so kids see the hero prepare to swing
+    if (p < 0.16) {
+      const u = p / 0.16;
+      const ease = Math.sin(u * Math.PI * 0.5);
+      return {
+        active: true,
+        useAtkPose: p >= 0.13,
+        lungePx: -3.5 * ease,
+        rot: -0.14 * ease,
+        scaleX: 1 - 0.05 * ease,
+        scaleY: 1 + 0.05 * ease,
+        progress: p,
+      };
+    }
+    // Beat 2 (0.16..0.54): smooth ease-out forward strike lunge into _atk.webp pose
+    if (p < 0.54) {
+      const u = (p - 0.16) / 0.38;
+      const ease = 1 - Math.pow(1 - u, 3);
+      const pop = Math.sin(u * Math.PI);
+      return {
+        active: true,
+        useAtkPose: true,
+        lungePx: -3.5 + 13.5 * ease,
+        rot: -0.14 + 0.27 * ease,
+        scaleX: 1 + 0.06 * pop,
+        scaleY: 1 - 0.03 * pop,
+        progress: p,
+      };
+    }
+    // Beat 3 (0.54..1.00): readable follow-through hold, then smooth return to neutral
+    const u = (p - 0.54) / 0.46;
+    const holdFade = u < 0.35 ? 1 : Math.cos(((u - 0.35) / 0.65) * Math.PI * 0.5);
+    return {
+      active: true,
+      useAtkPose: true,
+      lungePx: 10 * holdFade,
+      rot: 0.13 * holdFade,
+      scaleX: 1 + 0.02 * holdFade,
+      scaleY: 1,
+      progress: p,
+    };
+  }
+
+  function drawHeroWeaponOverlay(ctx, x, y, size, scale, facing, rot, time, swordVis, classId) {
+    if (!swordVis || !swordVis.bladeColor) return;
+    const clsId = classId || 'knight';
+    if (clsId === 'knight') {
+      drawSwordOverlay(ctx, x, y, size, scale, facing, rot, time, swordVis);
+      return;
+    }
+
+    const pulse = 0.5 + 0.5 * Math.sin(time * 5.2);
+    const hue = Math.floor((time * 180) % 360);
+    const primary = swordVis.rainbow ? `hsl(${hue}, 92%, 60%)` : swordVis.bladeColor;
+    const edge = swordVis.rainbow ? `hsl(${(hue + 110) % 360}, 95%, 68%)` : swordVis.edgeColor || '#ffffff';
+    const accent = swordVis.guardColor || '#ffd859';
+    const gemCol = swordVis.gemColor || '#ffffff';
+
+    ctx.save();
+    ctx.translate(x, y);
+    if (rot) ctx.rotate(rot);
+    ctx.scale(facing === -1 ? -1 : 1, 1);
+
+    if (clsId === 'silk_ranger') {
+      // Persistent elemental Star-Silk Ribbon looping across both wrists/hands (matched to hero_silk_ranger.webp)
+      const wave = Math.sin(time * 4.4) * 2.2 * scale;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+
+      // Crisp storybook dark outline ribbon
+      ctx.strokeStyle = '#4c2b1a';
+      ctx.lineWidth = Math.max(4.6, 5.8 * scale);
+      ctx.beginPath();
+      ctx.moveTo(-size * 0.27, -size * 0.34 + wave * 0.5);
+      ctx.bezierCurveTo(
+        -size * 0.17, -size * 0.28 + wave,
+        size * 0.05, -size * 0.36 - wave * 0.6,
+        size * 0.24, -size * 0.48 - wave * 0.4
+      );
+      ctx.quadraticCurveTo(size * 0.35, -size * 0.56 + wave * 0.4, size * 0.31, -size * 0.40);
+      ctx.stroke();
+
+      // Vibrant elemental silk body
+      const silkGrad = ctx.createLinearGradient(-size * 0.28, -size * 0.32, size * 0.34, -size * 0.54);
+      silkGrad.addColorStop(0, primary);
+      silkGrad.addColorStop(0.55, edge);
+      silkGrad.addColorStop(1, primary);
+      ctx.strokeStyle = silkGrad;
+      ctx.lineWidth = Math.max(2.6, 3.6 * scale);
+      ctx.stroke();
+
+      // Bright inner sheen core
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
+      ctx.lineWidth = Math.max(1.0, 1.3 * scale);
+      ctx.stroke();
+
+      // Elemental wrist rings + star clasp at raised hand
+      [
+        { rx: -size * 0.19, ry: -size * 0.37, r: 4.0 * scale },
+        { rx: size * 0.22, ry: -size * 0.45, r: 4.6 * scale },
+      ].forEach((b) => {
+        ctx.fillStyle = primary;
+        ctx.strokeStyle = '#4c2b1a';
+        ctx.lineWidth = Math.max(1.1, 1.4 * scale);
+        ctx.beginPath();
+        ctx.arc(b.rx, b.ry, b.r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = gemCol;
+        ctx.beginPath();
+        ctx.arc(b.rx, b.ry, b.r * 0.45, 0, Math.PI * 2);
+        ctx.fill();
+      });
+
+      // Shimmering 4-point star knot at silk tip
+      const tx = size * 0.31;
+      const ty = -size * 0.51 + wave * 0.3;
+      const sr = (3.4 + pulse * 0.8) * scale;
+      ctx.fillStyle = accent;
+      ctx.strokeStyle = '#4c2b1a';
+      ctx.lineWidth = Math.max(1.0, 1.2 * scale);
+      ctx.beginPath();
+      ctx.moveTo(tx, ty - sr);
+      ctx.lineTo(tx + sr * 0.42, ty);
+      ctx.lineTo(tx, ty + sr);
+      ctx.lineTo(tx - sr * 0.42, ty);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    } else if (clsId === 'astral_mystic') {
+      // Persistent dual elemental Astral Rune Rings floating directly over both open palms (matched to hero_astral_mystic.webp)
+      const palms = [
+        { px: -size * 0.24, py: -size * 0.46, r: size * 0.115, dir: -1 },
+        { px: size * 0.27, py: -size * 0.51, r: size * 0.125, dir: 1 },
+      ];
+      palms.forEach((pl, idx) => {
+        const bob = Math.sin(time * 4.0 + idx * 1.4) * 1.1 * scale;
+        ctx.save();
+        ctx.translate(pl.px, pl.py + bob);
+
+        // Soft tinted translucent fill so ring color pops over snow/sky/grass without additive washout
+        ctx.fillStyle = primary;
+        ctx.globalAlpha = 0.26 + pulse * 0.10;
+        ctx.beginPath();
+        ctx.arc(0, 0, pl.r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.globalAlpha = 1;
+
+        // Crisp #4c2b1a framing outline + vivid elemental outer ring
+        ctx.strokeStyle = '#4c2b1a';
+        ctx.lineWidth = Math.max(2.8, 3.6 * scale);
+        ctx.beginPath();
+        ctx.arc(0, 0, pl.r, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.strokeStyle = primary;
+        ctx.lineWidth = Math.max(1.6, 2.2 * scale);
+        ctx.beginPath();
+        ctx.arc(0, 0, pl.r, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // Gently rotating 6-point inscribed rune polygon
+        ctx.strokeStyle = edge;
+        ctx.lineWidth = Math.max(1.1, 1.35 * scale);
+        ctx.beginPath();
+        for (let k = 0; k < 6; k++) {
+          const a = (k / 6) * Math.PI * 2 + time * 1.2 * pl.dir;
+          const vx = Math.cos(a) * pl.r * 0.80;
+          const vy = Math.sin(a) * pl.r * 0.80;
+          if (k === 0) ctx.moveTo(vx, vy);
+          else ctx.lineTo(vx, vy);
+        }
+        ctx.closePath();
+        ctx.stroke();
+
+        // Central elemental core orb
+        ctx.fillStyle = primary;
+        ctx.strokeStyle = '#4c2b1a';
+        ctx.lineWidth = Math.max(1.0, 1.25 * scale);
+        ctx.beginPath();
+        ctx.arc(0, 0, pl.r * 0.34, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = gemCol;
+        ctx.beginPath();
+        ctx.arc(-pl.r * 0.08, -pl.r * 0.08, pl.r * 0.15, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      });
+    } else if (clsId === 'sunstone_artificer') {
+      // Persistent elemental crystal gauntlet plates & glowing solar cores over both gauntlets (matched to hero_sunstone_artificer.webp)
+      const gauntlets = [
+        { gx: -size * 0.16, gy: -size * 0.35, tilt: -0.22, s: 1.0 },
+        { gx: size * 0.19, gy: -size * 0.35, tilt: 0.25, s: 0.94 },
+      ];
+      gauntlets.forEach((g) => {
+        ctx.save();
+        ctx.translate(g.gx, g.gy);
+        ctx.rotate(g.tilt);
+        const pw = 8.4 * scale * g.s;
+        const ph = 11.2 * scale * g.s;
+
+        const gGrad = ctx.createLinearGradient(-pw, -ph, pw, ph);
+        gGrad.addColorStop(0, edge);
+        gGrad.addColorStop(0.45, primary);
+        gGrad.addColorStop(1, accent);
+
+        // Faceted elemental gauntlet armor shell
+        ctx.fillStyle = gGrad;
+        ctx.strokeStyle = '#4c2b1a';
+        ctx.lineWidth = Math.max(1.4, 1.8 * scale);
+        ctx.lineJoin = 'round';
+        ctx.beginPath();
+        ctx.moveTo(0, -ph);
+        ctx.lineTo(pw, -ph * 0.32);
+        ctx.lineTo(pw * 0.82, ph * 0.72);
+        ctx.lineTo(0, ph);
+        ctx.lineTo(-pw * 0.82, ph * 0.72);
+        ctx.lineTo(-pw, -ph * 0.32);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // Glowing solar core crystal in the center of the gauntlet
+        ctx.fillStyle = gemCol;
+        ctx.strokeStyle = '#4c2b1a';
+        ctx.lineWidth = Math.max(1.0, 1.2 * scale);
+        ctx.beginPath();
+        ctx.moveTo(0, -ph * 0.46);
+        ctx.lineTo(pw * 0.44, 0);
+        ctx.lineTo(0, ph * 0.46);
+        ctx.lineTo(-pw * 0.44, 0);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // Specular highlight dot
+        ctx.fillStyle = '#ffffff';
+        ctx.globalAlpha = 0.75 + pulse * 0.25;
+        ctx.beginPath();
+        ctx.arc(-pw * 0.12, -ph * 0.14, 1.3 * scale, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      });
+    } else if (clsId === 'jade_brawler') {
+      // Persistent chunky faceted elemental crystal knuckles & spikes over both Crystal Fists (matched to hero_jade_brawler.webp)
+      const fists = [
+        { fx: -size * 0.22, fy: -size * 0.31, tilt: -0.18, s: 1.04 },
+        { fx: size * 0.22, fy: -size * 0.31, tilt: 0.22, s: 0.96 },
+      ];
+      fists.forEach((f) => {
+        ctx.save();
+        ctx.translate(f.fx, f.fy);
+        ctx.rotate(f.tilt);
+        const fw = 9.2 * scale * f.s;
+        const fh = 10.6 * scale * f.s;
+
+        const fGrad = ctx.createLinearGradient(-fw, -fh, fw, fh);
+        fGrad.addColorStop(0, edge);
+        fGrad.addColorStop(0.5, primary);
+        fGrad.addColorStop(1, accent);
+
+        // Main jagged crystal knuckle crest
+        ctx.fillStyle = fGrad;
+        ctx.strokeStyle = '#4c2b1a';
+        ctx.lineWidth = Math.max(1.5, 1.9 * scale);
+        ctx.lineJoin = 'round';
+        ctx.beginPath();
+        ctx.moveTo(-fw * 0.65, -fh * 0.72);
+        ctx.lineTo(0, -fh * 1.15);
+        ctx.lineTo(fw * 0.72, -fh * 0.65);
+        ctx.lineTo(fw * 0.96, fh * 0.25);
+        ctx.lineTo(fw * 0.42, fh * 0.88);
+        ctx.lineTo(-fw * 0.42, fh * 0.88);
+        ctx.lineTo(-fw * 0.96, fh * 0.25);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // Inner crystal facet sheen
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.58)';
+        ctx.beginPath();
+        ctx.moveTo(0, -fh * 0.86);
+        ctx.lineTo(fw * 0.40, -fh * 0.24);
+        ctx.lineTo(0, fh * 0.28);
+        ctx.lineTo(-fw * 0.32, -fh * 0.26);
+        ctx.closePath();
+        ctx.fill();
+
+        // Glowing knuckle core gem
+        ctx.fillStyle = gemCol;
+        ctx.strokeStyle = '#4c2b1a';
+        ctx.lineWidth = Math.max(1.0, 1.2 * scale);
+        ctx.beginPath();
+        ctx.arc(0, fh * 0.34, 2.5 * scale * f.s, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      });
+    }
+
+    ctx.restore();
+  }
+
   function drawSwordOverlay(ctx, x, y, size, scale, facing, rot, time, swordVis) {
     if (!swordVis || !swordVis.bladeColor) return;
     const pulse = 0.5 + 0.5 * Math.sin(time * 7.0);
@@ -609,38 +920,60 @@
     ctx.restore();
   }
 
-  function drawHeroBootsOverlay(ctx, x, y, size, scale, facing, rot, time, bootsVis) {
+  function drawBootAnkleVisual(ctx, ax, ay, scale, time, bootsVis) {
     if (!bootsVis || !bootsVis.id || bootsVis.id === 'default') return;
     const col = bootsVis.color || '#63d8f2';
-    const pulse = 0.5 + 0.5 * Math.sin(time * 7.2);
+    const pulse = 0.5 + 0.5 * Math.sin((time || 0) * 6.4);
+    ctx.save();
+    ctx.fillStyle = col;
+    ctx.strokeStyle = '#4c2b1a';
+    ctx.lineWidth = Math.max(1.2, 1.45 * scale);
+    ctx.lineJoin = 'round';
+    ctx.beginPath();
+    ctx.roundRect(ax - 5.0 * scale, ay - 2.6 * scale, 10.0 * scale, 4.4 * scale, 2.2 * scale);
+    ctx.fill();
+    ctx.stroke();
+
+    // Bright top cuff highlight trim
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.55)';
+    ctx.beginPath();
+    ctx.roundRect(ax - 3.6 * scale, ay - 1.9 * scale, 7.2 * scale, 1.3 * scale, 1 * scale);
+    ctx.fill();
+
+    // Crisp winged speed feather on heel
+    ctx.fillStyle = '#fff9d6';
+    ctx.beginPath();
+    ctx.moveTo(ax - 4.6 * scale, ay - 0.5 * scale);
+    ctx.lineTo(ax - (9.4 + pulse * 1.4) * scale, ay - 3.6 * scale);
+    ctx.lineTo(ax - (8.0 + pulse * 1.0) * scale, ay + 1.4 * scale);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawHeroBootsOverlay(ctx, x, y, size, scale, facing, rot, time, bootsVis, spriteKey) {
+    if (!bootsVis || !bootsVis.id || bootsVis.id === 'default') return;
+    const Assets = typeof window !== 'undefined' ? window.StarlightAssets : null;
+    const key = spriteKey || 'hero_swordsman';
+    const rig = HERO_WALK_RIGS[key];
+    const anchor = Assets && Assets.getAnchor ? Assets.getAnchor(key) : { cx: 0.5, footY: 0.92 };
     ctx.save();
     ctx.translate(x, y);
     if (rot) ctx.rotate(rot * 0.4);
     ctx.scale(facing === -1 ? -1 : 1, 1);
 
-    // Compact glowing boot cuff trims + mini speed winglets at ankles (never obstructs legs)
-    const ankles = [
-      { ax: -size * 0.14, ay: -size * 0.10 },
-      { ax: size * 0.08, ay: -size * 0.09 },
-    ];
+    const ankles = rig && rig.ankleL && rig.ankleR
+      ? [
+          { ax: (rig.ankleL[0] - anchor.cx) * size, ay: (rig.ankleL[1] - anchor.footY) * size },
+          { ax: (rig.ankleR[0] - anchor.cx) * size, ay: (rig.ankleR[1] - anchor.footY) * size },
+        ]
+      : [
+          { ax: -size * 0.14, ay: -size * 0.10 },
+          { ax: size * 0.08, ay: -size * 0.09 },
+        ];
     ankles.forEach((a) => {
-      ctx.fillStyle = col;
-      ctx.strokeStyle = '#4c2b1a';
-      ctx.lineWidth = Math.max(1.1, 1.3 * scale);
-      ctx.beginPath();
-      ctx.roundRect(a.ax - 4.5 * scale, a.ay - 2.4 * scale, 9 * scale, 4 * scale, 2 * scale);
-      ctx.fill();
-      ctx.stroke();
-
-      // Tiny winged speed feather on heel
-      ctx.fillStyle = '#fff9d6';
-      ctx.beginPath();
-      ctx.moveTo(a.ax - 4.2 * scale, a.ay - 0.5 * scale);
-      ctx.lineTo(a.ax - (8.8 + pulse * 1.8) * scale, a.ay - 3.4 * scale);
-      ctx.lineTo(a.ax - (7.6 + pulse * 1.2) * scale, a.ay + 1.2 * scale);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
+      drawBootAnkleVisual(ctx, a.ax, a.ay, scale, time, bootsVis);
     });
     ctx.restore();
   }
@@ -1061,12 +1394,14 @@
     const heroY = height * 0.83;
     const heroSize = 98;
     const bob = Math.sin(time * 3.4) * 3;
-    const swingU = testSwingTimer > 0 ? Math.min(1, testSwingTimer / 0.48) : 0;
-    const useAtkPose = testSwingTimer > 0.13; // crisp 0.35s attack pose swap on Test Swing
-    const atkProgress = useAtkPose ? (0.48 - testSwingTimer) / 0.35 : 0;
-    const lungePx = useAtkPose ? 7 * Math.sin(Math.min(1, atkProgress) * Math.PI) : 0;
-    const drawHeroX = heroX + lungePx;
-    const rot = useAtkPose ? 0.08 * Math.sin(Math.min(1, atkProgress) * Math.PI) : swingU > 0 ? Math.sin(swingU * Math.PI) * 0.24 : Math.sin(time * 2.2) * 0.03;
+    const previewDur = 0.78;
+    const atkDur = (data && data.HERO_ATTACK_POSE_DURATION) || 0.62;
+    const swingU = testSwingTimer > 0 ? Math.min(1, testSwingTimer / previewDur) : 0;
+    const atkTimer = testSwingTimer > (previewDur - atkDur) ? testSwingTimer - (previewDur - atkDur) : 0;
+    const previewMotion = computeHeroAttackMotion(atkTimer, atkDur);
+    const useAtkPose = previewMotion.useAtkPose;
+    const drawHeroX = heroX + previewMotion.lungePx;
+    const rot = previewMotion.active ? previewMotion.rot : Math.sin(time * 2.2) * 0.03;
 
     // 1. Both Wings + Equipped Cape cleanly BEHIND Hero with per-class spread (never occluded by sprite or shield)
     if (shopVis && shopVis.wing) {
@@ -1099,13 +1434,13 @@
       drawHeroArmourOverlay(ctx, drawHeroX, heroY - bob, heroSize, scale, 1, rot, time, shopVis.armour);
     }
     if (shopVis && shopVis.boots) {
-      drawHeroBootsOverlay(ctx, drawHeroX, heroY - bob, heroSize, scale, 1, rot, time, shopVis.boots);
+      drawHeroBootsOverlay(ctx, drawHeroX, heroY - bob, heroSize, scale, 1, rot, time, shopVis.boots, activeHeroCls.sprite);
     }
     if (!useAtkPose && shopVis && shopVis.shield) {
       drawHeroShieldOverlay(ctx, drawHeroX, heroY - bob, heroSize, scale, 1, rot, time, shopVis.shield, previewSpread);
     }
-    if (!useAtkPose && activeHeroCls.id === 'knight' && shopVis && shopVis.equipped && shopVis.equipped.sword !== 'default' && shopVis.sword) {
-      drawSwordOverlay(ctx, drawHeroX, heroY - bob, heroSize, scale, 1, rot, time, shopVis.sword);
+    if (!useAtkPose && shopVis && shopVis.equipped && shopVis.equipped.sword !== 'default' && shopVis.sword) {
+      drawHeroWeaponOverlay(ctx, drawHeroX, heroY - bob, heroSize, scale, 1, rot, time, shopVis.sword, activeHeroCls.id);
     }
 
     // 4. Equipped Hat / Crown
@@ -1127,7 +1462,9 @@
     }
 
     // 5. Class-Specific Test Swing VFX originating directly from raised hand/gauntlet/weapon tip!
-    if (swingU > 0) {
+    const vfxStartProgress = 0.12;
+    const rawPreviewP = 1 - swingU;
+    if (swingU > 0 && rawPreviewP >= vfxStartProgress) {
       const sw = (shopVis && shopVis.sword) || {};
       const hasTierTint = !!(shopVis && shopVis.equipped && shopVis.equipped.sword && shopVis.equipped.sword !== 'default');
       const tierCol = sw.rainbow
@@ -1136,8 +1473,8 @@
         ? sw.slashColor || sw.sparkle || '#fff8c7'
         : null;
       const coreCol = sw.coreColor || '#ffffff';
-      const p = 1 - swingU; // 0 -> 1 animation progress
-      const alpha = Math.sin(swingU * Math.PI);
+      const p = Math.max(0, Math.min(1, (rawPreviewP - vfxStartProgress) / (1 - vfxStartProgress))); // 0 -> 1 animation progress
+      const alpha = Math.sin(p * Math.PI);
       const previewTip = {
         knight: { ox: 32, oy: -48 },
         silk_ranger: { ox: 36, oy: -54 },
@@ -1371,6 +1708,8 @@
     hero_swordsman: {
       hipL: [0.38, 0.72],
       hipR: [0.56, 0.73],
+      ankleL: [0.36, 0.84],
+      ankleR: [0.58, 0.84],
       legL: [[0.23, 0.69], [0.44, 0.69], [0.48, 0.77], [0.48, 0.96], [0.22, 0.96]],
       legR: [[0.48, 0.72], [0.69, 0.69], [0.70, 0.96], [0.48, 0.96]],
       strideAmp: 0.34,
@@ -1380,6 +1719,8 @@
     hero_silk_ranger: {
       hipL: [0.42, 0.69],
       hipR: [0.55, 0.69],
+      ankleL: [0.39, 0.85],
+      ankleR: [0.56, 0.85],
       legL: [[0.33, 0.68], [0.49, 0.68], [0.49, 0.97], [0.32, 0.97]],
       legR: [[0.49, 0.68], [0.66, 0.68], [0.66, 0.97], [0.49, 0.97]],
       strideAmp: 0.44,
@@ -1389,6 +1730,8 @@
     hero_astral_mystic: {
       hipL: [0.45, 0.75],
       hipR: [0.56, 0.75],
+      ankleL: [0.43, 0.86],
+      ankleR: [0.57, 0.86],
       // Carefully hugs inside the flowing starry cloak tails (left cloak x<=0.41, right cloak x>=0.64)
       legL: [[0.43, 0.74], [0.51, 0.74], [0.51, 0.96], [0.35, 0.96], [0.35, 0.85], [0.41, 0.81]],
       legR: [[0.51, 0.74], [0.62, 0.74], [0.65, 0.84], [0.65, 0.96], [0.51, 0.96]],
@@ -1399,6 +1742,8 @@
     hero_sunstone_artificer: {
       hipL: [0.47, 0.71],
       hipR: [0.59, 0.71],
+      ankleL: [0.44, 0.85],
+      ankleR: [0.60, 0.85],
       // Clears both golden sun gauntlets (left stops y<=0.72 x<=0.45, right stops y<=0.70 x>=0.64)
       legL: [[0.44, 0.70], [0.53, 0.70], [0.53, 0.96], [0.35, 0.96], [0.35, 0.74]],
       legR: [[0.53, 0.70], [0.64, 0.70], [0.69, 0.74], [0.69, 0.96], [0.53, 0.96]],
@@ -1409,6 +1754,8 @@
     hero_jade_brawler: {
       hipL: [0.45, 0.73],
       hipR: [0.58, 0.73],
+      ankleL: [0.41, 0.85],
+      ankleR: [0.60, 0.85],
       // Clears both emerald crystal fists (left x<=0.37 y<=0.76, right x>=0.64 y<=0.77)
       legL: [[0.38, 0.72], [0.52, 0.72], [0.52, 0.96], [0.32, 0.96], [0.32, 0.78]],
       legR: [[0.52, 0.72], [0.64, 0.72], [0.70, 0.78], [0.70, 0.96], [0.52, 0.96]],
@@ -1469,7 +1816,7 @@
     const baseSx = baseFacing * (opts.scaleX || 1);
     const baseSy = opts.scaleY || 1;
 
-    const drawLeg = (poly, hip, stride, lift) => {
+    const drawLeg = (poly, hip, ankle, stride, lift) => {
       ctx.save();
       ctx.translate(pos.x, pos.y - zPx);
       if (opts.rotation) ctx.rotate(opts.rotation);
@@ -1488,20 +1835,34 @@
       ctx.scale(1, legScaleY);
       ctx.translate(-px, -py);
 
+      ctx.save();
       ctx.beginPath();
       traceNormPoly(ctx, poly, drawX, drawY, size);
       ctx.clip();
       ctx.drawImage(img, drawX, drawY, size, size);
       ctx.restore();
+
+      // Persistent equipped boot cuff + speed winglet locked directly to this striding ankle!
+      if (ankle && opts.bootsVis && opts.bootsVis.id && opts.bootsVis.id !== 'default') {
+        drawBootAnkleVisual(
+          ctx,
+          drawX + ankle[0] * size,
+          drawY + ankle[1] * size,
+          scale,
+          opts.time || 0,
+          opts.bootsVis
+        );
+      }
+      ctx.restore();
     };
 
     // 1 & 2. Dynamic stride Z-order: draw trailing leg behind, forward-striding leg on top!
     if (strideL < strideR) {
-      drawLeg(rig.legL, rig.hipL, strideL, liftL);
-      drawLeg(rig.legR, rig.hipR, strideR, liftR);
+      drawLeg(rig.legL, rig.hipL, rig.ankleL, strideL, liftL);
+      drawLeg(rig.legR, rig.hipR, rig.ankleR, strideR, liftR);
     } else {
-      drawLeg(rig.legR, rig.hipR, strideR, liftR);
-      drawLeg(rig.legL, rig.hipL, strideL, liftL);
+      drawLeg(rig.legR, rig.hipR, rig.ankleR, strideR, liftR);
+      drawLeg(rig.legL, rig.hipL, rig.ankleL, strideL, liftL);
     }
 
     // 3. Upper Body + Cloaks/Weapons/Gauntlets (even-odd mask removes ONLY static legs)
@@ -1570,29 +1931,27 @@
       sx *= 1 + h.landSquash * 0.18;
       sy *= 1 - h.landSquash * 0.14;
     }
+    const atkDur = (data && data.HERO_ATTACK_POSE_DURATION) || 0.62;
+    const atkMotion = h.spinTimer <= 0 ? computeHeroAttackMotion(h.attackPoseTimer, atkDur) : computeHeroAttackMotion(0, atkDur);
     if (h.spinTimer > 0) {
       rot += (h.spinTimer / 0.52) * Math.PI * 4 * h.facing;
       sx *= 1.1;
       sy *= 0.94;
+    } else if (atkMotion.active) {
+      rot += h.facing * atkMotion.rot;
+      sx *= atkMotion.scaleX;
+      sy *= atkMotion.scaleY;
     } else if (h.attackWindup > 0) {
       rot -= h.facing * 0.12;
-    } else if (h.attackPoseTimer > 0) {
-      const atkU = Math.max(0, Math.min(1, h.attackPoseTimer / 0.35));
-      rot += h.facing * 0.08 * Math.sin(atkU * Math.PI);
-      sx *= 1.04;
     } else if (h.attackLunge > 0) {
-      rot += h.facing * 0.14;
-      sx *= 1.07;
+      rot += h.facing * 0.12;
+      sx *= 1.05;
     }
 
-    const usingAtkPose = h.attackPoseTimer > 0 && h.spinTimer <= 0;
-    const lungePxWorld = (7 * scale) / Math.max(400, World.camera.mapW || 1600);
-    const lungeFactor = usingAtkPose
-      ? Math.sin(Math.min(1, Math.max(0, h.attackPoseTimer / 0.35)) * Math.PI)
-      : h.attackLunge > 0
-      ? Math.min(1, h.attackLunge / 0.35)
+    const usingAtkPose = atkMotion.useAtkPose && h.spinTimer <= 0;
+    const lungeX = atkMotion.active
+      ? h.facing * ((atkMotion.lungePx * scale) / Math.max(400, World.camera.mapW || 1600))
       : 0;
-    const lungeX = lungeFactor > 0 ? h.facing * lungePxWorld * lungeFactor : 0;
     const shopVis =
       typeof window !== 'undefined' && window.StarlightShop
         ? window.StarlightShop.getEquippedVisuals()
@@ -1674,6 +2033,8 @@
           scaleX: sx,
           scaleY: sy,
           hitFlash: h.hitFlash,
+          bootsVis: shopVis && shopVis.boots,
+          time: state.time,
         })
       : drawAnimatedSprite(ctx, heroSpriteKey, h.x + lungeX, h.y, 78, {
           facing: h.facing,
@@ -1689,20 +2050,20 @@
       drawCapeFrontClasp(ctx, info.pos.x, info.pos.y - info.zPx, info.size, scale, h.facing, drawRot, shopVis.cape);
     }
 
-    // Draw Equipped Battle Gear (hide idle shield/sword overlays during _atk frames so nothing double-stacks!)
+    // Draw Equipped Battle Gear (hide idle weapon/shield overlays during _atk frames so nothing double-stacks!)
     if (info && shopVis && shopVis.armour) {
       drawHeroArmourOverlay(ctx, info.pos.x, info.pos.y - info.zPx, info.size, scale, h.facing, drawRot, state.time, shopVis.armour);
     }
     if (info && !isArticulatedWalk && shopVis && shopVis.boots) {
-      drawHeroBootsOverlay(ctx, info.pos.x, info.pos.y - info.zPx, info.size, scale, h.facing, drawRot, state.time, shopVis.boots);
+      drawHeroBootsOverlay(ctx, info.pos.x, info.pos.y - info.zPx, info.size, scale, h.facing, drawRot, state.time, shopVis.boots, activeHeroCls.sprite);
     }
     if (info && !usingAtkPose && shopVis && shopVis.shield) {
       drawHeroShieldOverlay(ctx, info.pos.x, info.pos.y - info.zPx, info.size, scale, h.facing, drawRot, state.time, shopVis.shield, worldSpread);
     }
 
-    // Draw Full Custom Elemental Sword Blade Overlay for Star Knight ONLY (hidden during _atk pose!)
-    if (info && !usingAtkPose && activeHeroCls.id === 'knight' && hasCustomSword) {
-      drawSwordOverlay(
+    // Draw Persistent Elemental Weapon Overlay for ALL 5 Hero Classes (hidden during _atk frames so nothing double-stacks!)
+    if (info && !usingAtkPose && hasCustomSword) {
+      drawHeroWeaponOverlay(
         ctx,
         info.pos.x,
         info.pos.y - info.zPx,
@@ -1711,7 +2072,8 @@
         h.facing,
         drawRot,
         state.time,
-        shopVis.sword
+        shopVis.sword,
+        activeHeroCls.id
       );
     }
 
@@ -1860,15 +2222,18 @@
     const spread = getHeroCosmeticSpread(cls.id, false);
     const facing = rp.facing < 0 ? -1 : 1;
     const moving = !!(rp.moving || rp.isVisuallyMoving);
-    const usingAtk = (rp.atkPoseTimer || 0) > 0;
-    const atkU = usingAtk ? Math.min(1, rp.atkPoseTimer / 0.35) : 0;
-    const lungeX = usingAtk ? facing * ((7 * scale) / Math.max(400, World.camera.mapW || 1600)) * Math.sin(atkU * Math.PI) : 0;
+    const atkDur = (data && data.HERO_ATTACK_POSE_DURATION) || 0.62;
+    const remoteMotion = computeHeroAttackMotion(rp.atkPoseTimer || 0, atkDur);
+    const usingAtk = remoteMotion.useAtkPose;
+    const lungeX = remoteMotion.active
+      ? facing * ((remoteMotion.lungePx * scale) / Math.max(400, World.camera.mapW || 1600))
+      : 0;
     const baseKey = rp.heroSprite || cls.sprite || 'hero_swordsman';
     const atkKey = `${baseKey}_atk`;
     const spriteKey = usingAtk && Assets && Assets.get(atkKey) ? atkKey : (Assets && Assets.get(baseKey) ? baseKey : 'hero_swordsman');
-    const isRemoteArticulated = !usingAtk && moving && !!HERO_WALK_RIGS[spriteKey];
+    const isRemoteArticulated = !usingAtk && !remoteMotion.active && moving && !!HERO_WALK_RIGS[spriteKey];
     const walkBob = !usingAtk && !isRemoteArticulated && moving ? Math.abs(Math.cos(rp.walkPhase || 0)) * 0.0085 : 0;
-    const rot = usingAtk ? facing * 0.08 * Math.sin(atkU * Math.PI) : (isRemoteArticulated ? 0 : (moving ? Math.sin(rp.walkPhase || 0) * 0.055 : 0));
+    const rot = remoteMotion.active ? facing * remoteMotion.rot : (isRemoteArticulated ? 0 : (moving ? Math.sin(rp.walkPhase || 0) * 0.055 : 0));
     const pos = World.worldToScreen(rp.x + lungeX, rp.y);
     const drawSize = 76 * scale;
     const hasCape = !!(shopVis && shopVis.cape && (shopVis.cape.color || shopVis.cape.rainbow));
@@ -1883,16 +2248,17 @@
     const info = isRemoteArticulated
       ? drawWalkingHeroSprite(ctx, rp.x + lungeX, rp.y, 76, rp.walkPhase || 0, {
           spriteKey, facing, zHeight: 0, rotation: rot, scaleX: 1, scaleY: 1,
+          bootsVis: shopVis && shopVis.boots, time: state.time,
         })
       : drawAnimatedSprite(ctx, spriteKey, rp.x + lungeX, rp.y, 76, {
-          facing, zHeight: walkBob, rotation: rot, scaleX: usingAtk ? 1.04 : 1, scaleY: 1,
+          facing, zHeight: walkBob, rotation: rot, scaleX: remoteMotion.active ? remoteMotion.scaleX : 1, scaleY: remoteMotion.active ? remoteMotion.scaleY : 1,
         });
     if (!info) return;
     if (hasCape) drawCapeFrontClasp(ctx, info.pos.x, info.pos.y - info.zPx, info.size, scale, facing, rot, shopVis.cape);
     if (shopVis && shopVis.armour) drawHeroArmourOverlay(ctx, info.pos.x, info.pos.y - info.zPx, info.size, scale, facing, rot, state.time, shopVis.armour);
-    if (!isRemoteArticulated && shopVis && shopVis.boots) drawHeroBootsOverlay(ctx, info.pos.x, info.pos.y - info.zPx, info.size, scale, facing, rot, state.time, shopVis.boots);
+    if (!isRemoteArticulated && shopVis && shopVis.boots) drawHeroBootsOverlay(ctx, info.pos.x, info.pos.y - info.zPx, info.size, scale, facing, rot, state.time, shopVis.boots, baseKey);
     if (!usingAtk && shopVis && shopVis.shield) drawHeroShieldOverlay(ctx, info.pos.x, info.pos.y - info.zPx, info.size, scale, facing, rot, state.time, shopVis.shield, spread);
-    if (!usingAtk && cls.id === 'knight' && hasSword) drawSwordOverlay(ctx, info.pos.x, info.pos.y - info.zPx, info.size, scale, facing, rot, state.time, shopVis.sword);
+    if (!usingAtk && hasSword) drawHeroWeaponOverlay(ctx, info.pos.x, info.pos.y - info.zPx, info.size, scale, facing, rot, state.time, shopVis.sword, cls.id);
     if (shopVis && shopVis.hat && shopVis.hat.style && shopVis.hat.style !== 'none') drawHeroHatOverlay(ctx, info.pos.x, info.pos.y - info.zPx, info.size, scale, facing, rot, state.time, shopVis.hat);
     if (rp.luckyCard && rp.luckyCard.sprite) {
       const petSide = (rp.petX != null ? rp.petX : rp.x - facing * 0.04) >= rp.x ? -1 : 1;
@@ -1947,12 +2313,16 @@
   }
 
   parts.cosmetics = {
+    HERO_WALK_RIGS,
+    computeHeroAttackMotion,
     getHeroCosmeticSpread,
     drawWingLayer,
     drawCapeVisual,
     drawCapeFrontClasp,
+    drawHeroWeaponOverlay,
     drawSwordOverlay,
     drawHeroHatOverlay,
+    drawBootAnkleVisual,
     drawHeroBootsOverlay,
     drawHeroArmourOverlay,
     drawHeroShieldOverlay,

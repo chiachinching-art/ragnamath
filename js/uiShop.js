@@ -743,7 +743,7 @@
             const res = Shop.equipItem(it.category, it.id);
             if (res.ok) {
               Audio.hintChime();
-              if (it.category === 'sword') shopTestSwingTimer = 0.48;
+              if (it.category === 'sword') shopTestSwingTimer = 0.78;
               const burstCol = (it.visual && (it.visual.bladeColor || it.visual.sparkle || it.visual.sparkleColor || it.visual.trailColor || it.visual.color || it.visual.primary || it.visual.slashColor)) || '#ffe866';
               shopEquipBurst = {
                 timer: 0.55,
@@ -792,7 +792,7 @@
                 return;
               }
               Audio.chestOpen();
-              if (it.category === 'sword') shopTestSwingTimer = 0.48;
+              if (it.category === 'sword') shopTestSwingTimer = 0.78;
               const burstCol = (it.visual && (it.visual.bladeColor || it.visual.sparkle || it.visual.sparkleColor || it.visual.trailColor || it.visual.color || it.visual.primary || it.visual.slashColor)) || '#ffe866';
               if (it.category !== 'consumable' && it.category !== 'sticker') {
                 shopEquipBurst = {
@@ -857,7 +857,7 @@
     function bindEvents() {
       if (els.shopTestSwingBtn) {
         els.shopTestSwingBtn.addEventListener('click', () => {
-          shopTestSwingTimer = 0.48;
+          shopTestSwingTimer = 0.78;
           Audio.swordSwing();
         });
       }

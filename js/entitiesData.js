@@ -10,6 +10,8 @@
     return _nextId++;
   }
 
+  const HERO_ATTACK_POSE_DURATION = 0.62;
+
   const FINISHER_STYLES = [
     { key: 'strike', title: '⚡ STAR LIGHTNING FINISHER!', color: '#6ee6ff', beam: '#73e8ff' },
     { key: 'bash', title: '🔥 PHOENIX FIRE FINISHER!', color: '#ffae3b', beam: '#ff9633' },
@@ -440,6 +442,7 @@
   window._StarlightEntitiesParts = window._StarlightEntitiesParts || {};
   window._StarlightEntitiesParts.data = {
     nextId,
+    HERO_ATTACK_POSE_DURATION,
     FINISHER_STYLES,
     ACTION_SKILLS,
     CLASS_SKILLS,

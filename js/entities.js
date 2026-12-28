@@ -17,6 +17,7 @@ window.StarlightEntities = (function () {
 
   const {
     nextId,
+    HERO_ATTACK_POSE_DURATION,
     ACTION_SKILLS,
     CLASS_SKILLS,
     BOSS_TAUNTS,
@@ -2966,6 +2967,7 @@ window.StarlightEntities = (function () {
   }
 
   return {
+    HERO_ATTACK_POSE_DURATION,
     ACTION_SKILLS,
     CLASS_SKILLS,
     HERO_EMOTES,

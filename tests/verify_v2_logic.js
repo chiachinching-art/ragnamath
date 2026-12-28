@@ -2977,7 +2977,7 @@ test('Milestone 2: 5 Hero Classes (WebP sprites, passives, balance guard, render
     assert.ok(entCode.includes(`${sk}: {`), `HERO_WALK_RIGS must define dedicated polygon walk rig for ${sk}`);
   });
   assert.ok(entCode.includes("clip('evenodd')"), 'Articulated hero walk must use evenodd leg mask so cloaks/gauntlets never clip');
-  assert.ok(entCode.includes("activeHeroCls.id === 'knight' && hasCustomSword"), 'Sword overlay must skip non-Knight classes');
+  assert.ok(entCode.includes('drawHeroWeaponOverlay('), 'All 5 hero classes must render persistent on-hero weapon overlays via drawHeroWeaponOverlay');
   assert.ok(htmlCode.includes('id="profileClassGrid"') && htmlCode.includes('id="startHeroArt"'), 'Profile 5-hero class picker & Start Page hero art hooks required');
   assert.ok(htmlCode.includes('id="skillUnlockOverlay"') && htmlCode.includes('id="skillUnlockCloseBtn"'), 'New Skill Unlocked celebratory pop-out overlay required');
   assert.ok(cssCode.includes('.boss-shield-tag.phase2') && /boss-shield-tag\.phase2[^}]*text-shadow:\s*0 1px 0 rgba\(255,255,255/.test(cssCode), 'Boss phase2 badge must override inherited dark text-shadow to prevent double-vision text');
@@ -3357,18 +3357,18 @@ test('Checkpoint A: 5 Attack-Pose WebPs, Unique Class Skills (Q), Upgraded Biome
     assert.strictEqual(fs.existsSync(pp), false, `raw assets/${k}.png must be deleted`);
   });
 
-  // 2. Attack pose triggers for 0.35s on charged HIT, dry swing, Class Skill, and Biome Skills
+  // 2. Attack pose triggers for 0.62s (kid-readable 3-beat hit) on charged HIT, dry swing, Class Skill, and Biome Skills
   const st = E.createGameState(1, 'windmill_meadow');
   const stMob = st.monsters[0];
   E.chargeMonsterEncounter(st, stMob, M.generateSessionProblem(1, 3), { speedCrit: false });
   E.performManualHit(st);
-  assert.strictEqual(st.hero.attackPoseTimer, 0.35, 'Charged HIT must set attackPoseTimer to 0.35s');
+  assert.strictEqual(st.hero.attackPoseTimer, 0.62, 'Charged HIT must set attackPoseTimer to 0.62s');
   stMob.charged = false;
   st.hero.attackPoseTimer = 0;
   st.hero.hitCooldown = 0;
   st.monsters.forEach((m) => { m.x = 0.9; m.y = 0.9; });
   E.performManualHit(st);
-  assert.strictEqual(st.hero.attackPoseTimer, 0.35, 'Dry swing HIT must set attackPoseTimer to 0.35s');
+  assert.strictEqual(st.hero.attackPoseTimer, 0.62, 'Dry swing HIT must set attackPoseTimer to 0.62s');
 
   // 3. All 5 Hero Class Skills (Q) unlock from Map 1, switch cleanly, and execute unique effects
   const expectedSkills = [
@@ -3394,7 +3394,7 @@ test('Checkpoint A: 5 Attack-Pose WebPs, Unique Class Skills (Q), Upgraded Biome
     const res = E.performClassSkill(st);
     assert.strictEqual(res.ok, true, `${cls} class skill must succeed from Map 1`);
     assert.strictEqual(res.classSkill, id);
-    assert.strictEqual(st.hero.attackPoseTimer, 0.35, `${cls} class skill must trigger 0.35s attack pose`);
+    assert.strictEqual(st.hero.attackPoseTimer, 0.62, `${cls} class skill must trigger 0.62s attack pose`);
     assert.ok(st.hero.cooldowns.class_skill > 0, `${cls} class skill must enter cooldown`);
     if (cls === 'knight') assert.ok(st.hero.shieldTimer >= 4.0, 'Star Guard must grant golden shield');
     if (cls === 'silk_ranger') assert.strictEqual(testCoin.magnetized, true, 'Silk Trap must magnetize nearby coins');
@@ -4319,7 +4319,7 @@ test('Milestone 3 — Remote players, Thinking Shield immunity (+2s grace), emot
   E.syncRemotePlayers(st, {
     p2: {
       id: 'p2', name: 'Milo', isHost: false, level: 3, heroClass: 'silk_ranger', heroSprite: 'hero_silk_ranger',
-      x: 0.4, y: 0.5, facing: 1, moving: true, atkTimer: 0.35, thinking: false,
+      x: 0.4, y: 0.5, facing: 1, moving: true, atkTimer: 0.62, thinking: false,
       cosmetics: { pet: 'pet_kitsune', cape: 'cape_starlight' },
       luckyCard: { id: 'acorn', name: 'Acorn Rascal', sprite: 'monster_acorn', shiny: true, isBoss: false },
     },
@@ -4330,12 +4330,12 @@ test('Milestone 3 — Remote players, Thinking Shield immunity (+2s grace), emot
 
   // Smooth interpolation toward updated target
   E.syncRemotePlayers(st, {
-    p2: Object.assign({}, st.remotePlayers.p2, { x: 0.55, y: 0.55, facing: -1, moving: true, atkTimer: 0.35 }),
+    p2: Object.assign({}, st.remotePlayers.p2, { x: 0.55, y: 0.55, facing: -1, moving: true, atkTimer: 0.62 }),
   });
   const beforeX = st.remotePlayers.p2.x;
   E.update(st, 0.05, { moveX: 0, moveY: 0 }, {});
   assert.ok(st.remotePlayers.p2.x > beforeX && st.remotePlayers.p2.x < 0.55, 'Remote player position must smoothly interpolate toward target');
-  assert.ok(st.remotePlayers.p2.atkPoseTimer > 0 && st.remotePlayers.p2.atkPoseTimer < 0.35, 'Remote _atk pose timer must decay smoothly');
+  assert.ok(st.remotePlayers.p2.atkPoseTimer > 0 && st.remotePlayers.p2.atkPoseTimer < 0.62, 'Remote _atk pose timer must decay smoothly');
 
   // Emote & sticker stamp sync on remote player
   E.applyCoopEmote(st, { playerId: 'p2', emoji: '🎉' });
@@ -4857,6 +4857,135 @@ test('Co-op Presence Hardening — Hero class names, PeerJS open/retry/timeout r
   assert.strictEqual(domMap.hudCoopPill.classList.contains('hidden'), true, 'HUD Co-op pill must stay hidden while connecting (no 1/4 vs 0/4 mismatch)');
   assert.strictEqual(domMap.coopGuestReadyBtn.classList.contains('hidden'), true, 'Ready button must stay hidden until actually joined');
   await slowJoin;
+});
+
+test('Persistent On-Hero Equipment (All 5 Classes + Walking Boots) & Kid-Readable 3-Beat Hit Animations', () => {
+  const sb = createSandbox();
+  sb.StarlightAudio = {
+    swordSwing() {}, hitPop() {}, boing() {}, coin() {}, apple() {}, starCard() {},
+    skillOpen() {}, skillBlast() {}, critFanfare() {}, wrongBonk() {}, hintChime() {},
+    chestOpen() {}, bossWarning() {}, levelUp() {}, petAttack() {}, petChirp() {},
+    frostDash() {}, whirlwind() {}, prismBeam() {}, meteorCrash() {},
+  };
+  loadScript(sb, 'js/assets.js');
+  loadScript(sb, 'js/biomes.js');
+  loadScript(sb, 'js/storage.js');
+  loadScript(sb, 'js/shop.js');
+  loadScript(sb, 'js/mathEngine.js');
+  loadScript(sb, 'js/world.js');
+  loadScript(sb, 'js/missions.js');
+  loadScript(sb, 'js/entities.js');
+
+  const E = sb.StarlightEntities;
+  const M = sb.StarlightMath;
+  const Shop = sb.StarlightShop;
+  const cosmetics = sb._StarlightEntitiesParts.cosmetics;
+
+  // 1. AGENTS.md codifies the persistent on-hero equipment rule & 0.62s kid-readable hit timing
+  const agentsMd = fs.readFileSync(path.join(root, 'AGENTS.md'), 'utf8');
+  assert.ok(agentsMd.includes('persistent, unmistakable visual effect directly on the hero'), 'AGENTS.md must codify persistent on-hero equipment rule');
+  assert.ok(agentsMd.includes('0.62s'), 'AGENTS.md must document kid-readable 0.62s attack pose timing');
+  assert.strictEqual(E.HERO_ATTACK_POSE_DURATION, 0.62, 'HERO_ATTACK_POSE_DURATION must be 0.62s');
+
+  // 2. 3-beat attack motion curve: anticipation wind-up -> forward lunge -> readable follow-through hold
+  const idleM = cosmetics.computeHeroAttackMotion(0, 0.62);
+  assert.strictEqual(idleM.active, false);
+  const windupM = cosmetics.computeHeroAttackMotion(0.58, 0.62);
+  assert.strictEqual(windupM.active, true);
+  assert.strictEqual(windupM.useAtkPose, false, 'Early anticipation wind-up briefly coils before _atk pose');
+  assert.ok(windupM.lungePx < 0 && windupM.rot < 0, 'Anticipation wind-up must pull slightly back and lean back');
+  const peakM = cosmetics.computeHeroAttackMotion(0.30, 0.62);
+  assert.strictEqual(peakM.useAtkPose, true);
+  assert.ok(peakM.lungePx > 8 && peakM.rot > 0.1, 'Strike lunge beat must reach forward lunge in _atk pose');
+  const holdM = cosmetics.computeHeroAttackMotion(0.22, 0.62);
+  assert.strictEqual(holdM.useAtkPose, true);
+  assert.ok(holdM.lungePx >= 9.5, 'Follow-through beat must hold peak lunge cleanly for readability');
+
+  // 3. Persistent on-hero weapon overlays render for ALL 5 hero classes (idle/walk/shop/co-op), no-op on default
+  const makeMockCtx = () => {
+    const ops = [];
+    const grad = { addColorStop() {} };
+    return {
+      ops,
+      save() { ops.push('save'); },
+      restore() { ops.push('restore'); },
+      translate() {},
+      rotate() {},
+      scale() {},
+      beginPath() { ops.push('beginPath'); },
+      closePath() {},
+      moveTo() {},
+      lineTo() {},
+      bezierCurveTo() {},
+      quadraticCurveTo() {},
+      arc() { ops.push('arc'); },
+      ellipse() { ops.push('ellipse'); },
+      rect() {},
+      roundRect() { ops.push('roundRect'); },
+      clip() {},
+      fill() { ops.push('fill'); },
+      stroke() { ops.push('stroke'); },
+      drawImage() { ops.push('drawImage'); },
+      createLinearGradient() { return grad; },
+      globalAlpha: 1,
+      fillStyle: '',
+      strokeStyle: '',
+      lineWidth: 1,
+      lineCap: '',
+      lineJoin: '',
+    };
+  };
+  const defaultSwordVis = Shop.getItem('sword', 'default').visual;
+  const frostSwordVis = Shop.getItem('sword', 'sword_frost').visual;
+  const rainbowSwordVis = Shop.getItem('sword', 'sword_rainbow').visual;
+  const heroClasses = ['knight', 'silk_ranger', 'astral_mystic', 'sunstone_artificer', 'jade_brawler'];
+  heroClasses.forEach((cls) => {
+    const cDef = makeMockCtx();
+    cosmetics.drawHeroWeaponOverlay(cDef, 100, 100, 78, 1.0, 1, 0, 1.2, defaultSwordVis, cls);
+    assert.strictEqual(cDef.ops.length, 0, `Default starter weapon must be a no-op for ${cls}`);
+    [1, -1].forEach((facing) => {
+      [frostSwordVis, rainbowSwordVis].forEach((vis) => {
+        const c = makeMockCtx();
+        cosmetics.drawHeroWeaponOverlay(c, 100, 100, 78, 1.0, facing, 0.05, 1.5, vis, cls);
+        assert.ok(c.ops.includes('stroke') && c.ops.includes('fill'), `${cls} (facing ${facing}) must draw persistent weapon geometry on hero`);
+      });
+    });
+  });
+
+  // 4. All 5 HERO_WALK_RIGS define ankleL/ankleR and walking boots render during articulated walk
+  ['hero_swordsman', 'hero_silk_ranger', 'hero_astral_mystic', 'hero_sunstone_artificer', 'hero_jade_brawler'].forEach((sk) => {
+    const rig = cosmetics.HERO_WALK_RIGS[sk];
+    assert.ok(rig && Array.isArray(rig.ankleL) && Array.isArray(rig.ankleR), `${sk} walk rig must define ankleL and ankleR for walking boots`);
+  });
+  const bootsArctic = Object.assign({ id: 'boots_arctic', tier: 2 }, Shop.getItem('boots', 'boots_arctic').visual);
+  const cWalkBoots = makeMockCtx();
+  const cWalkDefault = makeMockCtx();
+  sb.StarlightAssets.get = () => ({ width: 512, height: 512 });
+  sb.StarlightAssets.getAnchor = () => ({ cx: 0.5, footY: 0.92 });
+  cosmetics.drawWalkingHeroSprite(cWalkBoots, 0.5, 0.5, 78, 1.2, { spriteKey: 'hero_astral_mystic', facing: 1, bootsVis: bootsArctic, time: 1.0 });
+  cosmetics.drawWalkingHeroSprite(cWalkDefault, 0.5, 0.5, 78, 1.2, { spriteKey: 'hero_astral_mystic', facing: 1, bootsVis: { id: 'default' }, time: 1.0 });
+  assert.ok(cWalkBoots.ops.filter((o) => o === 'roundRect').length >= 2, 'Articulated walk must render boot cuffs on both striding ankles');
+  assert.strictEqual(cWalkDefault.ops.filter((o) => o === 'roundRect').length, 0, 'Default starter shoes must not draw boot cuff overlays during walk');
+
+  // 5. Slowed hit animations & VFX lifetimes (regular >= 0.55s, cooldown >= 0.38s, Shop Test Swing 0.78s)
+  const st = E.createGameState(2, 'arctic_pairs');
+  E.setHeroClass('astral_mystic', st);
+  const mob = st.monsters[0];
+  E.chargeMonsterEncounter(st, mob, M.generateSessionProblem(2, 3), { speedCrit: false });
+  E.performManualHit(st);
+  assert.strictEqual(st.hero.attackPoseTimer, 0.62, 'Astral Mystic charged HIT must hold 0.62s attack pose');
+  assert.ok(st.hero.hitCooldown >= 0.38, 'hitCooldown must be >= 0.38s so kids can see the swing');
+  const lastFx = st.classEffects[st.classEffects.length - 1];
+  assert.ok(lastFx && lastFx.maxLife >= 0.55, 'Regular non-Knight hit VFX must last >= 0.55s');
+
+  E.setHeroClass('knight', st);
+  st.hero.hitCooldown = 0;
+  E.performManualHit(st);
+  const lastSlash = st.slashes[st.slashes.length - 1];
+  assert.ok(lastSlash && lastSlash.maxLife >= 0.55, 'Regular Knight slash VFX must last >= 0.55s');
+
+  const uiShopCode = fs.readFileSync(path.join(root, 'js/uiShop.js'), 'utf8');
+  assert.ok(uiShopCode.includes('shopTestSwingTimer = 0.78'), 'Shop Test Swing must use 0.78s readable duration');
 });
 
 Promise.all(asyncQueue).then(() => {
