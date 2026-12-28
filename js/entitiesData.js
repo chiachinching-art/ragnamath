@@ -1,0 +1,472 @@
+/* ============================================================================
+   js/entitiesData.js — Static Tables, Hero Classes, Skill Configs & Pure Helpers
+   Part of StarlightEntities (loaded before js/entities.js)
+   ============================================================================ */
+(function () {
+  'use strict';
+
+  let _nextId = 1;
+  function nextId() {
+    return _nextId++;
+  }
+
+  const FINISHER_STYLES = [
+    { key: 'strike', title: '⚡ STAR LIGHTNING FINISHER!', color: '#6ee6ff', beam: '#73e8ff' },
+    { key: 'bash', title: '🔥 PHOENIX FIRE FINISHER!', color: '#ffae3b', beam: '#ff9633' },
+    { key: 'rainbow', title: '🌈 RAINBOW NOVA FINISHER!', color: '#ff82eb', beam: '#ffe85c' },
+  ];
+
+  const ACTION_SKILLS = [
+    {
+      id: 'frost_dash',
+      key: '3',
+      name: 'FROST',
+      fullName: 'Frost Dash',
+      emoji: '❄️',
+      unlockMap: 2,
+      unlockBiomeName: 'Arctic Pairs',
+      cooldown: 3.5,
+      color: '#6ce8ff',
+      desc: 'Fast icy dash + chill that counts as 2 HIT taps on charged critters!',
+    },
+    {
+      id: 'star_whirlwind',
+      key: '4',
+      name: 'SPIN',
+      fullName: 'Star Whirlwind',
+      emoji: '🌪️',
+      unlockMap: 3,
+      unlockBiomeName: 'Mushroom Forest',
+      cooldown: 4.5,
+      color: '#7cff8f',
+      desc: '360° whirlwind smashing all nearby crates, bouncing critters & +2 bonus coins!',
+    },
+    {
+      id: 'prism_beam',
+      key: '5',
+      name: 'BEAM',
+      fullName: 'Prism Beam',
+      emoji: '💎',
+      unlockMap: 4,
+      unlockBiomeName: 'Crystal Cave',
+      cooldown: 5.5,
+      color: '#d48aff',
+      desc: 'Long-range sniper laser from afar that counts as 2 HIT taps!',
+    },
+    {
+      id: 'dragon_meteor',
+      key: '6',
+      name: 'METEOR',
+      fullName: 'Dragon Meteor',
+      emoji: '☄️',
+      unlockMap: 5,
+      unlockBiomeName: 'Dragon Castle',
+      cooldown: 7.5,
+      color: '#ff9c38',
+      desc: 'Dramatic meteor shower that finishes remaining taps (3 HITs) with heavy shake!',
+    },
+  ];
+
+  const CLASS_SKILLS = {
+    knight: {
+      id: 'star_guard',
+      shortName: 'GUARD',
+      fullName: 'Star Guard',
+      emoji: '🛡️',
+      color: '#5ecbff',
+      cooldown: 6.0,
+      desc: 'Brief golden shield + light counter-burst around hero!',
+    },
+    silk_ranger: {
+      id: 'silk_trap',
+      shortName: 'TRAP',
+      fullName: 'Silk Trap',
+      emoji: '🕸️',
+      color: '#78eeff',
+      cooldown: 6.0,
+      desc: 'Glowing star-silk web net that slows nearby critters and pulls nearby coins!',
+    },
+    astral_mystic: {
+      id: 'portal_nova',
+      shortName: 'NOVA',
+      fullName: 'Portal Nova',
+      emoji: '🌀',
+      color: '#ffd966',
+      cooldown: 6.0,
+      desc: 'Expanding golden rune ring that hits charged targets & damages nearby crates!',
+    },
+    sunstone_artificer: {
+      id: 'star_volley',
+      shortName: 'VOLLEY',
+      fullName: 'Star Volley',
+      emoji: '🌟',
+      color: '#ffad38',
+      cooldown: 6.0,
+      desc: 'Fires homing golden gauntlet star-missiles at nearby targets & crates!',
+    },
+    jade_brawler: {
+      id: 'titan_smash',
+      shortName: 'SMASH',
+      fullName: 'Titan Smash',
+      emoji: '💥',
+      color: '#56e88d',
+      cooldown: 6.0,
+      desc: 'Heavy emerald ground-pound shockwave that bounces critters & smashes nearby crates!',
+    },
+  };
+
+  const BOSS_TAUNTS = {
+    intro: 'Heh! Crack my Crystal Shield!',
+    phase1Hits: ['Whoa! My shield is wobbling!', 'Hey! Stop skip-counting so fast!', 'Oof! Almost cracked!'],
+    phase2Start: 'WHOA! Phase 2 — Golden Crown Power!',
+    phase2Hits: ['My golden crown is shaking!', 'No way! You are a math hero!', 'Aaaah! Final hit incoming!'],
+  };
+
+  const HERO_EMOTES = ['❤️', '⭐', '👍', '🎉', '💧'];
+
+  const HERO_CLASSES = [
+    {
+      id: 'knight',
+      name: 'Star Knight',
+      sprite: 'hero_swordsman',
+      icon: '⚔️',
+      role: 'Balanced Blade',
+      perkSummary: '-20% skill cooldowns · +1 finisher coin',
+      accentColor: '#4eb8ff',
+      skillCooldownMult: 0.8,
+      finisherCoinBonus: 1,
+      speedPct: 0,
+      magnetRadius: 0.15,
+      fastAnswerBonus: 0,
+      feverDuration: 18,
+      hitReach: 0.16,
+      autoMagnetStarsApples: false,
+      crateDamage: 25,
+      crateShockwaveRadius: 0,
+      extraShake: 0,
+    },
+    {
+      id: 'silk_ranger',
+      name: 'Silk Ranger',
+      sprite: 'hero_silk_ranger',
+      icon: '🎀',
+      role: 'Swift Scout',
+      perkSummary: '+15% walk speed · 2× coin magnet',
+      accentColor: '#9be7ff',
+      skillCooldownMult: 1.0,
+      finisherCoinBonus: 0,
+      speedPct: 15,
+      magnetRadius: 0.28,
+      fastAnswerBonus: 0,
+      feverDuration: 18,
+      hitReach: 0.16,
+      autoMagnetStarsApples: false,
+      crateDamage: 25,
+      crateShockwaveRadius: 0,
+      extraShake: 0,
+    },
+    {
+      id: 'astral_mystic',
+      name: 'Astral Mystic',
+      sprite: 'hero_astral_mystic',
+      icon: '✨',
+      role: 'Star Mage',
+      perkSummary: '+2 fast answer coins · 25s Fever',
+      accentColor: '#ffd966',
+      skillCooldownMult: 1.0,
+      finisherCoinBonus: 0,
+      speedPct: 0,
+      magnetRadius: 0.15,
+      fastAnswerBonus: 2,
+      feverDuration: 25,
+      hitReach: 0.16,
+      autoMagnetStarsApples: false,
+      crateDamage: 25,
+      crateShockwaveRadius: 0,
+      extraShake: 0,
+    },
+    {
+      id: 'sunstone_artificer',
+      name: 'Sunstone Artificer',
+      sprite: 'hero_sunstone_artificer',
+      icon: '☀️',
+      role: 'Radiant Range',
+      perkSummary: 'Longer HIT reach · auto-magnet stars & apples',
+      accentColor: '#ffaa38',
+      skillCooldownMult: 1.0,
+      finisherCoinBonus: 0,
+      speedPct: 0,
+      magnetRadius: 0.15,
+      fastAnswerBonus: 0,
+      feverDuration: 18,
+      hitReach: 0.23,
+      autoMagnetStarsApples: true,
+      crateDamage: 25,
+      crateShockwaveRadius: 0,
+      extraShake: 0,
+    },
+    {
+      id: 'jade_brawler',
+      name: 'Jade Brawler',
+      sprite: 'hero_jade_brawler',
+      icon: '💚',
+      role: 'Crystal Smasher',
+      perkSummary: '1-hit crate smash · crate shockwave',
+      accentColor: '#5ee88d',
+      skillCooldownMult: 1.0,
+      finisherCoinBonus: 0,
+      speedPct: 0,
+      magnetRadius: 0.15,
+      fastAnswerBonus: 0,
+      feverDuration: 18,
+      hitReach: 0.16,
+      autoMagnetStarsApples: false,
+      crateDamage: 50,
+      crateShockwaveRadius: 0.19,
+      extraShake: 4,
+    },
+  ];
+
+  function getHeroClass(id) {
+    return HERO_CLASSES.find((c) => c.id === id) || HERO_CLASSES[0];
+  }
+
+  function getActiveHeroClass() {
+    const store = typeof window !== 'undefined' && window.StarlightStorage ? window.StarlightStorage : null;
+    const savedId = store && store.getSave && store.getSave().profile ? store.getSave().profile.heroClass : 'knight';
+    return getHeroClass(savedId);
+  }
+
+  function getClassSkill(classId) {
+    const id = classId || getActiveHeroClass().id;
+    return CLASS_SKILLS[id] || CLASS_SKILLS.knight;
+  }
+
+  let devUnlockAllSkills = false;
+
+  function setDevUnlockAllSkills(val) {
+    devUnlockAllSkills = !!val;
+  }
+
+  function isDevUnlockAllSkills() {
+    return devUnlockAllSkills;
+  }
+
+  function getSkillById(skillId) {
+    return ACTION_SKILLS.find((s) => s.id === skillId) || null;
+  }
+
+  function isSkillUnlocked(skillId, state) {
+    const sk = getSkillById(skillId);
+    if (!sk) return false;
+    if (devUnlockAllSkills) return true;
+    const MathEngine = typeof window !== 'undefined' ? window.StarlightMath : null;
+    const prog = MathEngine && MathEngine.getSessionProgress ? MathEngine.getSessionProgress() : null;
+    if (prog && prog.unlockAll) return true;
+    if (prog && (prog.unlockedMax || 1) >= sk.unlockMap) return true;
+    if (state && state.biome && (state.biome.order || 1) >= sk.unlockMap) return true;
+    // Fallbacks: biomeId alone (state.biome may be a fallback def), the
+    // skill's biome being unlocked by mastery stars, or playing its table.
+    const orderByBiomeId = { windmill_meadow: 1, arctic_pairs: 2, mushroom_forest: 3, crystal_cave: 4, dragon_castle: 5 };
+    if (state && (orderByBiomeId[state.biomeId] || 0) >= sk.unlockMap) return true;
+    if (state && state.mission && (state.mission.multiplier || 1) >= sk.unlockMap &&
+        (orderByBiomeId[state.biomeId] || 1) >= sk.unlockMap) return true;
+    if (MathEngine && MathEngine.isBiomeUnlocked) {
+      const biomeIdByOrder = { 2: 'arctic_pairs', 3: 'mushroom_forest', 4: 'crystal_cave', 5: 'dragon_castle' };
+      if (biomeIdByOrder[sk.unlockMap] && MathEngine.isBiomeUnlocked(biomeIdByOrder[sk.unlockMap])) return true;
+    }
+    return false;
+  }
+
+  function dist(ax, ay, bx, by) {
+    return Math.hypot(bx - ax, by - ay);
+  }
+
+  function createSessionStats(raw) {
+    const src = raw && typeof raw === 'object' ? raw : {};
+    const num = (key) => Math.max(0, Math.round(Number(src[key]) || 0));
+    return {
+      coinsEarned: num('coinsEarned'),
+      speedBonusCoins: num('speedBonusCoins'),
+      starCardsEarned: num('starCardsEarned'),
+      monstersDefeated: num('monstersDefeated'),
+      cardsCollected: num('cardsCollected'),
+      newCards: num('newCards'),
+      duplicateCards: num('duplicateCards'),
+      cardNames: Array.isArray(src.cardNames)
+        ? src.cardNames.map((n) => String(n).slice(0, 48)).filter(Boolean).slice(-12)
+        : [],
+      correctAnswers: num('correctAnswers'),
+      fastAnswers: num('fastAnswers'),
+      hintsUsed: num('hintsUsed'),
+    };
+  }
+
+  function ensureSessionStats(state) {
+    if (!state.sessionStats) state.sessionStats = createSessionStats();
+    return state.sessionStats;
+  }
+
+  // Faster correct answers earn a little more. A hint only caps this bonus;
+  // base monster coins and progress are never reduced. Wrong guesses earn no
+  // speed bonus, so thinking always beats mashing, with no other punishment.
+  function calculateAnswerCoinBonus(elapsedSeconds, opts) {
+    const options = opts || {};
+    if ((Number(options.wrongAttempts) || 0) > 0) return 0;
+    const elapsed = Math.max(0, Number(elapsedSeconds) || 0);
+    let bonus = 0;
+    if (elapsed <= 4) bonus = 5;
+    else if (elapsed <= 8) bonus = 4;
+    else if (elapsed <= 15) bonus = 3;
+    else if (elapsed <= 30) bonus = 2;
+    if (options.usedHint) bonus = Math.min(1, bonus);
+    return bonus;
+  }
+
+  function recordSessionAnswer(state, meta) {
+    if (!state) return null;
+    const stats = ensureSessionStats(state);
+    const info = meta || {};
+    stats.correctAnswers += 1;
+    if (info.usedHint) stats.hintsUsed += 1;
+    const elapsed = Number(info.elapsedSeconds);
+    const fast = typeof info.fast === 'boolean'
+      ? info.fast
+      : Number.isFinite(elapsed) && elapsed <= 8 && !info.usedHint && !(Number(info.wrongAttempts) > 0);
+    if (fast) stats.fastAnswers += 1;
+    return stats;
+  }
+
+  function ensureStageStats(state) {
+    if (!state.stageStats || typeof state.stageStats !== 'object') {
+      state.stageStats = { critters: 0, coins: 0, cards: 0 };
+    }
+    return state.stageStats;
+  }
+
+  // Option A snappy hit curve: 1..3 groups = exact 1-to-1 skip-count taps;
+  // 4..9 groups = cleanly grouped into 3 escalating skip-count strikes so combat stays punchy!
+  function buildHitMilestones(step, totalGroups, targetValue) {
+    const groups = Math.max(1, Math.round(totalGroups));
+    if (groups <= 3) {
+      const list = [];
+      for (let i = 1; i <= groups; i++) list.push(i === groups ? targetValue : i * step);
+      return list;
+    }
+    const g1 = Math.floor(groups / 3);
+    const g2 = Math.floor((groups - g1) / 2);
+    return [g1 * step, (g1 + g2) * step, targetValue];
+  }
+
+  function getGearStats() {
+    if (typeof window !== 'undefined' && window.StarlightShop && window.StarlightShop.getGearStats) {
+      return window.StarlightShop.getGearStats();
+    }
+    return { swordPower: 0, guard: 0, damageReductionPct: 0, speedPct: 0, maxHpBonus: 0, petPower: 1, gearTier: 0 };
+  }
+
+  function getEquippedCardInfo() {
+    if (typeof window !== 'undefined' && window.StarlightCollection && window.StarlightCollection.getEquippedCardInfo) {
+      return window.StarlightCollection.getEquippedCardInfo();
+    }
+    return null;
+  }
+
+  function getEquippedCardPerk() {
+    const info = getEquippedCardInfo();
+    return info && info.perk ? info.perk : null;
+  }
+
+  function getActivePetFriendship() {
+    if (typeof window !== 'undefined' && window.StarlightShop && window.StarlightShop.getPetFriendship) {
+      return window.StarlightShop.getPetFriendship();
+    }
+    return { treats: 0, meter: 0, maxMeter: 5, tier: 0, title: 'New Pal', hasGoldenGlow: false, hasCrown: false, hasSpecialCheer: false };
+  }
+
+  function getActiveHeroSpriteKey() {
+    const Assets = typeof window !== 'undefined' ? window.StarlightAssets : null;
+    const cls = getActiveHeroClass();
+    const atkKey = `${cls.sprite}_atk`;
+    if (Assets && Assets.loadKeys) {
+      const toLoad = [];
+      if (cls.sprite !== 'hero_swordsman' && !Assets.get(cls.sprite)) toLoad.push(cls.sprite);
+      if (!Assets.get(atkKey)) toLoad.push(atkKey);
+      if (toLoad.length > 0) Assets.loadKeys(toLoad);
+    }
+    return cls.sprite && Assets && Assets.get(cls.sprite) ? cls.sprite : 'hero_swordsman';
+  }
+
+  function getActiveHeroAttackSpriteKey() {
+    const Assets = typeof window !== 'undefined' ? window.StarlightAssets : null;
+    const cls = getActiveHeroClass();
+    const atkKey = `${cls.sprite}_atk`;
+    if (Assets && !Assets.get(atkKey) && Assets.loadKeys) {
+      Assets.loadKeys([atkKey]);
+    }
+    return Assets && Assets.get(atkKey) ? atkKey : getActiveHeroSpriteKey();
+  }
+
+  function getHeroVfxOrigin(classId, hero) {
+    const f = (hero && hero.facing) || 1;
+    const hx = hero ? hero.x : 0.5;
+    const hy = hero ? hero.y : 0.5;
+    const offsets = {
+      knight: { dx: 0.022, dy: -0.024 },
+      silk_ranger: { dx: 0.026, dy: -0.028 },
+      astral_mystic: { dx: 0.024, dy: -0.024 },
+      sunstone_artificer: { dx: 0.021, dy: -0.032 },
+      jade_brawler: { dx: 0.027, dy: -0.025 },
+    };
+    const off = offsets[classId] || offsets.knight;
+    return { x: hx + f * off.dx, y: hy + off.dy };
+  }
+
+  function getEquippedWeaponTint(time) {
+    const shopVis =
+      typeof window !== 'undefined' && window.StarlightShop
+        ? window.StarlightShop.getEquippedVisuals()
+        : null;
+    const hasCustom = !!(shopVis && shopVis.equipped && shopVis.equipped.sword && shopVis.equipped.sword !== 'default');
+    if (!hasCustom || !shopVis.sword) return { color: null, core: '#ffffff', rainbow: false };
+    const sw = shopVis.sword;
+    return {
+      color: sw.rainbow ? `hsl(${Math.floor(((time || 0) * 360) % 360)}, 95%, 64%)` : (sw.slashColor || sw.bladeColor || sw.sparkle || null),
+      core: sw.coreColor || '#ffffff',
+      rainbow: !!sw.rainbow,
+    };
+  }
+
+  window._StarlightEntitiesParts = window._StarlightEntitiesParts || {};
+  window._StarlightEntitiesParts.data = {
+    nextId,
+    FINISHER_STYLES,
+    ACTION_SKILLS,
+    CLASS_SKILLS,
+    BOSS_TAUNTS,
+    HERO_EMOTES,
+    HERO_CLASSES,
+    getHeroClass,
+    getActiveHeroClass,
+    getClassSkill,
+    setDevUnlockAllSkills,
+    isDevUnlockAllSkills,
+    getSkillById,
+    isSkillUnlocked,
+    dist,
+    createSessionStats,
+    ensureSessionStats,
+    ensureStageStats,
+    calculateAnswerCoinBonus,
+    recordSessionAnswer,
+    buildHitMilestones,
+    getGearStats,
+    getEquippedCardInfo,
+    getEquippedCardPerk,
+    getActivePetFriendship,
+    getActiveHeroSpriteKey,
+    getActiveHeroAttackSpriteKey,
+    getHeroVfxOrigin,
+    getEquippedWeaponTint,
+  };
+})();

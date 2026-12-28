@@ -1,0 +1,1729 @@
+/* ============================================================================
+   js/entitiesCosmetics.js — Split-Layer Canvas Cosmetics & Shop Preview
+   Part of StarlightEntities (loaded after js/entitiesData.js)
+   ============================================================================ */
+(function () {
+  'use strict';
+
+  const parts = (window._StarlightEntitiesParts = window._StarlightEntitiesParts || {});
+  const data = parts.data;
+
+  function getHeroCosmeticSpread(classId, isPreview) {
+    const base = {
+      knight: { wingSpanMul: 1.06, capeFlare: 4, capeScale: 1.04, shieldX: -0.25, shieldY: -0.31, shieldScale: 1.0 },
+      silk_ranger: { wingSpanMul: 1.28, capeFlare: 14, capeScale: 1.12, shieldX: 0.24, shieldY: -0.26, shieldScale: 0.90 },
+      astral_mystic: { wingSpanMul: 1.32, capeFlare: 16, capeScale: 1.16, shieldX: 0.25, shieldY: -0.25, shieldScale: 0.90 },
+      sunstone_artificer: { wingSpanMul: 1.22, capeFlare: 12, capeScale: 1.10, shieldX: 0.23, shieldY: -0.26, shieldScale: 0.92 },
+      jade_brawler: { wingSpanMul: 1.30, capeFlare: 15, capeScale: 1.14, shieldX: 0.26, shieldY: -0.25, shieldScale: 0.92 },
+    }[classId] || { wingSpanMul: 1.06, capeFlare: 4, capeScale: 1.04, shieldX: -0.25, shieldY: -0.31, shieldScale: 1.0 };
+    if (!isPreview) return base;
+    return {
+      wingSpanMul: base.wingSpanMul * 1.08,
+      capeFlare: base.capeFlare + 5,
+      capeScale: base.capeScale * 1.04,
+      shieldX: classId === 'knight' ? 0.23 : base.shieldX,
+      shieldY: -0.26,
+      shieldScale: base.shieldScale * 0.92,
+    };
+  }
+
+  function drawWingLayer(ctx, x, y, size, scale, facing, rot, time, moving, wingVis, layer, spread) {
+    if (!wingVis || !wingVis.style || wingVis.style === 'none') return;
+    const sp = spread || {};
+    const flapFreq = moving ? 10.5 : 4.6;
+    const flapWave = Math.sin(time * flapFreq + (layer === 'back' ? 0.25 : 0));
+    const flapAngle = flapWave * (moving ? 0.36 : 0.2);
+    const foldScale = 0.84 + 0.16 * Math.cos(time * flapFreq);
+
+    const primary = wingVis.rainbow
+      ? `hsl(${Math.floor((time * 130 + (layer === 'back' ? 60 : 0)) % 360)}, 88%, 74%)`
+      : wingVis.primary || '#fffdf5';
+    const secondary = wingVis.rainbow
+      ? `hsl(${Math.floor((time * 130 + 140) % 360)}, 92%, 68%)`
+      : wingVis.secondary || '#ffe699';
+    const outline = wingVis.outline || '#593622';
+
+    ctx.save();
+    ctx.translate(x, y);
+    if (rot) ctx.rotate(rot);
+    ctx.scale(facing === -1 ? -1 : 1, 1);
+
+    // Keep wing roots anchored snugly to hero's shoulder blades; flare span outward so both wings stay clearly visible
+    const ax = layer === 'back' ? size * 0.04 : -size * 0.06;
+    const ay = -size * 0.50;
+    ctx.translate(ax, ay);
+    if (layer === 'back') {
+      ctx.scale(-0.84, 0.88);
+      ctx.rotate(-0.14 - flapAngle * 0.85);
+    } else {
+      ctx.rotate(0.14 + flapAngle);
+      ctx.scale(foldScale * 0.96, 0.96);
+    }
+
+    ctx.strokeStyle = outline;
+    ctx.lineWidth = Math.max(1.8, 2.2 * scale);
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+
+    const span = size * 0.54 * (sp.wingSpanMul || 1);
+    const grad = ctx.createLinearGradient(0, -span * 0.6, -span, span * 0.3);
+    grad.addColorStop(0, primary);
+    grad.addColorStop(1, secondary);
+
+    if (wingVis.style === 'fairy') {
+      ctx.globalAlpha = layer === 'back' ? 0.72 : 0.84;
+      ctx.fillStyle = grad;
+      // Upper butterfly petal
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.bezierCurveTo(-span * 0.35, -span * 0.95, -span * 1.15, -span * 0.82, -span * 0.92, -span * 0.12);
+      ctx.quadraticCurveTo(-span * 0.5, span * 0.08, 0, 2 * scale);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Lower fairy petal
+      ctx.beginPath();
+      ctx.moveTo(0, 2 * scale);
+      ctx.bezierCurveTo(-span * 0.4, span * 0.05, -span * 0.88, span * 0.48, -span * 0.46, span * 0.62);
+      ctx.quadraticCurveTo(-span * 0.15, span * 0.52, 0, 6 * scale);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Iridescent wing veins
+      ctx.strokeStyle = 'rgba(255,255,255,0.75)';
+      ctx.lineWidth = 1.4 * scale;
+      ctx.beginPath();
+      ctx.moveTo(-4 * scale, -2 * scale);
+      ctx.quadraticCurveTo(-span * 0.42, -span * 0.35, -span * 0.75, -span * 0.4);
+      ctx.moveTo(-4 * scale, 2 * scale);
+      ctx.quadraticCurveTo(-span * 0.35, span * 0.25, -span * 0.48, span * 0.45);
+      ctx.stroke();
+    } else if (wingVis.style === 'dragon') {
+      ctx.globalAlpha = layer === 'back' ? 0.88 : 0.98;
+      // Membrane
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.quadraticCurveTo(-span * 0.45, -span * 0.78, -span * 0.98, -span * 0.55);
+      ctx.quadraticCurveTo(-span * 0.72, -span * 0.18, -span * 0.88, span * 0.06);
+      ctx.quadraticCurveTo(-span * 0.58, -span * 0.06, -span * 0.56, span * 0.34);
+      ctx.quadraticCurveTo(-span * 0.32, span * 0.08, 0, 8 * scale);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      // Wing bone struts
+      ctx.strokeStyle = outline;
+      ctx.lineWidth = Math.max(1.6, 2 * scale);
+      ctx.beginPath();
+      ctx.moveTo(-span * 0.35, -span * 0.42);
+      ctx.lineTo(-span * 0.84, span * 0.02);
+      ctx.moveTo(-span * 0.3, -span * 0.3);
+      ctx.lineTo(-span * 0.54, span * 0.3);
+      ctx.stroke();
+    } else {
+      // Soft layered feathered Angel / Pegasus wings
+      ctx.globalAlpha = layer === 'back' ? 0.88 : 0.98;
+      ctx.fillStyle = grad;
+      // 3 overlapping storybook feathers
+      const feathers = [
+        { len: 1.0, ang: -0.35, w: 0.25 },
+        { len: 0.84, ang: 0.02, w: 0.23 },
+        { len: 0.64, ang: 0.38, w: 0.21 },
+      ];
+      feathers.forEach((f) => {
+        ctx.save();
+        ctx.rotate(f.ang);
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.quadraticCurveTo(-span * f.len * 0.5, -span * f.w, -span * f.len, 0);
+        ctx.quadraticCurveTo(-span * f.len * 0.5, span * f.w, 0, 4 * scale);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      });
+    }
+    ctx.restore();
+  }
+
+  function drawCapeVisual(ctx, x, y, scale, facing, time, moving, capeVis, spread) {
+    if (!capeVis || (!capeVis.color && !capeVis.rainbow)) return;
+    const sp = spread || {};
+    const cScale = scale * (sp.capeScale || 1);
+    const flare = (sp.capeFlare || 0) * scale;
+    const wave1 = Math.sin(time * (moving ? 11 : 4.2)) * (moving ? 7 : 3.5) * cScale;
+    const wave2 = Math.sin(time * (moving ? 11 : 4.2) - 1.1) * (moving ? 10 : 5) * cScale;
+    const baseHue = Math.floor((time * 130) % 360);
+    const capeTop = capeVis.rainbow ? `hsl(${baseHue}, 84%, 64%)` : capeVis.innerColor || capeVis.color;
+    const capeBot = capeVis.rainbow ? `hsl(${(baseHue + 70) % 360}, 86%, 54%)` : capeVis.color;
+
+    ctx.save();
+    // Subtle soft ground aura glow
+    ctx.strokeStyle = capeBot;
+    ctx.globalAlpha = 0.22;
+    ctx.lineWidth = 2.0 * scale;
+    ctx.beginPath();
+    ctx.ellipse(x, y + 2 * scale, 26 * scale, 10 * scale, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+
+    // Keep cape neck pinned snugly to hero's shoulder; flare only the flowing body & hem wider behind wide sprites
+    ctx.translate(x, y);
+    const tipX = -facing * (42 * cScale + flare);
+    const midX1 = -facing * (20 * cScale + flare * 0.45);
+    const midX2 = -facing * (34 * cScale + flare * 0.85);
+    const grad = ctx.createLinearGradient(-facing * 6 * scale, -48 * scale, tipX, -10 * cScale);
+    grad.addColorStop(0, capeTop);
+    grad.addColorStop(0.65, capeBot);
+    grad.addColorStop(1, capeBot);
+
+    // Organic cloth wave tucked behind hero with warm storybook brown ink outline
+    ctx.fillStyle = grad;
+    ctx.strokeStyle = '#4c2b1a';
+    ctx.lineWidth = Math.max(1.6, 2.0 * scale);
+    ctx.lineJoin = 'round';
+    ctx.beginPath();
+    ctx.moveTo(-facing * 5 * scale, -48 * scale);
+    ctx.bezierCurveTo(
+      midX1,
+      -42 * cScale + wave1 * 0.35,
+      midX2,
+      -28 * cScale + wave1 * 0.85,
+      tipX,
+      -12 * cScale + wave2 * 0.85
+    );
+    ctx.quadraticCurveTo(
+      -facing * (26 * cScale + flare * 0.55),
+      -5 * cScale + wave1 * 0.6,
+      -facing * 7 * scale,
+      -14 * scale
+    );
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Soft painterly shading fold
+    ctx.fillStyle = 'rgba(40, 18, 8, 0.14)';
+    ctx.beginPath();
+    ctx.moveTo(-facing * 9 * scale, -42 * scale);
+    ctx.quadraticCurveTo(-facing * (24 * cScale + flare * 0.5), -26 * cScale + wave1 * 0.55, -facing * (31 * cScale + flare * 0.72), -10 * cScale + wave2 * 0.65);
+    ctx.quadraticCurveTo(-facing * (19 * cScale + flare * 0.3), -13 * cScale, -facing * 9 * scale, -18 * scale);
+    ctx.closePath();
+    ctx.fill();
+
+    // Soft gold/crystal embroidered hem
+    if (capeVis.trim) {
+      ctx.strokeStyle = capeVis.trim;
+      ctx.lineWidth = 2.2 * scale;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(-facing * (40 * cScale + flare * 0.94), -13 * cScale + wave2 * 0.85);
+      ctx.quadraticCurveTo(-facing * (26 * cScale + flare * 0.55), -7 * cScale + wave1 * 0.6, -facing * 9 * scale, -15 * scale);
+      ctx.stroke();
+    }
+
+    // Distinct cape cloth pattern (stars, snow, royal chevron)
+    if (capeVis.pattern === 'stars') {
+      const tw = 0.65 + 0.35 * Math.sin(time * 5.2);
+      ctx.fillStyle = capeVis.trim || '#fff080';
+      ctx.globalAlpha = tw;
+      [
+        { px: -facing * (24 * cScale + flare * 0.52), py: -28 * cScale + wave1 * 0.5, r: 3.1 * scale },
+        { px: -facing * (32 * cScale + flare * 0.75), py: -18 * cScale + wave2 * 0.6, r: 2.3 * scale },
+      ].forEach((s) => {
+        ctx.beginPath();
+        ctx.moveTo(s.px, s.py - s.r);
+        ctx.lineTo(s.px + s.r * 0.38, s.py);
+        ctx.lineTo(s.px, s.py + s.r);
+        ctx.lineTo(s.px - s.r * 0.38, s.py);
+        ctx.closePath();
+        ctx.fill();
+      });
+    } else if (capeVis.pattern === 'snow') {
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 1.2 * scale;
+      ctx.globalAlpha = 0.85;
+      const sx = -facing * (27 * cScale + flare * 0.6);
+      const sy = -24 * cScale + wave1 * 0.55;
+      const r = 3.2 * scale;
+      ctx.beginPath();
+      ctx.moveTo(sx - r, sy); ctx.lineTo(sx + r, sy);
+      ctx.moveTo(sx, sy - r); ctx.lineTo(sx, sy + r);
+      ctx.moveTo(sx - r * 0.7, sy - r * 0.7); ctx.lineTo(sx + r * 0.7, sy + r * 0.7);
+      ctx.moveTo(sx + r * 0.7, sy - r * 0.7); ctx.lineTo(sx - r * 0.7, sy + r * 0.7);
+      ctx.stroke();
+    } else if (capeVis.pattern === 'royal') {
+      ctx.strokeStyle = capeVis.trim || '#ffe97a';
+      ctx.lineWidth = 1.8 * scale;
+      ctx.globalAlpha = 0.9;
+      ctx.beginPath();
+      ctx.moveTo(-facing * (16 * cScale + flare * 0.32), -34 * cScale + wave1 * 0.35);
+      ctx.lineTo(-facing * (26 * cScale + flare * 0.58), -25 * cScale + wave1 * 0.55);
+      ctx.lineTo(-facing * (35 * cScale + flare * 0.8), -20 * cScale + wave2 * 0.65);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  function drawCapeFrontClasp(ctx, x, y, size, scale, facing, rot, capeVis) {
+    if (!capeVis || (!capeVis.color && !capeVis.rainbow)) return;
+    ctx.save();
+    ctx.translate(x, y);
+    if (rot) ctx.rotate(rot);
+    ctx.scale(facing === -1 ? -1 : 1, 1);
+    const cx = -size * 0.11;
+    const cy = -size * 0.38;
+    ctx.fillStyle = capeVis.clasp || '#ffd859';
+    ctx.strokeStyle = '#4c2b1a';
+    ctx.lineWidth = Math.max(1.1, 1.4 * scale);
+    ctx.beginPath();
+    ctx.arc(cx, cy, 2.2 * scale, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#ffffff';
+    ctx.globalAlpha = 0.8;
+    ctx.beginPath();
+    ctx.arc(cx - 0.6 * scale, cy - 0.6 * scale, 0.7 * scale, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function drawSwordOverlay(ctx, x, y, size, scale, facing, rot, time, swordVis) {
+    if (!swordVis || !swordVis.bladeColor) return;
+    const pulse = 0.5 + 0.5 * Math.sin(time * 7.0);
+    const hue = Math.floor((time * 200) % 360);
+    const bladeMain = swordVis.rainbow ? `hsl(${hue}, 92%, 60%)` : swordVis.bladeColor;
+    const bladeTip = swordVis.rainbow ? `hsl(${(hue + 110) % 360}, 94%, 64%)` : swordVis.edgeColor || '#ffffff';
+    const guardCol = swordVis.guardColor || '#ffd859';
+    const gemCol = swordVis.gemColor || '#ffffff';
+    const el = swordVis.element || 'classic';
+
+    // Paint a vivid, opaque storybook elemental blade directly over the Hero's silver sword
+    // (avoiding 'lighter' additive washout so every sword color looks unmistakably distinct!)
+    ctx.save();
+    ctx.translate(x, y);
+    if (rot) ctx.rotate(rot);
+    ctx.scale(facing === -1 ? -1 : 1, 1);
+
+    const hx = size * 0.21;
+    const hy = -size * 0.43;
+    ctx.translate(hx, hy);
+    ctx.rotate(-0.78);
+
+    const bladeLen = size * (el === 'fire' || el === 'rainbow' ? 0.50 : 0.46);
+    const bladeW = size * (el === 'fire' ? 0.13 : 0.115);
+
+    // Subtle colored elemental glow behind the blade
+    ctx.save();
+    ctx.globalAlpha = 0.28 + pulse * 0.14;
+    ctx.fillStyle = bladeMain;
+    ctx.beginPath();
+    ctx.ellipse(bladeLen * 0.54, 0, bladeLen * 0.54, bladeW * 0.85, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    // Opaque vibrant blade gradient + crisp dark storybook outline
+    const bladeGrad = ctx.createLinearGradient(0, -bladeW * 0.5, bladeLen, bladeW * 0.5);
+    if (swordVis.rainbow) {
+      bladeGrad.addColorStop(0, `hsl(${hue}, 92%, 58%)`);
+      bladeGrad.addColorStop(0.5, `hsl(${(hue + 90) % 360}, 95%, 62%)`);
+      bladeGrad.addColorStop(1, `hsl(${(hue + 190) % 360}, 95%, 65%)`);
+    } else {
+      bladeGrad.addColorStop(0, bladeMain);
+      bladeGrad.addColorStop(0.68, bladeMain);
+      bladeGrad.addColorStop(1, bladeTip);
+    }
+
+    ctx.fillStyle = bladeGrad;
+    ctx.strokeStyle = '#4c2b1a';
+    ctx.lineWidth = Math.max(1.5, 1.9 * scale);
+    ctx.lineJoin = 'round';
+    ctx.beginPath();
+    if (el === 'fire') {
+      // Blazing flame-waved greatsword silhouette
+      ctx.moveTo(bladeLen * 0.04, -bladeW * 0.42);
+      ctx.lineTo(bladeLen * 0.34, -bladeW * 0.62);
+      ctx.lineTo(bladeLen * 0.54, -bladeW * 0.36);
+      ctx.lineTo(bladeLen * 0.78, -bladeW * 0.58);
+      ctx.lineTo(bladeLen * 1.04, 0);
+      ctx.lineTo(bladeLen * 0.78, bladeW * 0.58);
+      ctx.lineTo(bladeLen * 0.54, bladeW * 0.36);
+      ctx.lineTo(bladeLen * 0.34, bladeW * 0.62);
+      ctx.lineTo(bladeLen * 0.04, bladeW * 0.42);
+    } else if (el === 'frost' || el === 'crystal') {
+      // Faceted crystal shard blade silhouette
+      ctx.moveTo(bladeLen * 0.04, -bladeW * 0.4);
+      ctx.lineTo(bladeLen * 0.48, -bladeW * 0.54);
+      ctx.lineTo(bladeLen * 0.80, -bladeW * 0.38);
+      ctx.lineTo(bladeLen * 1.04, 0);
+      ctx.lineTo(bladeLen * 0.80, bladeW * 0.38);
+      ctx.lineTo(bladeLen * 0.48, bladeW * 0.54);
+      ctx.lineTo(bladeLen * 0.04, bladeW * 0.4);
+    } else {
+      // Classic hero broadblade silhouette (Meadow Star / Rainbow Starblade)
+      ctx.moveTo(bladeLen * 0.04, -bladeW * 0.42);
+      ctx.lineTo(bladeLen * 0.78, -bladeW * 0.46);
+      ctx.lineTo(bladeLen * 1.02, 0);
+      ctx.lineTo(bladeLen * 0.78, bladeW * 0.46);
+      ctx.lineTo(bladeLen * 0.04, bladeW * 0.42);
+    }
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Bright center fuller highlight ridge
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.82)';
+    ctx.lineWidth = Math.max(1.2, 1.8 * scale);
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(bladeLen * 0.14, 0);
+    ctx.lineTo(bladeLen * 0.82, 0);
+    ctx.stroke();
+
+    // Colored elemental crossguard bar
+    ctx.fillStyle = guardCol;
+    ctx.strokeStyle = '#4c2b1a';
+    ctx.lineWidth = Math.max(1.3, 1.6 * scale);
+    ctx.beginPath();
+    ctx.roundRect(-bladeW * 0.24, -bladeW * 0.92, bladeW * 0.42, bladeW * 1.84, 2.5 * scale);
+    ctx.fill();
+    ctx.stroke();
+
+    // Glowing rune gem at crossguard
+    ctx.fillStyle = gemCol;
+    ctx.beginPath();
+    ctx.arc(-bladeW * 0.03, 0, bladeW * 0.3, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Animated elemental sparks dancing off the blade
+    ctx.save();
+    ctx.globalAlpha = 0.92;
+    for (let k = 0; k < 4; k++) {
+      const t = (time * 2.1 + k * 0.25) % 1;
+      const px = bladeLen * (0.18 + t * 0.82);
+      const py = Math.sin(time * 9.0 + k * 2.2) * bladeW * (0.65 + t * 0.45);
+      const r = (2.4 * (1 - t * 0.45) + pulse * 0.8) * scale;
+      ctx.fillStyle = k % 2 === 0 ? bladeTip : bladeMain;
+      ctx.beginPath();
+      if (el === 'fire') {
+        ctx.arc(px, py, r * 1.05, 0, Math.PI * 2);
+      } else {
+        ctx.moveTo(px, py - r * 1.3);
+        ctx.lineTo(px + r * 0.65, py);
+        ctx.lineTo(px, py + r * 1.3);
+        ctx.lineTo(px - r * 0.65, py);
+        ctx.closePath();
+      }
+      ctx.fill();
+    }
+    ctx.restore();
+
+    ctx.restore();
+  }
+
+  function drawHeroHatOverlay(ctx, x, y, size, scale, facing, rot, time, hatVis) {
+    if (!hatVis || !hatVis.style || hatVis.style === 'none') return;
+    // Gentle spring-lag bounce + snug proportional fit right over the hero's hair
+    const springBob = Math.sin(time * 5.2) * 0.9 * scale;
+    const shimmer = 0.5 + 0.5 * Math.sin(time * 4.5);
+
+    ctx.save();
+    ctx.translate(x, y + springBob);
+    if (rot) ctx.rotate(rot * 1.08);
+    ctx.scale(facing === -1 ? -1 : 1, 1);
+
+    const hx = -size * 0.01;
+    const hy = -size * 0.78;
+    ctx.translate(hx, hy);
+    ctx.strokeStyle = '#4c2b1a';
+    ctx.lineWidth = Math.max(1.7, 2.1 * scale);
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+
+    // Soft cast shadow onto hair for grounded storybook integration
+    ctx.fillStyle = 'rgba(42, 20, 8, 0.22)';
+    ctx.beginPath();
+    ctx.ellipse(0, 4.5 * scale, 13.5 * scale, 3.6 * scale, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    if (hatVis.style === 'crown') {
+      const goldGrad = ctx.createLinearGradient(0, -14 * scale, 0, 4 * scale);
+      goldGrad.addColorStop(0, '#fff4a8');
+      goldGrad.addColorStop(0.45, '#ffd23f');
+      goldGrad.addColorStop(1, '#d98a18');
+
+      // Curved velvet inner peak
+      ctx.fillStyle = '#c22f4d';
+      ctx.beginPath();
+      ctx.ellipse(0, -2 * scale, 10 * scale, 6 * scale, 0, Math.PI, 0);
+      ctx.fill();
+
+      // Snug curved storybook crown
+      ctx.fillStyle = goldGrad;
+      ctx.beginPath();
+      ctx.moveTo(-12.5 * scale, 3 * scale);
+      ctx.quadraticCurveTo(0, 6.2 * scale, 12.5 * scale, 3 * scale);
+      ctx.lineTo(14.5 * scale, -9.5 * scale);
+      ctx.lineTo(6.5 * scale, -3.5 * scale);
+      ctx.lineTo(0, -14.5 * scale);
+      ctx.lineTo(-6.5 * scale, -3.5 * scale);
+      ctx.lineTo(-14.5 * scale, -9.5 * scale);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Shaded ruby & sapphire gems with white specular dots
+      ctx.fillStyle = '#ff3b6b';
+      ctx.beginPath();
+      ctx.arc(0, -2 * scale, 3 * scale, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(-0.9 * scale, -3 * scale, 1.0 * scale, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = '#5ce6ff';
+      ctx.beginPath();
+      ctx.arc(-7.5 * scale, -0.5 * scale, 2.1 * scale, 0, Math.PI * 2);
+      ctx.arc(7.5 * scale, -0.5 * scale, 2.1 * scale, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Specular twinkle on crown tip
+      ctx.fillStyle = '#ffffff';
+      ctx.globalAlpha = 0.45 + shimmer * 0.55;
+      const sr = 3.5 * scale;
+      ctx.beginPath();
+      ctx.moveTo(0, -14.5 * scale - sr);
+      ctx.lineTo(sr * 0.4, -14.5 * scale);
+      ctx.lineTo(0, -14.5 * scale + sr);
+      ctx.lineTo(-sr * 0.4, -14.5 * scale);
+      ctx.closePath();
+      ctx.fill();
+    } else if (hatVis.style === 'wizard') {
+      const wizGrad = ctx.createLinearGradient(-12 * scale, -26 * scale, 14 * scale, 4 * scale);
+      wizGrad.addColorStop(0, '#6a7ae8');
+      wizGrad.addColorStop(0.55, '#3b4aa8');
+      wizGrad.addColorStop(1, '#222b6e');
+
+      ctx.fillStyle = wizGrad;
+      ctx.beginPath();
+      ctx.ellipse(0, 3 * scale, 20 * scale, 5.5 * scale, -0.06, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.moveTo(-13 * scale, 2 * scale);
+      ctx.quadraticCurveTo(-7 * scale, -17 * scale, 7 * scale, -27 * scale);
+      ctx.quadraticCurveTo(14 * scale, -20 * scale, 12.5 * scale, 2 * scale);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = '#ffd84d';
+      ctx.beginPath();
+      ctx.moveTo(-12.5 * scale, 0.5 * scale);
+      ctx.quadraticCurveTo(0, 4 * scale, 12.2 * scale, 0.5 * scale);
+      ctx.lineTo(11.6 * scale, -3.5 * scale);
+      ctx.quadraticCurveTo(0, 0, -11.6 * scale, -3.5 * scale);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Glowing star emblem
+      ctx.fillStyle = '#fff394';
+      const sw = 4.2 * scale;
+      ctx.beginPath();
+      ctx.moveTo(-1 * scale, -12 * scale - sw);
+      ctx.lineTo(-1 * scale + sw * 0.5, -12 * scale);
+      ctx.lineTo(-1 * scale, -12 * scale + sw);
+      ctx.lineTo(-1 * scale - sw * 0.5, -12 * scale);
+      ctx.closePath();
+      ctx.fill();
+    } else if (hatVis.style === 'tiara') {
+      const iceGrad = ctx.createLinearGradient(0, -16 * scale, 0, 4 * scale);
+      iceGrad.addColorStop(0, '#ffffff');
+      iceGrad.addColorStop(0.45, '#8ef5ff');
+      iceGrad.addColorStop(1, '#309be8');
+
+      ctx.fillStyle = iceGrad;
+      ctx.beginPath();
+      ctx.moveTo(-14 * scale, 3 * scale);
+      ctx.quadraticCurveTo(0, 6 * scale, 14 * scale, 3 * scale);
+      ctx.lineTo(11 * scale, -7 * scale);
+      ctx.lineTo(4.5 * scale, -1 * scale);
+      ctx.lineTo(0, -16 * scale);
+      ctx.lineTo(-4.5 * scale, -1 * scale);
+      ctx.lineTo(-11 * scale, -7 * scale);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = '#ffffff';
+      ctx.globalAlpha = 0.85;
+      ctx.beginPath();
+      ctx.moveTo(0, -11 * scale);
+      ctx.lineTo(3.2 * scale, -4 * scale);
+      ctx.lineTo(0, 1.5 * scale);
+      ctx.lineTo(-3.2 * scale, -4 * scale);
+      ctx.closePath();
+      ctx.fill();
+    } else if (hatVis.style === 'dragon') {
+      const hornGrad = ctx.createLinearGradient(0, -18 * scale, 0, 2 * scale);
+      hornGrad.addColorStop(0, '#fff4b8');
+      hornGrad.addColorStop(0.55, '#ffd059');
+      hornGrad.addColorStop(1, '#c96f1e');
+
+      ctx.fillStyle = hornGrad;
+      ctx.beginPath();
+      ctx.moveTo(-11 * scale, 1 * scale);
+      ctx.quadraticCurveTo(-22 * scale, -8 * scale, -16 * scale, -19 * scale);
+      ctx.quadraticCurveTo(-10 * scale, -10 * scale, -5 * scale, -1 * scale);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.moveTo(11 * scale, 1 * scale);
+      ctx.quadraticCurveTo(22 * scale, -8 * scale, 16 * scale, -19 * scale);
+      ctx.quadraticCurveTo(10 * scale, -10 * scale, 5 * scale, -1 * scale);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      const crestGrad = ctx.createLinearGradient(0, -13 * scale, 0, 5 * scale);
+      crestGrad.addColorStop(0, '#ffae42');
+      crestGrad.addColorStop(1, '#d9382e');
+      ctx.fillStyle = crestGrad;
+      ctx.beginPath();
+      ctx.moveTo(0, -13 * scale);
+      ctx.lineTo(6.5 * scale, 1 * scale);
+      ctx.lineTo(0, 5.5 * scale);
+      ctx.lineTo(-6.5 * scale, 1 * scale);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  function drawHeroBootsOverlay(ctx, x, y, size, scale, facing, rot, time, bootsVis) {
+    if (!bootsVis || !bootsVis.id || bootsVis.id === 'default') return;
+    const col = bootsVis.color || '#63d8f2';
+    const pulse = 0.5 + 0.5 * Math.sin(time * 7.2);
+    ctx.save();
+    ctx.translate(x, y);
+    if (rot) ctx.rotate(rot * 0.4);
+    ctx.scale(facing === -1 ? -1 : 1, 1);
+
+    // Compact glowing boot cuff trims + mini speed winglets at ankles (never obstructs legs)
+    const ankles = [
+      { ax: -size * 0.14, ay: -size * 0.10 },
+      { ax: size * 0.08, ay: -size * 0.09 },
+    ];
+    ankles.forEach((a) => {
+      ctx.fillStyle = col;
+      ctx.strokeStyle = '#4c2b1a';
+      ctx.lineWidth = Math.max(1.1, 1.3 * scale);
+      ctx.beginPath();
+      ctx.roundRect(a.ax - 4.5 * scale, a.ay - 2.4 * scale, 9 * scale, 4 * scale, 2 * scale);
+      ctx.fill();
+      ctx.stroke();
+
+      // Tiny winged speed feather on heel
+      ctx.fillStyle = '#fff9d6';
+      ctx.beginPath();
+      ctx.moveTo(a.ax - 4.2 * scale, a.ay - 0.5 * scale);
+      ctx.lineTo(a.ax - (8.8 + pulse * 1.8) * scale, a.ay - 3.4 * scale);
+      ctx.lineTo(a.ax - (7.6 + pulse * 1.2) * scale, a.ay + 1.2 * scale);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    });
+    ctx.restore();
+  }
+
+  function drawHeroArmourOverlay(ctx, x, y, size, scale, facing, rot, time, armourVis) {
+    if (!armourVis || !armourVis.id || armourVis.id === 'default') return;
+    const col = armourVis.color || '#58b368';
+    const shimmer = 0.55 + 0.45 * Math.sin(time * 4.8);
+    ctx.save();
+    ctx.translate(x, y);
+    if (rot) ctx.rotate(rot);
+    ctx.scale(facing === -1 ? -1 : 1, 1);
+
+    ctx.strokeStyle = '#4c2b1a';
+    ctx.lineWidth = Math.max(1.2, 1.5 * scale);
+
+    // Matching tiered shoulder pauldron armor plate (snugly over hero's left shoulder, below chin)
+    ctx.fillStyle = col;
+    ctx.beginPath();
+    ctx.ellipse(-size * 0.13, -size * 0.37, 5.2 * scale, 4.0 * scale, -0.25, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = 'rgba(255,255,255,0.45)';
+    ctx.beginPath();
+    ctx.ellipse(-size * 0.14, -size * 0.385, 2.4 * scale, 1.3 * scale, -0.25, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Snug tunic chest emblem matching equipped armour tier (well below chin/collar)
+    const cx = -size * 0.01;
+    const cy = -size * 0.31;
+    ctx.fillStyle = col;
+    ctx.beginPath();
+    ctx.moveTo(cx, cy - 5.4 * scale);
+    ctx.lineTo(cx + 5.6 * scale, cy - 2.2 * scale);
+    ctx.lineTo(cx + 4.6 * scale, cy + 4.0 * scale);
+    ctx.lineTo(cx, cy + 6.6 * scale);
+    ctx.lineTo(cx - 4.6 * scale, cy + 4.0 * scale);
+    ctx.lineTo(cx - 5.6 * scale, cy - 2.2 * scale);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = `rgba(255, 255, 255, ${(0.55 + shimmer * 0.35).toFixed(2)})`;
+    ctx.beginPath();
+    ctx.arc(cx, cy + 0.3 * scale, 2.0 * scale, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function drawHeroShieldOverlay(ctx, x, y, size, scale, facing, rot, time, shieldVis, spread) {
+    if (!shieldVis || !shieldVis.id || shieldVis.id === 'default') return;
+    const sp = spread || {};
+    const sScale = scale * (sp.shieldScale || 1);
+    const col = shieldVis.color || '#63d8f2';
+    const tier = shieldVis.tier || 1;
+    const bob = Math.sin(time * 4.0) * 0.9 * scale;
+    ctx.save();
+    ctx.translate(x, y + bob);
+    if (rot) ctx.rotate(rot);
+    ctx.scale(facing === -1 ? -1 : 1, 1);
+
+    // Compact storybook kite shield positioned cleanly per hero class so trailing capes stay unobstructed
+    const sx = size * (sp.shieldX != null ? sp.shieldX : -0.25);
+    const sy = size * (sp.shieldY != null ? sp.shieldY : -0.31);
+    ctx.translate(sx, sy);
+    ctx.rotate(sx >= 0 ? 0.14 : -0.18);
+
+    ctx.fillStyle = tier >= 5 ? '#ffd447' : tier >= 4 ? '#f2d9ff' : '#ffe999';
+    ctx.strokeStyle = '#4c2b1a';
+    ctx.lineWidth = Math.max(1.4, 1.7 * sScale);
+    ctx.lineJoin = 'round';
+    ctx.beginPath();
+    ctx.moveTo(0, -8.8 * sScale);
+    ctx.quadraticCurveTo(8.0 * sScale, -7.4 * sScale, 7.6 * sScale, -0.5 * sScale);
+    ctx.quadraticCurveTo(6.8 * sScale, 7.0 * sScale, 0, 10.4 * sScale);
+    ctx.quadraticCurveTo(-6.8 * sScale, 7.0 * sScale, -7.6 * sScale, -0.5 * sScale);
+    ctx.quadraticCurveTo(-8.0 * sScale, -7.4 * sScale, 0, -8.8 * sScale);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = col;
+    ctx.beginPath();
+    ctx.moveTo(0, -6.4 * sScale);
+    ctx.quadraticCurveTo(5.8 * sScale, -5.4 * sScale, 5.5 * sScale, -0.3 * sScale);
+    ctx.quadraticCurveTo(4.9 * sScale, 5.2 * sScale, 0, 7.6 * sScale);
+    ctx.quadraticCurveTo(-4.9 * sScale, 5.2 * sScale, -5.5 * sScale, -0.3 * sScale);
+    ctx.quadraticCurveTo(-5.8 * sScale, -5.4 * sScale, 0, -6.4 * sScale);
+    ctx.closePath();
+    ctx.fill();
+
+    // Tier-distinct center emblem
+    ctx.fillStyle = '#ffffff';
+    if (tier === 1) {
+      // Meadow leaf emblem
+      ctx.beginPath();
+      ctx.ellipse(0, 0.2 * sScale, 2.2 * sScale, 3.6 * sScale, 0.35, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (tier === 2) {
+      // Arctic snowflake cross
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 1.4 * sScale;
+      ctx.beginPath();
+      ctx.moveTo(-3.2 * sScale, 0); ctx.lineTo(3.2 * sScale, 0);
+      ctx.moveTo(0, -3.2 * sScale); ctx.lineTo(0, 3.2 * sScale);
+      ctx.stroke();
+    } else if (tier === 3) {
+      // Firefly mushroom cap emblem
+      ctx.beginPath();
+      ctx.arc(0, -0.6 * sScale, 3.2 * sScale, Math.PI, 0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillRect(-1.1 * sScale, -0.6 * sScale, 2.2 * sScale, 3.0 * sScale);
+    } else if (tier >= 5) {
+      // Royal dragon star crest
+      ctx.fillStyle = '#fff4a8';
+      ctx.beginPath();
+      ctx.moveTo(0, -4.2 * sScale);
+      ctx.lineTo(1.5 * sScale, -1.2 * sScale);
+      ctx.lineTo(4.2 * sScale, 0);
+      ctx.lineTo(1.5 * sScale, 1.2 * sScale);
+      ctx.lineTo(0, 4.2 * sScale);
+      ctx.lineTo(-1.5 * sScale, 1.2 * sScale);
+      ctx.lineTo(-4.2 * sScale, 0);
+      ctx.lineTo(-1.5 * sScale, -1.2 * sScale);
+      ctx.closePath();
+      ctx.fill();
+    } else {
+      // Prism crystal diamond
+      ctx.beginPath();
+      ctx.moveTo(0, -3.6 * sScale);
+      ctx.lineTo(2.6 * sScale, 0);
+      ctx.lineTo(0, 3.6 * sScale);
+      ctx.lineTo(-2.6 * sScale, 0);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  function drawPetFriendshipOverlay(ctx, cx, cy, size, scale, time, friendship) {
+    if (!friendship || (!friendship.hasGoldenGlow && !friendship.hasCrown)) return;
+    ctx.save();
+    if (friendship.hasGoldenGlow) {
+      const pulse = 1 + Math.sin(time * 4.5) * 0.07;
+      ctx.fillStyle = 'rgba(255, 224, 96, 0.20)';
+      ctx.beginPath();
+      ctx.arc(cx, cy, size * 0.56 * pulse, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(255, 212, 68, 0.86)';
+      ctx.lineWidth = 2.6 * scale;
+      ctx.beginPath();
+      ctx.arc(cx, cy, size * 0.50 * pulse, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    if (friendship.hasCrown) {
+      const bob = Math.sin(time * 4.2) * 1.8 * scale;
+      const kx = cx;
+      const ky = cy - size * 0.48 + bob;
+      const cw = 11 * scale;
+      const ch = 8 * scale;
+      ctx.fillStyle = '#ffd73b';
+      ctx.strokeStyle = '#4c2b1a';
+      ctx.lineWidth = 2 * scale;
+      ctx.lineJoin = 'round';
+      ctx.beginPath();
+      ctx.moveTo(kx - cw, ky + ch * 0.5);
+      ctx.lineTo(kx - cw * 1.05, ky - ch * 0.55);
+      ctx.lineTo(kx - cw * 0.35, ky - ch * 0.05);
+      ctx.lineTo(kx, ky - ch * 0.85);
+      ctx.lineTo(kx + cw * 0.35, ky - ch * 0.05);
+      ctx.lineTo(kx + cw * 1.05, ky - ch * 0.55);
+      ctx.lineTo(kx + cw, ky + ch * 0.5);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#ff4d6d';
+      ctx.beginPath();
+      ctx.arc(kx, ky + ch * 0.08, 2.2 * scale, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  function drawOverheadEmoteBubble(ctx, screenX, screenY, scale, emote, time) {
+    if (!emote || !emote.emoji || emote.timer <= 0) return;
+    const elapsed = Math.max(0, (emote.maxTimer || 2.5) - emote.timer);
+    const popScale = elapsed < 0.18
+      ? 0.55 + Math.sin((elapsed / 0.18) * (Math.PI * 0.65)) * 0.62
+      : 1.0;
+    const fadeAlpha = emote.timer < 0.35 ? Math.max(0, emote.timer / 0.35) : 1;
+    const floatY = Math.sin((time || 0) * 5.2) * 2.2 * scale;
+    const bw = 38 * scale;
+    const bh = 30 * scale;
+    const bx = screenX;
+    const by = screenY + floatY;
+
+    ctx.save();
+    ctx.translate(bx, by);
+    ctx.scale(popScale, popScale);
+    ctx.globalAlpha = fadeAlpha;
+
+    // Classic Ragnarok-style comic speech bubble — or shiny golden sticker stamp badge!
+    if (emote.isSticker) {
+      const r = 21 * scale;
+      ctx.fillStyle = '#fff5b8';
+      ctx.strokeStyle = '#4c2b1a';
+      ctx.lineWidth = 3 * scale;
+      ctx.beginPath();
+      ctx.arc(0, 0, r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.strokeStyle = '#ffae19';
+      ctx.lineWidth = 2.4 * scale;
+      ctx.beginPath();
+      ctx.arc(0, 0, r - 3 * scale, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Tiny corner sparkle dots
+      ctx.fillStyle = '#ffe84d';
+      ctx.beginPath();
+      ctx.arc(-r * 0.78, -r * 0.68, 3.2 * scale, 0, Math.PI * 2);
+      ctx.arc(r * 0.82, -r * 0.52, 2.4 * scale, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.font = `${Math.max(19, Math.round(23 * scale))}px "Segoe UI Emoji", "Apple Color Emoji", sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(emote.emoji, 0, 1 * scale);
+      ctx.restore();
+      return;
+    }
+
+    // Classic Ragnarok-style comic speech bubble with downward pointer tail
+    ctx.fillStyle = '#fffef7';
+    ctx.strokeStyle = '#4c2b1a';
+    ctx.lineWidth = 2.6 * scale;
+    ctx.lineJoin = 'round';
+    ctx.beginPath();
+    ctx.roundRect(-bw * 0.5, -bh * 0.5, bw, bh, 12 * scale);
+    ctx.fill();
+    ctx.stroke();
+
+    // Pointer tail
+    ctx.beginPath();
+    ctx.moveTo(-5 * scale, bh * 0.5 - 1.5 * scale);
+    ctx.lineTo(0, bh * 0.5 + 7 * scale);
+    ctx.lineTo(5 * scale, bh * 0.5 - 1.5 * scale);
+    ctx.closePath();
+    ctx.fillStyle = '#fffef7';
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(-5 * scale, bh * 0.5 - 0.5 * scale);
+    ctx.lineTo(0, bh * 0.5 + 7 * scale);
+    ctx.lineTo(5 * scale, bh * 0.5 - 0.5 * scale);
+    ctx.stroke();
+
+    ctx.font = `${Math.max(15, Math.round(18 * scale))}px "Segoe UI Emoji", "Apple Color Emoji", sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(emote.emoji, 0, 1 * scale);
+    ctx.restore();
+  }
+
+  function drawLuckyCharmMedallion(ctx, cx, cy, scale, time, cardInfo) {
+    if (!cardInfo || !cardInfo.monster) return;
+    const Assets = typeof window !== 'undefined' ? window.StarlightAssets : null;
+    const spriteKey = cardInfo.monster.sprite;
+    if (spriteKey && Assets && !Assets.get(spriteKey) && Assets.loadKeys) {
+      Assets.loadKeys([spriteKey]);
+    }
+    const img = spriteKey && Assets ? Assets.get(spriteKey) : null;
+    const bob = Math.sin((time || 0) * 3.8 + 0.9) * 2.4 * scale;
+    const mx = cx;
+    const my = cy + bob;
+    const r = Math.max(9, Math.min(12.5, 10.5 * scale)); // ~18-22px diameter
+
+    ctx.save();
+    // Subtle outer glow
+    if (cardInfo.shiny) {
+      const hue = Math.floor(((time || 0) * 210) % 360);
+      ctx.fillStyle = `hsla(${hue}, 95%, 70%, 0.34)`;
+      ctx.beginPath();
+      ctx.arc(mx, my, r + 3.5 * scale, 0, Math.PI * 2);
+      ctx.fill();
+    } else {
+      ctx.fillStyle = 'rgba(255, 224, 92, 0.25)';
+      ctx.beginPath();
+      ctx.arc(mx, my, r + 2.4 * scale, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Storybook outline + gold/rainbow-prism rim
+    ctx.fillStyle = '#fff9df';
+    ctx.strokeStyle = '#4c2b1a';
+    ctx.lineWidth = Math.max(2.2, 2.6 * scale);
+    ctx.beginPath();
+    ctx.arc(mx, my, r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    const rimColor = cardInfo.shiny
+      ? `hsl(${Math.floor(((time || 0) * 240) % 360)}, 95%, 62%)`
+      : '#ffd542';
+    ctx.strokeStyle = rimColor;
+    ctx.lineWidth = Math.max(1.8, 2.1 * scale);
+    ctx.beginPath();
+    ctx.arc(mx, my, r - 1.2 * scale, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Clipped monster sprite inside the circular medallion
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(mx, my, Math.max(4, r - 2.2 * scale), 0, Math.PI * 2);
+    ctx.clip();
+    if (img) {
+      const s = r * 1.95;
+      ctx.drawImage(img, mx - s * 0.5, my - s * 0.48, s, s);
+    } else {
+      ctx.font = `${Math.round(r * 1.1)}px sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('🍀', mx, my + 0.5);
+    }
+    ctx.restore();
+
+    // Boss card: tiny crown glint on top of the medallion
+    if (cardInfo.monster.isBoss) {
+      ctx.font = `${Math.max(8, Math.round(10 * scale))}px "Segoe UI Emoji", "Apple Color Emoji", sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('👑', mx, my - r - 2.2 * scale);
+    }
+
+    // Shiny card: tiny orbiting sparkle glint
+    if (cardInfo.shiny) {
+      const ang = (time || 0) * 4.2;
+      const sx = mx + Math.cos(ang) * (r + 1.5 * scale);
+      const sy = my + Math.sin(ang) * (r + 1.5 * scale);
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(sx, sy, 2.2 * scale, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  function drawPetAuraOverlay(ctx, cx, cy, size, scale, time, sparkySkin, sparkySkinId) {
+    if (!sparkySkin || !sparkySkin.auraColor || !sparkySkinId || sparkySkinId === 'default') return;
+    const pulse = 1 + Math.sin(time * 5.2) * 0.08;
+    ctx.save();
+    ctx.fillStyle = sparkySkin.auraColor;
+    ctx.globalAlpha = 0.24;
+    ctx.beginPath();
+    ctx.arc(cx, cy, size * 0.56 * pulse, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.globalAlpha = 0.88;
+    ctx.strokeStyle = sparkySkin.sparkleColor || sparkySkin.auraColor;
+    ctx.lineWidth = 3.2 * scale;
+    ctx.beginPath();
+    ctx.arc(cx, cy, size * 0.54 * pulse, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.globalAlpha = 1;
+    if (sparkySkinId === 'sparky_snow') {
+      // Soft icy snowflake accents around pet (never covers pet body)
+      ctx.font = `${Math.max(12, Math.round(16 * scale))}px sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.fillText('❄️', cx + size * 0.38, cy - size * 0.34);
+      ctx.font = `${Math.max(10, Math.round(12 * scale))}px sans-serif`;
+      ctx.fillText('❄️', cx - size * 0.4, cy + size * 0.22);
+    } else if (sparkySkinId === 'sparky_golden') {
+      ctx.font = `${Math.max(15, Math.round(20 * scale))}px sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.fillText('👑', cx, cy - size * 0.48 + Math.sin(time * 4) * 2 * scale);
+    } else if (sparkySkinId === 'sparky_cosmic') {
+      ctx.strokeStyle = '#e8a8ff';
+      ctx.lineWidth = 3 * scale;
+      ctx.beginPath();
+      ctx.ellipse(cx, cy, size * 0.68, size * 0.24, -0.32, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.font = `${Math.max(13, Math.round(17 * scale))}px sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.fillText('🪐', cx + size * 0.42, cy - size * 0.32);
+    }
+    ctx.restore();
+  }
+
+  function drawShopPreview(ctx, width, height, time, testSwingTimer, equipBurst) {
+    if (!ctx) return;
+    const Assets = typeof window !== 'undefined' ? window.StarlightAssets : null;
+    ctx.clearRect(0, 0, width, height);
+
+    // Cozy sunny meadow dress-up pedestal background
+    const bg = ctx.createLinearGradient(0, 0, 0, height);
+    bg.addColorStop(0, '#bfe8ff');
+    bg.addColorStop(0.62, '#e6f7d4');
+    bg.addColorStop(1, '#79bf59');
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, width, height);
+
+    // Soft wooden/grass stage ovals
+    ctx.fillStyle = 'rgba(42, 84, 34, 0.22)';
+    ctx.beginPath();
+    ctx.ellipse(width * 0.36, height * 0.84, 52, 16, 0, 0, Math.PI * 2);
+    ctx.ellipse(width * 0.72, height * 0.82, 36, 12, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    const shopVis =
+      typeof window !== 'undefined' && window.StarlightShop
+        ? window.StarlightShop.getEquippedVisuals()
+        : null;
+    const activeHeroCls = data.getActiveHeroClass();
+    const previewSpread = getHeroCosmeticSpread(activeHeroCls.id, true);
+    const scale = 1.28;
+    const heroX = width * 0.36;
+    const heroY = height * 0.83;
+    const heroSize = 98;
+    const bob = Math.sin(time * 3.4) * 3;
+    const swingU = testSwingTimer > 0 ? Math.min(1, testSwingTimer / 0.48) : 0;
+    const useAtkPose = testSwingTimer > 0.13; // crisp 0.35s attack pose swap on Test Swing
+    const atkProgress = useAtkPose ? (0.48 - testSwingTimer) / 0.35 : 0;
+    const lungePx = useAtkPose ? 7 * Math.sin(Math.min(1, atkProgress) * Math.PI) : 0;
+    const drawHeroX = heroX + lungePx;
+    const rot = useAtkPose ? 0.08 * Math.sin(Math.min(1, atkProgress) * Math.PI) : swingU > 0 ? Math.sin(swingU * Math.PI) * 0.24 : Math.sin(time * 2.2) * 0.03;
+
+    // 1. Both Wings + Equipped Cape cleanly BEHIND Hero with per-class spread (never occluded by sprite or shield)
+    if (shopVis && shopVis.wing) {
+      drawWingLayer(ctx, drawHeroX, heroY - bob, heroSize, scale, 1, rot, time, true, shopVis.wing, 'back', previewSpread);
+      drawWingLayer(ctx, drawHeroX, heroY - bob, heroSize, scale, 1, rot, time, true, shopVis.wing, 'front', previewSpread);
+    }
+    if (shopVis && shopVis.cape) {
+      drawCapeVisual(ctx, drawHeroX, heroY - bob, scale, 1, time, true, shopVis.cape, previewSpread);
+    }
+
+    // 2. Active Hero Sprite (swaps to _atk pose during Test Swing!)
+    const heroKey = useAtkPose ? data.getActiveHeroAttackSpriteKey() : data.getActiveHeroSpriteKey();
+    const heroImg = Assets && (Assets.get(heroKey) || Assets.get('hero_swordsman'));
+    if (heroImg) {
+      const anc = Assets.getAnchor(heroKey);
+      ctx.save();
+      ctx.translate(drawHeroX, heroY - bob);
+      ctx.rotate(rot);
+      ctx.drawImage(heroImg, -heroSize * anc.cx, -heroSize * anc.footY, heroSize, heroSize);
+      ctx.restore();
+    }
+
+    // 2b. Subtle Cape Shoulder Clasp
+    if (shopVis && shopVis.cape) {
+      drawCapeFrontClasp(ctx, drawHeroX, heroY - bob, heroSize, scale, 1, rot, shopVis.cape);
+    }
+
+    // 3. Equipped Battle Gear (hide idle shield/sword overlays during _atk frames so nothing double-stacks!)
+    if (shopVis && shopVis.armour) {
+      drawHeroArmourOverlay(ctx, drawHeroX, heroY - bob, heroSize, scale, 1, rot, time, shopVis.armour);
+    }
+    if (shopVis && shopVis.boots) {
+      drawHeroBootsOverlay(ctx, drawHeroX, heroY - bob, heroSize, scale, 1, rot, time, shopVis.boots);
+    }
+    if (!useAtkPose && shopVis && shopVis.shield) {
+      drawHeroShieldOverlay(ctx, drawHeroX, heroY - bob, heroSize, scale, 1, rot, time, shopVis.shield, previewSpread);
+    }
+    if (!useAtkPose && activeHeroCls.id === 'knight' && shopVis && shopVis.equipped && shopVis.equipped.sword !== 'default' && shopVis.sword) {
+      drawSwordOverlay(ctx, drawHeroX, heroY - bob, heroSize, scale, 1, rot, time, shopVis.sword);
+    }
+
+    // 4. Equipped Hat / Crown
+    if (shopVis && shopVis.hat) {
+      drawHeroHatOverlay(ctx, drawHeroX, heroY - bob, heroSize, scale, 1, rot, time, shopVis.hat);
+    }
+
+    // 4b. Floating Lucky Charm Medallion (upper-left shoulder, opposite Sparky on the right!)
+    const eqCardPreview = data.getEquippedCardInfo();
+    if (eqCardPreview) {
+      drawLuckyCharmMedallion(
+        ctx,
+        drawHeroX - heroSize * 0.44,
+        heroY - bob - heroSize * 0.78,
+        0.95,
+        time,
+        eqCardPreview
+      );
+    }
+
+    // 5. Class-Specific Test Swing VFX originating directly from raised hand/gauntlet/weapon tip!
+    if (swingU > 0) {
+      const sw = (shopVis && shopVis.sword) || {};
+      const hasTierTint = !!(shopVis && shopVis.equipped && shopVis.equipped.sword && shopVis.equipped.sword !== 'default');
+      const tierCol = sw.rainbow
+        ? `hsl(${Math.floor((time * 360) % 360)}, 95%, 64%)`
+        : hasTierTint
+        ? sw.slashColor || sw.sparkle || '#fff8c7'
+        : null;
+      const coreCol = sw.coreColor || '#ffffff';
+      const p = 1 - swingU; // 0 -> 1 animation progress
+      const alpha = Math.sin(swingU * Math.PI);
+      const previewTip = {
+        knight: { ox: 32, oy: -48 },
+        silk_ranger: { ox: 36, oy: -54 },
+        astral_mystic: { ox: 34, oy: -44 },
+        sunstone_artificer: { ox: 28, oy: -58 },
+        jade_brawler: { ox: 38, oy: -46 },
+      }[activeHeroCls.id] || { ox: 30, oy: -48 };
+      const sx = drawHeroX + previewTip.ox;
+      const sy = heroY - bob + previewTip.oy;
+      const tx = drawHeroX + 94;
+      const ty = heroY - bob - 48;
+
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      if (activeHeroCls.id === 'silk_ranger') {
+        // Star-silk ribbon whip S-curve tinted by equipped weapon tier
+        const whipCol = tierCol || '#7bd8ff';
+        const wave = Math.sin(p * Math.PI * 2.2) * 22;
+        ctx.lineCap = 'round';
+        ctx.strokeStyle = '#4c2b1a';
+        ctx.lineWidth = 13 * (1 - p * 0.25);
+        ctx.beginPath();
+        ctx.moveTo(sx, sy);
+        ctx.bezierCurveTo(sx + 22, sy - wave, sx + 48, sy + wave, tx, ty - 6);
+        ctx.stroke();
+        ctx.strokeStyle = whipCol;
+        ctx.lineWidth = 9 * (1 - p * 0.25);
+        ctx.stroke();
+        ctx.strokeStyle = coreCol;
+        ctx.lineWidth = 3.5;
+        ctx.stroke();
+        // Silk star-sparkle tip
+        ctx.fillStyle = coreCol;
+        ctx.beginPath();
+        ctx.arc(tx, ty - 6, 6 * (1 - p * 0.35), 0, Math.PI * 2);
+        ctx.fill();
+      } else if (activeHeroCls.id === 'astral_mystic') {
+        // Golden rune circle & luminous star burst tinted by equipped weapon tier
+        const runeCol = tierCol || '#ffd94d';
+        const rx = heroX + 66;
+        const ry = heroY - 50;
+        const r = 20 + p * 18;
+        ctx.strokeStyle = runeCol;
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.arc(rx, ry, r, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.beginPath();
+        for (let k = 0; k < 6; k++) {
+          const a = (k / 6) * Math.PI * 2 + p * 2.6;
+          const vx = rx + Math.cos(a) * r * 0.85;
+          const vy = ry + Math.sin(a) * r * 0.85;
+          if (k === 0) ctx.moveTo(vx, vy);
+          else ctx.lineTo(vx, vy);
+        }
+        ctx.closePath();
+        ctx.stroke();
+        const bx = sx + (rx - sx) * Math.min(1, p * 1.6);
+        ctx.fillStyle = coreCol;
+        ctx.strokeStyle = runeCol;
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(bx, ry, 10 * (1 - p * 0.3), 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      } else if (activeHeroCls.id === 'sunstone_artificer') {
+        // Radiant gauntlet star-beam tinted by equipped weapon tier
+        const beamCol = tierCol || '#ff9c24';
+        const reachX = sx + 24 + p * 54;
+        ctx.lineCap = 'round';
+        ctx.strokeStyle = beamCol;
+        ctx.lineWidth = 16 * (1 - p * 0.25);
+        ctx.beginPath();
+        ctx.moveTo(sx, sy);
+        ctx.lineTo(reachX, sy - 2);
+        ctx.stroke();
+        ctx.strokeStyle = coreCol;
+        ctx.lineWidth = 6 * (1 - p * 0.25);
+        ctx.stroke();
+        ctx.fillStyle = beamCol;
+        ctx.beginPath();
+        ctx.arc(reachX, sy - 2, 14 * (1 - p * 0.3), 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = coreCol;
+        ctx.beginPath();
+        ctx.arc(reachX, sy - 2, 6 * (1 - p * 0.3), 0, Math.PI * 2);
+        ctx.fill();
+      } else if (activeHeroCls.id === 'jade_brawler') {
+        // Emerald shockwave ring + crystal slam spikes tinted by equipped weapon tier
+        const slamCol = tierCol || '#38d97c';
+        const gx = heroX + 58;
+        const gy = heroY - 12;
+        const r = 18 + p * 30;
+        ctx.strokeStyle = slamCol;
+        ctx.lineWidth = 5;
+        ctx.beginPath();
+        ctx.ellipse(gx, gy, r, r * 0.45, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.fillStyle = slamCol;
+        ctx.strokeStyle = '#4c2b1a';
+        ctx.lineWidth = 2;
+        for (let k = 0; k < 5; k++) {
+          const a = -Math.PI * 0.85 + (k / 4) * Math.PI * 0.7;
+          const px = gx + Math.cos(a) * r * 0.6;
+          const py = gy + Math.sin(a) * r * 0.28;
+          ctx.beginPath();
+          ctx.moveTo(px, py - (18 - p * 5));
+          ctx.lineTo(px + 6, py + 4);
+          ctx.lineTo(px - 6, py + 4);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+        }
+      } else {
+        // Star Knight classic crescent sword slash
+        const slashCol = tierCol || '#fff8c7';
+        ctx.translate(heroX + 26, heroY - 46);
+        ctx.lineWidth = 14;
+        ctx.lineCap = 'round';
+        ctx.strokeStyle = slashCol;
+        ctx.beginPath();
+        ctx.arc(0, 0, 44, -1.15, 1.05);
+        ctx.stroke();
+        ctx.lineWidth = 5;
+        ctx.strokeStyle = coreCol;
+        ctx.beginPath();
+        ctx.arc(0, 0, 41, -0.95, 0.9);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    // 6. Equipped Pet + Pet Aura!
+    const petKey = (shopVis && shopVis.pet && shopVis.pet.sprite) || 'pet_dragon';
+    const petImg = Assets && (Assets.get(petKey) || Assets.get('pet_dragon'));
+    const petX = width * 0.72;
+    const petBounce =
+      shopVis && shopVis.pet && shopVis.pet.motion === 'bounce'
+        ? Math.abs(Math.sin(time * 4.2)) * 14
+        : 10 + Math.sin(time * 3.1) * 6;
+    const petY = height * 0.80 - petBounce;
+    const petSize = 72;
+
+    if (petImg) {
+      const pAnc = Assets.getAnchor(petKey);
+      ctx.save();
+      ctx.translate(petX, petY);
+      ctx.rotate(Math.sin(time * 2.8) * 0.08);
+      ctx.drawImage(petImg, -petSize * pAnc.cx, -petSize * pAnc.footY, petSize, petSize);
+      ctx.restore();
+    }
+    if (shopVis && shopVis.sparky && shopVis.equipped) {
+      drawPetAuraOverlay(
+        ctx,
+        petX,
+        petY - petSize * 0.44,
+        petSize,
+        scale,
+        time,
+        shopVis.sparky,
+        shopVis.equipped.sparky
+      );
+    }
+    if (shopVis && shopVis.petFriendship) {
+      drawPetFriendshipOverlay(ctx, petX, petY - petSize * 0.44, petSize, scale, time, shopVis.petFriendship);
+    }
+
+    // Celebratory sparkle ring & pet cheer bubble when equipping an item in the Shop!
+    if (equipBurst && equipBurst.timer > 0) {
+      const bu = Math.max(0, Math.min(1, 1 - equipBurst.timer / 0.55));
+      const bx = equipBurst.target === 'pet' ? petX : heroX;
+      const by = equipBurst.target === 'pet' ? petY - 32 : heroY - 46;
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, 1 - bu);
+      ctx.strokeStyle = equipBurst.color || '#ffe866';
+      ctx.lineWidth = 4 * (1 - bu * 0.5);
+      ctx.beginPath();
+      ctx.arc(bx, by, 18 + bu * 46, 0, Math.PI * 2);
+      ctx.stroke();
+      for (let k = 0; k < 8; k++) {
+        const a = (k / 8) * Math.PI * 2 + bu * 0.8;
+        const r = 14 + bu * 42;
+        const px = bx + Math.cos(a) * r;
+        const py = by + Math.sin(a) * r;
+        ctx.fillStyle = k % 2 === 0 ? '#ffffff' : equipBurst.color || '#ffe866';
+        ctx.beginPath();
+        ctx.arc(px, py, 3.5 * (1 - bu * 0.4), 0, Math.PI * 2);
+        ctx.fill();
+      }
+      if (equipBurst.cheer) {
+        ctx.globalAlpha = Math.min(1, equipBurst.timer * 3);
+        ctx.font = '900 12px "Fredoka", sans-serif';
+        const tw = ctx.measureText(equipBurst.cheer).width + 14;
+        ctx.fillStyle = '#fff9df';
+        ctx.strokeStyle = '#5c2b0c';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.roundRect(bx - tw * 0.5, by - 50 - bu * 10, tw, 22, 10);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#532208';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(equipBurst.cheer, bx, by - 39 - bu * 10);
+      }
+      ctx.restore();
+    }
+
+    // Twinkling ambient sparkles in preview
+    const spkCol =
+      (shopVis && shopVis.cape && shopVis.cape.sparkle) ||
+      (shopVis && shopVis.sword && shopVis.sword.sparkle) ||
+      '#ffe866';
+    ctx.fillStyle = spkCol;
+    for (let i = 0; i < 6; i++) {
+      const px = ((i * 57 + time * 26) % (width - 24)) + 12;
+      const py = 20 + ((i * 31) % (height - 46)) + Math.sin(time * 3 + i) * 6;
+      const r = 2.5 + Math.sin(time * 5 + i) * 1.3;
+      ctx.globalAlpha = 0.72;
+      ctx.beginPath();
+      ctx.arc(px, py, Math.max(1, r), 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  function drawWalkingHeroSprite(ctx, nx, ny, baseSizePx, walkPhase, opts = {}) {
+    const Assets = typeof window !== 'undefined' ? window.StarlightAssets : null;
+    const World = typeof window !== 'undefined' ? window.StarlightWorld : null;
+    const img = Assets && Assets.get('hero_swordsman');
+    if (!img || !World) return null;
+    const anchor = Assets.getAnchor('hero_swordsman');
+    const scale = World.getScale();
+    const pos = World.worldToScreen(nx, ny);
+    const size = baseSizePx * scale;
+    const zPx = (opts.zHeight || 0) * World.camera.mapH;
+
+    // Grounded steady shadow directly under Hero's feet
+    ctx.save();
+    ctx.fillStyle = 'rgba(22, 34, 18, 0.34)';
+    ctx.beginPath();
+    ctx.ellipse(pos.x, pos.y + 2 * scale, size * 0.34, size * 0.13, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    const iw = img.naturalWidth || 512;
+    const ih = img.naturalHeight || 512;
+    const drawX = -size * anchor.cx;
+    const drawY = -size * anchor.footY;
+
+    const swing = Math.sin(walkPhase);
+    const liftL = Math.max(0, Math.cos(walkPhase)) * 2.8 * scale;
+    const liftR = Math.max(0, -Math.cos(walkPhase)) * 2.8 * scale;
+    // Gentle realistic 2px human head/hip rise as weight passes over planted leg
+    const bodyBob = Math.abs(swing) * 2.2 * scale;
+    const bodySway = swing * 0.032;
+
+    const drawPart = (srcX, srcY, srcW, srcH, pivotX, pivotY, legAngle, offX, offY) => {
+      ctx.save();
+      ctx.translate(pos.x, pos.y - zPx);
+      if (opts.rotation) ctx.rotate(opts.rotation);
+      const sx = (opts.facing === -1 ? -1 : 1) * (opts.scaleX || 1);
+      const sy = opts.scaleY || 1;
+      ctx.scale(sx, sy);
+
+      const px = drawX + pivotX * size;
+      const py = drawY + pivotY * size;
+      ctx.translate(px + offX, py + offY);
+      if (legAngle) ctx.rotate(legAngle);
+      ctx.drawImage(
+        img,
+        srcX * iw,
+        srcY * ih,
+        srcW * iw,
+        srcH * ih,
+        (srcX - pivotX) * size,
+        (srcY - pivotY) * size,
+        srcW * size,
+        srcH * size
+      );
+      ctx.restore();
+    };
+
+    // 1. Back / Left Leg striding from hip (cleanly isolated in x: 0.21..0.47, y: 0.72..0.95)
+    drawPart(0.21, 0.72, 0.26, 0.23, 0.37, 0.74, swing * 0.28, swing * 3.8 * scale, -liftL);
+    // 2. Front / Right Leg striding in exact opposite phase (x: 0.47..0.70, y: 0.72..0.95)
+    drawPart(0.47, 0.72, 0.23, 0.23, 0.56, 0.74, -swing * 0.28, -swing * 3.8 * scale, -liftR);
+    // 3. Upper Body & Tunic overlapping hips seamlessly (y: 0..0.76) with subtle human sway
+    drawPart(0, 0, 1.0, 0.76, 0.50, 0.72, bodySway, 0, -bodyBob);
+
+    if (opts.hitFlash > 0) {
+      const flash = Assets.getWhiteFlash('hero_swordsman');
+      if (flash) {
+        ctx.save();
+        ctx.translate(pos.x, pos.y - zPx - bodyBob);
+        const sx = (opts.facing === -1 ? -1 : 1) * (opts.scaleX || 1);
+        ctx.scale(sx, opts.scaleY || 1);
+        ctx.globalAlpha = Math.min(0.85, opts.hitFlash * 5.2);
+        ctx.drawImage(flash, drawX, drawY, size, size);
+        ctx.restore();
+      }
+    }
+
+    return { pos, size, zPx: zPx + bodyBob, scale };
+  }
+
+  function drawHeroWorld(ctx, state, helpers) {
+    const World = typeof window !== 'undefined' ? window.StarlightWorld : null;
+    if (!World) return;
+    const { drawAnimatedSprite, scale } = helpers;
+    const h = state.hero;
+    const moving = Math.hypot(h.vx, h.vy) > 0.08;
+
+    let sx = 1, sy = 1, rot = 0;
+    if (h.bounceArc) {
+      sx = 0.88;
+      sy = 1.15;
+      rot = h.facing * 0.12;
+    } else if (moving) {
+      // Grounded, natural human walk posture (subtle 2% stride rhythm, no rubbery hopping!)
+      const stepPulse = Math.abs(Math.cos(h.walkPhase));
+      sx = 1 + stepPulse * 0.015;
+      sy = 1 - stepPulse * 0.022;
+      rot = h.facing * 0.028;
+    } else {
+      const breathe = Math.sin(state.time * 3.0) * 0.024;
+      sx = 1 - breathe;
+      sy = 1 + breathe;
+    }
+
+    if (h.turnSquish > 0) {
+      sx *= 1 - h.turnSquish * 0.18;
+      sy *= 1 + h.turnSquish * 0.08;
+    }
+    if (h.landSquash > 0) {
+      sx *= 1 + h.landSquash * 0.18;
+      sy *= 1 - h.landSquash * 0.14;
+    }
+    if (h.spinTimer > 0) {
+      rot += (h.spinTimer / 0.52) * Math.PI * 4 * h.facing;
+      sx *= 1.1;
+      sy *= 0.94;
+    } else if (h.attackWindup > 0) {
+      rot -= h.facing * 0.12;
+    } else if (h.attackPoseTimer > 0) {
+      const atkU = Math.max(0, Math.min(1, h.attackPoseTimer / 0.35));
+      rot += h.facing * 0.08 * Math.sin(atkU * Math.PI);
+      sx *= 1.04;
+    } else if (h.attackLunge > 0) {
+      rot += h.facing * 0.14;
+      sx *= 1.07;
+    }
+
+    const usingAtkPose = h.attackPoseTimer > 0 && h.spinTimer <= 0;
+    const lungePxWorld = (7 * scale) / Math.max(400, World.camera.mapW || 1600);
+    const lungeFactor = usingAtkPose
+      ? Math.sin(Math.min(1, Math.max(0, h.attackPoseTimer / 0.35)) * Math.PI)
+      : h.attackLunge > 0
+      ? Math.min(1, h.attackLunge / 0.35)
+      : 0;
+    const lungeX = lungeFactor > 0 ? h.facing * lungePxWorld * lungeFactor : 0;
+    const shopVis =
+      typeof window !== 'undefined' && window.StarlightShop
+        ? window.StarlightShop.getEquippedVisuals()
+        : null;
+    const hasCustomCape = !!(
+      shopVis &&
+      shopVis.cape &&
+      (shopVis.cape.color || shopVis.cape.rainbow)
+    );
+    const hasCustomSword = !!(
+      shopVis &&
+      shopVis.equipped &&
+      shopVis.equipped.sword &&
+      shopVis.equipped.sword !== 'default' &&
+      shopVis.sword
+    );
+
+    // Split-Layer Z-Sorting: Both Wings & Flowing Cape cleanly BEHIND Hero (never obstructs Hero!)
+    const activeHeroCls = data.getActiveHeroClass();
+    const worldSpread = getHeroCosmeticSpread(activeHeroCls.id, false);
+    const heroPos = World.worldToScreen(h.x + lungeX, h.y);
+    const heroZPx = (h.zHeight || 0) * World.camera.mapH;
+    const heroDrawSize = 78 * scale;
+    if (shopVis && shopVis.wing && shopVis.wing.style !== 'none') {
+      drawWingLayer(
+        ctx,
+        heroPos.x,
+        heroPos.y - heroZPx,
+        heroDrawSize,
+        scale,
+        h.facing,
+        rot,
+        state.time,
+        moving || h.dashTimer > 0,
+        shopVis.wing,
+        'back',
+        worldSpread
+      );
+      drawWingLayer(
+        ctx,
+        heroPos.x,
+        heroPos.y - heroZPx,
+        heroDrawSize,
+        scale,
+        h.facing,
+        rot,
+        state.time,
+        moving || h.dashTimer > 0,
+        shopVis.wing,
+        'front',
+        worldSpread
+      );
+    }
+    if (hasCustomCape) {
+      drawCapeVisual(ctx, heroPos.x, heroPos.y - heroZPx, scale, h.facing, state.time, moving, shopVis.cape, worldSpread);
+    }
+
+    const heroSpriteKey = usingAtkPose ? data.getActiveHeroAttackSpriteKey() : data.getActiveHeroSpriteKey();
+    const sporeHopZ = h.sporeHopTimer > 0 ? Math.sin((h.sporeHopTimer / 0.42) * Math.PI) * 0.055 : 0;
+    const isArticulatedWalk =
+      !usingAtkPose && heroSpriteKey === 'hero_swordsman' && moving && !h.bounceArc && h.spinTimer <= 0 && h.attackLunge <= 0;
+    const smoothWalkBob =
+      !usingAtkPose && !isArticulatedWalk && moving && !h.bounceArc && h.spinTimer <= 0
+        ? Math.abs(Math.sin(h.walkPhase)) * 0.0085
+        : 0;
+    const smoothWalkRot =
+      !usingAtkPose && !isArticulatedWalk && moving && !h.bounceArc && h.spinTimer <= 0 && h.attackLunge <= 0
+        ? Math.sin(h.walkPhase) * 0.065
+        : 0;
+    const drawZ = (h.zHeight || 0) + sporeHopZ + smoothWalkBob;
+    const drawRot = rot + smoothWalkRot;
+
+    const info = isArticulatedWalk
+      ? drawWalkingHeroSprite(ctx, h.x + lungeX, h.y, 78, h.walkPhase, {
+          facing: h.facing,
+          zHeight: drawZ,
+          rotation: rot,
+          scaleX: sx,
+          scaleY: sy,
+          hitFlash: h.hitFlash,
+        })
+      : drawAnimatedSprite(ctx, heroSpriteKey, h.x + lungeX, h.y, 78, {
+          facing: h.facing,
+          zHeight: drawZ,
+          rotation: drawRot,
+          scaleX: sx,
+          scaleY: sy,
+          hitFlash: h.hitFlash,
+        });
+
+    // Subtle Cape Shoulder Clasp
+    if (info && hasCustomCape) {
+      drawCapeFrontClasp(ctx, info.pos.x, info.pos.y - info.zPx, info.size, scale, h.facing, drawRot, shopVis.cape);
+    }
+
+    // Draw Equipped Battle Gear (hide idle shield/sword overlays during _atk frames so nothing double-stacks!)
+    if (info && shopVis && shopVis.armour) {
+      drawHeroArmourOverlay(ctx, info.pos.x, info.pos.y - info.zPx, info.size, scale, h.facing, drawRot, state.time, shopVis.armour);
+    }
+    if (info && !isArticulatedWalk && shopVis && shopVis.boots) {
+      drawHeroBootsOverlay(ctx, info.pos.x, info.pos.y - info.zPx, info.size, scale, h.facing, drawRot, state.time, shopVis.boots);
+    }
+    if (info && !usingAtkPose && shopVis && shopVis.shield) {
+      drawHeroShieldOverlay(ctx, info.pos.x, info.pos.y - info.zPx, info.size, scale, h.facing, drawRot, state.time, shopVis.shield, worldSpread);
+    }
+
+    // Draw Full Custom Elemental Sword Blade Overlay for Star Knight ONLY (hidden during _atk pose!)
+    if (info && !usingAtkPose && activeHeroCls.id === 'knight' && hasCustomSword) {
+      drawSwordOverlay(
+        ctx,
+        info.pos.x,
+        info.pos.y - info.zPx,
+        info.size,
+        scale,
+        h.facing,
+        drawRot,
+        state.time,
+        shopVis.sword
+      );
+    }
+
+    // Draw Equipped Hero Hat / Crown right on Hero's Head!
+    if (info && shopVis && shopVis.hat && shopVis.hat.style && shopVis.hat.style !== 'none') {
+      drawHeroHatOverlay(
+        ctx,
+        info.pos.x,
+        info.pos.y - info.zPx,
+        info.size,
+        scale,
+        h.facing,
+        drawRot,
+        state.time,
+        shopVis.hat
+      );
+    }
+
+    // Draw Floating Lucky Charm Medallion beside Hero's upper shoulder (opposite Sparky!)
+    const liveCardInfo = h.cardInfo || data.getEquippedCardInfo();
+    if (info && liveCardInfo) {
+      const petSide = state.pet && state.pet.x >= h.x ? -1 : 1;
+      drawLuckyCharmMedallion(
+        ctx,
+        info.pos.x + petSide * info.size * 0.44,
+        info.pos.y - info.size * 0.78 - info.zPx,
+        scale,
+        state.time,
+        liveCardInfo
+      );
+    }
+
+    // Spin whirlwind rings when casting Star Whirlwind
+    if (info && h.spinTimer > 0) {
+      ctx.save();
+      ctx.strokeStyle = '#7cff9b';
+      ctx.globalAlpha = Math.min(1, h.spinTimer * 2.2);
+      ctx.lineWidth = 4.5 * scale;
+      ctx.beginPath();
+      ctx.ellipse(info.pos.x, info.pos.y - 18 * scale - info.zPx, 58 * scale, 22 * scale, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.strokeStyle = '#ffe866';
+      ctx.lineWidth = 2.8 * scale;
+      ctx.beginPath();
+      ctx.ellipse(info.pos.x, info.pos.y - 36 * scale - info.zPx, 42 * scale, 16 * scale, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    if (info && h.guardFlash > 0) {
+      ctx.save();
+      ctx.strokeStyle = `rgba(124, 232, 255, ${Math.min(0.95, h.guardFlash * 2.5).toFixed(2)})`;
+      ctx.fillStyle = `rgba(124, 232, 255, ${(h.guardFlash * 0.45).toFixed(2)})`;
+      ctx.lineWidth = 3.5 * scale;
+      ctx.beginPath();
+      ctx.arc(info.pos.x, info.pos.y - info.size * 0.42 - info.zPx, info.size * 0.56, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    if (info && h.shieldTimer > 0) {
+      ctx.save();
+      ctx.strokeStyle = 'rgba(116, 255, 160, 0.85)';
+      ctx.fillStyle = 'rgba(116, 255, 160, 0.14)';
+      ctx.lineWidth = 3 * scale;
+      ctx.beginPath();
+      ctx.arc(info.pos.x, info.pos.y - info.size * 0.42 - info.zPx, info.size * 0.52, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Classic RO Overhead Emote Bubble raised cleanly above hero sprite + equipped hat/horns
+    if (info && h.emoteBubble) {
+      const hatStyle = shopVis && shopVis.hat && shopVis.hat.style && shopVis.hat.style !== 'none'
+        ? shopVis.hat.style
+        : null;
+      const bubbleLift = hatStyle === 'wizard' ? 1.62 : hatStyle ? 1.52 : 1.40;
+      const bubbleY = Math.max(30, info.pos.y - info.size * bubbleLift - info.zPx);
+      drawOverheadEmoteBubble(
+        ctx,
+        info.pos.x,
+        bubbleY,
+        scale,
+        h.emoteBubble,
+        state.time
+      );
+    }
+  }
+
+  parts.cosmetics = {
+    getHeroCosmeticSpread,
+    drawWingLayer,
+    drawCapeVisual,
+    drawCapeFrontClasp,
+    drawSwordOverlay,
+    drawHeroHatOverlay,
+    drawHeroBootsOverlay,
+    drawHeroArmourOverlay,
+    drawHeroShieldOverlay,
+    drawPetAuraOverlay,
+    drawPetFriendshipOverlay,
+    drawOverheadEmoteBubble,
+    drawLuckyCharmMedallion,
+    drawWalkingHeroSprite,
+    drawHeroWorld,
+    drawShopPreview,
+  };
+})();

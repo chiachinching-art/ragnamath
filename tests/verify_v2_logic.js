@@ -40,7 +40,26 @@ function createSandbox() {
   return sandbox;
 }
 
+const ENTITIES_MODULE_FILES = [
+  'js/entitiesData.js',
+  'js/entitiesCosmetics.js',
+  'js/entitiesCombat.js',
+  'js/entities.js',
+];
+
+function readEntitiesSource() {
+  return ENTITIES_MODULE_FILES.map((rel) => fs.readFileSync(path.join(root, rel), 'utf8')).join('\n');
+}
+
 function loadScript(sandbox, relPath) {
+  if (relPath === 'js/entities.js') {
+    ENTITIES_MODULE_FILES.forEach((partPath) => {
+      const full = path.join(root, partPath);
+      const code = fs.readFileSync(full, 'utf8');
+      vm.runInContext(code, sandbox, { filename: partPath });
+    });
+    return;
+  }
   const full = path.join(root, relPath);
   const code = fs.readFileSync(full, 'utf8');
   vm.runInContext(code, sandbox, { filename: relPath });
@@ -2252,7 +2271,7 @@ test('Kid quests: GO auto-walk, picture guide, daily stars 1/3/5, Owl/Sparky sto
 test('Full-run fixes: encounter hold, GO shield, labels, HUD flash, tutorial GO', () => {
   const fsx = require('fs'); const pathx = require('path');
   const read = (f) => fsx.readFileSync(pathx.join(root, f), 'utf8');
-  const entities = read('js/entities.js'), ui = read('js/ui.js'),
+  const entities = readEntitiesSource(), ui = read('js/ui.js'),
     main = read('js/main.js'), html = read('index.html'), css = read('css/style.css');
   // Battle auto-chain / cancel exit / modal close hold
   assert.ok(entities.includes('function setEncounterHold') && entities.includes('isEncounterHeld(state)'),
@@ -2290,7 +2309,7 @@ test('Full-run fixes: encounter hold, GO shield, labels, HUD flash, tutorial GO'
 
 test('Remaining full-run bugs: cancel label/route, FROST, tutorial replay, popup lanes, GO grace, resume identity', () => {
   const read = (f) => fs.readFileSync(path.join(root, f), 'utf8');
-  const entities = read('js/entities.js'), ui = read('js/ui.js'),
+  const entities = readEntitiesSource(), ui = read('js/ui.js'),
     html = read('index.html'), css = read('css/style.css'),
     storage = read('js/storage.js'), missions = read('js/missions.js'), sw = read('sw.js');
   assert.ok(html.includes('✕ Pause') && html.includes('aria-label="Pause battle'),
@@ -2333,7 +2352,7 @@ test('Live-verified fixes: Arctic island escape, tutorial replay persistence, ba
   const W = sb.StarlightWorld;
   const S = sb.StarlightStorage;
   const read = (f) => fs.readFileSync(path.join(root, f), 'utf8');
-  const ui = read('js/ui.js'), main = read('js/main.js'), css = read('css/style.css'), entities = read('js/entities.js');
+  const ui = read('js/ui.js'), main = read('js/main.js'), css = read('css/style.css'), entities = readEntitiesSource();
 
   // 1. Arctic lake island escape: GO/tap auto-route, SLIDE BACK, and manual shore push
   const arcticState = E.createGameState(2, 'arctic_pairs', 'multiply');
@@ -2480,7 +2499,7 @@ test('Live-test P1-P3 fixes: pause/idle HP safety, signpost/label overlap, HIT l
   const W = sb.StarlightWorld;
   const ui = fs.readFileSync(path.join(root, 'js/ui.js'), 'utf8');
   const css = fs.readFileSync(path.join(root, 'css/style.css'), 'utf8');
-  const entities = fs.readFileSync(path.join(root, 'js/entities.js'), 'utf8');
+  const entities = readEntitiesSource();
   const world = fs.readFileSync(path.join(root, 'js/world.js'), 'utf8');
 
   // P1: Pause / menu / idle HP safety — hitHero must never reduce HP when held, paused, idle, or pending card drop
@@ -2559,7 +2578,7 @@ test('6-Bug Fix Regression: HIT/FINISH sync, Frost/Waddle + Meet during HIT, cen
   const E = sb.StarlightEntities;
   const ui = fs.readFileSync(path.join(root, 'js/ui.js'), 'utf8');
   const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
-  const entities = fs.readFileSync(path.join(root, 'js/entities.js'), 'utf8');
+  const entities = readEntitiesSource();
   const world = fs.readFileSync(path.join(root, 'js/world.js'), 'utf8');
 
   // 1. HIT/FINISH unified labels across button & GO objective
@@ -2919,7 +2938,7 @@ test('Milestone 2: 5 Hero Classes (WebP sprites, passives, balance guard, render
   assert.strictEqual(stJade.crates[1].alive, false, 'Jade Brawler shockwave must smash nearby crate');
 
   // Rendering safety guards in entities.js & Profile picker in HTML/UI
-  const entCode = fs.readFileSync(path.join(root, 'js/entities.js'), 'utf8');
+  const entCode = readEntitiesSource();
   const htmlCode = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
   assert.ok(entCode.includes("heroSpriteKey === 'hero_swordsman' && moving"), 'Leg-slicing walk must be Knight-only');
   assert.ok(entCode.includes("activeHeroCls.id === 'knight' && hasCustomSword"), 'Sword overlay must skip non-Knight classes');
@@ -3248,7 +3267,7 @@ test('Live-playtest fixes (v23): 0-attempt Parent Report, Boss Round reload, +/�
   // 6. Structural checks for v23 polish & cache bump
   const swSrc = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
   const assetsSrc = fs.readFileSync(path.join(root, 'js', 'assets.js'), 'utf8');
-  const entitiesSrc = fs.readFileSync(path.join(root, 'js', 'entities.js'), 'utf8');
+  const entitiesSrc = readEntitiesSource();
   const worldSrc = fs.readFileSync(path.join(root, 'js', 'world.js'), 'utf8');
   const htmlSrc = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
   assert.ok(/CACHE_NAME = 'starlight-meadows-v(2[3-9]|[3-9]\d)'/.test(swSrc), 'sw.js must be bumped to v23+');
@@ -3510,7 +3529,7 @@ test('Checkpoint B: No Ground Tap, Option B Hold, Zero Mid-Run Modals, Boss Sign
   const mainSrc = fs.readFileSync(path.join(root, 'js', 'main.js'), 'utf8');
   const htmlSrc = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
   const cssSrc = fs.readFileSync(path.join(root, 'css', 'style.css'), 'utf8');
-  const entitiesSrc = fs.readFileSync(path.join(root, 'js', 'entities.js'), 'utf8');
+  const entitiesSrc = readEntitiesSource();
   const agentsSrc = fs.readFileSync(path.join(root, 'AGENTS.md'), 'utf8');
   const swSrc = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
 
