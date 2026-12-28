@@ -78,3 +78,11 @@ Gate: weak fact accuracy improves over 3 short sessions.
 - [x] Session summary: coins/cards/stars/monsters/correct/fast/next-gear progress, Shop/Album/Next
 - [x] Save v5 migration preserving old cards; PWA cache v13
 - [ ] Browser playtest desktop + mobile landscape before merge
+
+## Phase 10 — Kid quests (Lantern-inspired, kid-simple)
+- [x] Big GO quest button with live arrow, auto-walk to current objective
+- [x] Picture Guide Book with deep-link cards (quest/battle/map/book/shop/cards/daily/story)
+- [x] Daily Stars at 1/3/5 spells with tap-to-claim coin treats; 6-spell prize + streak kept
+- [x] Short Owl & Sparky story quest chain (6 steps, derived progress, sequential claim)
+- [x] Save v6 migration; PWA cache v14
+- [ ] Browser playtest desktop + mobile landscape before merge (plaque GO row height)

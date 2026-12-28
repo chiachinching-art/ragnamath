@@ -479,10 +479,10 @@ test('Storage Versioning: default v2 schema, legacy migration, export/import, sa
   loadScript(sb1, 'js/storage.js');
   const S1 = sb1.StarlightStorage;
   assert.strictEqual(S1.STORAGE_KEY, 'starlight_save_v1');
-  assert.strictEqual(S1.SCHEMA_VERSION, 5);
+  assert.strictEqual(S1.SCHEMA_VERSION, 6);
 
   const def = S1.getSave();
-  assert.strictEqual(def.schemaVersion, 5);
+  assert.strictEqual(def.schemaVersion, 6);
   assert.deepStrictEqual(
     JSON.parse(JSON.stringify(def.hero)),
     { name: 'Star Knight', level: 1, xp: 0, xpNext: 100, coins: 0, starCards: 0 }
@@ -507,7 +507,7 @@ test('Storage Versioning: default v2 schema, legacy migration, export/import, sa
   loadScript(sb2, 'js/storage.js');
   const S2 = sb2.StarlightStorage;
   const migrated = S2.getSave();
-  assert.strictEqual(migrated.schemaVersion, 5);
+  assert.strictEqual(migrated.schemaVersion, 6);
   assert.strictEqual(migrated.math.mastery.x2.correct, 8);
   assert.strictEqual(migrated.math.mastery.x2.stars, 2);
   assert.strictEqual(migrated.math.sessions.activeSession, 3);
@@ -705,12 +705,12 @@ test('Storage Hardening: strict session keys, updateSection draft mutation, futu
 
   // 4. Future-version save in localStorage must never be overwritten by loadSave() or saveNow()
   const sbFuture = createSandbox();
-  const futureRaw = JSON.stringify({ schemaVersion: 6, hero: { coins: 999 } });
+  const futureRaw = JSON.stringify({ schemaVersion: 7, hero: { coins: 999 } });
   sbFuture.localStorage.setItem('starlight_save_v1', futureRaw);
   sbFuture.localStorage.setItem('starlight_session_progress_v2', JSON.stringify({ activeSession: 4 }));
   loadScript(sbFuture, 'js/storage.js');
   const SF = sbFuture.StarlightStorage;
-  assert.strictEqual(SF.getSave().schemaVersion, 5, 'In-memory fallback should be safe v5');
+  assert.strictEqual(SF.getSave().schemaVersion, 6, 'In-memory fallback should be safe v6');
   SF.updateHero({ coins: 5 });
   assert.strictEqual(SF.saveNow(), false, 'Write lock must prevent overwriting newer schemaVersion in localStorage');
   assert.strictEqual(
@@ -1807,14 +1807,14 @@ test('Save v3 migration & Local Kid Profiles: v1/v2 saves migrate cleanly, profi
   loadScript(sb, 'js/storage.js');
   const S = sb.StarlightStorage;
   const save = S.getSave();
-  assert.strictEqual(save.schemaVersion, 5);
+  assert.strictEqual(save.schemaVersion, 6);
   assert.strictEqual(save.hero.coins, 77);
   assert.strictEqual(save.shop.equipped.sword, 'sword_frost');
   assert.strictEqual(save.shop.equipped.shield, 'default');
   assert.strictEqual(save.shop.equipped.boots, 'default');
   assert.strictEqual(save.shop.equipped.armour, 'default');
   assert.strictEqual(save.profile.tutorialDone, true, 'Returning players with progress skip beginner tutorial');
-  assert.strictEqual(JSON.parse(sb.localStorage.getItem('starlight_save_v1')).schemaVersion, 5, 'Migrated save persisted');
+  assert.strictEqual(JSON.parse(sb.localStorage.getItem('starlight_save_v1')).schemaVersion, 6, 'Migrated save persisted');
 
   // Switch to Player 2 -> fresh isolated save with beginner tutorial enabled!
   const sw2 = S.switchProfile(2);
@@ -1955,7 +1955,7 @@ test('Landscape-only, resume, safe spawn, chest reward, HIT explanation & path p
   st.hero.x = 0.44; st.hero.y = 0.72; st.hero.hp = 77;
   const resume = E.serializeResume(st);
   S.updateSection('resume', resume);
-  assert.strictEqual(S.getSave().schemaVersion, 5);
+  assert.strictEqual(S.getSave().schemaVersion, 6);
   assert.strictEqual(S.getSave().resume.stageIndex, 2);
   const restored = E.createGameState(2, 'arctic_pairs', 'multiply', S.getSave().resume);
   assert.strictEqual(restored.resumed, true);
@@ -2026,17 +2026,18 @@ test('Guidance & rewards: tutorial, fast bonus, gear reminder, 30% cards/pity, s
     assert.ok(html.includes(`id="${id}"`), `Guidance/rewards missing #${id}`);
   });
   assert.ok(html.includes('Replay Guided Tour'), 'Tutorial must be replayable from profile');
-  assert.ok(html.includes('<strong>Minimap:</strong>') && html.includes('<strong>Hint &amp; Learn:</strong>'),
-    'How to Play must explain minimap and hint/learn');
+  assert.ok(html.includes('Picture Guide Book') && html.includes('data-guide-action="map"') &&
+    html.includes('data-guide-action="book"'),
+    'Picture Guide must explain minimap and hint/learn with deep links');
   assert.ok(ui.includes("target: 'minimapBtn'") && ui.includes("target: 'bookBtn'") &&
-    ui.includes("target: 'shopBtn'") && ui.includes("target: 'albumBtn'"),
-    'Tutorial must highlight minimap, learn, shop and album');
+    ui.includes("target: 'shopBtn'") && ui.includes("target: 'storyQuestBtn'"),
+    'Tutorial must highlight minimap, learn, shop and story');
   assert.ok(ui.includes('finishTutorial') && ui.includes('advanceTutorial'),
     'Tutorial must support skip and next/finish');
   assert.ok(css.includes('.tutorial-highlight') && css.includes('@keyframes cardDropFlip') &&
     css.includes('.victory-summary-grid') && css.includes('.shop-affordable-badge'),
     'Tutorial highlight, card flip, summary grid and gear badge CSS required');
-  assert.ok(sw.includes('starlight-meadows-v13'), 'PWA cache must bump for guidance/rewards');
+  assert.ok(sw.includes('starlight-meadows-v14'), 'PWA cache must bump for guidance/rewards + kid quests');
 
   // v4 -> v5 migration preserves cards unlocked under the old always-drop rule.
   const sbMig = createSandbox();
@@ -2049,7 +2050,7 @@ test('Guidance & rewards: tutorial, fast bonus, gear reminder, 30% cards/pity, s
   }));
   loadScript(sbMig, 'js/storage.js');
   const mig = sbMig.StarlightStorage.getSave();
-  assert.strictEqual(mig.schemaVersion, 5);
+  assert.strictEqual(mig.schemaVersion, 6);
   assert.strictEqual(mig.collection.monsters.acorn.cardOwned, true, 'Old card must not be taken away');
   assert.strictEqual(mig.collection.monsters.acorn.copies, 1);
   assert.strictEqual(mig.collection.cardPityMisses, 0);
@@ -2156,6 +2157,89 @@ test('Guidance & rewards: tutorial, fast bonus, gear reminder, 30% cards/pity, s
   assert.strictEqual(restored.sessionStats.correctAnswers, 1, 'Resume preserves summary stats');
   assert.strictEqual(restored.sessionStats.cardsCollected, 1);
   assert.strictEqual(restored.sessionStats.monstersDefeated, 1);
+});
+
+
+test('Kid quests: GO auto-walk, picture guide, daily stars 1/3/5, Owl/Sparky story', () => {
+  const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+  const css = fs.readFileSync(path.join(root, 'css/style.css'), 'utf8');
+  const ui = fs.readFileSync(path.join(root, 'js/ui.js'), 'utf8');
+  const sw = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
+  ['questGoBtn', 'storyQuestBtn', 'storyQuestBadge', 'dailyStarsRow',
+   'storyModal', 'storyQuestList', 'claimStoryBtn', 'openGuideBtn'].forEach((id) => {
+    assert.ok(html.includes(`id="${id}"`), `Kid quests missing #${id}`);
+  });
+  ['quest', 'battle', 'map', 'book', 'shop', 'cards', 'daily', 'story'].forEach((a) => {
+    assert.ok(html.includes(`data-guide-action="${a}"`), `Picture Guide missing deep link ${a}`);
+  });
+  assert.ok(html.includes('js/story.js'), 'Story module must load');
+  assert.ok(sw.includes('./js/story.js'), 'Story module must be precached');
+  assert.ok(css.includes('.quest-go-btn') && css.includes('.guide-grid') &&
+    css.includes('.daily-star-card') && css.includes('.story-quest-card'),
+    'Kid quest CSS required');
+  assert.ok(ui.includes('function goToQuest') && ui.includes('setAutoRoute(state, target.x, target.y'),
+    'GO button must auto-walk to the current objective');
+  assert.ok(ui.includes('function guideAction') && ui.includes("action === 'story'"),
+    'Picture Guide cards must deep-link');
+
+  // v5 -> v6 migration adds daily star claims + story chain, preserving progress.
+  const sbMig = createSandbox();
+  sbMig.localStorage.setItem('starlight_save_v1', JSON.stringify({
+    schemaVersion: 5,
+    hero: { coins: 33, starCards: 2 },
+    math: { totalAnswered: 3 },
+    daily: { questProgress: 2, questClaimed: false, rewardChoice: 'coins' },
+  }));
+  loadScript(sbMig, 'js/storage.js');
+  const mig = sbMig.StarlightStorage.getSave();
+  assert.strictEqual(mig.schemaVersion, 6);
+  assert.strictEqual(mig.hero.coins, 33);
+  assert.strictEqual(mig.daily.starClaims.length, 0);
+  assert.strictEqual(mig.story.claimed.length, 0);
+
+  const sb = createSandbox();
+  loadScript(sb, 'js/storage.js'); loadScript(sb, 'js/daily.js'); loadScript(sb, 'js/story.js');
+  const S = sb.StarlightStorage, Daily = sb.StarlightDaily, Story = sb.StarlightStory;
+  assert.strictEqual(Daily.STAR_MILESTONES.map((m) => m.at).join(','), '1,3,5');
+
+  // Daily stars: claim at 1, locked at 3 until reached, no double claim.
+  Daily.recordMathSolve(1, '2026-12-28');
+  let st = Daily.syncForToday('2026-12-28');
+  assert.strictEqual(st.stars.starsEarned, 1);
+  assert.strictEqual(st.stars.canClaimStar, true);
+  assert.strictEqual(Daily.claimStar(3, null, '2026-12-28').ok, false, 'Star at 3 not reached yet');
+  const claim1 = Daily.claimStar(1, null, '2026-12-28');
+  assert.strictEqual(claim1.ok, true);
+  assert.strictEqual(S.getSave().hero.coins, 5);
+  assert.strictEqual(Daily.claimStar(1, null, '2026-12-28').ok, false, 'No double star claim');
+  Daily.recordMathSolve(4, '2026-12-28');
+  st = Daily.syncForToday('2026-12-28');
+  assert.strictEqual(st.stars.starsEarned, 3);
+  assert.strictEqual(Daily.claimStar(3, null, '2026-12-28').ok, true);
+  assert.strictEqual(Daily.claimStar(5, null, '2026-12-28').ok, true);
+  assert.strictEqual(S.getSave().hero.coins, 5 + 10 + 15);
+  // Next day resets stars gently.
+  st = Daily.syncForToday('2026-12-29');
+  assert.strictEqual(st.stars.starsEarned, 0);
+  assert.strictEqual(S.getSave().daily.starClaims.length, 0);
+
+  // Story chain: sequential, derived from real play, claim once each.
+  let story = Story.getState();
+  assert.strictEqual(story.total, 6);
+  assert.strictEqual(story.current.id, 'owl_wake_sparky');
+  assert.strictEqual(story.canClaim, false);
+  assert.strictEqual(Story.claimCurrent(null).ok, false, 'Cannot claim before goal');
+  S.updateMath({ totalAnswered: 3 });
+  story = Story.getState();
+  assert.strictEqual(story.canClaim, true);
+  const coinsBefore = S.getSave().hero.coins;
+  const claimed = Story.claimCurrent(null);
+  assert.strictEqual(claimed.ok, true);
+  assert.strictEqual(S.getSave().hero.coins, coinsBefore + 10);
+  story = Story.getState();
+  assert.strictEqual(story.current.id, 'sparky_first_friends');
+  assert.strictEqual(story.quests[0].claimed, true);
+  assert.strictEqual(story.quests[2].unlocked, false, 'Later story stays locked in order');
 });
 
 

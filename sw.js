@@ -5,7 +5,7 @@
    ============================================================================ */
 'use strict';
 
-const CACHE_NAME = 'starlight-meadows-v13';
+const CACHE_NAME = 'starlight-meadows-v14';
 
 const CORE_PRECACHE = [
   './',
@@ -20,6 +20,7 @@ const CORE_PRECACHE = [
   './js/collection.js',
   './js/shop.js',
   './js/daily.js',
+  './js/story.js',
   './js/parentReport.js',
   './js/certificate.js',
   './js/pwa.js',

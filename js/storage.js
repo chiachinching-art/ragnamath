@@ -1,5 +1,5 @@
 /* ============================================================================
-   js/storage.js — Schema-Versioned LocalStorage Save Engine (v5)
+   js/storage.js — Schema-Versioned LocalStorage Save Engine (v6)
    Handles legacy 2-key migration, sanitization, atomic export/import & reset
    ============================================================================ */
 window.StarlightStorage = (function () {
@@ -9,7 +9,7 @@ window.StarlightStorage = (function () {
   const ACTIVE_PROFILE_KEY = 'starlight_active_profile_v1';
   const LEGACY_MASTERY_KEY = 'starlight_math_mastery_v1';
   const LEGACY_SESSION_KEY = 'starlight_session_progress_v2';
-  const SCHEMA_VERSION = 5;
+  const SCHEMA_VERSION = 6;
   const PROFILE_IDS = [1, 2, 3];
 
   const listeners = new Set();
@@ -96,6 +96,10 @@ window.StarlightStorage = (function () {
         questProgress: 0,
         questClaimed: false,
         rewardChoice: 'coins',
+        starClaims: [],
+      },
+      story: {
+        claimed: [],
       },
       parent: {
         pin: null,
@@ -320,6 +324,15 @@ window.StarlightStorage = (function () {
       base.daily.rewardChoice = ['coins', 'wands', 'stars'].includes(raw.daily.rewardChoice)
         ? raw.daily.rewardChoice
         : 'coins';
+      base.daily.starClaims = Array.isArray(raw.daily.starClaims)
+        ? Array.from(new Set(raw.daily.starClaims.map(Number).filter((n) => [1, 3, 5].includes(n))))
+        : [];
+    }
+
+    if (isPlainObject(raw.story) && Array.isArray(raw.story.claimed)) {
+      base.story.claimed = Array.from(
+        new Set(raw.story.claimed.map((id) => String(id).slice(0, 64)).filter(Boolean))
+      ).slice(0, 24);
     }
 
     if (isPlainObject(raw.parent)) {
@@ -354,7 +367,7 @@ window.StarlightStorage = (function () {
     return base;
   }
 
-  // Forward schema migrations (v0 legacy -> v1 -> v2 equipment -> v3 profile -> v4 resume -> v5 guidance/rewards)
+  // Forward schema migrations (v0 legacy -> v1 -> v2 equipment -> v3 profile -> v4 resume -> v5 guidance/rewards -> v6 kid quests)
   const MIGRATIONS = {
     0: function migrateV0ToV1(raw) {
       const next = createDefaultSave();
@@ -419,6 +432,15 @@ window.StarlightStorage = (function () {
         next.collection.cardPityMisses = 0;
       }
       next.schemaVersion = 5;
+      return next;
+    },
+    5: function migrateV5ToV6(raw) {
+      const next = JSON.parse(JSON.stringify(raw));
+      if (!isPlainObject(next.daily)) next.daily = {};
+      if (!Array.isArray(next.daily.starClaims)) next.daily.starClaims = [];
+      if (!isPlainObject(next.story)) next.story = {};
+      if (!Array.isArray(next.story.claimed)) next.story.claimed = [];
+      next.schemaVersion = 6;
       return next;
     },
   };
@@ -572,7 +594,7 @@ window.StarlightStorage = (function () {
 
   // Object patches are shallow-merged; use an updater callback for nested fields like shop.equipped.
   function updateSection(sectionKey, patchOrUpdater) {
-    if (!['collection', 'shop', 'daily', 'parent', 'profile', 'resume'].includes(sectionKey)) {
+    if (!['collection', 'shop', 'daily', 'parent', 'profile', 'resume', 'story'].includes(sectionKey)) {
       throw new Error(`Unsupported save section: ${sectionKey}`);
     }
     const save = getSave();

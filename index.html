@@ -62,7 +62,7 @@
         <div class="start-actions">
           <button id="startContinueBtn" class="glossy-btn btn-green start-continue" type="button">▶ Continue Adventure</button>
           <button id="startNewGameBtn" class="glossy-btn btn-orange" type="button">🌱 New Game</button>
-          <button id="startHowBtn" class="glossy-btn btn-blue" type="button">🦉 How to Play</button>
+          <button id="startHowBtn" class="glossy-btn btn-blue" type="button">🦉 Picture Guide</button>
           <button id="startParentBtn" class="glossy-btn btn-blue" type="button">👨‍👩‍👧 Parent</button>
           <button id="startSettingsBtn" class="glossy-btn btn-orange" type="button">⚙️ Settings</button>
         </div>
@@ -70,18 +70,51 @@
       </div>
 
       <div id="startHowPanel" class="start-subpanel wood-panel hidden" role="dialog" aria-modal="true" aria-labelledby="startHowTitle">
-        <button id="startHowCloseBtn" class="modal-close-btn" type="button" aria-label="Close How to Play">✕</button>
-        <h2 id="startHowTitle">🦉 How to Play</h2>
-        <ol class="start-how-list">
-          <li><strong>Walk:</strong> tap the ground, use the joystick, or WASD / arrow keys.</li>
-          <li><strong>Solve:</strong> meet a critter and choose the multiplication answer. Wrong answers are safe — Owl Sage helps.</li>
-          <li><strong>Hit:</strong> tap HIT 1–3 times to skip-count to the answer and finish the battle.</li>
-          <li><strong>Follow clues:</strong> solve the signpost clue, earn coins and stars, buy gear, and unlock new maps.</li>
-          <li><strong>Minimap:</strong> the little map shows you, critters and signposts. Tap it to see the big map and tap a place to walk there.</li>
-          <li><strong>Hint &amp; Learn:</strong> tap 💡 HINT for a picture trick, or 📖 BOOK to learn and practise facts. Hints are safe — they only make the fast-answer coin bonus smaller.</li>
-          <li><strong>Coins &amp; Shop:</strong> faster correct answers earn extra coins. Tap your coins to open the shop; a badge tells you when new gear is affordable.</li>
-          <li><strong>Cards &amp; Summary:</strong> monsters sometimes drop collectible cards. At the end, see your coins, cards, stars and next gear goal.</li>
-        </ol>
+        <button id="startHowCloseBtn" class="modal-close-btn" type="button" aria-label="Close Picture Guide Book">✕</button>
+        <h2 id="startHowTitle">🦉 Picture Guide Book</h2>
+        <p class="guide-intro">Tap a picture to go straight there!</p>
+        <div class="guide-grid" role="group" aria-label="Picture Guide Book">
+          <button class="guide-card" type="button" data-guide-action="quest">
+            <img src="./assets/hero_swordsman.webp" alt="" />
+            <span class="guide-card-title">➡️ GO! Quest</span>
+            <span class="guide-card-text">Tap GO and your hero walks to the quest.</span>
+          </button>
+          <button class="guide-card" type="button" data-guide-action="battle">
+            <img src="./assets/monster_acorn.webp" alt="" />
+            <span class="guide-card-title">⚔️ Battle &amp; Hint</span>
+            <span class="guide-card-text">Solve, then tap HIT. 💡 Hint is always safe.</span>
+          </button>
+          <button class="guide-card" type="button" data-guide-action="map">
+            <img src="./assets/map_windmill_meadow.webp" alt="" />
+            <span class="guide-card-title">🗺️ Minimap</span>
+            <span class="guide-card-text">Tap the little map, then tap a place to walk there.</span>
+          </button>
+          <button class="guide-card" type="button" data-guide-action="book">
+            <img src="./assets/npc_owl.webp" alt="" />
+            <span class="guide-card-title">📖 Learn with Owl</span>
+            <span class="guide-card-text">Fact tricks and gentle practice.</span>
+          </button>
+          <button class="guide-card" type="button" data-guide-action="shop">
+            <img src="./assets/prop_chest_open.webp" alt="" />
+            <span class="guide-card-title">🪙 Coin Shop</span>
+            <span class="guide-card-text">Fast answers earn extra coins for gear.</span>
+          </button>
+          <button class="guide-card" type="button" data-guide-action="cards">
+            <img src="./assets/monster_turnip.webp" alt="" />
+            <span class="guide-card-title">🃏 Monster Cards</span>
+            <span class="guide-card-text">Cards sometimes drop. See your Album!</span>
+          </button>
+          <button class="guide-card" type="button" data-guide-action="daily">
+            <img src="./assets/pet_dragon.webp" alt="" />
+            <span class="guide-card-title">⭐ Daily Stars</span>
+            <span class="guide-card-text">Solve 1, 3, then 5 spells for star treats.</span>
+          </button>
+          <button class="guide-card" type="button" data-guide-action="story">
+            <img src="./assets/pet_owl_chick.webp" alt="" />
+            <span class="guide-card-title">📜 Owl &amp; Sparky</span>
+            <span class="guide-card-text">Short story quests with friendly rewards.</span>
+          </button>
+        </div>
         <button id="startHowDoneBtn" class="glossy-btn btn-green" type="button">Got it — Play!</button>
       </div>
 
@@ -170,7 +203,11 @@
               💡 HINT
             </button>
           </div>
-          <div id="feverTimerTrack" class="fever-timer-track hidden">
+          <div class="quest-go-row">
+          <button id="questGoBtn" class="quest-go-btn" type="button" title="Walk to your quest">➡️ GO!</button>
+          <button id="storyQuestBtn" class="story-quest-btn" type="button" title="Owl &amp; Sparky story quests">📜 STORY<span id="storyQuestBadge" class="story-quest-badge hidden">!</span></button>
+        </div>
+        <div id="feverTimerTrack" class="fever-timer-track hidden">
             <div id="feverTimerFill" class="fever-timer-fill"></div>
           </div>
         </div>
@@ -612,7 +649,7 @@
         <div class="album-header">
           <div>
             <h2 id="dailyQuestTitle" class="sessions-title">🎯 Daily Quest</h2>
-            <p id="dailyQuestDesc" class="sessions-subtitle">Solve 6 math spells anywhere in the world!</p>
+            <p id="dailyQuestDesc" class="sessions-subtitle">Solve spells, earn ⭐ at 1, 3 and 5, then claim the big prize at 6!</p>
           </div>
           <div id="dailyStreakPill" class="album-summary-pill">🔥 0-Day Streak · 🛡️ Grace Day</div>
         </div>
@@ -624,6 +661,8 @@
           <div class="daily-bar-track">
             <div id="dailyBarFill" class="daily-bar-fill" style="width: 0%"></div>
           </div>
+          <div class="daily-stars-title">⭐ Daily Stars — solve 1, 3, then 5 spells!</div>
+          <div id="dailyStarsRow" class="daily-stars-row" role="group" aria-label="Daily stars"></div>
         </div>
         <div class="daily-reward-section">
           <h3 class="settings-heading">🎁 Choose Your Reward Goal:</h3>
@@ -631,6 +670,25 @@
         </div>
         <div class="daily-footer">
           <button id="claimDailyBtn" class="glossy-btn btn-green" type="button" disabled>Solve 6 Spells to Claim!</button>
+        </div>
+      </div>
+    </div>
+
+
+    <!-- Owl & Sparky Story Quests Modal -->
+    <div id="storyModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Owl and Sparky Story Quests">
+      <div class="wood-panel story-shell">
+        <button id="closeStoryBtn" class="modal-close-btn" type="button" aria-label="Close Story Quests">✕</button>
+        <div class="album-header">
+          <div>
+            <h2 class="sessions-title">📜 Owl &amp; Sparky</h2>
+            <p class="sessions-subtitle">Short story quests — play, help your friends, claim treats!</p>
+          </div>
+          <div id="storyProgressPill" class="album-summary-pill">0/6 done</div>
+        </div>
+        <div id="storyQuestList" class="story-quest-list"></div>
+        <div class="daily-footer">
+          <button id="claimStoryBtn" class="glossy-btn btn-green" type="button" disabled>Keep Playing!</button>
         </div>
       </div>
     </div>
@@ -686,6 +744,7 @@
         <h3 class="settings-heading" style="margin:10px 0 6px">👧👦 Local Player Slots (100% Private on Device)</h3>
         <div id="profileSlotsGrid" class="profile-slots-grid"></div>
         <div class="settings-footer" style="margin-top:12px">
+          <button id="openGuideBtn" class="glossy-btn btn-blue btn-small" type="button">🦉 Picture Guide</button>
           <button id="replayTutorialBtn" class="glossy-btn btn-blue btn-small" type="button">🦉 Replay Guided Tour</button>
           <button id="saveProfileDoneBtn" class="glossy-btn btn-green" type="button">Save &amp; Play!</button>
         </div>
@@ -946,6 +1005,7 @@
   <script src="js/collection.js"></script>
   <script src="js/shop.js"></script>
   <script src="js/daily.js"></script>
+  <script src="js/story.js"></script>
   <script src="js/parentReport.js"></script>
   <script src="js/certificate.js"></script>
   <script src="js/pwa.js"></script>
