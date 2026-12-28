@@ -55,6 +55,7 @@
         <p class="start-eyebrow">A multiplication adventure</p>
         <h1 id="startTitle" class="start-title">Starlight<br />Meadows</h1>
         <div id="startSummary" class="start-summary" aria-live="polite">Loading your adventure…</div>
+        <div id="startPinnedStickers" class="start-pinned-stickers hidden" aria-label="Pinned Hero Stickers"></div>
 
         <div class="start-profile-label">👧👦 Who is playing?</div>
         <div id="startProfileGrid" class="start-profile-grid" role="group" aria-label="Choose player profile"></div>
@@ -139,6 +140,7 @@
           <div class="hero-portrait-wrap">
             <img id="hudHeroPortrait" class="hero-portrait" src="./assets/hero_swordsman.webp" alt="Hero Swordsman" />
             <span id="hudLevelBadge" class="level-badge">Lv 1</span>
+            <span id="hudLuckyCardBadge" class="hud-lucky-card-badge hidden" title="Equipped Lucky Monster Card"><img id="hudLuckyCardImg" alt="" /></span>
           </div>
           <div class="hero-bars">
             <div class="hero-name-row">
@@ -199,14 +201,12 @@
           </div>
           <div class="mission-clue-row">
             <span id="missionClueText" class="mission-clue-text">⚔️ Clear Zone #1 Squad!</span>
-            <button id="clueHintBtn" class="clue-hint-btn hidden" type="button" title="Show Owl Sage Visual Hint (H)">
-              💡 HINT
-            </button>
           </div>
           <div class="quest-go-row">
-          <button id="questGoBtn" class="quest-go-btn" type="button" title="Walk to your quest">➡️ GO!</button>
-          <button id="storyQuestBtn" class="story-quest-btn" type="button" title="Owl &amp; Sparky story quests">📜 STORY<span id="storyQuestBadge" class="story-quest-badge hidden">!</span></button>
-        </div>
+            <button id="clueHintBtn" class="clue-hint-btn hidden" type="button" title="Show Owl Sage Visual Hint (H)">💡 HINT</button>
+            <button id="questGoBtn" class="quest-go-btn" type="button" title="Walk to your quest">➡️ GO!</button>
+            <button id="storyQuestBtn" class="story-quest-btn" type="button" title="Owl &amp; Sparky story quests">📜 STORY<span id="storyQuestBadge" class="story-quest-badge hidden">!</span></button>
+          </div>
         <div id="feverTimerTrack" class="fever-timer-track hidden">
             <div id="feverTimerFill" class="fever-timer-fill"></div>
           </div>
@@ -236,6 +236,7 @@
             <img class="btn-owl-mini" src="./assets/npc_owl.webp" alt="" />
             <span>BOOK</span>
           </button>
+          <button id="minimapToggleBtn" class="wood-icon-btn minimap-toggle-btn" type="button" title="Toggle Minimap Preview (M for Big Map)" aria-expanded="false" aria-label="Toggle Minimap">🗺️</button>
           <button id="settingsBtn" class="wood-icon-btn" type="button" title="Settings">⚙️</button>
           <button id="bgmBtn" class="wood-icon-btn" type="button" title="Toggle Background Music">🎵</button>
           <button id="muteBtn" class="wood-icon-btn" type="button" title="Toggle All Sound">🔊</button>
@@ -253,6 +254,9 @@
 
       <!-- Toast Banner -->
       <div id="toastBanner" class="toast-banner hidden"></div>
+
+      <!-- Dramatic Stage 5 Boss Approaching Warning Banner (non-blocking) -->
+      <div id="bossWarningBanner" class="boss-warning-banner hidden" role="status" aria-live="polite"></div>
 
       <!-- Guided tutorial: minimap, hint, learn, shop, cards (skip/replay) -->
       <div id="tutorialCoachBanner" class="tutorial-coach-banner hidden" role="status" aria-live="polite">
@@ -276,10 +280,11 @@
           <button type="button" class="emote-pick-btn" data-emote="👍" aria-label="Thumbs up emote">👍</button>
           <button type="button" class="emote-pick-btn" data-emote="🎉" aria-label="Celebrate emote">🎉</button>
           <button type="button" class="emote-pick-btn" data-emote="💧" aria-label="Sweatdrop emote">💧</button>
+          <button type="button" id="emoteStickerBtn" class="emote-pick-btn emote-sticker-btn" data-sticker-stamp="true" aria-label="Stamp active sticker" title="Stamp your active sticker overhead!">⭐</button>
         </div>
       </div>
       <div class="controls-hint" id="controlsHint">
-        Tap Ground / Joystick / WASD · Space / HIT! · 2 Heal · P Shop · B Book · M Map
+        Joystick / WASD / GO · Space / HIT! · Q Skill · 2 Heal · P Shop · B Book · M Map
       </div>
 
       <!-- Bottom-Right: Map-Unlocked Action Skills + Friendly HEAL + Giant Manual HIT / FINISHER -->
@@ -786,6 +791,7 @@
             <button type="button" class="profile-avatar-btn" data-avatar="🚀">🚀</button>
           </div>
           <div id="profileLuckyCardBadge" class="profile-lucky-card-badge"></div>
+          <div id="profilePinnedStickers" class="profile-pinned-stickers"></div>
         </div>
         <h3 class="settings-heading" style="margin:10px 0 6px">🌟 Hero Class (Free to Switch Anytime!)</h3>
         <div id="profileClassGrid" class="profile-class-grid" role="group" aria-label="Choose Hero Class"></div>

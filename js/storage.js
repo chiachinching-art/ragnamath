@@ -71,6 +71,7 @@ window.StarlightStorage = (function () {
       collection: {
         monsters: {},
         stickers: [],
+        pinnedStickers: [],
         cardPityMisses: 0,
         equippedCard: null,
       },
@@ -345,6 +346,12 @@ window.StarlightStorage = (function () {
         base.collection.stickers = Array.from(
           new Set(raw.collection.stickers.map((s) => String(s)).filter(Boolean))
         );
+      }
+      if (Array.isArray(raw.collection.pinnedStickers)) {
+        const ownedSet = new Set(base.collection.stickers);
+        base.collection.pinnedStickers = Array.from(
+          new Set(raw.collection.pinnedStickers.map((s) => String(s)).filter((s) => s && ownedSet.has(s)))
+        ).slice(0, 3);
       }
     }
 

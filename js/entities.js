@@ -252,23 +252,19 @@ window.StarlightEntities = (function () {
     return value;
   }
 
-  // After a defeat / cancel / boss phase, do not auto-chain straight into the
-  // next battle while the child is still standing in the clearing reading
-  // loot or a card. Auto-encounters stay held until the hero walks away
-  // (or taps GO / FIGHT / a critter, which clears the hold manually).
+  // Option B auto-battle hold: keep walk-up auto-battle seamless, hold for
+  // 2.0s after defeat/pause OR clear immediately once the hero walks >= 0.055 away.
   function setEncounterHold(state) {
     if (!state || !state.hero) return;
-    // Cancel/defeat must also stop any GO auto-walk, otherwise the route
-    // keeps moving the hero, clears the hold, and chains the next battle.
     state.autoRoute = null;
-    state.encounterHold = { x: state.hero.x, y: state.hero.y, until: (state.time || 0) + 6 };
+    state.encounterHold = { x: state.hero.x, y: state.hero.y, until: (state.time || 0) + 2.0 };
     (state.monsters || []).forEach((m) => {
       if (!m.alive) return;
-      m.engageCooldown = Math.max(m.engageCooldown || 0, 2.5);
-      m.atkCooldown = Math.max(m.atkCooldown || 0, 3.0);
+      m.engageCooldown = Math.max(m.engageCooldown || 0, 1.5);
+      m.atkCooldown = Math.max(m.atkCooldown || 0, 2.5);
       if (m.chargeState === 'telegraph' || m.chargeState === 'charge') {
         m.chargeState = 'idle';
-        m.chargeTimer = Math.max(m.chargeTimer || 0, 3.0);
+        m.chargeTimer = Math.max(m.chargeTimer || 0, 2.5);
       }
     });
   }
@@ -283,15 +279,13 @@ window.StarlightEntities = (function () {
 
   function isEncounterHeld(state) {
     if (!state || !state.encounterHold || !state.hero) return false;
-    const walkedAway = dist(state.hero.x, state.hero.y, state.encounterHold.x, state.encounterHold.y) > 0.07;
-    const timedOut = (state.time || 0) > (state.encounterHold.until || 0);
-    if (walkedAway && timedOut) {
+    const walkedAway = dist(state.hero.x, state.hero.y, state.encounterHold.x, state.encounterHold.y) >= 0.055;
+    const timedOut = (state.time || 0) >= (state.encounterHold.until || 0);
+    if (walkedAway || timedOut) {
       state.encounterHold = null;
       return false;
     }
-    // Held while either still nearby or within the grace window, so a
-    // small drift/knockback cannot immediately re-trigger a battle.
-    return !walkedAway || !timedOut;
+    return true;
   }
 
   function createGameState(multiplier, biomeId, questMode, resume) {
@@ -495,6 +489,7 @@ window.StarlightEntities = (function () {
       pendingReward: null,
       pendingStageSummary: null,
       pendingStageSummaryToast: null,
+      bossWarningBanner: null,
       pendingCardDrops: [],
       stageStats: { critters: 0, coins: 0, cards: 0 },
       sessionStats: createSessionStats(canResume ? resume.stats : null),
@@ -825,11 +820,14 @@ window.StarlightEntities = (function () {
     }
   }
 
-  function triggerEntityEmote(state, entity, emoji, duration = 2.5) {
+  function triggerEntityEmote(state, entity, emoji, duration = 2.5, opts) {
     if (!entity || !emoji) return null;
     const dur = Math.max(0.8, Number(duration) || 2.5);
+    const o = opts || {};
     entity.emoteBubble = {
       emoji: String(emoji),
+      isSticker: !!o.isSticker,
+      stickerName: o.stickerName || '',
       timer: dur,
       maxTimer: dur,
       createdAt: (state && state.time) || 0,
@@ -838,9 +836,9 @@ window.StarlightEntities = (function () {
     return entity.emoteBubble;
   }
 
-  function triggerHeroEmote(state, emoji, duration = 2.5) {
+  function triggerHeroEmote(state, emoji, duration = 2.5, opts) {
     if (!state || !state.hero) return null;
-    return triggerEntityEmote(state, state.hero, emoji, duration);
+    return triggerEntityEmote(state, state.hero, emoji, duration, opts);
   }
 
   // Re-apply equipped gear, Hero Class passives & Lucky Monster Card perks to a live hero.
@@ -1053,6 +1051,12 @@ window.StarlightEntities = (function () {
 
     if (state.boss) {
       Audio.bossWarning();
+      World.triggerShake(9, 0.55);
+      state.bossWarningBanner = {
+        name: state.boss.name || 'Session Boss',
+        timer: 2.0,
+        maxTimer: 2.0,
+      };
       state.pendingToast = `👑 Boss Duel at Signpost #${zone.number}! Solve 3 math spells to defeat ${state.boss.name}!`;
     } else if (!state.goldenWantedSpawned && MathEngine && MathEngine.getWeakFacts) {
       const mult = state.mission ? state.mission.multiplier : null;
@@ -1673,7 +1677,17 @@ window.StarlightEntities = (function () {
     const cardBonus = (cardPerk && cardPerk.finisherCoinBonus) || 0;
     const classBonus = finHeroCls.finisherCoinBonus || 0;
     const wasBoss = !!m.isBoss;
-    if (wasBoss) triggerHeroEmote(state, '🎉', 2.8);
+    if (wasBoss) {
+      const activeSticker =
+        typeof window !== 'undefined' && window.StarlightShop && window.StarlightShop.getActiveSticker
+          ? window.StarlightShop.getActiveSticker()
+          : null;
+      if (activeSticker) {
+        triggerHeroEmote(state, activeSticker.icon, 3.0, { isSticker: true, stickerName: activeSticker.name });
+      } else {
+        triggerHeroEmote(state, '🎉', 2.8);
+      }
+    }
     killMonster(state, m, { swordBonus, petBonus, cardBonus, classBonus });
 
     return {
@@ -2476,32 +2490,64 @@ window.StarlightEntities = (function () {
         const summary = window.StarlightCollection.getSummary
           ? window.StarlightCollection.getSummary()
           : null;
+        // Only open the full-screen Card Drop modal for brand-new cards or first-time SHINY upgrades!
+        // Duplicate drops immediately award bonus coins + star card with a clean floating popup only.
+        if (colRes.isNewCard || colRes.becameShiny) {
+          if (!Array.isArray(state.pendingCardDrops)) state.pendingCardDrops = [];
+          state.pendingCardDrops.push({
+            monsterId: m.monsterId || m.type,
+            name: m.name,
+            sprite: m.sprite,
+            isBoss: !!m.isBoss,
+            isNewCard: !!colRes.isNewCard,
+            isDuplicate: !!colRes.isDuplicate,
+            becameShiny: !!colRes.becameShiny,
+            shiny: !!(colRes.entry && colRes.entry.shiny),
+            copies: colRes.entry ? colRes.entry.copies || 1 : 1,
+            pityDrop: !!colRes.pityDrop,
+            duplicateReward,
+            discovered: summary ? summary.discovered : null,
+            total: summary ? summary.total : null,
+          });
+          addPopup(
+            state,
+            m.x,
+            m.y - 0.11,
+            colRes.becameShiny ? `✨ SHINY CARD: ${m.name}!` : `🃏 NEW CARD: ${m.name}!`,
+            colRes.becameShiny ? '#ff9ef0' : '#ffe878',
+            1.35
+          );
+        } else if (duplicateReward) {
+          addPopup(
+            state,
+            m.x,
+            m.y - 0.11,
+            `🃏 Duplicate ${m.name}! +${duplicateReward.coins}🪙 +${duplicateReward.starCards}⭐`,
+            '#ffe878',
+            1.28
+          );
+        }
+        if (Audio.starCard) Audio.starCard();
+      } else if (colRes.becameShiny) {
+        const summary = window.StarlightCollection.getSummary
+          ? window.StarlightCollection.getSummary()
+          : null;
         if (!Array.isArray(state.pendingCardDrops)) state.pendingCardDrops = [];
         state.pendingCardDrops.push({
           monsterId: m.monsterId || m.type,
           name: m.name,
           sprite: m.sprite,
           isBoss: !!m.isBoss,
-          isNewCard: !!colRes.isNewCard,
-          isDuplicate: !!colRes.isDuplicate,
-          becameShiny: !!colRes.becameShiny,
-          shiny: !!(colRes.entry && colRes.entry.shiny),
+          isNewCard: false,
+          isDuplicate: true,
+          becameShiny: true,
+          shiny: true,
           copies: colRes.entry ? colRes.entry.copies || 1 : 1,
-          pityDrop: !!colRes.pityDrop,
-          duplicateReward,
+          pityDrop: false,
+          duplicateReward: null,
           discovered: summary ? summary.discovered : null,
           total: summary ? summary.total : null,
         });
-        addPopup(
-          state,
-          m.x,
-          m.y - 0.11,
-          colRes.isNewCard ? `🃏 NEW CARD: ${m.name}!` : `🃏 DUPLICATE CARD: ${m.name}!`,
-          '#ffe878',
-          1.35
-        );
-        if (Audio.starCard) Audio.starCard();
-      } else if (colRes.becameShiny) {
         addPopup(state, m.x, m.y - 0.11, `✨ SHINY CARD: ${m.name}!`, '#ff9ef0', 1.35);
       }
     }
@@ -2772,6 +2818,10 @@ window.StarlightEntities = (function () {
     if (h.emoteBubble) {
       h.emoteBubble.timer -= simDt;
       if (h.emoteBubble.timer <= 0) h.emoteBubble = null;
+    }
+    if (state.bossWarningBanner) {
+      state.bossWarningBanner.timer -= simDt;
+      if (state.bossWarningBanner.timer <= 0) state.bossWarningBanner = null;
     }
     h.mp = Math.min(h.maxMp, h.mp + 6.5 * simDt);
 
@@ -3105,18 +3155,12 @@ window.StarlightEntities = (function () {
           Audio.starCard();
           spawnSparkles(state, h.x, h.y, '#ffe857', 22, 0.1);
           const clearedStageNum = state.mission.stageIndex + 1;
-          const stStats = ensureStageStats(state);
           const summaryMsg = `🎉 Stage ${clearedStageNum}/5 Clear! Next: Walk to Signpost for ${res.clue.prompt}`;
+          // Non-blocking toast + floating banner only (no Stage 1-4 pop-out modal!)
           state.pendingToast = summaryMsg;
           state.pendingStageSummaryToast = summaryMsg;
-          state.pendingStageSummary = {
-            stageNumber: clearedStageNum,
-            totalStages: state.mission.totalStages || 5,
-            critters: stStats.critters || 1,
-            coins: stStats.coins || 0,
-            cards: stStats.cards || 0,
-            cluePrompt: res.clue.prompt,
-          };
+          state.pendingStageSummary = null;
+          addPopup(state, h.x, h.y - 0.10, `🎉 Stage ${clearedStageNum}/5 Clear!`, '#ffe85c', 1.42);
           state.stageStats = { critters: 0, coins: 0, cards: 0 };
           if (callbacks.onClueRevealed) callbacks.onClueRevealed(res);
         } else if (res.phase === 'victory') {
@@ -4728,6 +4772,38 @@ window.StarlightEntities = (function () {
     ctx.scale(popScale, popScale);
     ctx.globalAlpha = fadeAlpha;
 
+    // Classic Ragnarok-style comic speech bubble — or shiny golden sticker stamp badge!
+    if (emote.isSticker) {
+      const r = 21 * scale;
+      ctx.fillStyle = '#fff5b8';
+      ctx.strokeStyle = '#4c2b1a';
+      ctx.lineWidth = 3 * scale;
+      ctx.beginPath();
+      ctx.arc(0, 0, r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.strokeStyle = '#ffae19';
+      ctx.lineWidth = 2.4 * scale;
+      ctx.beginPath();
+      ctx.arc(0, 0, r - 3 * scale, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Tiny corner sparkle dots
+      ctx.fillStyle = '#ffe84d';
+      ctx.beginPath();
+      ctx.arc(-r * 0.78, -r * 0.68, 3.2 * scale, 0, Math.PI * 2);
+      ctx.arc(r * 0.82, -r * 0.52, 2.4 * scale, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.font = `${Math.max(19, Math.round(23 * scale))}px "Segoe UI Emoji", "Apple Color Emoji", sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(emote.emoji, 0, 1 * scale);
+      ctx.restore();
+      return;
+    }
+
     // Classic Ragnarok-style comic speech bubble with downward pointer tail
     ctx.fillStyle = '#fffef7';
     ctx.strokeStyle = '#4c2b1a';
@@ -4756,6 +4832,88 @@ window.StarlightEntities = (function () {
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(emote.emoji, 0, 1 * scale);
+    ctx.restore();
+  }
+
+  function drawLuckyCharmMedallion(ctx, cx, cy, scale, time, cardInfo) {
+    if (!cardInfo || !cardInfo.monster) return;
+    const spriteKey = cardInfo.monster.sprite;
+    if (spriteKey && Assets && !Assets.get(spriteKey) && Assets.loadKeys) {
+      Assets.loadKeys([spriteKey]);
+    }
+    const img = spriteKey && Assets ? Assets.get(spriteKey) : null;
+    const bob = Math.sin((time || 0) * 3.8 + 0.9) * 2.4 * scale;
+    const mx = cx;
+    const my = cy + bob;
+    const r = Math.max(9, Math.min(12.5, 10.5 * scale)); // ~18-22px diameter
+
+    ctx.save();
+    // Subtle outer glow
+    if (cardInfo.shiny) {
+      const hue = Math.floor(((time || 0) * 210) % 360);
+      ctx.fillStyle = `hsla(${hue}, 95%, 70%, 0.34)`;
+      ctx.beginPath();
+      ctx.arc(mx, my, r + 3.5 * scale, 0, Math.PI * 2);
+      ctx.fill();
+    } else {
+      ctx.fillStyle = 'rgba(255, 224, 92, 0.25)';
+      ctx.beginPath();
+      ctx.arc(mx, my, r + 2.4 * scale, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Storybook outline + gold/rainbow-prism rim
+    ctx.fillStyle = '#fff9df';
+    ctx.strokeStyle = '#4c2b1a';
+    ctx.lineWidth = Math.max(2.2, 2.6 * scale);
+    ctx.beginPath();
+    ctx.arc(mx, my, r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    const rimColor = cardInfo.shiny
+      ? `hsl(${Math.floor(((time || 0) * 240) % 360)}, 95%, 62%)`
+      : '#ffd542';
+    ctx.strokeStyle = rimColor;
+    ctx.lineWidth = Math.max(1.8, 2.1 * scale);
+    ctx.beginPath();
+    ctx.arc(mx, my, r - 1.2 * scale, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Clipped monster sprite inside the circular medallion
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(mx, my, Math.max(4, r - 2.2 * scale), 0, Math.PI * 2);
+    ctx.clip();
+    if (img) {
+      const s = r * 1.95;
+      ctx.drawImage(img, mx - s * 0.5, my - s * 0.48, s, s);
+    } else {
+      ctx.font = `${Math.round(r * 1.1)}px sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('🍀', mx, my + 0.5);
+    }
+    ctx.restore();
+
+    // Boss card: tiny crown glint on top of the medallion
+    if (cardInfo.monster.isBoss) {
+      ctx.font = `${Math.max(8, Math.round(10 * scale))}px "Segoe UI Emoji", "Apple Color Emoji", sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('👑', mx, my - r - 2.2 * scale);
+    }
+
+    // Shiny card: tiny orbiting sparkle glint
+    if (cardInfo.shiny) {
+      const ang = (time || 0) * 4.2;
+      const sx = mx + Math.cos(ang) * (r + 1.5 * scale);
+      const sy = my + Math.sin(ang) * (r + 1.5 * scale);
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(sx, sy, 2.2 * scale, 0, Math.PI * 2);
+      ctx.fill();
+    }
     ctx.restore();
   }
 
@@ -4880,6 +5038,19 @@ window.StarlightEntities = (function () {
     // 4. Equipped Hat / Crown
     if (shopVis && shopVis.hat) {
       drawHeroHatOverlay(ctx, drawHeroX, heroY - bob, heroSize, scale, 1, rot, time, shopVis.hat);
+    }
+
+    // 4b. Floating Lucky Charm Medallion (upper-left shoulder, opposite Sparky on the right!)
+    const eqCardPreview = getEquippedCardInfo();
+    if (eqCardPreview) {
+      drawLuckyCharmMedallion(
+        ctx,
+        drawHeroX - heroSize * 0.44,
+        heroY - bob - heroSize * 0.78,
+        0.95,
+        time,
+        eqCardPreview
+      );
     }
 
     // 5. Class-Specific Test Swing VFX originating directly from raised hand/gauntlet/weapon tip!
@@ -5352,13 +5523,17 @@ window.StarlightEntities = (function () {
     const scale = World.getScale();
     const labelBounds = getCanvasLabelBounds();
     const placedLabels = [];
-    // Reserve the top-right minimap area so canvas labels never slip underneath it.
-    placedLabels.push({
-      l: labelBounds.w - (labelBounds.compact ? 182 : 244),
-      r: labelBounds.w,
-      t: 0,
-      b: labelBounds.compact ? 132 : 178,
-    });
+    // Reserve the top-right minimap area ONLY when the minimap frame is visible on screen
+    const mmEl = typeof document !== 'undefined' ? document.getElementById('minimapBtn') : null;
+    const mmVisible = !mmEl || (mmEl.offsetWidth > 0 && mmEl.offsetHeight > 0);
+    if (mmVisible) {
+      placedLabels.push({
+        l: labelBounds.w - (labelBounds.compact ? 182 : 244),
+        r: labelBounds.w,
+        t: 0,
+        b: labelBounds.compact ? 132 : 178,
+      });
+    }
     // Reserve bottom-right action/HIT cluster so reward popups never clip or overlap buttons.
     placedLabels.push({
       l: labelBounds.w - (labelBounds.compact ? 186 : 230),
@@ -5730,20 +5905,21 @@ window.StarlightEntities = (function () {
               .sort((a, b) => Math.hypot(a.x - state.hero.x, a.y - state.hero.y) -
                 Math.hypot(b.x - state.hero.x, b.y - state.hero.y))[0]
           ) {
-            // Only the nearest uncharged critter shows the prompt, so labels
-            // never stack/overlap in a crowded clearing.
+            // Only the nearest uncharged critter shows the prompt; while auto-battle hold
+            // is active, show "⚔️ Tap FIGHT!" so the player always knows they can engage immediately.
+            const heldNow = isEncounterHeld(state);
             const topY = info.pos.y - info.size * 0.94 - info.zPx + Math.sin(state.time * 3 + m.id) * 2.5 * scale;
             drawClampedPillLabel(
               ctx,
-              '❓ Meet to Battle!',
+              heldNow ? '⚔️ Tap FIGHT!' : '❓ Meet to Battle!',
               info.pos.x,
               topY,
               {
                 fontSize: Math.max(10.5, Math.round(12 * scale)),
-                fill: '#ffe97a',
+                fill: heldNow ? '#fff7cc' : '#ffe97a',
                 stroke: '#3f1c07',
-                bg: 'rgba(54, 24, 9, 0.72)',
-                border: '#ffd86b',
+                bg: heldNow ? 'rgba(182, 54, 18, 0.88)' : 'rgba(54, 24, 9, 0.72)',
+                border: heldNow ? '#ffe066' : '#ffd86b',
                 borderWidth: 1.8,
                 strokeWidth: 2.5,
               },
@@ -5943,6 +6119,20 @@ window.StarlightEntities = (function () {
             drawRot,
             state.time,
             shopVis.hat
+          );
+        }
+
+        // Draw Floating Lucky Charm Medallion beside Hero's upper shoulder (opposite Sparky!)
+        const liveCardInfo = h.cardInfo || getEquippedCardInfo();
+        if (info && liveCardInfo) {
+          const petSide = state.pet && state.pet.x >= h.x ? -1 : 1;
+          drawLuckyCharmMedallion(
+            ctx,
+            info.pos.x + petSide * info.size * 0.44,
+            info.pos.y - info.size * 0.78 - info.zPx,
+            scale,
+            state.time,
+            liveCardInfo
           );
         }
 

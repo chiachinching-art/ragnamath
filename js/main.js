@@ -470,17 +470,8 @@
         return;
       }
 
-      // 4. Tap anywhere else -> A* auto-walk to destination (snaps cleanly to nearest walkable spot)
-      if (Entities.setAutoRoute) {
-        const res = Entities.setAutoRoute(gameState, wpt.x, wpt.y, 'Destination');
-        if (res && res.ok) {
-          const rx = gameState.autoRoute ? gameState.autoRoute.destX : wpt.x;
-          const ry = gameState.autoRoute ? gameState.autoRoute.destY : wpt.y;
-          if (Entities.addTapRipple) Entities.addTapRipple(gameState, rx, ry, res.islandReturn ? '#8cf6ff' : '#ffe966');
-        } else {
-          if (Entities.addTapRipple) Entities.addTapRipple(gameState, wpt.x, wpt.y, '#ff8a80');
-        }
-      }
+      // Open-ground tap-to-walk is intentionally disabled to prevent accidental misclicks near joystick/skills.
+      // Movement is strictly via Joystick, WASD/Arrows, GO button, or direct entity/Big Map taps.
     });
   }
 

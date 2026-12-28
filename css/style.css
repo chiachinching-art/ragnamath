@@ -569,10 +569,11 @@ body {
 .mission-clue-text {
   flex: 1 1 auto;
   min-width: 0;
-  font-size: 14px;
-  font-weight: 900;
+  font-size: 15.5px;
+  font-weight: 950;
   line-height: 1.25;
   color: #4d2208;
+  text-align: center;
   white-space: normal;
   overflow: visible;
   text-overflow: clip;
@@ -583,12 +584,16 @@ body {
 .mission-clue-eq {
   display: inline-block;
   white-space: nowrap;
-  padding: 1px 7px;
-  margin-left: 2px;
-  border-radius: 7px;
-  background: rgba(255, 224, 102, 0.55);
-  border: 1.5px solid rgba(138, 72, 12, 0.35);
-  color: #3f1804;
+  padding: 2px 10px;
+  margin-left: 4px;
+  border-radius: 9px;
+  font-size: 17px;
+  font-weight: 950;
+  letter-spacing: 0.02em;
+  background: linear-gradient(180deg, #fff199 0%, #ffd447 100%);
+  border: 2px solid #8c480a;
+  color: #3a1402;
+  box-shadow: 0 2px 0 rgba(92, 42, 8, 0.35);
 }
 
 .clue-hint-btn {
@@ -4637,26 +4642,54 @@ body {
   .victory-pet-evolution { margin-bottom: 9px; padding: 5px 10px; font-size: 12px; }
 }
 
-/* ---------- Kid Quests: GO button, Picture Guide, Daily Stars, Story ---------- */
-.quest-go-row { display: flex; gap: 7px; }
+/* ---------- Kid Quests: Compact GO helper pill beside HINT & STORY ---------- */
+.quest-go-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
 .quest-go-btn {
-  flex: 1 1 auto; min-width: 0; min-height: 42px; padding: 0 12px; border-radius: 999px;
-  border: 3px solid #1d5c1d; cursor: pointer;
+  flex: 0 1 auto;
+  min-width: 0;
+  min-height: 30px;
+  padding: 2px 11px;
+  border-radius: 999px;
+  border: 2.5px solid #1d5c1d;
+  cursor: pointer;
   background: linear-gradient(180deg, #8df58a 0%, #35b83a 100%);
-  color: #083d08; font-family: var(--font-display);
-  font-size: 15px; font-weight: 950; letter-spacing: 0.01em;
-  box-shadow: 0 3px 0 #1d5c1d, 0 0 14px rgba(90, 224, 96, 0.55);
-  animation: pulsePop 0.8s ease-in-out infinite alternate;
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  color: #083d08;
+  font-family: var(--font-display);
+  font-size: 12.5px;
+  font-weight: 950;
+  letter-spacing: 0.01em;
+  box-shadow: 0 2px 0 #1d5c1d, 0 0 8px rgba(90, 224, 96, 0.35);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .quest-go-btn:active { transform: translateY(2px); box-shadow: 0 1px 0 #1d5c1d; }
 .quest-go-btn:disabled { animation: none; opacity: 0.75; cursor: default; }
 .story-quest-btn {
-  position: relative; flex: 0 0 auto; min-height: 42px; padding: 0 14px;
-  border-radius: 999px; border: 3px solid #6b3806; cursor: pointer;
+  position: relative;
+  flex: 0 0 auto;
+  min-height: 30px;
+  padding: 2px 11px;
+  border-radius: 999px;
+  border: 2.5px solid #6b3806;
+  cursor: pointer;
   background: linear-gradient(180deg, #fff3b0 0%, #ffb52e 100%);
-  color: #4f2205; font-family: var(--font-display);
-  font-size: 14px; font-weight: 950; box-shadow: 0 3px 0 #6b3806;
+  color: #4f2205;
+  font-family: var(--font-display);
+  font-size: 12px;
+  font-weight: 950;
+  box-shadow: 0 2px 0 #6b3806;
+}
+.quest-go-row .clue-hint-btn {
+  min-height: 30px;
+  padding: 2px 10px;
+  font-size: 12px;
+  border-width: 2.5px;
 }
 .story-quest-btn:active { transform: translateY(2px); box-shadow: 0 1px 0 #6b3806; }
 .story-quest-badge {
@@ -4716,8 +4749,11 @@ body {
 .story-quest-goal { margin-top: 3px; font-size: 12.5px; font-weight: 950; color: #1f7a38; }
 .story-quest-reward { flex: 0 0 auto; text-align: center; font-size: 13px; font-weight: 950; color: #8a5a00; }
 @media (max-height: 520px), (max-width: 900px) {
-  .quest-go-btn { min-height: 34px; padding: 0 9px; font-size: 13px; }
-  .story-quest-btn { min-height: 34px; font-size: 12px; padding: 0 10px; }
+  .quest-go-btn { min-height: 25px; padding: 1px 8px; font-size: 11px; }
+  .story-quest-btn { min-height: 25px; font-size: 10.5px; padding: 1px 8px; }
+  .quest-go-row .clue-hint-btn { min-height: 25px; font-size: 10.5px; padding: 1px 8px; }
+  .mission-clue-text { font-size: 12.5px; }
+  .mission-clue-eq { font-size: 13.5px; padding: 1px 7px; }
   .toast-banner { top: 112px; font-size: 12px; padding: 5px 12px; }
   .guide-grid { gap: 6px; }
   .guide-card { padding: 6px 4px; border-radius: 12px; }
@@ -4734,15 +4770,227 @@ body {
 /* GO/STORY must be visible immediately after Continue (no fade-in delay). */
 .hud-layer.hud-ready .quest-go-row { opacity: 1 !important; visibility: visible !important; }
 
-/* Stage Clear Summary Modal (Stages 1–4) */
-.stage-summary-card {
-  width: min(470px, 92vw);
-  padding: 20px 22px;
+/* ============================================================================
+   Checkpoint B: Boss Warning Banner, Lively Stickers, Lucky Charm Badge &
+   Mobile Landscape Minimap Collapse
+   ============================================================================ */
+
+.boss-warning-banner {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 44;
+  pointer-events: none;
+  max-width: calc(100vw - 36px);
+  padding: 12px 24px;
+  border-radius: 999px;
+  border: 4px solid #ffd84d;
+  background: linear-gradient(135deg, rgba(168, 18, 46, 0.96) 0%, rgba(224, 48, 72, 0.96) 50%, rgba(140, 14, 40, 0.96) 100%);
+  color: #fff9d6;
+  font-family: var(--font-display);
+  font-size: clamp(14px, 2.2vw, 22px);
+  font-weight: 950;
+  letter-spacing: 0.03em;
   text-align: center;
+  text-shadow: 0 2.5px 0 #3f0814;
+  box-shadow: 0 8px 28px rgba(180, 18, 48, 0.55), 0 0 24px rgba(255, 214, 72, 0.7);
+  animation: bossWarnPop 0.35s ease-out, bossWarnPulse 0.48s ease-in-out 0.35s infinite alternate;
+  white-space: nowrap;
+}
+
+@keyframes bossWarnPop {
+  from { opacity: 0; transform: translate(-50%, -50%) scale(0.75); }
+  to { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+}
+
+@keyframes bossWarnPulse {
+  from { transform: translate(-50%, -50%) scale(1); }
+  to { transform: translate(-50%, -50%) scale(1.05); }
+}
+
+/* HUD Portrait mini Lucky Charm Card badge (bottom-right corner; Level shifts cleanly left when shown) */
+.hero-portrait-wrap.has-lucky-card .level-badge {
+  right: auto;
+  left: -5px;
+}
+
+.hud-lucky-card-badge {
+  position: absolute;
+  right: -5px;
+  bottom: -5px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: #fff9df;
+  border: 2.2px solid #ffd447;
+  box-shadow: 0 0 0 1.5px #4c2b1a, 0 2px 5px rgba(0, 0, 0, 0.4);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  z-index: 4;
+}
+
+.hud-lucky-card-badge.is-shiny {
+  border-color: #ff82eb;
+  box-shadow: 0 0 8px rgba(255, 130, 235, 0.85), 0 0 0 1.5px #4c2b1a;
+}
+
+.hud-lucky-card-badge img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.hud-lucky-card-badge.hidden {
+  display: none;
+}
+
+/* Lively Pinned Stickers on Hero Profile & Start Page */
+.start-pinned-stickers {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  margin: -4px 0 8px;
+}
+
+.start-pinned-stickers.hidden {
+  display: none;
+}
+
+.pinned-sticker-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #fff8d6 0%, #ffe07d 100%);
+  border: 2px solid #7d4211;
+  color: #4a2006;
+  font-size: 12px;
+  font-weight: 900;
+  box-shadow: 0 2px 0 rgba(76, 35, 10, 0.3);
+}
+
+.profile-pinned-stickers {
+  width: 100%;
   display: flex;
   flex-direction: column;
+  gap: 5px;
+  padding-top: 4px;
+  border-top: 1.5px dashed rgba(125, 69, 30, 0.35);
+}
+
+.profile-stickers-head {
+  font-size: 12px;
+  font-weight: 900;
+  color: #5c2d0d;
+  display: flex;
+  justify-content: space-between;
   align-items: center;
-  gap: 11px;
+}
+
+.profile-stickers-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.sticker-pin-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 9px;
+  border-radius: 999px;
+  border: 2px solid rgba(92, 45, 13, 0.45);
+  background: #fff9e8;
+  color: #4f2208;
+  font-family: var(--font-display);
+  font-size: 12px;
+  font-weight: 850;
+  cursor: pointer;
+  transition: transform 0.12s ease, background 0.14s ease;
+}
+
+.sticker-pin-btn.pinned {
+  background: linear-gradient(180deg, #fff199 0%, #ffca38 100%);
+  border-color: #6b3508;
+  box-shadow: 0 2px 0 #6b3508, 0 0 8px rgba(255, 206, 62, 0.55);
+}
+
+.sticker-pin-btn.sticker-peel-pop {
+  animation: stickerPeelBounce 0.42s cubic-bezier(0.22, 1.4, 0.36, 1);
+}
+
+@keyframes stickerPeelBounce {
+  0% { transform: scale(0.75) rotate(-10deg); }
+  55% { transform: scale(1.18) rotate(5deg); }
+  100% { transform: scale(1) rotate(0deg); }
+}
+
+.emote-sticker-btn {
+  background: linear-gradient(180deg, #fff5b8 0%, #ffd042 100%) !important;
+  border-color: #7a3e0a !important;
+}
+
+/* Celebratory Confetti Overlay (3 / 6 / 10 Sticker Milestones) */
+.sticker-confetti-layer {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 95;
+  overflow: hidden;
+}
+
+.sticker-confetti-piece {
+  position: absolute;
+  top: -12px;
+  width: 10px;
+  height: 14px;
+  border-radius: 3px;
+  animation: confettiFall 1.8s ease-out forwards;
+}
+
+@keyframes confettiFall {
+  0% { transform: translateY(0) rotate(0deg) scale(1); opacity: 1; }
+  100% { transform: translateY(95vh) rotate(540deg) scale(0.8); opacity: 0; }
+}
+
+/* Mobile Landscape Minimap Collapse (default collapsed into compact 🗺️ toolbar button) */
+.minimap-toggle-btn {
+  display: none;
+}
+
+@media (max-height: 500px), (max-width: 960px) {
+  .minimap-toggle-btn {
+    display: inline-flex;
+  }
+  .hud-top-right:not(.minimap-expanded) .minimap-frame {
+    display: none !important;
+  }
+  .hud-top-right.minimap-expanded .minimap-toggle-btn {
+    background: linear-gradient(180deg, #ffe878 0%, #f0a422 100%);
+    border-color: #4c2308;
+  }
+  .hud-lucky-card-badge {
+    width: 17px;
+    height: 17px;
+  }
+  .hero-portrait-wrap.has-lucky-card .level-badge {
+    top: -5px;
+    bottom: auto;
+    left: -5px;
+    right: auto;
+  }
+  .boss-warning-banner {
+    padding: 8px 16px;
+    border-width: 3px;
+    font-size: 14px;
+  }
+}
 }
 .stage-summary-badge {
   display: inline-block;

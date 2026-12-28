@@ -267,3 +267,29 @@ Validated and fixed all 8 P1–P3 bugs reported from live testing `6091a23` (lan
 - **Per-Hero Customized Weapon Shop (`js/shop.js`, `js/ui.js`, `js/entities.js`):**
   - Kept Tier 1–5 weapon ownership & stats shared across the profile while dynamically adapting the Weapon sub-tab label, item names, custom SVGs, descriptions, and weapon-tinted VFX per hero (`Swords`, `Star-Silk Ribbons`, `Astral Rings`, `Solar Gauntlets`, `Crystal Fists`).
 - **Verification:** `node --check` clean on `js/assets.js`, `js/shop.js`, `js/entities.js`, `js/ui.js`, `js/main.js`, `tests/verify_v2_logic.js`; `node tests/verify_v2_logic.js`: `50 passed, 0 failed`. Proceeding to Checkpoint B (full visual smoke & live browser walkthrough scheduled at Checkpoint B completion).
+
+## Checkpoint B — Learning UX, Lively Stickers, Lucky Charm, Mobile Minimap & Locked Rules (`feat/action-poses-skills-ux` — 28 Dec 2026)
+- **Movement & Option B Auto-Battle Hold (`js/main.js`, `js/entities.js`, `index.html`, `js/ui.js`):**
+  - Removed open-ground canvas tap-to-walk (`setAutoRoute` on open ground) and `"Tap Ground /"` from `#controlsHint` and Tutorial Step 1; preserved Joystick, WASD/Arrows, `GO`, Big Map taps, tap-to-pet, and direct taps on Owl Sage / Bonus Chest / Return Pad / Bounce Pad / Monsters.
+  - Tuned `encounterHold` (**Option B**): shortened hold to `2.0s` OR instant clear once hero walks `>= 0.055` away (not requiring both), and rendered **`⚔️ Tap FIGHT!`** above the nearest critter while held.
+- **Cleaner Learning Flow & Dramatic Boss Signs (`index.html`, `css/style.css`, `js/ui.js`, `js/entities.js`, `js/world.js`):**
+  - Upgraded Mission Plaque hierarchy: `Walk to Signpost: [equation]` is now larger, bolder, and centered with a prominent gold `.mission-clue-eq` badge, while `GO` is a compact secondary helper pill beside `HINT` and `STORY`.
+  - Removed Stage 1–4 clear pop-out modal (`#stageSummaryModal` no longer auto-opens mid-run; replaced with crisp non-blocking toast + floating `🎉 Stage X/5 Clear!` banner; full Victory Modal reserved for Stage 5 Boss Clear).
+  - Removed duplicate Monster Card pop-out modal: duplicate drops immediately award `+5🪙 +1⭐` (boss `+15🪙 +1⭐`) via clean floating popup only; full flip modal opens only for brand-new cards or first-time `✨ SHINY` upgrades.
+  - Added dramatic Stage 5 Boss encounter signs: 2-second non-blocking `"⚠️ BOSS APPROACHING! 👑 [Boss Name]"` warning banner (`#bossWarningBanner`) with horn SFX + screen rumble, pulsing royal red-and-gold danger ring around the boss clearing (`js/world.js`), and pulsing `👑` crown markers on the minimap/big map & screen-edge badge.
+- **Lively Stickers & Floating Lucky Charm Medallion (`js/storage.js`, `js/shop.js`, `js/entities.js`, `js/ui.js`, `index.html`, `css/style.css`):**
+  - Added `collection.pinnedStickers` (up to 3 owned stickers, safely persisted inside existing schema v7) with bouncy peel-and-stick pinning in Hero Profile (`#profilePinnedStickers`), display chips on Start Page (`#startPinnedStickers`), an active sticker stamp button (`#emoteStickerBtn`) in the Emote Tray, Boss-clear auto-stamping overhead, and celebratory confetti bursts on reaching 3 / 6 / 10 stickers.
+  - Added `drawLuckyCharmMedallion()` rendering the equipped Lucky Monster Card as a floating `~18–22px` circular medallion beside the hero's upper shoulder (opposite Sparky) in both the live world and Shop Preview (lazy-loading `monster.sprite`, adding `👑` glint for Boss cards, rainbow-prism rim + sparkle trail for `✨ SHINY` cards), plus a mini-icon badge (`#hudLuckyCardBadge`) on the bottom-right corner of the HUD hero portrait.
+- **Mobile Landscape Minimap Collapse (`index.html`, `css/style.css`, `js/ui.js`, `js/entities.js`):**
+  - Collapsed the top-right minimap card by default on mobile landscape (`max-height: 500px` or `max-width: 960px`) into a compact `🗺️` toggle button (`#minimapToggleBtn`), keeping the upper-right playfield unobstructed until tapped.
+- **Guardrails, Locked Rules & PWA (`js/mathEngine.js`, `js/world.js`, `AGENTS.md`, `sw.js`):**
+  - Passed `maxSum` from `generateAddSubProblem()` into `buildChoices()` so `+`/`−` distractors never exceed `maxSum`.
+  - Fixed `World.drawBiomeToy()` culling bounds to use `camera.canvasW` / `camera.canvasH` (not `viewportW` / `viewportH`).
+  - Added permanent **Section 5: Locked Gameplay & UX Decisions** (9 locked rules) to `AGENTS.md`.
+  - Bumped `sw.js` `CACHE_NAME` to `starlight-meadows-v24` (keeping `CORE_PRECACHE < 2 MB`).
+- **Verification:**
+  - `node --check` clean on all modified JS files + `sw.js` + `tests/verify_v2_logic.js`.
+  - `node tests/verify_v2_logic.js`: `51 passed, 0 failed` (including Asset/PWA budget guard and Checkpoint A + B regression suites).
+  - `node tests/visual_smoke.js`: `30 screenshots captured, 0 issue(s)` across Desktop (`1280×720`) and Mobile Landscape (`844×390`).
+  - Live headless Chrome E2E walkthrough (`1280×720`, `844×390`, and `390×844` portrait rotate gate) + visual inspection of screenshots confirmed `0` console errors, Silk Ranger `🕸️ TRAP` Class Skill + `_atk` pose + `🎀 Star-Silk Ribbons` Coin Shop + Test Swing, Floating Lucky Charm Medallion + HUD portrait badge, pinned stickers on Start Page/Profile + Emote sticker stamp + 3-sticker milestone, `"⚠️ BOSS APPROACHING!"` banner + red-gold boss ring + crown minimap, collapsed mobile landscape minimap with working `🗺️` toggle, and Portrait Rotate Gate.
+- **Next Steps:** Review branch `feat/action-poses-skills-ux` (2 clean verified checkpoint commits off `main`) and open a PR / merge to `main` when ready.

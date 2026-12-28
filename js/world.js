@@ -605,10 +605,17 @@ window.StarlightWorld = (function () {
       ctx.save();
       if (mission.phase === 'clue' && z.state === 'locked' && !isClueTarget) ctx.globalAlpha = 0.55;
 
+      const isBossZone = z.state === 'active' && mission.stageIndex >= 4;
       if (z.state === 'cleared') {
         ctx.fillStyle = 'rgba(90, 232, 120, 0.14)';
         ctx.strokeStyle = 'rgba(100, 245, 130, 0.72)';
         ctx.lineWidth = 3 * scale;
+      } else if (isBossZone) {
+        // Dramatic pulsing royal red-and-gold Boss danger ring around the Stage 5 Boss clearing
+        const bPulse = 0.5 + 0.5 * Math.sin(time * 6.2);
+        ctx.fillStyle = `rgba(220, 32, 68, ${(0.14 + bPulse * 0.12).toFixed(2)})`;
+        ctx.strokeStyle = `rgba(255, 62, 86, ${(0.78 + bPulse * 0.22).toFixed(2)})`;
+        ctx.lineWidth = 5 * scale;
       } else if (z.state === 'active') {
         ctx.fillStyle = `rgba(82, 210, 255, ${(0.14 + pulse * 0.1).toFixed(2)})`;
         ctx.strokeStyle = `rgba(255, 232, 92, ${(0.75 + pulse * 0.25).toFixed(2)})`;
@@ -625,6 +632,19 @@ window.StarlightWorld = (function () {
       ctx.fill();
       ctx.stroke();
       ctx.setLineDash([]);
+
+      if (isBossZone) {
+        const bPulse = 0.5 + 0.5 * Math.sin(time * 6.2);
+        ctx.save();
+        ctx.strokeStyle = `rgba(255, 218, 72, ${(0.72 + bPulse * 0.28).toFixed(2)})`;
+        ctx.lineWidth = 3.2 * scale;
+        ctx.setLineDash([12 * scale, 8 * scale]);
+        ctx.lineDashOffset = -time * 28 * scale;
+        ctx.beginPath();
+        ctx.ellipse(pos.x, pos.y, rx * (1.07 + bPulse * 0.04), ry * (1.07 + bPulse * 0.04), 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
 
       if (isBlockedNow) {
         ctx.fillStyle = `rgba(115, 212, 255, ${(0.22 + pulse * 0.12).toFixed(2)})`;
@@ -1281,9 +1301,9 @@ window.StarlightWorld = (function () {
         target.x,
         target.y,
         label,
-        isBossTarget ? '#ff5d9e' : isChargedTarget ? '#ffb82e' : '#ffcf33',
-        '#4c2309',
-        isBossTarget ? '#ffffff' : '#4a1f05',
+        isBossTarget ? '#d92648' : isChargedTarget ? '#ffb82e' : '#ffcf33',
+        isBossTarget ? '#ffd94d' : '#4c2309',
+        isBossTarget ? '#fff9d6' : '#4a1f05',
         true
       );
 
@@ -1344,7 +1364,7 @@ window.StarlightWorld = (function () {
     if (!toy) return;
     const scale = getScale();
     const pos = worldToScreen(toy.x, toy.y);
-    if (pos.x < -60 || pos.x > camera.viewportW + 60 || pos.y < -60 || pos.y > camera.viewportH + 60) return;
+    if (pos.x < -60 || pos.x > camera.canvasW + 60 || pos.y < -60 || pos.y > camera.canvasH + 60) return;
 
     ctx.save();
     if (toy.kind === 'spore_pad') {

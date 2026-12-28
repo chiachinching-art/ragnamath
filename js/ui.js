@@ -111,6 +111,7 @@ window.StarlightUI = (function () {
       rotateOverlay: document.getElementById('rotateOverlay'),
       startPage: document.getElementById('startPage'),
       startSummary: document.getElementById('startSummary'),
+      startPinnedStickers: document.getElementById('startPinnedStickers'),
       startProfileGrid: document.getElementById('startProfileGrid'),
       startContinueBtn: document.getElementById('startContinueBtn'),
       startNewGameBtn: document.getElementById('startNewGameBtn'),
@@ -141,13 +142,20 @@ window.StarlightUI = (function () {
       profileNameInput: document.getElementById('profileNameInput'),
       profileAvatarRow: document.getElementById('profileAvatarRow'),
       profileLuckyCardBadge: document.getElementById('profileLuckyCardBadge'),
+      profilePinnedStickers: document.getElementById('profilePinnedStickers'),
       profileClassGrid: document.getElementById('profileClassGrid'),
       profileSlotsGrid: document.getElementById('profileSlotsGrid'),
       hudHeroPortrait: document.getElementById('hudHeroPortrait'),
+      hudLuckyCardBadge: document.getElementById('hudLuckyCardBadge'),
+      hudLuckyCardImg: document.getElementById('hudLuckyCardImg'),
       startHeroArt: document.getElementById('startHeroArt'),
       emoteDock: document.getElementById('emoteDock'),
       emoteToggleBtn: document.getElementById('emoteToggleBtn'),
       emoteTray: document.getElementById('emoteTray'),
+      emoteStickerBtn: document.getElementById('emoteStickerBtn'),
+      bossWarningBanner: document.getElementById('bossWarningBanner'),
+      hudTopRight: document.querySelector('.hud-top-right'),
+      minimapToggleBtn: document.getElementById('minimapToggleBtn'),
       replayTutorialBtn: document.getElementById('replayTutorialBtn'),
       saveProfileDoneBtn: document.getElementById('saveProfileDoneBtn'),
       heroPortraitWrap: document.querySelector('.hero-portrait-wrap'),
@@ -1214,7 +1222,17 @@ window.StarlightUI = (function () {
       window.StarlightEntities.collectRemainingLoot(gs);
     }
 
-    activeCardDrop = gs.pendingCardDrops.shift();
+    // Never open the full-screen Card Drop modal for duplicate non-shiny cards!
+    let nextDrop = null;
+    while (gs.pendingCardDrops.length > 0) {
+      const cand = gs.pendingCardDrops.shift();
+      if (cand && (cand.isNewCard || cand.becameShiny)) {
+        nextDrop = cand;
+        break;
+      }
+    }
+    if (!nextDrop) return false;
+    activeCardDrop = nextDrop;
     const drop = activeCardDrop;
     const spriteUrl = Assets && Assets.getSpritePreviewUrl
       ? Assets.getSpritePreviewUrl(drop.sprite)
@@ -1271,13 +1289,6 @@ window.StarlightUI = (function () {
     }
     if (gs && Array.isArray(gs.pendingCardDrops) && gs.pendingCardDrops.length > 0) {
       if (openNextCardDrop(gs)) return;
-    }
-    if (gs && gs.pendingStageSummary) {
-      const summary = gs.pendingStageSummary;
-      gs.pendingStageSummary = null;
-      gs.pendingStageSummaryToast = null;
-      openStageSummaryModal(summary);
-      return;
     }
     if (gs && gs.pendingStageSummaryToast) {
       const summaryMsg = gs.pendingStageSummaryToast;
@@ -2463,13 +2474,19 @@ window.StarlightUI = (function () {
               : it.category === 'shield' && it.stats && it.stats.guard ? ` (-${Shop.getGearStats().damageReductionPct}% Damage!)`
               : it.category === 'sword' && it.stats && it.stats.power ? ` (⚔️ Power ${it.stats.power}!)`
               : '';
-            showToast(
-              it.category === 'consumable'
-                ? `🪄 Bought 1 ${it.name}! Tap 🪄 50/50 during any math question!`
-                : it.category === 'sticker'
-                ? `⭐ Collected ${it.name}! View it in your Sticker Album!`
-                : `🎉 Unlocked & Equipped ${it.name}${boostNote}`
-            );
+            if (it.category === 'sticker' && res.stickerMilestone) {
+              triggerStickerConfetti(res.stickerMilestone);
+              showToast(`🎊 ${res.stickerMilestone} Stickers Milestone! Pin up to 3 in your Hero Profile!`);
+            } else {
+              showToast(
+                it.category === 'consumable'
+                  ? `🪄 Bought 1 ${it.name}! Tap 🪄 50/50 during any math question!`
+                  : it.category === 'sticker'
+                  ? `⭐ Collected ${it.name}! Pin it in your Hero Profile or stamp it in Emotes!`
+                  : `🎉 Unlocked & Equipped ${it.name}${boostNote}`
+              );
+            }
+            syncEmoteStickerButton();
             renderShopModal();
           } else {
             Audio.wrongBonk();
@@ -3126,6 +3143,23 @@ window.StarlightUI = (function () {
         ? `${avatar} <strong>${name}</strong> · Lv ${active.level || 1}<br />${biome ? `${biome.icon} ${escapeStartText(biome.name)}` : '🌻 Windmill Meadow'} · ${mode}${multiplier}${stage}<br /><span style="white-space:nowrap">★ ${active.totalStars || 0} map stars</span> · <span style="white-space:nowrap">🪙 ${active.coins || 0} coins</span> · <span style="white-space:nowrap">⭐ ${active.starCards || 0} Star Cards</span>`
         : `${avatar} <strong>${name}</strong> is ready!<br />🌻 Windmill Meadow · ×1<br />A brand-new adventure is waiting.`;
     }
+    if (els.startPinnedStickers && window.StarlightShop && window.StarlightShop.getPinnedStickers) {
+      const pinnedIds = window.StarlightShop.getPinnedStickers();
+      if (pinnedIds.length > 0) {
+        els.startPinnedStickers.innerHTML = pinnedIds
+          .map((sid) => {
+            const stItem = window.StarlightShop.getItem('sticker', sid);
+            return stItem
+              ? `<span class="pinned-sticker-chip" title="${escapeStartText(stItem.name)}">${stItem.icon} ${escapeStartText(stItem.name.replace(' Sticker', ''))}</span>`
+              : '';
+          })
+          .join('');
+        els.startPinnedStickers.classList.remove('hidden');
+      } else {
+        els.startPinnedStickers.innerHTML = '';
+        els.startPinnedStickers.classList.add('hidden');
+      }
+    }
     if (els.startContinueBtn && !els.startContinueBtn.disabled) {
       els.startContinueBtn.textContent = progress ? '▶ Continue Adventure' : '▶ Start Adventure';
     }
@@ -3320,6 +3354,51 @@ window.StarlightUI = (function () {
         });
       }
     }
+    if (els.profilePinnedStickers && window.StarlightShop) {
+      const Shop = window.StarlightShop;
+      const ownedIds = (save.collection && Array.isArray(save.collection.stickers)) ? save.collection.stickers : [];
+      const pinnedIds = Shop.getPinnedStickers ? Shop.getPinnedStickers() : [];
+      if (ownedIds.length === 0) {
+        els.profilePinnedStickers.innerHTML = `
+          <div class="profile-stickers-head"><span>⭐ Pinned Stickers (0/3)</span><span style="font-weight:700;opacity:0.8">Buy stickers in Coin Shop!</span></div>
+        `;
+      } else {
+        els.profilePinnedStickers.innerHTML = `
+          <div class="profile-stickers-head"><span>⭐ Pinned Stickers (${pinnedIds.length}/3)</span><span style="font-weight:700;opacity:0.8">Tap to peel &amp; pin!</span></div>
+          <div class="profile-stickers-row"></div>
+        `;
+        const row = els.profilePinnedStickers.querySelector('.profile-stickers-row');
+        ownedIds.forEach((sid) => {
+          const stItem = Shop.getItem('sticker', sid);
+          if (!stItem) return;
+          const isPinned = pinnedIds.includes(sid);
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.className = `sticker-pin-btn${isPinned ? ' pinned' : ''}`;
+          b.dataset.pinSticker = sid;
+          b.innerHTML = `<span>${stItem.icon}</span><span>${stItem.name.replace(' Sticker', '')}</span><span>${isPinned ? '📌' : '+'}</span>`;
+          b.addEventListener('click', () => {
+            const res = Shop.togglePinSticker(sid);
+            if (!res.ok) return;
+            Audio.hintChime();
+            const gs = getGameStateCb ? getGameStateCb() : null;
+            if (gs && window.StarlightEntities && window.StarlightEntities.spawnSparkles) {
+              window.StarlightEntities.spawnSparkles(gs, gs.hero.x, gs.hero.y - 0.02, '#ffe866', 14, 0.09);
+            }
+            syncEmoteStickerButton();
+            renderStartPage();
+            renderProfileModal();
+            const newlyRendered = els.profilePinnedStickers.querySelector(`[data-pin-sticker="${sid}"]`);
+            if (newlyRendered) {
+              newlyRendered.classList.add('sticker-peel-pop');
+              setTimeout(() => newlyRendered.classList.remove('sticker-peel-pop'), 440);
+            }
+            showToast(res.isPinned ? `📌 Pinned ${stItem.icon} ${stItem.name}!` : `Unpinned ${stItem.icon} ${stItem.name}`);
+          });
+          row.appendChild(b);
+        });
+      }
+    }
     if (els.profileClassGrid && window.StarlightEntities && window.StarlightEntities.HERO_CLASSES) {
       const Ent = window.StarlightEntities;
       const curClassId = (save.profile && save.profile.heroClass) || 'knight';
@@ -3379,7 +3458,7 @@ window.StarlightUI = (function () {
 
   /* ---------- Guided Tutorial: move, battle, minimap, hint, learn, shop, cards ---------- */
   const TUTORIAL_STEPS = [
-    { text: '🦉 Step 1/7 · Move: tap the big green GO button to walk to your quest, or tap the ground / use the joystick!', target: 'questGoBtn' },
+    { text: '🦉 Step 1/7 · Move: tap GO to walk to your quest, or use WASD / Joystick!', target: 'questGoBtn' },
     { text: '⚔️ Step 2/7 · Battle: solve the math spell, then tap HIT! 1–3 times to skip-count to the answer!', target: 'hitActionBtn' },
     { text: '🗺️ Step 3/7 · Minimap: this little map shows you, critters and signposts. Tap it for the big map, then tap a place to auto-walk there!', target: 'minimapBtn' },
     { text: '💡 Step 4/7 · Hint: tap HINT during a question or clue for a picture trick. Hints are safe — they only make the fast-answer bonus smaller.', target: 'clueHintBtn', fallback: 'bookBtn' },
@@ -3629,7 +3708,7 @@ window.StarlightUI = (function () {
       }
     }
 
-    // Sync top-left Hero Portrait border/glow with equipped Cape cosmetic!
+    // Sync top-left Hero Portrait border/glow & Lucky Monster Card mini-icon badge!
     if (els.heroPortraitWrap && window.StarlightShop) {
       const capeVis = window.StarlightShop.getEquippedVisuals().cape;
       if (capeVis && (capeVis.color || capeVis.rainbow)) {
@@ -3641,6 +3720,37 @@ window.StarlightUI = (function () {
       } else {
         els.heroPortraitWrap.style.borderColor = '';
         els.heroPortraitWrap.style.boxShadow = '';
+      }
+      const eqCard = window.StarlightCollection && window.StarlightCollection.getEquippedCardInfo
+        ? window.StarlightCollection.getEquippedCardInfo()
+        : null;
+      if (els.hudLuckyCardBadge && els.hudLuckyCardImg) {
+        if (eqCard && eqCard.monster) {
+          const url = Assets && Assets.getSpritePreviewUrl
+            ? Assets.getSpritePreviewUrl(eqCard.monster.sprite)
+            : `./assets/${eqCard.monster.sprite}.webp`;
+          if (els.hudLuckyCardImg.getAttribute('src') !== url) {
+            els.hudLuckyCardImg.setAttribute('src', url);
+          }
+          els.hudLuckyCardBadge.classList.remove('hidden');
+          els.hudLuckyCardBadge.classList.toggle('is-shiny', !!eqCard.shiny);
+          els.hudLuckyCardBadge.title = `🍀 Lucky Card: ${eqCard.monster.name}${eqCard.shiny ? ' ✨ SHINY' : ''} (${eqCard.perk.label})`;
+          els.heroPortraitWrap.classList.add('has-lucky-card');
+        } else {
+          els.hudLuckyCardBadge.classList.add('hidden');
+          els.hudLuckyCardBadge.classList.remove('is-shiny');
+          els.heroPortraitWrap.classList.remove('has-lucky-card');
+        }
+      }
+    }
+    syncEmoteStickerButton();
+    if (els.bossWarningBanner) {
+      if (state.bossWarningBanner && state.bossWarningBanner.timer > 0) {
+        const bMsg = `⚠️ BOSS APPROACHING! 👑 ${state.bossWarningBanner.name}`;
+        if (els.bossWarningBanner.textContent !== bMsg) els.bossWarningBanner.textContent = bMsg;
+        els.bossWarningBanner.classList.remove('hidden');
+      } else {
+        els.bossWarningBanner.classList.add('hidden');
       }
     }
     if (els.hudAlbumCount && window.StarlightCollection) {
@@ -3787,11 +3897,6 @@ window.StarlightUI = (function () {
     updateHitActionButton(state);
     if (Array.isArray(state.pendingCardDrops) && state.pendingCardDrops.length > 0) {
       openNextCardDrop(state);
-    } else if (state.pendingStageSummary && !isModalOpen() && !isMathActive()) {
-      const summary = state.pendingStageSummary;
-      state.pendingStageSummary = null;
-      state.pendingStageSummaryToast = null;
-      openStageSummaryModal(summary);
     }
     updateTutorialCoach(state);
 
@@ -4012,16 +4117,35 @@ window.StarlightUI = (function () {
       });
     }
 
-    // Active Monsters
+    // Active Monsters (with dramatic pulsing royal red-and-gold Boss crown marker!)
+    const bossPulse = 0.5 + 0.5 * Math.sin((state.time || 0) * 6.5);
     state.monsters.forEach((m) => {
       if (!m.alive) return;
-      ctx.fillStyle = m.isBoss ? '#ff3b9a' : '#ff4d4d';
-      ctx.strokeStyle = '#ffffff';
-      ctx.lineWidth = isBig ? 2.5 : 1.5;
-      ctx.beginPath();
-      ctx.arc(m.x * w, m.y * h, (m.isBoss ? 7.5 : 4.5) * s, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
+      if (m.isBoss) {
+        const bx = m.x * w;
+        const by = m.y * h;
+        ctx.save();
+        ctx.strokeStyle = `rgba(255, 214, 72, ${(0.65 + bossPulse * 0.35).toFixed(2)})`;
+        ctx.fillStyle = `rgba(217, 38, 72, ${(0.28 + bossPulse * 0.2).toFixed(2)})`;
+        ctx.lineWidth = isBig ? 4 : 2.6;
+        ctx.beginPath();
+        ctx.arc(bx, by, (14 + bossPulse * 5) * s, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.font = `bold ${Math.round((isBig ? 24 : 16) * (0.95 + bossPulse * 0.14))}px "Segoe UI Emoji", "Apple Color Emoji", sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('👑', bx, by);
+        ctx.restore();
+      } else {
+        ctx.fillStyle = '#ff4d4d';
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = isBig ? 2.5 : 1.5;
+        ctx.beginPath();
+        ctx.arc(m.x * w, m.y * h, 4.5 * s, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
     });
 
     // Active Auto-Route Path on Minimap & Big Map!
@@ -4062,6 +4186,41 @@ window.StarlightUI = (function () {
       ctx.textBaseline = 'middle';
       ctx.fillText('⭐', hx, hy + 1);
     }
+  }
+
+  function syncEmoteStickerButton() {
+    if (!els.emoteStickerBtn || !window.StarlightShop || !window.StarlightShop.getActiveSticker) return;
+    const st = window.StarlightShop.getActiveSticker();
+    if (st) {
+      if (els.emoteStickerBtn.textContent !== st.icon) els.emoteStickerBtn.textContent = st.icon;
+      els.emoteStickerBtn.title = `Stamp ${st.name} overhead!`;
+      els.emoteStickerBtn.classList.remove('hidden');
+    } else {
+      els.emoteStickerBtn.textContent = '⭐';
+      els.emoteStickerBtn.title = 'Buy stickers in Coin Shop to stamp overhead!';
+    }
+  }
+
+  function triggerStickerConfetti(milestone) {
+    if (typeof document === 'undefined') return;
+    const layer = document.createElement('div');
+    layer.className = 'sticker-confetti-layer';
+    const colors = ['#ff5e8e', '#ffe04d', '#4ce67a', '#42c5ff', '#b36dff', '#ff9633'];
+    for (let i = 0; i < 36; i++) {
+      const p = document.createElement('span');
+      p.className = 'sticker-confetti-piece';
+      p.style.left = `${Math.round(Math.random() * 98)}%`;
+      p.style.background = colors[i % colors.length];
+      p.style.animationDelay = `${(Math.random() * 0.45).toFixed(2)}s`;
+      p.style.animationDuration = `${(1.35 + Math.random() * 0.7).toFixed(2)}s`;
+      layer.appendChild(p);
+    }
+    document.body.appendChild(layer);
+    if (Audio.critFanfare) Audio.critFanfare();
+    setTimeout(() => {
+      if (layer.parentNode) layer.parentNode.removeChild(layer);
+    }, 2300);
+    return milestone;
   }
 
   function showToast(msg) {
@@ -4472,10 +4631,25 @@ window.StarlightUI = (function () {
       els.emoteTray.querySelectorAll('.emote-pick-btn').forEach((btn) => {
         btn.addEventListener('click', (e) => {
           e.stopPropagation();
-          const emoji = btn.dataset.emote || '❤️';
           const gs = getGameStateCb ? getGameStateCb() : null;
-          if (gs && window.StarlightEntities && window.StarlightEntities.triggerHeroEmote) {
-            window.StarlightEntities.triggerHeroEmote(gs, emoji, 2.5);
+          if (btn.dataset.stickerStamp === 'true') {
+            const activeSt = window.StarlightShop && window.StarlightShop.getActiveSticker
+              ? window.StarlightShop.getActiveSticker()
+              : null;
+            if (!activeSt) {
+              showToast('⭐ Collect a sticker in the Coin Shop first to stamp it overhead!');
+            } else if (gs && window.StarlightEntities && window.StarlightEntities.triggerHeroEmote) {
+              window.StarlightEntities.triggerHeroEmote(gs, activeSt.icon, 2.8, { isSticker: true, stickerName: activeSt.name });
+              if (window.StarlightEntities.spawnSparkles) {
+                window.StarlightEntities.spawnSparkles(gs, gs.hero.x, gs.hero.y - 0.04, '#ffe866', 14, 0.09);
+              }
+              showToast(`✨ Stamped ${activeSt.icon} ${activeSt.name}!`);
+            }
+          } else {
+            const emoji = btn.dataset.emote || '❤️';
+            if (gs && window.StarlightEntities && window.StarlightEntities.triggerHeroEmote) {
+              window.StarlightEntities.triggerHeroEmote(gs, emoji, 2.5);
+            }
           }
           if (Audio.petChirp) Audio.petChirp();
           else Audio.hintChime();
@@ -4483,6 +4657,13 @@ window.StarlightUI = (function () {
           els.emoteToggleBtn.setAttribute('aria-expanded', 'false');
           els.emoteToggleBtn.classList.remove('open');
         });
+      });
+    }
+    if (els.minimapToggleBtn && els.hudTopRight) {
+      els.minimapToggleBtn.addEventListener('click', () => {
+        const expanded = els.hudTopRight.classList.toggle('minimap-expanded');
+        els.minimapToggleBtn.setAttribute('aria-expanded', String(expanded));
+        Audio.hintChime();
       });
     }
     if (els.replayTutorialBtn) {

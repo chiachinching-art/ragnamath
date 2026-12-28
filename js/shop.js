@@ -987,10 +987,16 @@ window.StarlightShop = (function () {
     store.updateHero({ coins: nextCoins });
 
     if (item.category === 'sticker') {
+      let prevCount = 0;
+      let nextCount = 0;
       store.updateSection('collection', (draft) => {
         if (!Array.isArray(draft.stickers)) draft.stickers = [];
+        prevCount = draft.stickers.length;
         if (!draft.stickers.includes(item.id)) draft.stickers.push(item.id);
+        nextCount = draft.stickers.length;
       });
+      const milestone = [3, 6, 10].find((m) => prevCount < m && nextCount >= m) || null;
+      return { ok: true, item, coinsLeft: nextCoins, stickerCount: nextCount, stickerMilestone: milestone };
     } else if (item.category === 'consumable') {
       store.updateSection('shop', (draft) => {
         if (!draft.consumables) draft.consumables = { fiftyFifty: 0 };
@@ -1126,6 +1132,53 @@ window.StarlightShop = (function () {
     return true;
   }
 
+  function getPinnedStickers() {
+    const store = getStorage();
+    const save = store ? store.getSave() : null;
+    const col = (save && save.collection) || {};
+    const owned = Array.isArray(col.stickers) ? col.stickers : [];
+    const pinned = Array.isArray(col.pinnedStickers) ? col.pinnedStickers.filter((id) => owned.includes(id)) : [];
+    return pinned.slice(0, 3);
+  }
+
+  function togglePinSticker(stickerId) {
+    const store = getStorage();
+    if (!store) return { ok: false, error: 'Storage unavailable.' };
+    const save = store.getSave();
+    const owned = (save.collection && Array.isArray(save.collection.stickers)) ? save.collection.stickers : [];
+    if (!owned.includes(stickerId)) {
+      return { ok: false, error: 'Collect this sticker in the Coin Shop first!' };
+    }
+    let isPinned = false;
+    let nextPinned = [];
+    store.updateSection('collection', (draft) => {
+      const cur = Array.isArray(draft.pinnedStickers) ? draft.pinnedStickers.filter((id) => owned.includes(id)) : [];
+      const idx = cur.indexOf(stickerId);
+      if (idx >= 0) {
+        cur.splice(idx, 1);
+        isPinned = false;
+      } else {
+        if (cur.length >= 3) cur.shift();
+        cur.push(stickerId);
+        isPinned = true;
+      }
+      draft.pinnedStickers = cur.slice(0, 3);
+      nextPinned = draft.pinnedStickers.slice();
+    });
+    return { ok: true, stickerId, isPinned, pinned: nextPinned };
+  }
+
+  function getActiveSticker() {
+    const store = getStorage();
+    const save = store ? store.getSave() : null;
+    const col = (save && save.collection) || {};
+    const owned = Array.isArray(col.stickers) ? col.stickers : [];
+    const pinned = getPinnedStickers();
+    const activeId = pinned[0] || owned[0] || null;
+    if (!activeId) return null;
+    return getItem('sticker', activeId);
+  }
+
   function resetShopItems() {
     const store = getStorage();
     if (!store) return false;
@@ -1137,6 +1190,7 @@ window.StarlightShop = (function () {
     });
     store.updateSection('collection', (draft) => {
       draft.stickers = [];
+      draft.pinnedStickers = [];
     });
     return true;
   }
@@ -1180,6 +1234,9 @@ window.StarlightShop = (function () {
     equipItem,
     getFiftyFiftyCount,
     useFiftyFifty,
+    getPinnedStickers,
+    togglePinSticker,
+    getActiveSticker,
     getEquippedVisuals,
     unlockAllItems,
     resetShopItems,

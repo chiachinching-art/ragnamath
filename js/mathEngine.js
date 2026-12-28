@@ -426,7 +426,7 @@ window.StarlightMath = (function () {
     saveState();
   }
 
-  function buildChoices(answer, ruleId, a, b) {
+  function buildChoices(answer, ruleId, a, b, maxVal) {
     const candidates = new Set();
 
     if (ruleId === 'x0') {
@@ -444,13 +444,15 @@ window.StarlightMath = (function () {
       candidates.add(Math.max(1, a));
       candidates.add(answer + 1);
     } else if (ruleId === 'addsub') {
-      // Realistic near-miss distractors: prioritize ±1, ±2, ±3; include at most one ±10 tens-place slip on 2-digit problems
+      const cap = Number.isFinite(Number(maxVal)) ? Math.max(3, Math.round(Number(maxVal))) : null;
+      const inRange = (v) => v >= 0 && v !== answer && (cap === null || v <= cap);
+      // Realistic near-miss distractors: prioritize ±1, ±2, ±3; include at most one ±10 tens-place slip on 2-digit problems, never exceeding maxSum
       const tight = shuffle([-1, 1, -2, 2, -3, 3])
         .map((d) => answer + d)
-        .filter((v) => v >= 0 && v !== answer);
+        .filter(inRange);
       const allowTenSlip = answer >= 12 && ((a || 0) >= 10 || (b || 0) >= 10 || answer > 15);
       const tenSlips = allowTenSlip
-        ? shuffle([answer + 10, answer - 10]).filter((v) => v >= 0 && v !== answer)
+        ? shuffle([answer + 10, answer - 10]).filter(inRange)
         : [];
       const picked = [];
       if (tenSlips.length > 0 && Math.random() < 0.45) {
@@ -460,9 +462,13 @@ window.StarlightMath = (function () {
         if (!picked.includes(tight[i])) picked.push(tight[i]);
       }
       let extraStep = 4;
-      while (picked.length < 3) {
-        if (answer + extraStep !== answer && !picked.includes(answer + extraStep)) picked.push(answer + extraStep);
-        else if (answer - extraStep >= 0 && !picked.includes(answer - extraStep)) picked.push(answer - extraStep);
+      while (picked.length < 3 && extraStep <= 100) {
+        if (inRange(answer - extraStep) && !picked.includes(answer - extraStep)) {
+          picked.push(answer - extraStep);
+        }
+        if (picked.length < 3 && inRange(answer + extraStep) && !picked.includes(answer + extraStep)) {
+          picked.push(answer + extraStep);
+        }
         extraStep += 1;
       }
       return shuffle([answer, picked[0], picked[1], picked[2]]);
@@ -866,7 +872,7 @@ window.StarlightMath = (function () {
     }
 
     const prompt = `${a} ${op} ${b} = ?`;
-    const choices = buildChoices(answer, 'addsub', a, b);
+    const choices = buildChoices(answer, 'addsub', a, b, maxSum);
     const hint = buildHintPayload('addsub', a, b, op, answer);
     return {
       ruleId: 'addsub',

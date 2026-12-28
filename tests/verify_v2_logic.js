@@ -2141,8 +2141,9 @@ test('Guidance & rewards: tutorial, fast bonus, gear reminder, 30% cards/pity, s
   assert.strictEqual(mob.alive, false);
   assert.strictEqual(st.sessionStats.monstersDefeated, 1);
   assert.strictEqual(st.sessionStats.cardsCollected, 1);
-  assert.strictEqual(st.pendingCardDrops.length, 1, 'Card drop queued for flip reveal');
-  assert.strictEqual(st.pendingCardDrops[0].isDuplicate, true, 'Acorn already owned in this save');
+  assert.strictEqual(st.sessionStats.duplicateCards, 1, 'Acorn duplicate counted in session stats');
+  assert.strictEqual(st.pendingCardDrops.length, 0, 'Duplicate non-shiny card must NOT pop up the full-screen Card Drop modal');
+  assert.ok(st.popups.some((p) => p.text.includes('Duplicate')), 'Duplicate card must award via clean floating popup');
 
   st.loots.push(
     { id: 9991, kind: 'coin', value: 7 },
@@ -3250,7 +3251,7 @@ test('Live-playtest fixes (v23): 0-attempt Parent Report, Boss Round reload, +/�
   const entitiesSrc = fs.readFileSync(path.join(root, 'js', 'entities.js'), 'utf8');
   const worldSrc = fs.readFileSync(path.join(root, 'js', 'world.js'), 'utf8');
   const htmlSrc = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
-  assert.ok(swSrc.includes("CACHE_NAME = 'starlight-meadows-v23'"), 'sw.js must be bumped to v23');
+  assert.ok(/CACHE_NAME = 'starlight-meadows-v(2[3-9]|[3-9]\d)'/.test(swSrc), 'sw.js must be bumped to v23+');
   assert.ok(assetsSrc.includes('img.decode'), 'js/assets.js must pre-decode biome assets via img.decode()');
   assert.ok(entitiesSrc.includes('getHeroCosmeticSpread'), 'js/entities.js must apply per-class shop preview spread');
   assert.ok(entitiesSrc.includes("activeHeroCls.id === 'silk_ranger'") && entitiesSrc.includes("activeHeroCls.id === 'jade_brawler'"), 'drawShopPreview must render signature Test Swing VFX for all non-Knight classes');
@@ -3380,6 +3381,147 @@ test('Checkpoint A: 5 Attack-Pose WebPs, Unique Class Skills (Q), Upgraded Biome
   assert.ok(htmlSrc.includes('id="skillClassBtn"'), 'index.html must include dedicated Class Skill button');
   assert.ok(mainSrc.includes("if (key === 'q')") && mainSrc.includes('handleClassSkill()'), 'Q key must trigger Class Skill');
   assert.ok(mainSrc.includes("if (key === 'j')") && mainSrc.includes('openDailyModal'), 'J key must open Daily Modal');
+});
+
+test('Checkpoint B: No Ground Tap, Option B Hold, Zero Mid-Run Modals, Boss Signs, Lively Stickers, Lucky Charm, Minimap Collapse & Guardrails', () => {
+  const sb = createSandbox();
+  sb.StarlightAssets = { get: () => null, getAnchor: () => ({ cx: 0.5, footY: 0.9 }), getWhiteFlash: () => null, loadKeys: () => Promise.resolve([]) };
+  sb.StarlightAudio = {
+    swordSwing() {}, hitPop() {}, boing() {}, coin() {}, apple() {}, starCard() {},
+    skillOpen() {}, skillBlast() {}, critFanfare() {}, wrongBonk() {}, hintChime() {},
+    chestOpen() {}, bossWarning() {}, levelUp() {}, petAttack() {}, petChirp() {},
+    frostDash() {}, whirlwind() {}, prismBeam() {}, meteorCrash() {},
+  };
+  loadScript(sb, 'js/biomes.js');
+  loadScript(sb, 'js/storage.js');
+  loadScript(sb, 'js/collection.js');
+  loadScript(sb, 'js/shop.js');
+  loadScript(sb, 'js/mathEngine.js');
+  loadScript(sb, 'js/world.js');
+  loadScript(sb, 'js/missions.js');
+  loadScript(sb, 'js/entities.js');
+
+  const S = sb.StarlightStorage;
+  const Col = sb.StarlightCollection;
+  const Shop = sb.StarlightShop;
+  const M = sb.StarlightMath;
+  const E = sb.StarlightEntities;
+
+  // 1. Guardrail: generateAddSubProblem distractors NEVER exceed maxSum across all 10 levels
+  for (let lv = 1; lv <= 10; lv++) {
+    const info = M.getAddSubLevelInfo(lv);
+    for (let i = 0; i < 20; i++) {
+      ['add', 'sub'].forEach((mode) => {
+        const prob = M.generateAddSubProblem(mode, lv);
+        assert.strictEqual(prob.choices.length, 4);
+        assert.strictEqual(new Set(prob.choices).size, 4);
+        assert.ok(prob.choices.includes(prob.answer));
+        prob.choices.forEach((c) => {
+          assert.ok(c >= 0 && c <= info.maxSum, `${mode} Lv${lv} choice ${c} must stay in 0..${info.maxSum}`);
+        });
+      });
+    }
+  }
+  const worldSrc = fs.readFileSync(path.join(root, 'js', 'world.js'), 'utf8');
+  assert.ok(!worldSrc.includes('camera.viewportW') && !worldSrc.includes('camera.viewportH'), 'drawBiomeToy must use camera.canvasW/canvasH, not viewportW/viewportH');
+
+  // 2. Option B Auto-Battle Hold: clears after 2.0s OR immediately on walking >= 0.055 away
+  const st = E.createGameState(1, 'windmill_meadow');
+  st.time = 10.0;
+  E.setEncounterHold(st);
+  assert.strictEqual(E.isEncounterHeld(st), true, 'Hold active right after setEncounterHold');
+  st.time = 11.9;
+  assert.strictEqual(E.isEncounterHeld(st), true, 'Hold still active before 2.0s if hero has not moved');
+  st.time = 12.05;
+  assert.strictEqual(E.isEncounterHeld(st), false, 'Hold must expire at 2.0s even without walking away');
+  // Also clears immediately on walking >= 0.055 away even at t+0.1s!
+  st.time = 20.0;
+  E.setEncounterHold(st);
+  st.time = 20.1;
+  st.hero.x += 0.06;
+  assert.strictEqual(E.isEncounterHeld(st), false, 'Hold must clear immediately once hero walks >= 0.055 away');
+
+  // 3. No Stage 1-4 pop-out modal (pendingStageSummary stays null; toast + floating popup emitted)
+  const stClear = E.createGameState(1, 'windmill_meadow');
+  stClear.monsters.forEach((m) => { m.alive = false; });
+  E.update(stClear, 0.05, { moveX: 0, moveY: 0 }, {});
+  assert.strictEqual(stClear.mission.phase, 'clue');
+  assert.strictEqual(stClear.pendingStageSummary, null, 'Stage 1-4 clear must NOT queue #stageSummaryModal');
+  assert.ok(stClear.pendingToast && stClear.pendingToast.includes('Stage 1/5 Clear'), 'Stage 1-4 clear must show crisp toast');
+  assert.ok(stClear.popups.some((p) => p.text.includes('Stage 1/5 Clear')), 'Stage 1-4 clear must show floating banner popup');
+
+  // 4. Dramatic Stage 5 Boss spawn sets 2.0s bossWarningBanner + Boss clear auto-stamps active sticker
+  const stBoss = E.createGameState(1, 'windmill_meadow');
+  stBoss.mission.stageIndex = 4;
+  const bossZone = stBoss.mission.zones[4];
+  E.spawnStageSquad(stBoss, bossZone, [{ type: 'tortoise', count: 1, isBoss: true }]);
+  assert.ok(stBoss.boss && stBoss.boss.isBoss);
+  assert.ok(stBoss.bossWarningBanner && stBoss.bossWarningBanner.timer === 2.0, 'Stage 5 Boss spawn must trigger 2.0s bossWarningBanner');
+  assert.ok(stBoss.bossWarningBanner.name.length > 0);
+
+  // 5. Lively Stickers: pin up to 3 in collection.pinnedStickers, 3-sticker milestone, Boss clear auto-stamp
+  S.updateHero({ coins: 500 });
+  const b1 = Shop.buyItem('sticker_crown', 'sticker');
+  const b2 = Shop.buyItem('sticker_owl', 'sticker');
+  const b3 = Shop.buyItem('sticker_dragon', 'sticker');
+  const b4 = Shop.buyItem('sticker_rainbow', 'sticker');
+  assert.strictEqual(b1.ok && b2.ok && b3.ok && b4.ok, true);
+  assert.strictEqual(b3.stickerMilestone, 3, '3rd sticker must trigger milestone 3');
+  assert.strictEqual(b4.stickerMilestone, null);
+  assert.strictEqual(Shop.togglePinSticker('sticker_crown').isPinned, true);
+  assert.strictEqual(Shop.togglePinSticker('sticker_owl').isPinned, true);
+  assert.strictEqual(Shop.togglePinSticker('sticker_dragon').isPinned, true);
+  assert.strictEqual(Shop.togglePinSticker('sticker_rainbow').isPinned, true);
+  assert.deepStrictEqual(Shop.getPinnedStickers(), ['sticker_owl', 'sticker_dragon', 'sticker_rainbow'], 'Pinned stickers capped at 3 (FIFO shift)');
+  assert.strictEqual(S.getSave().schemaVersion, 7, 'pinnedStickers preserves schema v7');
+  assert.strictEqual(Shop.getActiveSticker().id, 'sticker_owl');
+
+  // Boss final KO auto-stamps active sticker overhead!
+  stBoss.boss.bossPhase = 3;
+  stBoss.boss.shieldActive = false;
+  E.chargeMonsterEncounter(stBoss, stBoss.boss, M.generateSessionProblem(1, 2), { speedCrit: false });
+  stBoss.boss.hitsDone = stBoss.boss.hitsTotal - 1;
+  stBoss.hero.hitCooldown = 0;
+  E.performManualHit(stBoss);
+  assert.strictEqual(stBoss.hero.emoteBubble && stBoss.hero.emoteBubble.isSticker, true, 'Boss clear must auto-stamp active sticker overhead');
+  assert.strictEqual(stBoss.hero.emoteBubble.emoji, '🦉');
+
+  // 6. Duplicate card drops skip modal while brand-new & shiny cards DO open modal
+  const stDup = E.createGameState(1, 'windmill_meadow');
+  const m1 = stDup.monsters[0];
+  m1.cardRoll = 0.05;
+  E.chargeMonsterEncounter(stDup, m1, M.generateSessionProblem(1, 1), {});
+  stDup.hero.hitCooldown = 0;
+  E.performManualHit(stDup);
+  assert.strictEqual(stDup.pendingCardDrops.length, 1, 'Brand-new card MUST queue modal reveal');
+  stDup.pendingCardDrops = [];
+  const m2 = stDup.monsters[1];
+  m2.type = m1.type;
+  m2.monsterId = m1.monsterId;
+  m2.cardRoll = 0.05;
+  const coinsPreDup = stDup.hero.coins;
+  E.chargeMonsterEncounter(stDup, m2, M.generateSessionProblem(1, 1), {});
+  stDup.hero.hitCooldown = 0;
+  E.performManualHit(stDup);
+  assert.strictEqual(stDup.pendingCardDrops.length, 0, 'Duplicate non-shiny card must NOT queue modal');
+  assert.ok(stDup.hero.coins >= coinsPreDup + 5, 'Duplicate card still immediately awards +5 coins');
+
+  // 7. Structural checks: no ground tap-to-walk, controls hint, Lucky Charm medallion, mobile minimap collapse, AGENTS locked rules, sw.js v24
+  const mainSrc = fs.readFileSync(path.join(root, 'js', 'main.js'), 'utf8');
+  const htmlSrc = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+  const cssSrc = fs.readFileSync(path.join(root, 'css', 'style.css'), 'utf8');
+  const entitiesSrc = fs.readFileSync(path.join(root, 'js', 'entities.js'), 'utf8');
+  const agentsSrc = fs.readFileSync(path.join(root, 'AGENTS.md'), 'utf8');
+  const swSrc = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
+
+  assert.ok(!mainSrc.includes("setAutoRoute(gameState, wpt.x, wpt.y, 'Destination')"), 'Open-ground tap-to-walk must be disabled in js/main.js');
+  assert.ok(!htmlSrc.includes('Tap Ground /'), 'Controls hint must not advertise Tap Ground');
+  assert.ok(entitiesSrc.includes('⚔️ Tap FIGHT!'), 'Entities must display ⚔️ Tap FIGHT! label while held');
+  assert.ok(entitiesSrc.includes('function drawLuckyCharmMedallion'), 'Entities must render Floating Lucky Charm Medallion');
+  assert.ok(htmlSrc.includes('id="hudLuckyCardBadge"') && htmlSrc.includes('id="minimapToggleBtn"') && htmlSrc.includes('id="bossWarningBanner"') && htmlSrc.includes('id="emoteStickerBtn"'), 'Checkpoint B HUD elements must exist in index.html');
+  assert.ok(cssSrc.includes('.hud-top-right:not(.minimap-expanded) .minimap-frame'), 'Mobile landscape minimap must collapse by default');
+  assert.ok(agentsSrc.includes('## 5. Locked Gameplay & UX Decisions'), 'AGENTS.md must record permanent Locked Gameplay & UX Decisions');
+  assert.ok(swSrc.includes("CACHE_NAME = 'starlight-meadows-v24'"), 'sw.js must be bumped to v24');
 });
 
 console.log(`SUMMARY: ${passed} passed, ${failed} failed`);
