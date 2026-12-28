@@ -15,7 +15,7 @@ window.StarlightAssets = (function () {
     {
       key: 'hero_swordsman',
       exts: ['webp', 'png', 'jpg', 'jpeg'],
-      anchor: { cx: 0.516, footY: 0.918 },
+      anchor: { cx: 0.5, footY: 0.922 },
     },
     {
       key: 'pet_dragon',
@@ -40,12 +40,12 @@ window.StarlightAssets = (function () {
     {
       key: 'prop_chest',
       exts: ['webp', 'png', 'jpg', 'jpeg'],
-      anchor: { cx: 0.498, footY: 0.877 },
+      anchor: { cx: 0.498, footY: 0.879 },
     },
     {
       key: 'prop_chest_open',
       exts: ['webp', 'png', 'jpg', 'jpeg'],
-      anchor: { cx: 0.499, footY: 0.902 },
+      anchor: { cx: 0.499, footY: 0.882 },
     },
     {
       key: 'prop_crate',
@@ -55,7 +55,7 @@ window.StarlightAssets = (function () {
     {
       key: 'npc_owl',
       exts: ['webp', 'png', 'jpg', 'jpeg'],
-      anchor: { cx: 0.516, footY: 0.929 },
+      anchor: { cx: 0.485, footY: 0.929 },
     },
   ];
 
@@ -244,7 +244,7 @@ window.StarlightAssets = (function () {
     hero_sunstone_artificer: {
       key: 'hero_sunstone_artificer',
       exts: ['webp', 'png'],
-      anchor: { cx: 0.523, footY: 0.922 },
+      anchor: { cx: 0.512, footY: 0.922 },
     },
     hero_jade_brawler: {
       key: 'hero_jade_brawler',
@@ -261,25 +261,35 @@ window.StarlightAssets = (function () {
     hero_silk_ranger_atk: {
       key: 'hero_silk_ranger_atk',
       exts: ['webp', 'png'],
-      anchor: { cx: 0.39, footY: 0.922 },
+      anchor: { cx: 0.38, footY: 0.922 },
     },
     hero_astral_mystic_atk: {
       key: 'hero_astral_mystic_atk',
       exts: ['webp', 'png'],
-      anchor: { cx: 0.45, footY: 0.922 },
+      anchor: { cx: 0.45, footY: 0.914 },
     },
     hero_sunstone_artificer_atk: {
       key: 'hero_sunstone_artificer_atk',
       exts: ['webp', 'png'],
-      anchor: { cx: 0.37, footY: 0.922 },
+      anchor: { cx: 0.39, footY: 0.922 },
     },
     hero_jade_brawler_atk: {
       key: 'hero_jade_brawler_atk',
       exts: ['webp', 'png'],
-      anchor: { cx: 0.39, footY: 0.922 },
+      anchor: { cx: 0.42, footY: 0.922 },
     },
 
     // ---- Boss Action & Signature Skill Pose Sprites (Lazy-loaded on biome/boss load; NEVER in CORE_PRECACHE) ----
+    boss_elder_tortoise: {
+      key: 'boss_elder_tortoise',
+      exts: ['webp', 'png', 'jpg', 'jpeg'],
+      anchor: { cx: 0.5, footY: 0.91 },
+    },
+    boss_elder_tortoise: {
+      key: 'boss_elder_tortoise',
+      exts: ['webp', 'png'],
+      anchor: { cx: 0.499, footY: 0.91 },
+    },
     boss_elder_tortoise_atk: {
       key: 'boss_elder_tortoise_atk',
       exts: ['webp', 'png'],
@@ -339,7 +349,6 @@ window.StarlightAssets = (function () {
   const whiteFlashes = {};
   const loadedUrls = {};
   const inFlight = {};
-  const svgSpecs = {};
 
   function getEntry(key) {
     const core = CORE_MANIFEST.find((e) => e.key === key);
@@ -351,7 +360,6 @@ window.StarlightAssets = (function () {
   function registerAsset(entry) {
     if (!entry || !entry.key) return;
     EXTRA_MANIFEST[entry.key] = entry;
-    if (entry.svgSpec) svgSpecs[entry.key] = entry.svgSpec;
   }
 
   function buildWhiteFlashSprite(img) {
@@ -369,80 +377,6 @@ window.StarlightAssets = (function () {
     return c;
   }
 
-  function buildPlaceholderDataUrl(spec) {
-    if (spec && spec.customSvg) {
-      return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(spec.customSvg)}`;
-    }
-    if (spec.isMap) {
-      const bg1 = spec.bg1 || '#4d7a4f';
-      const bg2 = spec.bg2 || '#2f5434';
-      const pathCol = spec.pathColor || '#d7b98a';
-      const waterCol = spec.waterColor || '#4fb5d9';
-      const accent = spec.accentColor || '#ffe37a';
-      const title = (spec.label || 'Biome').replace(/[<>&"]/g, '');
-      const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900">
-        <defs>
-          <radialGradient id="g" cx="50%" cy="48%" r="68%">
-            <stop offset="0%" stop-color="${bg1}"/>
-            <stop offset="100%" stop-color="${bg2}"/>
-          </radialGradient>
-        </defs>
-        <rect width="1600" height="900" fill="url(#g)"/>
-        <path d="M 960 0 Q 1120 260 1160 480 T 1480 900 L 1600 900 L 1600 0 Z" fill="${waterCol}" opacity="0.62"/>
-        <ellipse cx="1230" cy="180" rx="110" ry="62" fill="${bg1}" stroke="${accent}" stroke-width="6"/>
-        <path d="M 220 480 Q 740 440 1320 480 M 780 140 L 780 760 M 360 740 Q 780 680 1280 500" stroke="${pathCol}" stroke-width="68" stroke-linecap="round" fill="none" opacity="0.72"/>
-        <rect x="920" y="420" width="280" height="84" rx="18" fill="#8b5428" stroke="#47230b" stroke-width="8"/>
-        <text x="800" y="54" text-anchor="middle" font-family="Trebuchet MS, sans-serif" font-size="28" font-weight="900" fill="${accent}" opacity="0.75">${title} · Storybook Preview</text>
-      </svg>`;
-      return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
-    }
-
-    const body = spec.bodyColor || '#7ec8ff';
-    const rim = spec.rimColor || '#3c1e0b';
-    const accent = spec.accentColor || '#ffe46b';
-    const emoji = (spec.emoji || '⭐').replace(/[<>&"]/g, '');
-    const crown = spec.isBoss ? `<text x="256" y="106" text-anchor="middle" font-size="72">👑</text>` : '';
-    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-      <ellipse cx="256" cy="442" rx="112" ry="26" fill="rgba(25,20,14,0.22)"/>
-      <circle cx="256" cy="272" r="142" fill="${body}" stroke="${rim}" stroke-width="18"/>
-      <ellipse cx="256" cy="310" rx="96" ry="72" fill="${accent}" opacity="0.45"/>
-      <circle cx="206" cy="240" r="18" fill="${rim}"/><circle cx="212" cy="234" r="6" fill="#fff"/>
-      <circle cx="306" cy="240" r="18" fill="${rim}"/><circle cx="312" cy="234" r="6" fill="#fff"/>
-      <path d="M 226 286 Q 256 314 286 286" stroke="${rim}" stroke-width="12" stroke-linecap="round" fill="none"/>
-      <text x="256" y="388" text-anchor="middle" font-size="84">${emoji}</text>
-      ${crown}
-    </svg>`;
-    return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
-  }
-
-  function loadSvgPlaceholder(entry) {
-    return new Promise((resolve) => {
-      const spec = entry.svgSpec || svgSpecs[entry.key] || { label: entry.key, isMap: !!entry.isMap };
-      const url = buildPlaceholderDataUrl(spec);
-      if (typeof Image === 'undefined') {
-        anchors[entry.key] = entry.anchor || { cx: 0.5, footY: 0.88 };
-        loadedUrls[entry.key] = url;
-        resolve({ key: entry.key, url, width: spec.isMap ? 1600 : 512, height: spec.isMap ? 900 : 512, placeholder: true });
-        return;
-      }
-      const img = new Image();
-      img.onload = () => {
-        images[entry.key] = img;
-        anchors[entry.key] = entry.anchor || { cx: 0.5, footY: 0.88 };
-        loadedUrls[entry.key] = url;
-        if (!entry.isMap) {
-          whiteFlashes[entry.key] = buildWhiteFlashSprite(img);
-        }
-        resolve({ key: entry.key, url, width: img.naturalWidth, height: img.naturalHeight, placeholder: true });
-      };
-      img.onerror = () => {
-        anchors[entry.key] = entry.anchor || { cx: 0.5, footY: 0.88 };
-        resolve({ key: entry.key, url: '', width: 0, height: 0, placeholder: true });
-      };
-      img.src = url;
-    });
-  }
-
   function loadSingleWithFallback(entry) {
     if (images[entry.key]) {
       return Promise.resolve({
@@ -455,20 +389,11 @@ window.StarlightAssets = (function () {
     if (inFlight[entry.key]) return inFlight[entry.key];
 
     const p = new Promise((resolve, reject) => {
-      if (entry.placeholderOnly || entry.svgSpec) {
-        loadSvgPlaceholder(entry).then(resolve);
-        return;
-      }
-
       const exts = entry.exts || ['webp', 'png', 'jpg', 'jpeg'];
       let extIdx = 0;
 
       function tryNext() {
         if (extIdx >= exts.length) {
-          if (svgSpecs[entry.key]) {
-            loadSvgPlaceholder(entry).then(resolve);
-            return;
-          }
           reject(new Error(`Failed to load asset "${entry.key}" with extensions: ${exts.join(', ')}`));
           return;
         }
@@ -553,10 +478,6 @@ window.StarlightAssets = (function () {
 
   function getSpritePreviewUrl(key) {
     if (loadedUrls[key]) return loadedUrls[key];
-    const entry = getEntry(key);
-    if (entry && (entry.placeholderOnly || entry.svgSpec)) {
-      return buildPlaceholderDataUrl(entry.svgSpec || { label: key });
-    }
     return `./assets/${key}.webp`;
   }
 

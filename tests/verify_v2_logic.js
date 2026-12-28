@@ -5369,8 +5369,8 @@ test('Boss idle WebPs, footY pose sync, STORYBOOK_SVGS removal & Start Hero 620m
   // 1. STORYBOOK_SVGS dead fallback block removed
   assert.ok(!assetsSrc.includes('STORYBOOK_SVGS'), 'Dead STORYBOOK_SVGS block must be removed from js/assets.js');
 
-  // 2. All 4 Stage-5 Boss idle sprites stay in EXTRA_MANIFEST (not CORE_PRECACHE), < 80 KB, and footY synced to ~0.91
-  const bosses = ['boss_polar_bear', 'boss_mushroom_king', 'boss_crystal_wyrm', 'boss_dragon_lord'];
+  // 2. All 5 Stage-5 Boss idle sprites stay in EXTRA_MANIFEST (not CORE_PRECACHE), < 80 KB, and footY synced to ~0.91
+  const bosses = ['boss_elder_tortoise', 'boss_polar_bear', 'boss_mushroom_king', 'boss_crystal_wyrm', 'boss_dragon_lord'];
   bosses.forEach((key) => {
     const entry = A.EXTRA_MANIFEST[key];
     assert.ok(entry && entry.anchor, `Missing EXTRA_MANIFEST entry for ${key}`);

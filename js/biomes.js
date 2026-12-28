@@ -58,7 +58,7 @@ window.StarlightBiomes = (function () {
     elder_tortoise: {
       id: 'elder_tortoise',
       biomeId: 'windmill_meadow',
-      sprite: 'monster_tortoise',
+      sprite: 'boss_elder_tortoise',
       atkSprite: 'boss_elder_tortoise_atk',
       skillSprite: 'boss_elder_tortoise_skill',
       bossMaxPhases: 3,
@@ -413,6 +413,7 @@ window.StarlightBiomes = (function () {
           'monster_acorn',
           'monster_turnip',
           'monster_tortoise',
+          'boss_elder_tortoise',
           'boss_elder_tortoise_atk',
           'boss_elder_tortoise_skill',
         ],

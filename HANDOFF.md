@@ -1,15 +1,15 @@
-# Handoff — Starlight Meadows (`art/boss-idle-and-cleanup`)
+# Handoff — Starlight Meadows (`main`)
 
-- **Current Branch:** `art/boss-idle-and-cleanup` (branched from latest `main` `9513851` / `v36`; Stage-5 Boss idle WebP replacement + `footY` pose sync, dead `STORYBOOK_SVGS` removal, fierce Monster Card Album bio refresh, Start Page 620ms `_atk` flash sync + `updateHud` stomp fix, `sw.js` v37 bump & `HANDOFF.md` archival)
+- **Current Branch:** `main` (Merged `art/boss-idle-and-cleanup`: All 5 Stage-5 Boss idle WebPs + `footY` pose sync, Battle-Focus HUD auto-hide, dead `STORYBOOK_SVGS` removal, fierce Monster Card Album bio refresh, Start Page 620ms `_atk` flash sync + `updateHud` stomp fix, `sw.js` v37 bump & `HANDOFF.md` archival)
 - **PWA Cache (`sw.js`):** `starlight-meadows-v37` (`CORE_PRECACHE`: `42 files, < 3 MB`; Maps 2–5, extra heroes/pets, and all Boss idle/`_atk`/`_skill` sprites strictly lazy-loaded via `EXTRA_MANIFEST`; PeerJS strictly lazy-loaded on demand)
 - **Save Schema (`js/storage.js`):** `schemaVersion: 8` (`starlight_save_v1`, 3 local player slots, forward migrations `v1 → v8`, per-profile `math.sessions.mixAddSub: true`; all existing v1–v7 saves & progress preserved)
 - **Live Public URL:** `https://chiachinching-art.github.io/ragnamath/` (GitHub Pages from `main`)
 - **Tests:** `68/68` logic tests pass (`node tests/verify_v2_logic.js`) · `30 screenshots captured, 0 issue(s)` (`node tests/visual_smoke.js` across `1280×720`, `844×390`, and `390×844` portrait gate) · `node --check` clean on all modified `js/*.js` + `sw.js` · Live headless Chrome walkthrough passed (`0` console errors, `0` page exceptions).
 
-## Stage-5 Boss Idle Sprites & Housekeeping (`v37`)
-- **4 Stage-5 Boss Idle `.webp` Sprites Replaced (`assets/boss_*.webp`, `js/assets.js`):**
-  - Converted all 4 uploaded `1024×1024` `assets/boss_*.png` sprites into crisp, transparent, white-halo de-matted, right-facing `512×512` `.webp` sprites at `q=92` (`boss_polar_bear.webp` `43.4 KB`, `boss_mushroom_king.webp` `55.5 KB`, `boss_crystal_wyrm.webp` `72.3 KB`, `boss_dragon_lord.webp` `66.9 KB` — all `< 80 KB` and kept lazy-loaded in `EXTRA_MANIFEST`, never in `CORE_PRECACHE`).
-  - Synced all 4 idle anchors in `js/assets.js` (`boss_polar_bear` `cx: 0.499, footY: 0.908`; `boss_mushroom_king` `cx: 0.5, footY: 0.91`; `boss_crystal_wyrm` `cx: 0.499, footY: 0.91`; `boss_dragon_lord` `cx: 0.499, footY: 0.91`) to match their `_atk`/`_skill` poses with zero vertical hop; verified via dual-background contact sheet and live Chrome world combat (`idle → _atk → _skill`); removed all raw `assets/boss_*.png` files.
+## Stage-5 Boss Idle Sprites, Battle-Focus HUD & Housekeeping (`v37`)
+- **All 5 Stage-5 Boss Idle `.webp` Sprites Upgraded (`assets/boss_*.webp`, `js/assets.js`, `js/biomes.js`, `js/entities.js`):**
+  - Converted all 5 uploaded `1024×1024` `assets/boss_*.png` sprites into crisp, transparent, white-halo de-matted, right-facing `512×512` `.webp` sprites at `q=92` (`boss_elder_tortoise.webp` `75.0 KB`, `boss_polar_bear.webp` `43.4 KB`, `boss_mushroom_king.webp` `55.5 KB`, `boss_crystal_wyrm.webp` `72.3 KB`, `boss_dragon_lord.webp` `66.9 KB` — all `< 80 KB` and kept lazy-loaded in `EXTRA_MANIFEST`, never in `CORE_PRECACHE`).
+  - Wired `elder_tortoise` to dedicated crowned `boss_elder_tortoise.webp` (`cx: 0.499, footY: 0.91`) and synced all 5 Boss idle anchors (`0.908–0.910`) to match their `_atk`/`_skill` poses with zero vertical hop; verified via dual-background contact sheets and live Chrome world combat + Album; removed all raw `assets/boss_*.png` files.
 - **Code, Copy & Housekeeping (`js/assets.js`, `js/biomes.js`, `js/uiStart.js`, `sw.js`, `tests/verify_v2_logic.js`):**
   - **`js/assets.js`:** Removed dead `STORYBOOK_SVGS` fallback block (`39.2 KB → 18.7 KB`).
   - **`js/biomes.js`:** Refreshed Monster Card Album `bio` copy across all 20 monsters & bosses to match the fierce new sprites (Snowball Seal, Frost Fox, Waddle Penguin, Sir Squishy Slime, etc.).
@@ -35,4 +35,4 @@
 ## Known Issues & Next Steps
 - **Restrictive NAT / UDP-blocked networks (environmental limit of zero-backend P2P):** Co-op uses direct WebRTC DataChannels with Google + Cloudflare STUN (zero paid TURN relay); guests time out cleanly after `15s` with an honest network/firewall message when UDP/mDNS is blocked.
 - **Minor pre-existing visual polish (non-blocking):** At `1029px` width, `#missionPlaque` title trims `−≤10` behind ellipsis (still visible in top-left pill).
-- **Next:** Ready to review & merge `art/boss-idle-and-cleanup` (`v37`) into `main`.
+- **Next:** Ready for live playtest on GitHub Pages (`main` · `v37`).
