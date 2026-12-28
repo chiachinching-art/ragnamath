@@ -1,6 +1,6 @@
-# Handoff — Starlight Meadows (`feat/hardening-bosses-coop`)
+# Handoff — Starlight Meadows (`main`)
 
-- **Current Branch:** `feat/hardening-bosses-coop` (Milestones 1, 2 & 3 complete & verified — ready for merge/PR review)
+- **Current Branch:** `main` (merged `feat/hardening-bosses-coop`, Milestones 1–3 complete & live)
 - **PWA Cache (`sw.js`):** `starlight-meadows-v29` (`CORE_PRECACHE`: `42 files, 2045.8 KB / 2048.0 KB` on Windows CRLF disk / `2020.6 KB` LF-normalized, `< 2 MB`; PeerJS strictly lazy-loaded on demand)
 - **Save Schema (`js/storage.js`):** `schemaVersion: 7` (`starlight_save_v1`, 3 local player slots, forward migrations `v1 → v7`, all existing v7 saves preserved)
 - **Live Public URL:** `https://chiachinching-art.github.io/ragnamath/` (GitHub Pages from `main`)
