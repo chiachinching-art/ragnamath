@@ -29,7 +29,7 @@ window.StarlightShop = (function () {
       name: 'Woodland Cloak',
       icon: '🧥',
       price: 0,
-      desc: 'Your classic Star Knight tunic.',
+      desc: 'Your classic adventurer cloak.',
       visual: { color: null, trim: null, rainbow: false },
     },
     {
@@ -124,7 +124,7 @@ window.StarlightShop = (function () {
       name: 'Meadow Star Sword',
       icon: '🗡️',
       price: 20,
-      desc: 'First hero sword! Stronger hits, bigger knockback and +1 bonus coin on finishers.',
+      desc: 'First hero upgrade! Stronger hits, longer stun & +1 bonus coin on finishers.',
       tier: 1,
       mapId: 'windmill_meadow',
       stats: { power: 1 },
@@ -223,7 +223,7 @@ window.StarlightShop = (function () {
       name: 'Winged Headband',
       icon: '🪽',
       price: 0,
-      desc: 'Your classic Star Knight winged circlet.',
+      desc: 'Your classic winged hero circlet.',
       visual: { style: 'none' },
     },
     {
@@ -562,7 +562,7 @@ window.StarlightShop = (function () {
     { id:'boots_castle', category:'boots', name:'Dragon Wing Boots', icon:'🐉', price:120, tier:5, mapId:'dragon_castle', stats:{speedPct:45}, desc:'Walk 45% faster. Zoom, hero!', visual:{color:'#ff7a38'} },
 
     // ---- Battle Gear: Armour (more hearts / HP) ----
-    { id:'default', category:'armour', name:'Star Knight Tunic', icon:'🧥', price:0, tier:0, stats:{maxHpBonus:0}, desc:'Your classic brave tunic.', visual:{color:'#3b82d6'} },
+    { id:'default', category:'armour', name:'Adventurer Tunic', icon:'🧥', price:0, tier:0, stats:{maxHpBonus:0}, desc:'Your classic brave tunic.', visual:{color:'#3b82d6'} },
     { id:'armour_meadow', category:'armour', name:'Meadow Leaf Armour', icon:'🍃', price:20, tier:1, mapId:'windmill_meadow', stats:{maxHpBonus:20}, desc:'+20 max HP. Ready for colder maps!', visual:{color:'#58b368'} },
     { id:'armour_arctic', category:'armour', name:'Aurora Frost Armour', icon:'❄️', price:45, tier:2, mapId:'arctic_pairs', stats:{maxHpBonus:40}, desc:'+40 max HP for forest adventures.', visual:{color:'#63d8f2'} },
     { id:'armour_forest', category:'armour', name:'Firefly Bark Armour', icon:'🍄', price:70, tier:3, mapId:'mushroom_forest', stats:{maxHpBonus:65}, desc:'+65 max HP for crystal caverns.', visual:{color:'#9c5fd6'} },
@@ -658,7 +658,7 @@ window.StarlightShop = (function () {
       name: '50/50 Star Wand',
       icon: '🪄',
       price: 20,
-      desc: 'Tap during a math question to gently hide 1 wrong choice!',
+      desc: 'Tap during a math question to gently hide 2 wrong choices!',
     },
     {
       id: 'pet_treat_starlight',
@@ -676,7 +676,7 @@ window.StarlightShop = (function () {
       svgStyle: 'sword',
       items: {
         default: { name: 'Classic Starblade', icon: '⚔️', desc: 'Trusted silver-gold knight blade.' },
-        sword_meadow: { name: 'Meadow Star Sword', icon: '🗡️', desc: 'First hero sword! Stronger hits, bigger knockback and +1 bonus coin on finishers.' },
+        sword_meadow: { name: 'Meadow Star Sword', icon: '🗡️', desc: 'First blade upgrade! Stronger hits, longer stun & +1 bonus coin on finishers.' },
         sword_frost: { name: 'Glacius Frostblade', icon: '🧊', desc: 'Wields an icy crystal blade with freezing snow-slash waves!' },
         sword_sunfire: { name: 'Sunfire Blade', icon: '🔥', desc: 'Blazing magma-gold greatsword trailing fiery embers on every HIT!' },
         sword_crystal: { name: 'Amethyst Crystal Blade', icon: '💎', desc: 'Dazzling violet prism crystal blade with radiant star slashes!' },
@@ -688,7 +688,7 @@ window.StarlightShop = (function () {
       svgStyle: 'ribbon',
       items: {
         default: { name: 'Classic Ribbon', icon: '🎀', desc: 'Graceful silver star-silk streamer for swift whip strikes.' },
-        sword_meadow: { name: 'Meadow Star Silk', icon: '🌿', desc: 'Sunny meadow silk ribbon! Stronger whips, bigger knockback and +1 finisher coin.' },
+        sword_meadow: { name: 'Meadow Star Silk', icon: '🌿', desc: 'Sunny meadow silk ribbon! Stronger whips, longer stun & +1 finisher coin.' },
         sword_frost: { name: 'Glacius Frost Ribbon', icon: '❄️', desc: 'Shimmering icy silk ribbon leaving sparkling snow trails on every HIT!' },
         sword_sunfire: { name: 'Sunfire Weaver', icon: '🔥', desc: 'Radiant flame-gold silk ribbon weaving fiery star arcs!' },
         sword_crystal: { name: 'Amethyst Prism Ribbon', icon: '💎', desc: 'Dazzling violet crystal silk trailing luminous prism ribbons!' },
@@ -700,7 +700,7 @@ window.StarlightShop = (function () {
       svgStyle: 'ring',
       items: {
         default: { name: 'Acolyte Ring', icon: '✨', desc: 'Warm golden apprentice halo for casting star runes.' },
-        sword_meadow: { name: 'Meadow Star Orb', icon: '🌟', desc: 'Luminous meadow orb! Stronger runes, bigger knockback and +1 finisher coin.' },
+        sword_meadow: { name: 'Meadow Star Orb', icon: '🌟', desc: 'Luminous meadow orb! Stronger runes, longer stun & +1 finisher coin.' },
         sword_frost: { name: 'Glacius Rune Ring', icon: '❄️', desc: 'Crystalline frost rune halo casting shimmering ice-star bolts!' },
         sword_sunfire: { name: 'Sunfire Astral Ring', icon: '🔥', desc: 'Blazing solar rune ring pulsing with golden ember magic!' },
         sword_crystal: { name: 'Amethyst Prism Halo', icon: '💎', desc: 'Radiant violet crystal halo channeling dazzling prism runes!' },
@@ -712,7 +712,7 @@ window.StarlightShop = (function () {
       svgStyle: 'gauntlet',
       items: {
         default: { name: 'Starter Gauntlet', icon: '☀️', desc: 'Sturdy brass sunstone gauntlet firing warm star beams.' },
-        sword_meadow: { name: 'Meadow Beam Gauntlet', icon: '🌻', desc: 'Upgraded solar gauntlet! Stronger beams, bigger knockback and +1 finisher coin.' },
+        sword_meadow: { name: 'Meadow Beam Gauntlet', icon: '🌻', desc: 'Upgraded solar gauntlet! Stronger beams, longer stun & +1 finisher coin.' },
         sword_frost: { name: 'Glacius Pulse Gauntlet', icon: '🧊', desc: 'Cryo-core gauntlet firing crisp icy blue pulse lasers!' },
         sword_sunfire: { name: 'Sunfire Laser Gauntlet', icon: '🔥', desc: 'Blazing magma-gold gauntlet unleashing fiery solar beams!' },
         sword_crystal: { name: 'Amethyst Prism Gauntlet', icon: '💎', desc: 'Violet crystal-core gauntlet focusing radiant prism lasers!' },
@@ -724,7 +724,7 @@ window.StarlightShop = (function () {
       svgStyle: 'fist',
       items: {
         default: { name: 'Stone Knuckles', icon: '🪨', desc: 'Sturdy meadow stone knuckles ready to smash crates & critters.' },
-        sword_meadow: { name: 'Meadow Jade Fists', icon: '💚', desc: 'Gleaming emerald jade fists! Stronger slams, bigger knockback and +1 finisher coin.' },
+        sword_meadow: { name: 'Meadow Jade Fists', icon: '💚', desc: 'Gleaming emerald jade fists! Stronger slams, longer stun & +1 finisher coin.' },
         sword_frost: { name: 'Glacius Frost Fists', icon: '🧊', desc: 'Frozen glacier crystal fists sending icy shockwaves on impact!' },
         sword_sunfire: { name: 'Sunfire Magma Fists', icon: '🔥', desc: 'Blazing volcanic magma fists bursting with fiery embers!' },
         sword_crystal: { name: 'Amethyst Geode Fists', icon: '💎', desc: 'Faceted violet geode fists shattering foes with prism shockwaves!' },
@@ -1149,6 +1149,10 @@ window.StarlightShop = (function () {
     if (!owned.includes(stickerId)) {
       return { ok: false, error: 'Collect this sticker in the Coin Shop first!' };
     }
+    const existingPinned = getPinnedStickers();
+    if (!existingPinned.includes(stickerId) && existingPinned.length >= 3) {
+      return { ok: false, error: '3 stickers max — unpin one first!' };
+    }
     let isPinned = false;
     let nextPinned = [];
     store.updateSection('collection', (draft) => {
@@ -1158,7 +1162,6 @@ window.StarlightShop = (function () {
         cur.splice(idx, 1);
         isPinned = false;
       } else {
-        if (cur.length >= 3) cur.shift();
         cur.push(stickerId);
         isPinned = true;
       }

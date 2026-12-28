@@ -20,6 +20,9 @@
       serializeResume,
       getChargedMonster,
       findNearestUnchargedMonster,
+      startBossCounterTurn,
+      spawnBossKoGhost,
+      getBiomeHitColor,
     } = deps;
 
     const {
@@ -150,6 +153,7 @@
       monster.charged = true;
       monster.pausedProblem = null;
       monster.pausedProblemKey = null;
+      monster.pausedState = null;
       monster.stepValue = step;
       monster.hitMilestones = milestones;
       monster.hitsTotal = totalTaps;
@@ -390,6 +394,7 @@
           m.hp = Math.max(1, Math.round(m.maxHp * remainFrac));
         }
         m.hitFlash = 0.18;
+        m.hitSquash = 0.24;
         const swordPower = getGearStats().swordPower || 0;
         const knock = opts.knockScale || 0.032 + swordPower * 0.01;
         m.knockX = Math.cos(ang) * knock;
@@ -410,11 +415,15 @@
           typeof window !== 'undefined' && window.StarlightShop
             ? window.StarlightShop.getEquippedVisuals().sword
             : null;
+        const biomeHitCol = getBiomeHitColor ? getBiomeHitColor(state.biomeId) : '#fff099';
         const hitSpkColor =
           opts.color ||
           (swordSpk && swordSpk.sparkle) ||
-          (m.isBoss && m.shieldActive ? '#7be8ff' : '#fff099');
+          (m.isBoss && m.shieldActive ? '#7be8ff' : biomeHitCol);
         spawnSparkles(state, m.x, m.y, hitSpkColor, 16 + swordPower * 3, 0.1 + swordPower * 0.006);
+        if (biomeHitCol && biomeHitCol !== hitSpkColor) {
+          spawnSparkles(state, m.x, m.y - 0.015, biomeHitCol, 6, 0.08);
+        }
         Audio.swordSwing();
         Audio.hitPop();
         triggerPetBattleAssist(state, m, false);
@@ -445,7 +454,7 @@
         };
       }
 
-      // ================= BOSS PHASE TRANSITIONS (3-Round Solo Boss Duel!) =================
+      // ================= BOSS PHASE TRANSITIONS (Map-Scaled 3/3/4/4/5 Boss Duel!) =================
       const bossMaxP = m.bossMaxPhases || 3;
       if (m.isBoss && m.bossPhase < bossMaxP) {
         const nextPhase = m.bossPhase + 1;
@@ -454,14 +463,15 @@
         m.charged = false;
         m.pausedProblem = null;
         m.pausedProblemKey = null;
+        m.pausedState = null;
         m.hitsDone = 0;
         m.hp = Math.max(1, Math.round(m.maxHp * ((bossMaxP - nextPhase + 1) / bossMaxP)));
         m.hitFlash = 0.25;
-        m.stunTimer = 1.6;
-        m.engageCooldown = 1.8;
+        m.hitSquash = 0.3;
+        m.engageCooldown = 2.8;
         const tSet = m.taunts || BOSS_TAUNTS;
         m.taunt = {
-          text: nextPhase === 2 ? tSet.phase2Start : 'Whoa! One more spell and my crown flies off!',
+          text: nextPhase === 2 ? tSet.phase2Start : nextPhase >= bossMaxP ? 'Whoa! One more spell and my crown flies off!' : `Round ${nextPhase}/${bossMaxP} — watch out!`,
           timer: 4.5,
         };
         state.engagedMonsterId = null;
@@ -474,21 +484,34 @@
         state.beams.push({ x: m.x, y: m.y, color: opts.color || (nextPhase === 2 ? '#6ee8ff' : '#ffd84d'), life: 0.78, maxLife: 0.78 });
         addBurst(state, m.x, m.y, 'shieldBreak', 0.16);
         addBurst(state, m.x, m.y, 'bounce', 0.11);
-        addSlash(state, h.x, h.y, ang, 0.135, true, true);
+        addClassHitVfx(state, getActiveHeroClass().id, h.x, h.y, m.x, m.y, ang, true);
         spawnSparkles(state, m.x, m.y, opts.color || '#6ce2ff', 28, 0.14);
         spawnSparkles(state, m.x, m.y, '#ffe85c', 18, 0.11);
         World.triggerShake(9, 0.34);
 
         Audio.skillBlast('strike');
         Audio.critFanfare();
-        const breakBanner = nextPhase === 2 ? `${currentCount}! 🛡️ SHIELD SHATTERED!` : `${currentCount}! ⚡ ARMOR CRACKED!`;
+        const breakBanner = nextPhase === 2
+          ? `${currentCount}! 🛡️ SHIELD SHATTERED!`
+          : nextPhase >= bossMaxP
+          ? `${currentCount}! ⚡ FINAL ROUND READY!`
+          : `${currentCount}! ⚡ ARMOR CRACKED!`;
         addPopup(state, m.x, m.y - 0.09, breakBanner, '#70f0ff', 1.45);
-        state.pendingToast = nextPhase === 2
-          ? `👑 ROUND 2/${bossMaxP}! Shield shattered — walk up for Spell #2!`
-          : `👑 FINAL ROUND ${bossMaxP}/${bossMaxP}! One last spell for the Mega Crown Finisher!`;
+        state.pendingToast = nextPhase >= bossMaxP
+          ? `👑 FINAL ROUND ${bossMaxP}/${bossMaxP}! Dodge the Boss skill, then cast the Mega Finisher!`
+          : `👑 ROUND ${nextPhase}/${bossMaxP}! Dodge the Boss counter-attack, then cast Spell #${nextPhase}!`;
 
         for (let c = 0; c < 2; c++) spawnLoot(state, m.x, m.y, 'coin', 2);
-        spawnLoot(state, m.x, m.y, 'apple', 30);
+        // Drop the free +30 HP Boss heal apple once mid-fight (after Round 2), not every round
+        if (nextPhase === 3 && !m.midFightAppleDropped) {
+          m.midFightAppleDropped = true;
+          spawnLoot(state, m.x, m.y, 'apple', 30);
+        }
+
+        // Mandatory Boss Counter-Turn: nudge hero clear, swap into _skill pose, launch signature dodgeable attack
+        if (startBossCounterTurn) {
+          startBossCounterTurn(state, m, { fromRoundBreak: true });
+        }
 
         return {
           hit: true,
@@ -899,6 +922,10 @@
         else Audio.skillBlast('strike');
         if (m) {
           m.slowTimer = Math.max(m.slowTimer || 0, 3.5);
+          if (m.isBoss) {
+            awardCoins(state, 2, 'skill');
+            World.triggerShake(7, 0.25);
+          }
           const res = applyChargedHit(state, m, {
             hitSteps: 2,
             label: '❄️ FROST ×2!',
@@ -908,7 +935,7 @@
             knockScale: 0.042,
             finisherStyle: { key: 'strike', title: '❄️ GLACIAL FROST FINISHER!', color: '#78f0ff', beam: '#78f0ff' },
           });
-          return Object.assign({ ok: true, skillId }, res);
+          return Object.assign({ ok: true, skillId, bonusCoins: m.isBoss ? 2 : 0 }, res);
         }
         addPopup(state, h.x, h.y - 0.06, '❄️ FROST DASH!', '#7ef0ff', 1.25);
         return { ok: true, skillId, hit: false };
@@ -995,6 +1022,10 @@
         });
 
         if (m) {
+          if (m.isBoss) {
+            awardCoins(state, 2, 'skill');
+            World.triggerShake(8, 0.28);
+          }
           const res = applyChargedHit(state, m, {
             hitSteps: 2,
             label: '💎 BEAM ×2!',
@@ -1004,7 +1035,7 @@
             skipDefaultSlash: true,
             finisherStyle: { key: 'strike', title: '💎 PRISM SNIPER FINISHER!', color: '#e29eff', beam: '#d48aff' },
           });
-          return Object.assign({ ok: true, skillId }, res);
+          return Object.assign({ ok: true, skillId, bonusCoins: m.isBoss ? 2 : 0 }, res);
         }
         addPopup(state, tx, ty - 0.06, '💎 PRISM BEAM!', '#e29eff', 1.3);
         return { ok: true, skillId, hit: false };
@@ -1042,9 +1073,16 @@
         });
 
         if (m) {
+          // Cap Biome Skills on Bosses at max 2 HIT taps (+ bonus coins + heavy shake) so a single skill never skips a full 3-tap Boss round
+          const meteorSteps = m.isBoss ? 2 : 3;
+          if (m.isBoss) {
+            awardCoins(state, 3, 'skill');
+            World.triggerShake(14, 0.46);
+            addPopup(state, h.x, h.y - 0.08, '☄️ Boss Meteor +3🪙!', '#ffe45c', 1.2);
+          }
           const res = applyChargedHit(state, m, {
-            hitSteps: 3,
-            label: '☄️ METEOR ×3!',
+            hitSteps: meteorSteps,
+            label: m.isBoss ? '☄️ METEOR ×2!' : '☄️ METEOR ×3!',
             color: '#ffae38',
             emote: '🔥',
             stunSec: 1.8,
@@ -1052,7 +1090,7 @@
             skipDefaultSlash: true,
             finisherStyle: { key: 'bash', title: '☄️ DRAGON METEOR FINISHER!', color: '#ffae38', beam: '#ff8c38' },
           });
-          return Object.assign({ ok: true, skillId }, res);
+          return Object.assign({ ok: true, skillId, bonusCoins: m.isBoss ? 3 : 0 }, res);
         }
         addPopup(state, tx, ty - 0.075, '☄️ DRAGON METEOR!', '#ffb038', 1.38);
         return { ok: true, skillId, hit: false };
@@ -1207,6 +1245,7 @@
       m.charged = false;
       m.pausedProblem = null;
       m.pausedProblemKey = null;
+      m.pausedState = null;
       state.hero.defeatedCount += 1;
       ensureSessionStats(state).monstersDefeated += 1;
       ensureStageStats(state).critters += 1;
@@ -1353,7 +1392,16 @@
         }
       }
 
-      if (m.isBoss) state.boss = null;
+      if (m.isBoss) {
+        if (spawnBossKoGhost) spawnBossKoGhost(state, m);
+        if (Array.isArray(state.hazards)) {
+          state.hazards = state.hazards.filter((hz) => hz.bossId !== m.id);
+        }
+        state.boss = null;
+      }
+      if (typeof window !== 'undefined' && window.StarlightStorage && window.StarlightStorage.updateSection) {
+        window.StarlightStorage.updateSection('resume', serializeResume(state));
+      }
     }
 
     function damageCrate(state, c, dmg) {

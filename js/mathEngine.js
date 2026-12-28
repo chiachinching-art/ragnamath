@@ -412,6 +412,10 @@ window.StarlightMath = (function () {
     factStats = {};
     totalAnswered = 0;
     lastServedFactKey = null;
+    addSubProgress = {
+      add: { unlockedMax: 1, starsBySession: {} },
+      sub: { unlockedMax: 1, starsBySession: {} },
+    };
     SPELL_RULES.forEach((r) => {
       mastery[r.id] = { correct: 0, misses: 0, stars: 0 };
     });

@@ -268,8 +268,12 @@ window.StarlightStorage = (function () {
       heroY: clampFloat(raw.heroY, 0.04, 0.96, 0.72),
       heroHp: clampInt(raw.heroHp, 1, 9999, 120),
       chestOpened: !!raw.chestOpened,
-      bossPhase: clampInt(raw.bossPhase, 0, 3, 0),
+      bossPhase: clampInt(raw.bossPhase, 0, 5, 0),
       shieldActive: !!raw.shieldActive,
+      defeatedInStage: clampInt(raw.defeatedInStage, 0, 20, 0),
+      aliveIndices: Array.isArray(raw.aliveIndices)
+        ? Array.from(new Set(raw.aliveIndices.map((v) => clampInt(v, 0, 19, -1)).filter((v) => v >= 0))).sort((a, b) => a - b)
+        : null,
       retries: clampInt(raw.retries, 0, 999, 0),
       stats: sanitizeSessionStats(raw.stats),
       factsMastered: Array.isArray(raw.factsMastered) ? raw.factsMastered.map((f) => String(f)).slice(0, 5) : [],

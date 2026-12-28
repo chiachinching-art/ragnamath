@@ -44,6 +44,7 @@ const ENTITIES_MODULE_FILES = [
   'js/entitiesData.js',
   'js/entitiesCosmetics.js',
   'js/entitiesCombat.js',
+  'js/entitiesBoss.js',
   'js/entities.js',
 ];
 
@@ -3509,10 +3510,12 @@ test('Checkpoint B: No Ground Tap, Option B Hold, Zero Mid-Run Modals, Boss Sign
   assert.strictEqual(Shop.togglePinSticker('sticker_crown').isPinned, true);
   assert.strictEqual(Shop.togglePinSticker('sticker_owl').isPinned, true);
   assert.strictEqual(Shop.togglePinSticker('sticker_dragon').isPinned, true);
-  assert.strictEqual(Shop.togglePinSticker('sticker_rainbow').isPinned, true);
-  assert.deepStrictEqual(Shop.getPinnedStickers(), ['sticker_owl', 'sticker_dragon', 'sticker_rainbow'], 'Pinned stickers capped at 3 (FIFO shift)');
+  const pin4 = Shop.togglePinSticker('sticker_rainbow');
+  assert.strictEqual(pin4.ok, false, '4th sticker pin must be gently rejected instead of silently shifting');
+  assert.strictEqual(pin4.error, '3 stickers max — unpin one first!');
+  assert.deepStrictEqual(Shop.getPinnedStickers(), ['sticker_crown', 'sticker_owl', 'sticker_dragon'], 'Pinned stickers stay intact at max 3 until user unpins one');
   assert.strictEqual(S.getSave().schemaVersion, 7, 'pinnedStickers preserves schema v7');
-  assert.strictEqual(Shop.getActiveSticker().id, 'sticker_owl');
+  assert.strictEqual(Shop.getActiveSticker().id, 'sticker_crown');
 
   // Boss final KO auto-stamps active sticker overhead!
   stBoss.boss.bossPhase = 3;
@@ -3522,7 +3525,7 @@ test('Checkpoint B: No Ground Tap, Option B Hold, Zero Mid-Run Modals, Boss Sign
   stBoss.hero.hitCooldown = 0;
   E.performManualHit(stBoss);
   assert.strictEqual(stBoss.hero.emoteBubble && stBoss.hero.emoteBubble.isSticker, true, 'Boss clear must auto-stamp active sticker overhead');
-  assert.strictEqual(stBoss.hero.emoteBubble.emoji, '🦉');
+  assert.strictEqual(stBoss.hero.emoteBubble.emoji, '👑');
 
   // 6. Duplicate card drops skip modal while brand-new & shiny cards DO open modal
   const stDup = E.createGameState(1, 'windmill_meadow');
@@ -3593,7 +3596,7 @@ test('Modular split sanity: exact 3-place script order, module size budgets, and
   const swJsRe = /'\.\/(js\/[^']+\.js)'/g;
   while ((m = swJsRe.exec(precacheMatch[1])) !== null) swJs.push(m[1]);
   assert.deepStrictEqual(swJs, htmlScripts, 'sw.js CORE_PRECACHE JS list must match index.html script order 1:1');
-  assert.ok(swSrc.includes("CACHE_NAME = 'starlight-meadows-v26'"), 'sw.js must be bumped to starlight-meadows-v26');
+  assert.ok(/CACHE_NAME = 'starlight-meadows-v(2[6-9]|[3-9]\d)'/.test(swSrc), 'sw.js must be bumped to starlight-meadows-v26+');
 
   // 3. Verify split submodules load strictly before their facades
   ENTITIES_MODULE_FILES.forEach((f, idx) => {
@@ -3645,6 +3648,360 @@ test('Modular split sanity: exact 3-place script order, module size budgets, and
     assert.ok(key in sb.StarlightUI, `StarlightUI missing required export: ${key}`);
   });
   assert.strictEqual(sb.StarlightUI.TUTORIAL_STEPS.length, 7, 'StarlightUI.TUTORIAL_STEPS must keep all 7 steps');
+});
+
+test('Milestone 1 — Mid-stage defeat resume & scaled Boss phase (0..5) reload persistence', () => {
+  const sb = createSandbox();
+  sb.StarlightAudio = {
+    unlock() {}, swordSwing() {}, hitPop() {}, boing() {}, coin() {}, apple() {}, starCard() {},
+    skillOpen() {}, skillBlast() {}, critFanfare() {}, bossWarning() {}, levelUp() {}, hintChime() {}, wrongBonk() {},
+  };
+  sb.StarlightAssets = { get: () => null, loadKeys: () => Promise.resolve([]) };
+  loadScript(sb, 'js/storage.js');
+  loadScript(sb, 'js/biomes.js');
+  loadScript(sb, 'js/collection.js');
+  loadScript(sb, 'js/shop.js');
+  loadScript(sb, 'js/mathEngine.js');
+  loadScript(sb, 'js/world.js');
+  loadScript(sb, 'js/missions.js');
+  loadScript(sb, 'js/entities.js');
+
+  const S = sb.StarlightStorage;
+  const E = sb.StarlightEntities;
+  const M = sb.StarlightMath;
+
+  // 1. Mid-stage defeated monster persists across reload (1/2 cleared resumes as 1/2, not 0/2)
+  const st = E.createGameState(1, 'windmill_meadow', 'multiply');
+  assert.strictEqual(st.monsters.length, 2, 'Stage 1 starts with 2 Acorn Rascals');
+  const firstMob = st.monsters[0];
+  E.chargeMonsterEncounter(st, firstMob, M.generateSessionProblem(1, 2), { speedCrit: false });
+  firstMob.hitsDone = firstMob.hitsTotal - 1;
+  st.hero.hitCooldown = 0;
+  E.performManualHit(st);
+  assert.strictEqual(st.monsters.filter((m) => m.alive).length, 1, '1 of 2 critters alive after defeat');
+
+  const serialized = E.serializeResume(st);
+  assert.strictEqual(serialized.defeatedInStage, 1, 'serializeResume must record defeatedInStage=1');
+  assert.deepStrictEqual(Array.from(serialized.aliveIndices), [1], 'serializeResume must preserve remaining alive index');
+  S.updateSection('resume', serialized);
+  const reloadedResume = S.getSave().resume;
+  assert.strictEqual(reloadedResume.defeatedInStage, 1, 'sanitizeResume must preserve defeatedInStage=1');
+  assert.deepStrictEqual(Array.from(reloadedResume.aliveIndices), [1], 'sanitizeResume must preserve aliveIndices=[1]');
+
+  const restored = E.createGameState(1, 'windmill_meadow', 'multiply', reloadedResume);
+  assert.strictEqual(restored.monsters.length, 2, 'Restored stage keeps total squad count 2 for 1/2 display');
+  assert.strictEqual(restored.monsters.filter((m) => m.alive).length, 1, 'Reloaded stage resumes with 1/2 cleared (1 alive)');
+  assert.strictEqual(restored.monsters[0].alive, false, 'Already-defeated monster stays defeated on reload');
+  assert.strictEqual(restored.monsters[1].alive, true, 'Surviving monster stays alive on reload');
+
+  // 2. Scaled Boss phase (up to 5 on Dragon Castle) persists across sanitizeResume & reload
+  const dcState = E.createGameState(5, 'dragon_castle', 'multiply');
+  dcState.mission.stageIndex = 4;
+  dcState.mission.phase = 'battle';
+  const z5 = sb.StarlightMissions.getActiveZone(dcState.mission);
+  E.spawnStageSquad(dcState, z5, sb.StarlightMissions.getWaveTemplate(4, 'dragon_castle'));
+  assert.strictEqual(dcState.boss.bossMaxPhases, 5, 'Dragon Castle boss must scale to 5 rounds');
+  dcState.boss.bossPhase = 4;
+  dcState.boss.shieldActive = false;
+  S.updateSection('resume', E.serializeResume(dcState));
+  assert.strictEqual(S.getSave().resume.bossPhase, 4, 'sanitizeResume must preserve bossPhase=4');
+  const dcRestored4 = E.createGameState(5, 'dragon_castle', 'multiply', S.getSave().resume);
+  assert.strictEqual(dcRestored4.boss.bossPhase, 4, 'Reloaded Dragon Castle boss resumes on Round 4');
+
+  dcRestored4.boss.bossPhase = 5;
+  S.updateSection('resume', E.serializeResume(dcRestored4));
+  assert.strictEqual(S.getSave().resume.bossPhase, 5, 'sanitizeResume must allow bossPhase=5');
+  const dcRestored5 = E.createGameState(5, 'dragon_castle', 'multiply', S.getSave().resume);
+  assert.strictEqual(dcRestored5.boss.bossPhase, 5, 'Reloaded Dragon Castle boss resumes on Final Round 5');
+});
+
+test('Milestone 1 — Pause state preservation, Parent-gated admin controls, Collection/Shop/Math/Copy fixes & Start Page Hero Picker', () => {
+  const sb = createSandbox();
+  sb.StarlightAudio = {
+    unlock() {}, hintChime() {}, wrongBonk() {}, critFanfare() {}, coin() {}, skillOpen() {},
+    swordSwing() {}, hitPop() {}, boing() {}, apple() {}, starCard() {}, skillBlast() {}, bossWarning() {}, levelUp() {},
+  };
+  sb.StarlightAssets = { get: () => null, loadKeys: () => Promise.resolve([]) };
+  loadScript(sb, 'js/storage.js');
+  loadScript(sb, 'js/biomes.js');
+  loadScript(sb, 'js/collection.js');
+  loadScript(sb, 'js/shop.js');
+  loadScript(sb, 'js/mathEngine.js');
+  loadScript(sb, 'js/parentReport.js');
+  loadScript(sb, 'js/world.js');
+  loadScript(sb, 'js/missions.js');
+  loadScript(sb, 'js/entities.js');
+
+  const S = sb.StarlightStorage;
+  const Col = sb.StarlightCollection;
+  const Shop = sb.StarlightShop;
+  const M = sb.StarlightMath;
+  const E = sb.StarlightEntities;
+
+  // 1. Collection CARD_PERK_MAP keys match biomes.js & markBiomeShiny requires cardOwned
+  const colSrc = fs.readFileSync(path.join(root, 'js', 'collection.js'), 'utf8');
+  ['crystal_golem', 'knight_slime', 'baby_wyvern', 'stone_guardian'].forEach((id) => {
+    assert.ok(colSrc.includes(`${id}:`), `CARD_PERK_MAP must include ${id}`);
+  });
+  ['prism_golem', 'ember_imp', 'lava_slime', 'castle_gargoyle'].forEach((bad) => {
+    assert.ok(!colSrc.includes(`${bad}:`), `Stale CARD_PERK_MAP key ${bad} must be removed`);
+  });
+  assert.strictEqual(Col.getCardPerk('crystal_golem').type, 'finisherCoin');
+  assert.strictEqual(Col.getCardPerk('stone_guardian').type, 'maxHp');
+
+  // Defeat a monster with roll=0.99 (no card drop -> defeated=1, cardOwned=false)
+  const missRes = Col.recordDefeat('acorn', '1 × 2 = 2', { isBoss: false, roll: 0.99 });
+  assert.strictEqual(missRes.cardDropped, false);
+  assert.strictEqual(Col.getMonsterProgress('acorn').cardOwned, false);
+  const shinyNone = Col.markBiomeShiny('windmill_meadow');
+  assert.deepStrictEqual(Array.from(shinyNone), [], 'markBiomeShiny must NOT mark unowned defeated critters as shiny');
+  assert.strictEqual(Col.getMonsterProgress('acorn').shiny, false);
+  assert.strictEqual(S.getSave().collection.monsters.acorn.shiny, false);
+
+  // Now own turnip card and verify markBiomeShiny upgrades ONLY owned cards
+  Col.recordDefeat('turnip', '1 × 3 = 3', { isBoss: false, roll: 0.01 });
+  const shinyOwned = Col.markBiomeShiny('windmill_meadow');
+  assert.deepStrictEqual(Array.from(shinyOwned), ['turnip'], 'markBiomeShiny must mark owned cards shiny');
+  assert.strictEqual(Col.getMonsterProgress('turnip').shiny, true);
+  assert.strictEqual(Col.getMonsterProgress('acorn').shiny, false);
+
+  // 2. Shop copy, 50/50 alignment & sticker pin cap
+  const wand = Shop.getItem('consumable', 'consumable_5050');
+  assert.ok(wand && wand.desc.includes('2 wrong choices'), 'consumable_5050 copy must match 2 wrong choices hidden');
+  const shopSrc = fs.readFileSync(path.join(root, 'js', 'shop.js'), 'utf8');
+  assert.ok(!shopSrc.includes('bigger knockback'), 'Shop must not contain stale "bigger knockback" copy');
+  assert.ok(!shopSrc.includes('Star Knight tunic') && !shopSrc.includes('Star Knight winged') && !shopSrc.includes('Star Knight Tunic'), 'Default gear must use class-neutral wording');
+
+  // 3. MathEngine.resetMastery clears addSubProgress
+  M.completeAddSubSession('add', 1, 0);
+  M.completeAddSubSession('sub', 2, 1);
+  assert.ok(M.getAddSubProgress('add').unlockedMax >= 2);
+  M.resetMastery();
+  assert.strictEqual(M.getAddSubProgress('add').unlockedMax, 1, 'resetMastery must reset add progress');
+  assert.strictEqual(Object.keys(M.getAddSubProgress('add').starsBySession).length, 0, 'resetMastery must clear add stars');
+  assert.strictEqual(M.getAddSubProgress('sub').unlockedMax, 1, 'resetMastery must reset sub progress');
+
+  // 4. awardXp uses saved hero name (fallback to class name) instead of hardcoded Star Knight
+  S.updateHero({ name: 'Luna' });
+  const stXp = E.createGameState(1, 'windmill_meadow', 'multiply');
+  stXp.hero.xp = 0;
+  stXp.hero.xpNext = 50;
+  E.chargeMonsterEncounter(stXp, stXp.monsters[0], M.generateSessionProblem(1, 2), {});
+  stXp.monsters[0].xp = 60;
+  stXp.monsters[0].hitsDone = stXp.monsters[0].hitsTotal - 1;
+  stXp.hero.hitCooldown = 0;
+  E.performManualHit(stXp);
+  assert.ok(stXp.pendingToast && stXp.pendingToast.includes('Luna reached Level'), `Level-up toast must use saved hero name, got: ${stXp.pendingToast}`);
+
+  // 5. Structural checks for Pause state, Parent-Gated admin controls, Start Page Hero Picker, and Copy cleanup
+  const mainSrc = fs.readFileSync(path.join(root, 'js', 'main.js'), 'utf8');
+  const htmlSrc = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+  const uiSrc = readUiSource();
+  const entitiesSrc = readEntitiesSource();
+  const swSrc = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
+
+  assert.ok(mainSrc.includes('monster.pausedState') && mainSrc.includes('gameState.chestPausedState'), 'main.js must persist monster & chest pausedState across pause');
+  assert.ok(uiSrc.includes('opts.pausedState') && uiSrc.includes('if (cancelled && cb) cb(pauseState)'), 'uiModals.js must save & restore hint/wrong/elapsed pausedState');
+  assert.ok(uiSrc.includes("requireParentGate('open Developer & Test Lab'"), 'openDevModal / F9 must require Parent gate');
+  assert.ok(uiSrc.includes("requireParentGate('enable Developer & Test Mode'"), 'Settings Dev Mode toggle must require Parent gate');
+  assert.ok(uiSrc.includes("requireParentGate('unlock all maps & sessions'"), 'Unlock All toggles must require Parent gate');
+  assert.ok(uiSrc.includes("requireParentGate('reset all progress, stars & coins'"), 'Save Reset must require Parent gate');
+  assert.ok(uiSrc.includes('const isShiny = !!(prog.cardOwned && prog.shiny)'), 'Album UI must guard SHINY badge with prog.cardOwned');
+  assert.ok(htmlSrc.includes('<p class="start-eyebrow">A math RPG adventure</p>'), 'Start page eyebrow must say "A math RPG adventure"');
+  assert.ok(!htmlSrc.includes('<div class="start-art" aria-hidden="true">'), 'aria-hidden must be moved off .start-art');
+  assert.ok(htmlSrc.includes('<div class="start-art-scene" aria-hidden="true">'), 'Decorative art scene keeps aria-hidden="true"');
+  assert.ok(htmlSrc.includes('id="startHeroPicker"') && htmlSrc.indexOf('id="startHeroPicker"') < htmlSrc.indexOf('class="start-menu'), '#startHeroPicker must live inside .start-art before .start-menu');
+  const precacheBlock = swSrc.match(/const\s+CORE_PRECACHE\s*=\s*\[([\s\S]*?)\];/)[1];
+  ['hero_silk_ranger', 'hero_astral_mystic', 'hero_sunstone_artificer', 'hero_jade_brawler'].forEach((hk) => {
+    assert.ok(!precacheBlock.includes(hk), `${hk} must remain lazy-loaded, not in sw.js CORE_PRECACHE`);
+  });
+  assert.ok(entitiesSrc.includes('addClassHitVfx(state, getActiveHeroClass().id, h.x, h.y, m.x, m.y, ang, true)'), 'Boss phase break must use addClassHitVfx');
+  assert.ok(/drawClampedPillLabel\([\s\S]{0,60}m\.taunt\.text/.test(entitiesSrc), 'Boss taunt bubble must route through drawClampedPillLabel');
+});
+
+test('Milestone 1 — Epic Boss Overhaul: 10 Boss WebPs, scaled 3/3/4/4/5 rounds, counter-turn hazards, Maps 3-5 minions & Boss skill cap', () => {
+  const sb = createSandbox();
+  sb.StarlightAudio = {
+    unlock() {}, swordSwing() {}, hitPop() {}, boing() {}, coin() {}, apple() {}, starCard() {},
+    skillOpen() {}, skillBlast() {}, critFanfare() {}, bossWarning() {}, levelUp() {}, hintChime() {}, wrongBonk() {},
+    frostDash() {}, prismBeam() {}, meteorCrash() {}, whirlwind() {}, petAttack() {},
+  };
+  loadScript(sb, 'js/storage.js');
+  loadScript(sb, 'js/biomes.js');
+  loadScript(sb, 'js/assets.js');
+  loadScript(sb, 'js/collection.js');
+  loadScript(sb, 'js/shop.js');
+  loadScript(sb, 'js/mathEngine.js');
+  loadScript(sb, 'js/world.js');
+  loadScript(sb, 'js/missions.js');
+  loadScript(sb, 'js/entities.js');
+
+  const A = sb.StarlightAssets;
+  const E = sb.StarlightEntities;
+  const M = sb.StarlightMath;
+  const swSrc = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
+  const precacheBlock = swSrc.match(/const\s+CORE_PRECACHE\s*=\s*\[([\s\S]*?)\];/)[1];
+
+  // 1. All 10 Boss _atk and _skill WebP sprites exist < 80 KB, registered in EXTRA_MANIFEST, zero raw PNGs, NEVER in CORE_PRECACHE
+  const bossSpriteKeys = [
+    'boss_elder_tortoise_atk', 'boss_elder_tortoise_skill',
+    'boss_polar_bear_atk', 'boss_polar_bear_skill',
+    'boss_mushroom_king_atk', 'boss_mushroom_king_skill',
+    'boss_crystal_wyrm_atk', 'boss_crystal_wyrm_skill',
+    'boss_dragon_lord_atk', 'boss_dragon_lord_skill',
+  ];
+  bossSpriteKeys.forEach((key) => {
+    const webpPath = path.join(root, 'assets', `${key}.webp`);
+    const pngPath = path.join(root, 'assets', `${key}.png`);
+    assert.ok(fs.existsSync(webpPath), `Missing converted ${key}.webp`);
+    assert.ok(!fs.existsSync(pngPath), `Raw ${key}.png must be deleted`);
+    const sz = fs.statSync(webpPath).size;
+    assert.ok(sz > 2000 && sz < 80 * 1024, `${key}.webp (${(sz / 1024).toFixed(1)} KB) must be < 80 KB`);
+    assert.ok(A.EXTRA_MANIFEST[key], `${key} must be registered in StarlightAssets.EXTRA_MANIFEST`);
+    assert.ok(!precacheBlock.includes(key), `${key} must stay lazy-loaded (NEVER in sw.js CORE_PRECACHE)`);
+  });
+
+  // 2. Explicit elder_tortoise mapping & map-scaled rounds (3/3/4/4/5)
+  const expectedRounds = [
+    ['windmill_meadow', 'elder_tortoise', 3, 'boss_elder_tortoise_atk', 'boss_elder_tortoise_skill'],
+    ['arctic_pairs', 'polar_bear', 3, 'boss_polar_bear_atk', 'boss_polar_bear_skill'],
+    ['mushroom_forest', 'boss_mushroom_king', 4, 'boss_mushroom_king_atk', 'boss_mushroom_king_skill'],
+    ['crystal_cave', 'boss_crystal_wyrm', 4, 'boss_crystal_wyrm_atk', 'boss_crystal_wyrm_skill'],
+    ['dragon_castle', 'boss_dragon_lord', 5, 'boss_dragon_lord_atk', 'boss_dragon_lord_skill'],
+  ];
+  expectedRounds.forEach(([biomeId, bossId, rounds, atkKey, skillKey]) => {
+    assert.strictEqual(E.getBossMaxPhases(biomeId, bossId), rounds, `${biomeId} boss must have ${rounds} rounds`);
+    const st = E.createGameState(1, biomeId, 'multiply');
+    st.mission.stageIndex = 4;
+    st.mission.phase = 'battle';
+    const z = sb.StarlightMissions.getActiveZone(st.mission);
+    E.spawnStageSquad(st, z, sb.StarlightMissions.getWaveTemplate(4, biomeId));
+    assert.strictEqual(st.boss.bossMaxPhases, rounds, `${biomeId} spawned bossMaxPhases must be ${rounds}`);
+    const poses = E.getBossPoseSprites(st.boss);
+    assert.strictEqual(poses.atk, atkKey, `${bossId} atk sprite mapping`);
+    assert.strictEqual(poses.skill, skillKey, `${bossId} skill sprite mapping`);
+  });
+
+  // 3. Mandatory Counter-Turn on non-final round break, _skill pose, dodge vs damage, math/Thinking Shield safety & mid-fight apple once after Round 2
+  const st1 = E.createGameState(1, 'windmill_meadow', 'multiply');
+  st1.mission.stageIndex = 4;
+  st1.mission.phase = 'battle';
+  st1.hero.safeSpawnTimer = 0;
+  E.spawnStageSquad(st1, sb.StarlightMissions.getActiveZone(st1.mission), sb.StarlightMissions.getWaveTemplate(4, 'windmill_meadow'));
+  const boss1 = st1.boss;
+  st1.hero.x = boss1.x - 0.04;
+  st1.hero.y = boss1.y;
+  E.chargeMonsterEncounter(st1, boss1, M.generateSessionProblem(1, 3), {});
+  boss1.hitsDone = boss1.hitsTotal - 1;
+  st1.hero.hitCooldown = 0;
+  const r1Res = E.performManualHit(st1);
+  assert.strictEqual(r1Res.phaseTransition, true, 'Round 1 finish transitions to Round 2');
+  assert.strictEqual(boss1.bossPhase, 2);
+  assert.ok(boss1.counterTurnTimer >= 2.5, 'Round break must trigger mandatory counter-turn (~2.8s)');
+  assert.strictEqual(boss1.poseState, 'skill', 'Boss must swap into _skill pose during counter-turn');
+  assert.ok(st1.hazards.length >= 1, 'Boss counter-turn must launch signature telegraphed hazard zone(s)');
+  assert.strictEqual(st1.loots.filter((l) => l.kind === 'apple').length, 0, 'Boss must NOT drop heal apple after Round 1');
+
+  // Test DODGED when hero steps clear of hazard before 1.6s detonation (clear 0.07s hitStop first)
+  const hpBeforeDodge = st1.hero.hp;
+  st1.hero.x = Math.min(0.9, boss1.x + 0.28);
+  st1.hero.y = boss1.y;
+  E.update(st1, 0.1, { moveX: 0, moveY: 0 }, {});
+  E.update(st1, 0.9, { moveX: 0, moveY: 0 }, {});
+  E.update(st1, 0.9, { moveX: 0, moveY: 0 }, {});
+  assert.strictEqual(st1.hero.hp, hpBeforeDodge, 'Stepping clear of hazard must take 0 damage');
+  assert.ok(st1.popups.some((p) => p.text.includes('DODGED')), 'Stepping clear must award 💨 DODGED! popup');
+
+  // Test hazard HIT deals 15–22% Max HP when hero stands inside
+  const hpBeforeHit = st1.hero.hp;
+  E.startBossCounterTurn(st1, boss1, { fromRoundBreak: false });
+  st1.hero.x = st1.hazards[0].x;
+  st1.hero.y = st1.hazards[0].y;
+  E.update(st1, 0.9, { moveX: 0, moveY: 0 }, {});
+  E.update(st1, 0.9, { moveX: 0, moveY: 0 }, {});
+  const dmgTaken = hpBeforeHit - st1.hero.hp;
+  const minExp = Math.floor(st1.hero.maxHp * 0.15);
+  const maxExp = Math.ceil(st1.hero.maxHp * 0.22);
+  assert.ok(dmgTaken >= minExp && dmgTaken <= maxExp, `Hazard hit (${dmgTaken}) must be 15–22% of maxHp (${minExp}..${maxExp})`);
+
+  // Test Thinking Shield / active math safety prevents hazard damage
+  const hpBeforeSafe = st1.hero.hp;
+  E.startBossCounterTurn(st1, boss1, { fromRoundBreak: false });
+  st1.hero.x = st1.hazards[0].x;
+  st1.hero.y = st1.hazards[0].y;
+  st1.hero.isThinking = true;
+  E.update(st1, 0.9, { moveX: 0, moveY: 0 }, {});
+  E.update(st1, 0.9, { moveX: 0, moveY: 0 }, {});
+  assert.strictEqual(st1.hero.hp, hpBeforeSafe, 'Thinking Shield must protect hero from Boss hazard damage');
+  st1.hero.isThinking = false;
+
+  // Test mid-fight heal apple drops ONCE after Round 2 (transitioning 2 -> 3)
+  boss1.counterTurnTimer = 0;
+  E.chargeMonsterEncounter(st1, boss1, M.generateSessionProblem(1, 3), {});
+  boss1.hitsDone = boss1.hitsTotal - 1;
+  st1.hero.hitCooldown = 0;
+  E.performManualHit(st1);
+  assert.strictEqual(boss1.bossPhase, 3);
+  assert.strictEqual(boss1.midFightAppleDropped, true, 'Mid-fight Boss apple drops after Round 2');
+  assert.strictEqual(st1.loots.filter((l) => l.kind === 'apple').length, 1, 'Exactly 1 heal apple spawned after Round 2');
+
+  // 4. Biome Skill Boss Cap: Dragon Meteor caps at max 2 HIT taps on a 3-tap Boss round
+  boss1.counterTurnTimer = 0;
+  E.setDevUnlockAllSkills(true);
+  E.chargeMonsterEncounter(st1, boss1, M.generateSessionProblem(1, 3), {});
+  assert.strictEqual(boss1.hitsTotal, 3, 'Boss round has 3 HIT taps');
+  st1.hero.cooldowns.dragon_meteor = 0;
+  const metRes = E.performActionSkill(st1, 'dragon_meteor');
+  assert.strictEqual(metRes.ok, true);
+  assert.strictEqual(boss1.hitsDone, 2, 'Dragon Meteor must cap at 2 HIT taps on Boss (never skipping full 3-tap round)');
+  assert.strictEqual(boss1.alive, true, 'Boss still needs final tap after Meteor on a 3-tap round');
+  assert.ok(metRes.bonusCoins >= 3, 'Dragon Meteor on Boss must grant bonus coins');
+
+  // Final Boss KO spawns 0.5s Crown-Pop KO ghost while counting victory immediately!
+  st1.hero.hitCooldown = 0;
+  const koRes = E.performManualHit(st1);
+  assert.strictEqual(koRes.bossDefeated, true, 'Final tap defeats Boss immediately');
+  assert.strictEqual(boss1.alive, false);
+  assert.strictEqual(st1.koGhosts.length, 1, 'Boss KO must spawn Crown-Pop KO ghost in state.koGhosts');
+  assert.strictEqual(st1.koGhosts[0].maxLife, 0.5, 'Crown-Pop KO ghost lasts 0.5s');
+
+  // 5. Maps 3–5 Minion Summon right after Round 1 counter-turn finishes + Minion Guard drop
+  const minionChecks = [
+    ['mushroom_forest', 'firefly'],
+    ['crystal_cave', 'cave_bat'],
+    ['dragon_castle', 'baby_wyvern'],
+  ];
+  minionChecks.forEach(([biomeId, expectedHelper]) => {
+    const stM = E.createGameState(3, biomeId, 'multiply');
+    stM.mission.stageIndex = 4;
+    stM.mission.phase = 'battle';
+    stM.hero.safeSpawnTimer = 0;
+    E.spawnStageSquad(stM, sb.StarlightMissions.getActiveZone(stM.mission), sb.StarlightMissions.getWaveTemplate(4, biomeId));
+    const b = stM.boss;
+    E.chargeMonsterEncounter(stM, b, M.generateSessionProblem(3, 2), {});
+    b.hitsDone = b.hitsTotal - 1;
+    stM.hero.hitCooldown = 0;
+    E.performManualHit(stM);
+    assert.strictEqual(b.bossPhase, 2);
+    assert.strictEqual(b.minionsSummoned, false, 'Minions wait until Round 1 counter-turn finishes');
+
+    // Clear hitStop and step past the 2.8s counter-turn
+    stM.hero.x = 0.08;
+    stM.hero.y = 0.08;
+    E.update(stM, 0.1, { moveX: 0, moveY: 0 }, {});
+    for (let step = 0; step < 6; step++) E.update(stM, 0.55, { moveX: 0, moveY: 0 }, {});
+    assert.strictEqual(b.minionsSummoned, true, `${biomeId} Boss must summon minions at start of Round 2`);
+    assert.strictEqual(b.minionShieldActive, true, `${biomeId} Boss must enable Minion Guard shield`);
+    const helpers = stM.monsters.filter((m) => m.alive && m.isSummonedMinion);
+    assert.strictEqual(helpers.length, 2, `${biomeId} Boss must summon 2 helpers`);
+    assert.ok(helpers.every((m) => m.type === expectedHelper), `${biomeId} helpers must be ${expectedHelper}`);
+    assert.strictEqual(b.poseState, 'atk', 'Boss must roar in _atk pose when summoning helpers');
+
+    // Defeat the 2 helpers -> Minion Guard drops!
+    helpers.forEach((hlp) => { hlp.alive = false; hlp.hp = 0; });
+    E.update(stM, 0.05, { moveX: 0, moveY: 0 }, {});
+    assert.strictEqual(b.minionShieldActive, false, `${biomeId} Minion Guard must drop once helpers are cleared`);
+  });
 });
 
 console.log(`SUMMARY: ${passed} passed, ${failed} failed`);

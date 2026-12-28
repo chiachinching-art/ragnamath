@@ -58,7 +58,34 @@ window.StarlightEntities = (function () {
     serializeResume,
     getChargedMonster,
     findNearestUnchargedMonster,
+    startBossCounterTurn: (...a) => bossMod.startBossCounterTurn(...a),
+    spawnBossKoGhost: (...a) => bossMod.spawnBossKoGhost(...a),
+    getBiomeHitColor: (bid) => (bossMod.BIOME_HIT_PARTICLE_COLORS && bossMod.BIOME_HIT_PARTICLE_COLORS[bid]) || '#fff099',
   });
+
+  const bossMod = parts.createBoss({
+    data,
+    addPopup: (...a) => combat.addPopup(...a),
+    addBurst: (...a) => combat.addBurst(...a),
+    spawnSparkles: (...a) => combat.spawnSparkles(...a),
+    getChargedMonster,
+    isEncounterHeld,
+  });
+
+  const {
+    getBossMaxPhases,
+    getBossPoseSprites,
+    preloadBossPoses,
+    setBossPose,
+    getMonsterDrawSpriteKey,
+    launchBossSignatureAttack,
+    startBossCounterTurn,
+    summonBossMinions,
+    spawnBossKoGhost,
+    updateBossSystems,
+    drawBossHazards,
+    drawBossKoGhosts,
+  } = bossMod;
 
   const {
     triggerHeroAttackPose,
@@ -307,9 +334,12 @@ window.StarlightEntities = (function () {
       encounterHold: null,
       chestPausedHold: false,
       chestPausedProblem: null,
+      chestPausedState: null,
       goShieldPopupTimer: 0,
       goShieldUntil: 0,
       petProjectiles: [],
+      hazards: [],
+      koGhosts: [],
       owlNpc: {
         x: World.LANDMARKS.owlSage.x,
         y: World.LANDMARKS.owlSage.y,
@@ -380,12 +410,37 @@ window.StarlightEntities = (function () {
     if (firstZone && mission.phase === 'battle') {
       spawnStageSquad(state, firstZone, Missions.getWaveTemplate(mission.stageIndex, state.biomeId));
       if (canResume && state.boss && state.boss.alive && resume.bossPhase >= 1) {
-        const maxP = state.boss.bossMaxPhases || 3;
+        const maxP = state.boss.bossMaxPhases || getBossMaxPhases(state.biomeId, state.boss.monsterId);
         const restoredPhase = Math.max(1, Math.min(maxP, Math.round(resume.bossPhase)));
         state.boss.bossPhase = restoredPhase;
         state.boss.shieldActive = restoredPhase === 1 ? !!resume.shieldActive : false;
+        if (restoredPhase > 2) {
+          state.boss.minionsSummoned = true;
+          state.boss.midFightAppleDropped = true;
+        }
         const hpFrac = Math.max(0.18, (maxP - restoredPhase + 1) / maxP);
         state.boss.hp = Math.max(1, Math.round(state.boss.maxHp * hpFrac));
+      } else if (canResume && !state.boss && state.monsters.length > 1) {
+        if (Array.isArray(resume.aliveIndices) && resume.aliveIndices.length > 0 && resume.aliveIndices.length < state.monsters.length) {
+          const aliveSet = new Set(resume.aliveIndices);
+          state.monsters.forEach((mob, idx) => {
+            const sIdx = Number.isInteger(mob.spawnIndex) ? mob.spawnIndex : idx;
+            if (!aliveSet.has(sIdx)) {
+              mob.alive = false;
+              mob.hp = 0;
+            }
+          });
+          if (!state.monsters.some((mob) => mob.alive)) {
+            state.monsters[0].alive = true;
+            state.monsters[0].hp = state.monsters[0].maxHp;
+          }
+        } else if ((resume.defeatedInStage || 0) > 0) {
+          const toRemove = Math.min(resume.defeatedInStage, state.monsters.length - 1);
+          for (let r = 0; r < toRemove; r++) {
+            state.monsters[r].alive = false;
+            state.monsters[r].hp = 0;
+          }
+        }
       }
     }
 
@@ -401,6 +456,11 @@ window.StarlightEntities = (function () {
   function serializeResume(state) {
     if (!state || !state.mission || state.mission.phase === 'victory') return null;
     const mission = state.mission;
+    const baseMonsters = (state.monsters || []).filter((m) => !m.isSummonedMinion);
+    const aliveIndices = baseMonsters
+      .filter((m) => m.alive)
+      .map((m, idx) => (Number.isInteger(m.spawnIndex) ? m.spawnIndex : idx));
+    const defeatedInStage = baseMonsters.filter((m) => !m.alive).length;
     return {
       biomeId: state.biomeId,
       multiplier: mission.multiplier,
@@ -414,6 +474,8 @@ window.StarlightEntities = (function () {
       chestOpened: !!state.chest.opened,
       bossPhase: state.boss && state.boss.alive ? (state.boss.bossPhase || 1) : 0,
       shieldActive: state.boss && state.boss.alive ? !!state.boss.shieldActive : false,
+      defeatedInStage,
+      aliveIndices: mission.phase === 'battle' && !state.boss ? aliveIndices : null,
       retries: mission.retries || 0,
       stats: createSessionStats(state.sessionStats),
       factsMastered: (mission.factsMastered || []).slice(0, 5),
@@ -557,6 +619,7 @@ window.StarlightEntities = (function () {
         : fallbackConfigs[type] || fallbackConfigs.acorn;
     const bossFlag = !!(isBoss || cfg.isBoss);
     const taunts = cfg.taunts || BOSS_TAUNTS;
+    const scaledMaxPhases = bossFlag ? (cfg.bossMaxPhases || getBossMaxPhases(cfg.biomeId, cfg.id || type)) : 0;
     return {
       id: nextId(),
       monsterId: cfg.id || type,
@@ -564,6 +627,8 @@ window.StarlightEntities = (function () {
       behavior: cfg.behavior || (type === 'tortoise' ? 'charge' : type === 'turnip' ? 'wobble' : 'hop'),
       isBoss: bossFlag,
       sprite: cfg.sprite,
+      atkSprite: cfg.atkSprite || null,
+      skillSprite: cfg.skillSprite || null,
       name: cfg.name,
       taunts,
       homeX: x,
@@ -574,6 +639,7 @@ window.StarlightEntities = (function () {
       vy: 0,
       facing: Math.random() < 0.5 ? 1 : -1,
       turnSquish: 0,
+      hitSquash: 0,
       hp: cfg.hp,
       maxHp: cfg.hp,
       speed: cfg.speed,
@@ -582,6 +648,8 @@ window.StarlightEntities = (function () {
       xp: cfg.xp,
       coins: cfg.coins,
       alive: true,
+      spawnIndex: 0,
+      isSummonedMinion: false,
       animPhase: Math.random() * Math.PI * 2,
       zHeight: 0,
       hitFlash: 0,
@@ -598,7 +666,15 @@ window.StarlightEntities = (function () {
       stunTimer: 0,
       shieldActive: bossFlag,
       bossPhase: bossFlag ? 1 : 0,
-      bossMaxPhases: bossFlag ? 3 : 0,
+      bossMaxPhases: scaledMaxPhases,
+      poseState: 'idle',
+      poseTimer: 0,
+      counterTurnTimer: 0,
+      pantTimer: 0,
+      periodicSkillTimer: bossFlag ? 5.5 : 0,
+      minionShieldActive: false,
+      minionsSummoned: false,
+      midFightAppleDropped: false,
       taunt: bossFlag ? { text: taunts.intro, timer: 5.5 } : null,
       emote: null,
       wanderTarget: { x, y },
@@ -635,6 +711,11 @@ window.StarlightEntities = (function () {
           sy = zone.y;
         }
         const m = createMonster(group.type, sx, sy, !!group.isBoss);
+        m.spawnIndex = idx;
+        if (m.isBoss) {
+          m.bossMaxPhases = getBossMaxPhases(state.biomeId, m.monsterId);
+          preloadBossPoses(m);
+        }
         if (state.hero && dist(state.hero.x, state.hero.y, sx, sy) < 0.16) {
           m.engageCooldown = Math.max(m.engageCooldown, 3);
           m.atkCooldown = Math.max(m.atkCooldown, 3);
@@ -654,7 +735,7 @@ window.StarlightEntities = (function () {
         timer: 2.0,
         maxTimer: 2.0,
       };
-      state.pendingToast = `👑 Boss Duel at Signpost #${zone.number}! Solve 3 math spells to defeat ${state.boss.name}!`;
+      state.pendingToast = `👑 Boss Duel at Signpost #${zone.number}! Solve ${state.boss.bossMaxPhases || 3} math spells to defeat ${state.boss.name}!`;
     } else if (!state.goldenWantedSpawned && MathEngine && MathEngine.getWeakFacts) {
       const mult = state.mission ? state.mission.multiplier : null;
       const localWeak = mult != null ? MathEngine.getWeakFacts(mult) : [];
@@ -686,6 +767,7 @@ window.StarlightEntities = (function () {
     for (let i = 0; i < state.monsters.length; i++) {
       const m = state.monsters[i];
       if (!m.alive || m.charged) continue;
+      if (m.isBoss && ((m.counterTurnTimer || 0) > 0 || m.minionShieldActive)) continue;
       const d = dist(h.x, h.y, m.x, m.y);
       const cap = m.isBoss ? Math.max(bestD, 0.16) : bestD;
       if (d < cap) {
@@ -702,6 +784,7 @@ window.StarlightEntities = (function () {
     for (let i = 0; i < state.monsters.length; i++) {
       const m = state.monsters[i];
       if (!m.alive || m.charged || !m.pausedProblem) continue;
+      if (m.isBoss && ((m.counterTurnTimer || 0) > 0 || m.minionShieldActive)) continue;
       const d = dist(h.x, h.y, m.x, m.y);
       const cap = m.isBoss ? Math.max(pausedD, 0.24) : pausedD;
       if (d < cap) {
@@ -884,7 +967,10 @@ window.StarlightEntities = (function () {
       addPopup(state, h.x, h.y - 0.06, `LEVEL UP! Lv ${h.level}!`, '#ffe84d', 1.45);
       addBurst(state, h.x, h.y, 'heal', 0.1);
       spawnSparkles(state, h.x, h.y, '#ffe857', 24, 0.11);
-      state.pendingToast = `🎉 Star Knight reached Level ${h.level}! Full HP restored!`;
+      const store = typeof window !== 'undefined' && window.StarlightStorage ? window.StarlightStorage : null;
+      const savedName = store && store.getSave && store.getSave().hero && store.getSave().hero.name;
+      const heroName = (typeof savedName === 'string' && savedName.trim()) ? savedName.trim() : getActiveHeroClass().name;
+      state.pendingToast = `🎉 ${heroName} reached Level ${h.level}! Full HP restored!`;
     }
     syncHeroToStorage(state);
   }
@@ -1309,6 +1395,7 @@ window.StarlightEntities = (function () {
         for (let i = 0; i < state.monsters.length; i++) {
           const m = state.monsters[i];
           if (!m.alive || m.charged || m.engageCooldown > 0) continue;
+          if (m.isBoss && ((m.counterTurnTimer || 0) > 0 || m.minionShieldActive)) continue;
           const meetRadius = m.isBoss ? 0.115 : 0.092;
           if (dist(h.x, h.y, m.x, m.y) <= meetRadius) {
             m.engageCooldown = 2.2;
@@ -1358,6 +1445,7 @@ window.StarlightEntities = (function () {
     state.owlNpc.bobPhase += simDt * 2.2;
     updatePet(state, simDt);
     updateMonsters(state, simDt);
+    updateBossSystems(state, simDt, { createMonster, hitHero, getChargedMonster });
 
     state.crates.forEach((c) => {
       if (c.hitFlash > 0) c.hitFlash = Math.max(0, c.hitFlash - simDt);
@@ -1489,6 +1577,7 @@ window.StarlightEntities = (function () {
       if (!m.alive) continue;
 
       if (m.hitFlash > 0) m.hitFlash = Math.max(0, m.hitFlash - simDt);
+      if (m.hitSquash > 0) m.hitSquash = Math.max(0, m.hitSquash - simDt * 2.6);
       if (m.turnSquish > 0) m.turnSquish = Math.max(0, m.turnSquish - simDt * 5);
       if (m.atkCooldown > 0) m.atkCooldown = Math.max(0, m.atkCooldown - simDt);
       if (m.engageCooldown > 0) m.engageCooldown = Math.max(0, m.engageCooldown - simDt);
@@ -1526,6 +1615,14 @@ window.StarlightEntities = (function () {
         continue;
       }
 
+      // Boss stays poised during its invulnerable _skill counter-turn
+      if (m.isBoss && (m.counterTurnTimer || 0) > 0) {
+        m.facing = h.x >= m.x ? 1 : -1;
+        m.animPhase += simDt * 5.0;
+        m.zHeight *= Math.pow(0.05, simDt);
+        continue;
+      }
+
       if (m.stunTimer > 0) {
         m.stunTimer = Math.max(0, m.stunTimer - simDt);
         m.animPhase += simDt * 7;
@@ -1550,6 +1647,7 @@ window.StarlightEntities = (function () {
           if (m.chargeTimer <= 0) {
             m.chargeState = 'charge';
             m.chargeTimer = 0.85;
+            if (m.isBoss) setBossPose(m, 'atk', 0.85);
             spawnDustPuff(state, m.x, m.y, 3, 0.015);
             Audio.swordSwing();
           }
@@ -1672,14 +1770,16 @@ window.StarlightEntities = (function () {
     }
   }
 
-  function hitHero(state, dmg, sourceMonster) {
+  function hitHero(state, dmg, sourceMonster, opts) {
     const h = state.hero;
+    const o = opts || {};
     if (h.bounceArc || h.safeSpawnTimer > 0) return;
+    if (h.isThinking || (h.thinkingShieldTimer || 0) > 0) return;
     // Pause / menu / idle / pending-card safety: kids never lose HP while paused,
     // reading menus/cards, or standing idle.
     if (
-      isEncounterHeld(state) ||
-      (h.idleSafeTimer || 0) >= 1.8 ||
+      (!o.bypassEncounterHold && isEncounterHeld(state)) ||
+      (!o.bypassEncounterHold && (h.idleSafeTimer || 0) >= 1.8) ||
       (state.pendingCardDrops && state.pendingCardDrops.length > 0) ||
       (state.monsters || []).some((m) => m.alive && m.pausedProblem)
     ) {
@@ -1693,6 +1793,9 @@ window.StarlightEntities = (function () {
         addPopup(state, h.x, h.y - 0.06, '🛡️ GO shield — no bump damage!', '#8ef5ff', 1.05);
       }
       return;
+    }
+    if (sourceMonster && sourceMonster.isBoss && !o.isHazard) {
+      setBossPose(sourceMonster, 'atk', 0.4);
     }
     const rawDmg = Math.max(1, Math.round(dmg));
     let finalDmg = rawDmg;
@@ -1710,7 +1813,7 @@ window.StarlightEntities = (function () {
       spawnSparkles(state, h.x, h.y - 0.02, '#8ef5ff', 8, 0.06);
     }
     Audio.hitPop();
-    const bumpName = sourceMonster && sourceMonster.name ? `${sourceMonster.name} bump! ` : 'Critter bump! ';
+    const bumpName = o.label || (sourceMonster && sourceMonster.name ? `${sourceMonster.name} bump! ` : 'Critter bump! ');
     const dmgLabel = blocked > 0 ? `🛡️ ${bumpName}-${finalDmg} HP (-${blocked} Blocked)` : `💥 ${bumpName}-${finalDmg} HP`;
     addPopup(state, h.x, h.y - 0.048, dmgLabel, blocked > 0 ? '#9be8ff' : '#ff7878', blocked > 0 ? 1.08 : 1.0);
 
@@ -2169,6 +2272,7 @@ window.StarlightEntities = (function () {
     const isEntityOnScreen = (pos) =>
       pos && pos.x >= -24 && pos.x <= labelBounds.w + 24 && pos.y >= 24 && pos.y <= labelBounds.h + 24;
     drawPreEntityVfx(ctx, state);
+    drawBossHazards(ctx, state, scale);
 
     const renderList = [];
 
@@ -2354,9 +2458,14 @@ window.StarlightEntities = (function () {
             sx *= 1 - m.turnSquish * 0.2;
             sy *= 1 + m.turnSquish * 0.08;
           }
+          if (m.hitSquash > 0) {
+            sx *= 1 + m.hitSquash * 0.45;
+            sy *= 1 - m.hitSquash * 0.35;
+          }
           if (m.stunTimer > 0) rot = Math.sin(state.time * 14) * 0.13;
 
-          const info = drawAnimatedSprite(ctx, m.sprite, m.x, m.y, m.size, {
+          const drawKey = getMonsterDrawSpriteKey(m);
+          const info = drawAnimatedSprite(ctx, drawKey, m.x, m.y, m.size, {
             facing: m.facing,
             zHeight: m.zHeight,
             scaleX: sx,
@@ -2393,7 +2502,16 @@ window.StarlightEntities = (function () {
             ctx.font = `${Math.round(30 * scale)}px sans-serif`;
             ctx.textAlign = 'center';
             ctx.fillText('👑', info.pos.x, crownY);
-            if (m.shieldActive) {
+            if (m.minionShieldActive) {
+              const mPulse = 0.5 + 0.5 * Math.sin(state.time * 6);
+              ctx.strokeStyle = `rgba(218, 130, 255, ${(0.72 + mPulse * 0.28).toFixed(2)})`;
+              ctx.fillStyle = `rgba(176, 92, 245, ${(0.14 + mPulse * 0.08).toFixed(2)})`;
+              ctx.lineWidth = 4.2 * scale;
+              ctx.beginPath();
+              ctx.arc(info.pos.x, info.pos.y - info.size * 0.4, info.size * 0.57, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.stroke();
+            } else if (m.shieldActive) {
               const sPulse = 0.5 + 0.5 * Math.sin(state.time * 4);
               ctx.strokeStyle = `rgba(92, 232, 255, ${(0.65 + sPulse * 0.35).toFixed(2)})`;
               ctx.fillStyle = `rgba(92, 224, 255, ${(0.14 + sPulse * 0.08).toFixed(2)})`;
@@ -2402,8 +2520,8 @@ window.StarlightEntities = (function () {
               ctx.arc(info.pos.x, info.pos.y - info.size * 0.4, info.size * 0.54, 0, Math.PI * 2);
               ctx.fill();
               ctx.stroke();
-            } else if (m.bossPhase === 2) {
-              // Phase 2 Golden Crown Aura
+            } else if (m.bossPhase >= 2) {
+              // Phase 2+ Golden Crown Aura
               const pPulse = 0.5 + 0.5 * Math.sin(state.time * 6);
               ctx.strokeStyle = `rgba(255, 214, 72, ${(0.55 + pPulse * 0.4).toFixed(2)})`;
               ctx.fillStyle = `rgba(255, 174, 52, ${(0.1 + pPulse * 0.08).toFixed(2)})`;
@@ -2414,24 +2532,27 @@ window.StarlightEntities = (function () {
               ctx.stroke();
             }
 
-            // Playful Boss Comic Taunt Speech Bubble
+            // Playful Boss Comic Taunt Speech Bubble routed through drawClampedPillLabel / placedLabels
             if (m.taunt && m.taunt.timer > 0) {
-              const bx = info.pos.x;
-              const by = crownY - (m.charged ? 58 : 34) * scale;
-              ctx.font = `900 ${Math.max(10, Math.round(11.5 * scale))}px "Fredoka", sans-serif`;
-              const tw = ctx.measureText(m.taunt.text).width + 18 * scale;
-              const th = 22 * scale;
-              ctx.fillStyle = '#fff9df';
-              ctx.strokeStyle = '#5c2b0c';
-              ctx.lineWidth = 2.4 * scale;
-              ctx.beginPath();
-              ctx.roundRect(bx - tw * 0.5, by - th * 0.5, tw, th, 10 * scale);
-              ctx.fill();
-              ctx.stroke();
-              ctx.fillStyle = '#532208';
-              ctx.textAlign = 'center';
-              ctx.textBaseline = 'middle';
-              ctx.fillText(m.taunt.text, bx, by);
+              drawClampedPillLabel(
+                ctx,
+                m.taunt.text,
+                info.pos.x,
+                crownY - (m.charged ? 58 : 34) * scale,
+                {
+                  fontSize: Math.max(10, Math.round(11.5 * scale)),
+                  fill: '#532208',
+                  strokeWidth: 0,
+                  bg: '#fff9df',
+                  border: '#5c2b0c',
+                  borderWidth: 2.4 * scale,
+                  radius: 10 * scale,
+                  padX: 9,
+                  padY: 4,
+                },
+                placedLabels,
+                labelBounds
+              );
             }
             ctx.restore();
           }
@@ -2506,6 +2627,7 @@ window.StarlightEntities = (function () {
           } else if (
             !(state.monsters || []).some((x) => x.alive && x.charged) &&
             m === (state.monsters || []).filter((x) => x.alive && !x.charged)
+              .filter((x) => !(x.isBoss && ((x.counterTurnTimer || 0) > 0 || x.minionShieldActive)))
               .sort((a, b) => Math.hypot(a.x - state.hero.x, a.y - state.hero.y) -
                 Math.hypot(b.x - state.hero.x, b.y - state.hero.y))[0]
           ) {
@@ -2673,6 +2795,7 @@ window.StarlightEntities = (function () {
     renderList.sort((a, b) => a.y - b.y);
     for (let i = 0; i < renderList.length; i++) renderList[i].draw();
 
+    drawBossKoGhosts(ctx, state, scale, drawAnimatedSprite);
     drawCombatVfx(ctx, state, scale);
 
     // Reserve hero's center combat zone so wide reward banners float clearly
@@ -2773,6 +2896,14 @@ window.StarlightEntities = (function () {
     addPopup,
     spawnSparkles,
     drawShopPreview,
+    getBossMaxPhases,
+    getBossPoseSprites,
+    setBossPose,
+    getMonsterDrawSpriteKey,
+    launchBossSignatureAttack,
+    startBossCounterTurn,
+    summonBossMinions,
+    spawnBossKoGhost,
     update,
     drawAll,
   };

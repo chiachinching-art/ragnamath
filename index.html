@@ -44,15 +44,21 @@
 
     <!-- Start Page: shown before entering the world; game stays paused behind it -->
     <section id="startPage" class="start-page" role="dialog" aria-modal="true" aria-labelledby="startTitle">
-      <div class="start-art" aria-hidden="true">
-        <img id="startHeroArt" class="start-hero-art" src="./assets/hero_swordsman.webp" alt="" />
-        <img class="start-pet-art" src="./assets/pet_dragon.webp" alt="" />
-        <img class="start-owl-art" src="./assets/npc_owl.webp" alt="" />
-        <img class="start-monster-art" src="./assets/monster_acorn.webp" alt="" />
-        <div class="start-sparkles">✦ ✧ ⭐ ✦</div>
+      <div class="start-art">
+        <div class="start-art-scene" aria-hidden="true">
+          <img id="startHeroArt" class="start-hero-art" src="./assets/hero_swordsman.webp" alt="" />
+          <img class="start-pet-art" src="./assets/pet_dragon.webp" alt="" />
+          <img class="start-owl-art" src="./assets/npc_owl.webp" alt="" />
+          <img class="start-monster-art" src="./assets/monster_acorn.webp" alt="" />
+          <div class="start-sparkles">✦ ✧ ⭐ ✦</div>
+        </div>
+        <div id="startHeroPicker" class="start-hero-picker" role="group" aria-label="Choose your hero class">
+          <div id="startHeroPickerRow" class="start-hero-picker-row"></div>
+          <div id="startHeroPickerInfo" class="start-hero-picker-info" aria-live="polite"></div>
+        </div>
       </div>
       <div class="start-menu wood-panel">
-        <p class="start-eyebrow">A multiplication adventure</p>
+        <p class="start-eyebrow">A math RPG adventure</p>
         <h1 id="startTitle" class="start-title">Starlight<br />Meadows</h1>
         <div id="startSummary" class="start-summary" aria-live="polite">Loading your adventure…</div>
         <div id="startPinnedStickers" class="start-pinned-stickers hidden" aria-label="Pinned Hero Stickers"></div>
@@ -1070,6 +1076,7 @@
   <script src="js/entitiesData.js"></script>
   <script src="js/entitiesCosmetics.js"></script>
   <script src="js/entitiesCombat.js"></script>
+  <script src="js/entitiesBoss.js"></script>
   <script src="js/entities.js"></script>
   <script src="js/uiStart.js"></script>
   <script src="js/uiShop.js"></script>

@@ -93,6 +93,9 @@ window.StarlightUI = (function () {
       hudLuckyCardBadge: document.getElementById('hudLuckyCardBadge'),
       hudLuckyCardImg: document.getElementById('hudLuckyCardImg'),
       startHeroArt: document.getElementById('startHeroArt'),
+      startHeroPicker: document.getElementById('startHeroPicker'),
+      startHeroPickerRow: document.getElementById('startHeroPickerRow'),
+      startHeroPickerInfo: document.getElementById('startHeroPickerInfo'),
       emoteDock: document.getElementById('emoteDock'),
       emoteToggleBtn: document.getElementById('emoteToggleBtn'),
       emoteTray: document.getElementById('emoteTray'),
@@ -497,6 +500,7 @@ window.StarlightUI = (function () {
     closeStoryModal,
     openParentModal,
     closeParentModal,
+    requireParentGate,
     openCertificateModal,
     closeCertificateModal,
     openProfileModal,
@@ -530,8 +534,9 @@ window.StarlightUI = (function () {
         ? window.StarlightEntities.getChargedMonster(state) : null;
       if (charged) {
         const remain = charged.hitsTotal - charged.hitsDone;
+        const maxP = charged.bossMaxPhases || 3;
         const isShieldBreak = charged.isBoss && charged.bossPhase === 1;
-        const isArmorBreak = charged.isBoss && charged.bossPhase === 2;
+        const isArmorBreak = charged.isBoss && charged.bossPhase > 1 && charged.bossPhase < maxP;
         const verb = remain <= 1
           ? (isShieldBreak ? 'SHATTER!' : isArmorBreak ? 'SMASH!' : 'FINISH!')
           : 'HIT!';
@@ -543,10 +548,21 @@ window.StarlightUI = (function () {
           routeLabel: charged.name || 'Critter',
         };
       }
+      const alive = (state.monsters || []).filter((m) => m.alive);
       if (state.boss && state.boss.alive) {
+        const summoned = alive.filter((m) => m.isSummonedMinion);
+        if (state.boss.minionShieldActive && summoned.length > 0) {
+          summoned.sort((a, b) =>
+            Math.hypot(a.x - state.hero.x, a.y - state.hero.y) -
+            Math.hypot(b.x - state.hero.x, b.y - state.hero.y));
+          const helper = summoned[0];
+          return { x: helper.x, y: helper.y, kind: 'battle', monster: helper, label: `GO · ${shortMonsterName(helper)}`, routeLabel: helper.name || 'Helper' };
+        }
+        if ((state.boss.counterTurnTimer || 0) > 0) {
+          return { x: state.boss.x, y: state.boss.y, kind: 'boss', monster: state.boss, label: '⚠️ Dodge Boss!', routeLabel: 'Boss' };
+        }
         return { x: state.boss.x, y: state.boss.y, kind: 'boss', monster: state.boss, label: 'GO · 👑 Boss!', routeLabel: 'Boss' };
       }
-      const alive = (state.monsters || []).filter((m) => m.alive);
       if (alive.length > 0) {
         const paused = alive.find((m) => !!m.pausedProblem);
         if (paused) {
@@ -994,7 +1010,7 @@ window.StarlightUI = (function () {
     els.feverTimerTrack.classList.toggle('hidden', !inFever);
     if (inFever) els.feverTimerFill.style.width = `${(h.feverTimer / h.feverDuration) * 100}%`;
 
-    // Boss Bar (3-Round Solo Boss Duel: Round 1 Shield -> Round 2 Armor -> Round 3 Final!)
+    // Boss Bar (Map-Scaled 3/3/4/4/5 Boss Duel!)
     if (state.boss && state.boss.alive) {
       els.bossHud.classList.remove('hidden');
       const phase = state.boss.bossPhase || 1;
@@ -1004,14 +1020,20 @@ window.StarlightUI = (function () {
       els.bossHpFill.style.width = `${Math.max(4, (state.boss.hp / state.boss.maxHp) * 100)}%`;
       els.bossHpText.textContent = `Spell Round ${phase} of ${maxP}`;
       els.bossShieldTag.classList.remove('hidden');
-      if (state.boss.shieldActive) {
+      if (state.boss.minionShieldActive) {
+        els.bossShieldTag.textContent = '🛡️ MINION GUARD';
+        els.bossShieldTag.classList.remove('phase2');
+      } else if ((state.boss.counterTurnTimer || 0) > 0) {
+        els.bossShieldTag.textContent = '⚠️ DODGE SKILL!';
+        els.bossShieldTag.classList.add('phase2');
+      } else if (state.boss.shieldActive) {
         els.bossShieldTag.textContent = '🛡️ MATH SHIELD';
         els.bossShieldTag.classList.remove('phase2');
-      } else if (phase === 2) {
-        els.bossShieldTag.textContent = '⚡ ARMOR CRACKED';
+      } else if (phase >= maxP) {
+        els.bossShieldTag.textContent = '👑 FINAL ROUND!';
         els.bossShieldTag.classList.add('phase2');
       } else {
-        els.bossShieldTag.textContent = '👑 FINAL ROUND!';
+        els.bossShieldTag.textContent = `⚡ ROUND ${phase}/${maxP}`;
         els.bossShieldTag.classList.add('phase2');
       }
     } else {
@@ -1046,13 +1068,14 @@ window.StarlightUI = (function () {
     if (charged) {
       const remain = charged.hitsTotal - charged.hitsDone;
       if (remain <= 1) {
+        const maxP = charged.bossMaxPhases || 3;
         const isShieldBreak = charged.isBoss && charged.bossPhase === 1;
-        const isArmorBreak = charged.isBoss && charged.bossPhase === 2;
+        const isArmorBreak = charged.isBoss && charged.bossPhase > 1 && charged.bossPhase < maxP;
         els.hitActionBtn.classList.add('mode-finisher');
         els.hitBtnBadge.textContent = isShieldBreak
-          ? 'ROUND 1'
+          ? `ROUND 1/${maxP}`
           : isArmorBreak
-          ? 'ROUND 2'
+          ? `ROUND ${charged.bossPhase}/${maxP}`
           : charged.hitsTotal > 1
           ? `TAP ${charged.hitsDone + 1}/${charged.hitsTotal}`
           : '1 TAP';
@@ -1604,6 +1627,7 @@ window.StarlightUI = (function () {
     openGuideBook,
     openParentModal,
     closeParentModal,
+    requireParentGate,
     openProfileModal,
     closeProfileModal,
     openStartPage,

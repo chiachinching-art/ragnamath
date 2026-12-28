@@ -31,11 +31,11 @@ window.StarlightCollection = (function () {
     boss_mushroom_king: 'finisherCoin',
     cave_bat: 'magnet',
     crystal_mole: 'magnet',
-    prism_golem: 'finisherCoin',
+    crystal_golem: 'finisherCoin',
     boss_crystal_wyrm: 'finisherCoin',
-    ember_imp: 'finisherCoin',
-    lava_slime: 'finisherCoin',
-    castle_gargoyle: 'dragonHp',
+    knight_slime: 'finisherCoin',
+    baby_wyvern: 'speed',
+    stone_guardian: 'dragonHp',
     boss_dragon_lord: 'dragonHp',
   };
 
@@ -151,7 +151,7 @@ window.StarlightCollection = (function () {
       copies: Math.max(cardOwned ? 1 : 0, Number(entry.copies) || 0),
       defeated: entry.defeated || 0,
       masteredFacts: Array.isArray(entry.masteredFacts) ? entry.masteredFacts.slice() : [],
-      shiny: !!entry.shiny,
+      shiny: !!(cardOwned && entry.shiny),
     };
   }
 
@@ -262,7 +262,7 @@ window.StarlightCollection = (function () {
       if (!draft.monsters || typeof draft.monsters !== 'object') draft.monsters = {};
       biomeMonsters.forEach((m) => {
         const entry = draft.monsters[m.id];
-        if (entry && (entry.cardOwned || entry.defeated > 0) && !entry.shiny) {
+        if (entry && entry.cardOwned === true && !entry.shiny) {
           entry.shiny = true;
           newlyShiny.push(m.id);
         }

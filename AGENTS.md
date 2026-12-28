@@ -78,6 +78,7 @@ Do not regress or revert these without explicit user approval:
   - `js/entitiesData.js` — Static configs (`FINISHER_STYLES`, `ACTION_SKILLS`, `CLASS_SKILLS`, `HERO_CLASSES`, `HERO_EMOTES`, `BOSS_TAUNTS`), unlock getters, and pure math/session helpers.
   - `js/entitiesCosmetics.js` — Split-layer canvas cosmetic renderers (wings, capes, swords, hats, boots, armour, shields, pet auras/friendship, overhead emotes, Lucky Charm Medallion, hero world renderer, and Shop Preview).
   - `js/entitiesCombat.js` — Combat, Class Skills (`Q`), Biome Skills (`3–6`), Heal, crates, loot, pet battle assist, Starfall Surprise, and combat VFX simulation/rendering.
+  - `js/entitiesBoss.js` — Epic Boss pose swaps (`_atk`/`_skill`), map-scaled rounds (`3/3/4/4/5`), mandatory `_skill` counter-turns, dodgeable signature hazards (`state.hazards`), Maps 3–5 minion summons, and Crown-Pop KO ghosts (`state.koGhosts`).
   - `js/entities.js` — Lean `StarlightEntities` facade: state lifecycle, resume serialization, squad spawning, Option B encounter hold, auto-route/island return, simulation loops, world `drawAll`, and public export.
 - **UI Subsystem (`window._StarlightUIParts` → `window.StarlightUI`):**
   - `js/uiStart.js` — Start Page, 3-slot profile picker, New Game adult-check guard, Picture Guide Book, and 7-step Guided Tutorial coach.

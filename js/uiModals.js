@@ -31,6 +31,7 @@
     let resetConfirmTimer = null;
     let resetConfirmArmed = false;
     let activeAdultChallenge = null;
+    let pendingParentAction = null;
     let practiceFwRaf = 0;
     let practiceFwTimers = [];
     let pendingSessionSwitch = null;
@@ -289,14 +290,20 @@
 
     function openMathChallenge(opts) {
       const problem = opts.problem || MathEngine.generateProblem(opts.forcedRuleId);
+      const ps = opts.pausedState || null;
+      const restoredWrong = Math.max(0, Number(ps && ps.wrongAttempts) || 0);
+      const restoredElapsed = Math.max(0, Number(ps && ps.elapsedSeconds) || 0);
+      const restoredWrongIndices = Array.isArray(ps && ps.wrongIndices) ? ps.wrongIndices.slice() : [];
       activeMath = {
         context: opts.context || 'skill',
         skillType: opts.skillType || 'strike',
         problem,
-        critTimer: SPEED_CRIT_SECONDS,
-        usedHint: false,
-        hintRevealed: false,
-        wrongAttempts: 0,
+        critTimer: restoredWrong > 0 ? 0 : Math.max(0, SPEED_CRIT_SECONDS - restoredElapsed),
+        usedHint: !!(ps && ps.usedHint),
+        hintRevealed: !!(ps && ps.hintRevealed),
+        wrongAttempts: restoredWrong,
+        wrongIndices: restoredWrongIndices,
+        usedFiftyFifty: !!(ps && ps.usedFiftyFifty),
         guessCooldown: 0,
         onSuccess: opts.onSuccess,
         onWrong: opts.onWrong,
@@ -331,10 +338,12 @@
 
       const buttons = els.mathAnswersRow.querySelectorAll('.answer-btn');
       buttons.forEach((btn, i) => {
-        btn.classList.remove('wrong-picked', 'think-pause');
+        const wasWrong = restoredWrongIndices.includes(i);
+        btn.classList.toggle('wrong-picked', wasWrong);
+        btn.classList.remove('think-pause');
         const hasChoice = i < problem.choices.length;
         btn.classList.toggle('hidden', !hasChoice);
-        btn.disabled = !hasChoice;
+        btn.disabled = !hasChoice || wasWrong;
         const valEl = btn.querySelector('.ans-val');
         if (valEl && hasChoice) valEl.textContent = problem.choices[i];
       });
@@ -378,6 +387,10 @@
         const pick = wrongCandidates.splice(rIdx, 1)[0];
         pick.classList.add('wrong-picked');
         pick.disabled = true;
+        const bIdx = Number(pick.dataset.idx);
+        if (Number.isInteger(bIdx) && Array.isArray(activeMath.wrongIndices) && !activeMath.wrongIndices.includes(bIdx)) {
+          activeMath.wrongIndices.push(bIdx);
+        }
       }
       els.mathFeedbackLine.textContent = toHide > 1
         ? '🪄 50/50 Star Wand hid two wrong choices!'
@@ -392,6 +405,14 @@
         hideStandaloneHint();
         return;
       }
+      const pauseState = {
+        usedHint: !!activeMath.usedHint,
+        hintRevealed: !!activeMath.hintRevealed,
+        wrongAttempts: activeMath.wrongAttempts || 0,
+        elapsedSeconds: Math.max(0, SPEED_CRIT_SECONDS - activeMath.critTimer),
+        usedFiftyFifty: !!activeMath.usedFiftyFifty,
+        wrongIndices: Array.isArray(activeMath.wrongIndices) ? activeMath.wrongIndices.slice() : [],
+      };
       const cb = activeMath.onCancel;
       activeMath = null;
       els.hudLayer.classList.remove('math-active');
@@ -399,7 +420,7 @@
       els.hintCard.classList.add('hidden');
       els.mathOverlayStack.classList.add('hidden');
       if (window.StarlightVoice) window.StarlightVoice.stop();
-      if (cancelled && cb) cb();
+      if (cancelled && cb) cb(pauseState);
     }
 
     function showMathHint(revealAnswer = false) {
@@ -481,6 +502,9 @@
         if (cb) cb(Object.assign({}, answerMeta, { skillType, problem }));
       } else {
         activeMath.wrongAttempts += 1;
+        if (Array.isArray(activeMath.wrongIndices) && !activeMath.wrongIndices.includes(idx)) {
+          activeMath.wrongIndices.push(idx);
+        }
         activeMath.critTimer = 0; // Guessing wrong cancels Speed Crit so thinking beats mashing!
         activeMath.guessCooldown = 0.75; // Gentle think-pause before next try
         MathEngine.recordResult(problem.ruleId, false, activeMath.usedHint, problem);
@@ -1366,8 +1390,12 @@
       els.settingsModal.classList.add('hidden');
     }
 
-    /* ---------- Developer & Test Lab Modal ---------- */
-    function openDevModal() {
+    /* ---------- Developer & Test Lab Modal (Parent-Gated) ---------- */
+    function openDevModal(opts) {
+      if (!(opts && opts.parentApproved) && window.StarlightParent) {
+        requireParentGate('open Developer & Test Lab', () => openDevModal({ parentApproved: true }));
+        return;
+      }
       ctx.closeAllOverlays();
       renderDevModal();
       if (els.devModal) els.devModal.classList.remove('hidden');
@@ -1557,6 +1585,35 @@
     }
 
     /* ---------- Parent PIN Gate & Learning Report Modal ---------- */
+    function syncParentGateCopy() {
+      const act = pendingParentAction;
+      const pinSub = els.parentPinGate && els.parentPinGate.querySelector('.sessions-subtitle');
+      const setupSub = els.parentSetupGate && els.parentSetupGate.querySelector('.sessions-subtitle');
+      if (pinSub) {
+        pinSub.textContent = act
+          ? `Enter your 4-digit Parent PIN to ${act.label}.`
+          : 'Enter your private 4-digit Parent PIN to view accuracy, weak facts, study time, and table mastery.';
+      }
+      if (setupSub) {
+        setupSub.textContent = act
+          ? `Solve this quick adult check to ${act.label}.`
+          : 'Solve this quick adult check and choose your private 4-digit Parent PIN.';
+      }
+      if (els.parentSetupPinInput) els.parentSetupPinInput.classList.toggle('hidden', !!act);
+      if (els.parentSetupUnlockBtn) {
+        els.parentSetupUnlockBtn.textContent = act ? 'Verify ▶' : 'Set PIN & Open ▶';
+      }
+    }
+
+    function requireParentGate(actionLabel, onApproved, onCancel) {
+      if (!window.StarlightParent || !els.parentModal) {
+        if (onApproved) onApproved();
+        return;
+      }
+      pendingParentAction = { label: actionLabel, onApproved, onCancel };
+      openParentModal({ keepPending: true });
+    }
+
     function showParentSetupGate() {
       if (!window.StarlightParent) return;
       activeAdultChallenge = window.StarlightParent.generateAdultChallenge();
@@ -1564,19 +1621,24 @@
       if (els.parentAdultAnswerInput) els.parentAdultAnswerInput.value = '';
       if (els.parentSetupPinInput) els.parentSetupPinInput.value = '';
       if (els.parentSetupError) els.parentSetupError.textContent = '';
+      syncParentGateCopy();
       if (els.parentPinGate) els.parentPinGate.classList.add('hidden');
       if (els.parentDashboard) els.parentDashboard.classList.add('hidden');
       if (els.parentSetupGate) els.parentSetupGate.classList.remove('hidden');
       if (els.parentAdultAnswerInput) els.parentAdultAnswerInput.focus();
     }
 
-    function openParentModal() {
+    function openParentModal(opts) {
+      const keep = !!(opts && opts.keepPending);
+      const savedPending = keep ? pendingParentAction : null;
       ctx.closeAllOverlays();
+      pendingParentAction = savedPending;
       if (!els.parentModal) return;
       if (els.parentDashboard) els.parentDashboard.classList.add('hidden');
       if (els.parentPinError) els.parentPinError.textContent = '';
       if (els.parentSetupError) els.parentSetupError.textContent = '';
       if (els.parentPinSaveStatus) els.parentPinSaveStatus.textContent = '';
+      syncParentGateCopy();
       els.parentModal.classList.remove('hidden');
 
       if (window.StarlightParent && window.StarlightParent.hasCustomPin()) {
@@ -1591,8 +1653,12 @@
       }
     }
 
-    function closeParentModal() {
+    function closeParentModal(opts) {
+      const act = pendingParentAction;
+      pendingParentAction = null;
+      syncParentGateCopy();
       if (els.parentModal) els.parentModal.classList.add('hidden');
+      if (act && !(opts && opts.approved) && act.onCancel) act.onCancel();
     }
 
     function renderParentDashboard() {
@@ -1784,6 +1850,7 @@
             const gs = ctx.getGameState();
             Ent.setHeroClass(cls.id, gs);
             ctx.syncHeroPortraitArt();
+            ctx.renderStartPage();
             Audio.critFanfare();
             renderProfileModal();
             ctx.showToast(`${cls.icon} Switched hero to ${cls.name}! (${cls.perkSummary})`);
@@ -1829,6 +1896,14 @@
       if (els.closeDevDoneBtn) els.closeDevDoneBtn.addEventListener('click', closeDevModal);
       if (els.settingsDevModeToggle) {
         els.settingsDevModeToggle.addEventListener('change', () => {
+          if (els.settingsDevModeToggle.checked && window.StarlightParent) {
+            els.settingsDevModeToggle.checked = false;
+            requireParentGate('enable Developer & Test Mode', () => {
+              ctx.saveDevModeFlag(true);
+              ctx.showToast('🛠️ Developer Mode ON! Use 🛠️ DEV or F9 anytime.');
+            });
+            return;
+          }
           ctx.saveDevModeFlag(els.settingsDevModeToggle.checked);
           ctx.showToast(ctx.getDevModeEnabled() ? '🛠️ Developer Mode ON! Use 🛠️ DEV or F9 anytime.' : '🛠️ Developer Mode OFF');
         });
@@ -2114,10 +2189,25 @@
       els.sessionsBtn.addEventListener('click', openSessionsModal);
       els.hudSessionPill.addEventListener('click', openSessionsModal);
       els.closeSessionsBtn.addEventListener('click', closeSessionsModal);
-      els.unlockAllToggle.addEventListener('change', () => {
-        MathEngine.setUnlockAll(els.unlockAllToggle.checked);
+      function handleUnlockAllToggle(sourceEl) {
+        const wantOn = !!sourceEl.checked;
+        if (wantOn && window.StarlightParent) {
+          sourceEl.checked = false;
+          requireParentGate('unlock all maps & sessions', () => {
+            MathEngine.setUnlockAll(true);
+            if (els.unlockAllToggle) els.unlockAllToggle.checked = true;
+            if (els.settingsUnlockAllToggle) els.settingsUnlockAllToggle.checked = true;
+            renderSessionsGrid();
+            ctx.showToast('🔓 All maps & sessions unlocked!');
+          });
+          return;
+        }
+        MathEngine.setUnlockAll(wantOn);
+        if (els.unlockAllToggle) els.unlockAllToggle.checked = wantOn;
+        if (els.settingsUnlockAllToggle) els.settingsUnlockAllToggle.checked = wantOn;
         renderSessionsGrid();
-      });
+      }
+      els.unlockAllToggle.addEventListener('change', () => handleUnlockAllToggle(els.unlockAllToggle));
       if (els.sessionsModeTabs) {
         els.sessionsModeTabs.querySelectorAll('.sessions-mode-tab').forEach((tabBtn) => {
           tabBtn.addEventListener('click', () => {
@@ -2308,6 +2398,14 @@
         if (!window.StarlightParent || !els.parentPinInput) return;
         if (window.StarlightParent.verifyPin(els.parentPinInput.value)) {
           if (els.parentPinError) els.parentPinError.textContent = '';
+          if (pendingParentAction) {
+            const act = pendingParentAction;
+            pendingParentAction = null;
+            closeParentModal({ approved: true });
+            Audio.hintChime();
+            if (act.onApproved) act.onApproved();
+            return;
+          }
           if (els.parentPinGate) els.parentPinGate.classList.add('hidden');
           if (els.parentSetupGate) els.parentSetupGate.classList.add('hidden');
           if (els.parentDashboard) els.parentDashboard.classList.remove('hidden');
@@ -2319,12 +2417,22 @@
         }
       }
       function tryParentSetupUnlock() {
-        if (!window.StarlightParent || !els.parentAdultAnswerInput || !els.parentSetupPinInput) return;
+        if (!window.StarlightParent || !els.parentAdultAnswerInput) return;
         if (!window.StarlightParent.verifyAdultAnswer(activeAdultChallenge, els.parentAdultAnswerInput.value)) {
           if (els.parentSetupError) els.parentSetupError.textContent = 'Check the adult math answer and try again.';
           Audio.wrongBonk();
           return;
         }
+        if (pendingParentAction) {
+          const act = pendingParentAction;
+          pendingParentAction = null;
+          if (els.parentSetupError) els.parentSetupError.textContent = '';
+          closeParentModal({ approved: true });
+          Audio.hintChime();
+          if (act.onApproved) act.onApproved();
+          return;
+        }
+        if (!els.parentSetupPinInput) return;
         const res = window.StarlightParent.setPin(els.parentSetupPinInput.value);
         if (!res.ok) {
           if (els.parentSetupError) els.parentSetupError.textContent = res.error;
@@ -2351,6 +2459,11 @@
       if (els.parentPinInput) {
         els.parentPinInput.addEventListener('keydown', (e) => {
           if (e.key === 'Enter') tryUnlockParentPin();
+        });
+      }
+      if (els.parentAdultAnswerInput) {
+        els.parentAdultAnswerInput.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter' && pendingParentAction) tryParentSetupUnlock();
         });
       }
       if (els.parentSetupPinInput) {
@@ -2398,10 +2511,7 @@
         const dbg = onDebugToggled();
         if (dbg) dbg(els.settingsDebugToggle.checked);
       });
-      els.settingsUnlockAllToggle.addEventListener('change', () => {
-        MathEngine.setUnlockAll(els.settingsUnlockAllToggle.checked);
-        els.unlockAllToggle.checked = els.settingsUnlockAllToggle.checked;
-      });
+      els.settingsUnlockAllToggle.addEventListener('change', () => handleUnlockAllToggle(els.settingsUnlockAllToggle));
 
       if (els.exportSaveFileBtn) {
         els.exportSaveFileBtn.addEventListener('click', () => {
@@ -2507,25 +2617,23 @@
       }
 
       els.resetProgressBtn.addEventListener('click', () => {
-        if (!resetConfirmArmed) {
-          resetConfirmArmed = true;
-          els.resetProgressBtn.textContent = 'Tap Again to Confirm Reset';
-          els.resetProgressBtn.classList.add('confirm-armed');
-          els.resetProgressBtn.dataset.confirm = 'true';
-          setSaveStatus('⚠️ Tap again within 4 seconds to reset all stars & coins.', 'error');
-          resetConfirmTimer = setTimeout(disarmResetConfirm, 4000);
+        const runReset = () => {
+          disarmResetConfirm();
+          if (window.StarlightStorage) {
+            window.StarlightStorage.resetSave();
+          } else {
+            MathEngine.resetMastery();
+            const sw = onSwitch();
+            if (sw) sw(1);
+          }
+          closeSettings();
+          ctx.showToast('✨ Progress reset! Back to Session ×1!');
+        };
+        if (window.StarlightParent) {
+          requireParentGate('reset all progress, stars & coins', runReset);
           return;
         }
-        disarmResetConfirm();
-        if (window.StarlightStorage) {
-          window.StarlightStorage.resetSave();
-        } else {
-          MathEngine.resetMastery();
-          const sw = onSwitch();
-          if (sw) sw(1);
-        }
-        closeSettings();
-        ctx.showToast('✨ Progress reset! Back to Session ×1!');
+        runReset();
       });
     }
 
@@ -2557,6 +2665,7 @@
       closeStoryModal,
       openParentModal,
       closeParentModal,
+      requireParentGate,
       openCertificateModal,
       closeCertificateModal,
       openProfileModal,

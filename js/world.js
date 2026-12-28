@@ -1264,12 +1264,21 @@ window.StarlightWorld = (function () {
       if (alive.length > 0) {
         const charged = alive.find((m) => !!m.charged);
         const bossAlive = alive.find((m) => !!m.isBoss);
+        const summonedMinions = alive.filter((m) => !!m.isSummonedMinion);
         const paused = alive.find((m) => !!m.pausedProblem);
         if (charged) {
           target = charged;
           isBossTarget = !!charged.isBoss;
           isChargedTarget = true;
           isFinisherTarget = (charged.hitsTotal - charged.hitsDone) <= 1;
+        } else if (bossAlive && bossAlive.minionShieldActive && summonedMinions.length > 0) {
+          let best = summonedMinions[0];
+          let bestD = Math.hypot(best.x - hero.x, best.y - hero.y);
+          for (let i = 1; i < summonedMinions.length; i++) {
+            const d = Math.hypot(summonedMinions[i].x - hero.x, summonedMinions[i].y - hero.y);
+            if (d < bestD) { best = summonedMinions[i]; bestD = d; }
+          }
+          target = best;
         } else if (bossAlive) {
           target = bossAlive;
           isBossTarget = true;

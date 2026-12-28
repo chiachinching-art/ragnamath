@@ -537,6 +537,58 @@ window.StarlightAssets = (function () {
       exts: ['webp', 'png'],
       anchor: { cx: 0.39, footY: 0.922 },
     },
+
+    // ---- Boss Action & Signature Skill Pose Sprites (Lazy-loaded on biome/boss load; NEVER in CORE_PRECACHE) ----
+    boss_elder_tortoise_atk: {
+      key: 'boss_elder_tortoise_atk',
+      exts: ['webp', 'png'],
+      anchor: { cx: 0.5, footY: 0.91 },
+    },
+    boss_elder_tortoise_skill: {
+      key: 'boss_elder_tortoise_skill',
+      exts: ['webp', 'png'],
+      anchor: { cx: 0.499, footY: 0.908 },
+    },
+    boss_polar_bear_atk: {
+      key: 'boss_polar_bear_atk',
+      exts: ['webp', 'png'],
+      anchor: { cx: 0.499, footY: 0.91 },
+    },
+    boss_polar_bear_skill: {
+      key: 'boss_polar_bear_skill',
+      exts: ['webp', 'png'],
+      anchor: { cx: 0.495, footY: 0.906 },
+    },
+    boss_mushroom_king_atk: {
+      key: 'boss_mushroom_king_atk',
+      exts: ['webp', 'png'],
+      anchor: { cx: 0.499, footY: 0.91 },
+    },
+    boss_mushroom_king_skill: {
+      key: 'boss_mushroom_king_skill',
+      exts: ['webp', 'png'],
+      anchor: { cx: 0.508, footY: 0.908 },
+    },
+    boss_crystal_wyrm_atk: {
+      key: 'boss_crystal_wyrm_atk',
+      exts: ['webp', 'png'],
+      anchor: { cx: 0.499, footY: 0.912 },
+    },
+    boss_crystal_wyrm_skill: {
+      key: 'boss_crystal_wyrm_skill',
+      exts: ['webp', 'png'],
+      anchor: { cx: 0.5, footY: 0.906 },
+    },
+    boss_dragon_lord_atk: {
+      key: 'boss_dragon_lord_atk',
+      exts: ['webp', 'png'],
+      anchor: { cx: 0.501, footY: 0.912 },
+    },
+    boss_dragon_lord_skill: {
+      key: 'boss_dragon_lord_skill',
+      exts: ['webp', 'png'],
+      anchor: { cx: 0.499, footY: 0.91 },
+    },
   };
 
   const ASSET_MANIFEST = CORE_MANIFEST;

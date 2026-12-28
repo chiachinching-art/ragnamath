@@ -141,6 +141,14 @@
 
   function openMonsterEncounter(monster, opts) {
     if (!gameState || !monster || !monster.alive || UI.isMathActive() || UI.isModalOpen()) return;
+    if (monster.isBoss && monster.minionShieldActive) {
+      UI.showToast('🛡️ Clear the 2 Boss Helpers first to lower Minion Guard!');
+      return;
+    }
+    if (monster.isBoss && (monster.counterTurnTimer || 0) > 0) {
+      UI.showToast('⚠️ Dodge the Boss attack first!');
+      return;
+    }
     const manual = !!(opts && opts.manual);
     // Tutorial Step 1 teaches the GO button first: never auto-pop a battle
     // before the child has had the chance to tap GO (manual FIGHT/tap works).
@@ -163,19 +171,21 @@
     const problemKey = isGoldenWanted
       ? `wanted:${monster.wantedFact.key}`
       : `${qMode}:${mult}:${monster.isBoss ? monster.bossPhase : 0}`;
-    const problem =
-      monster.pausedProblem && monster.pausedProblemKey === problemKey
-        ? monster.pausedProblem
-        : isGoldenWanted
-        ? MathEngine.generateFactProblem(monster.wantedFact.a, monster.wantedFact.b)
-        : isAddSub && MathEngine.generateAddSubProblem
-        ? MathEngine.generateAddSubProblem(qMode, mult)
-        : isDivide && MathEngine.generateDivisionProblem
-        ? MathEngine.generateDivisionProblem(mult)
-        : MathEngine.generateSessionProblem(mult);
-    const isBossP1 = monster.isBoss && monster.bossPhase === 1;
-    const isBossP2 = monster.isBoss && monster.bossPhase === 2;
-    const isBossP3 = monster.isBoss && monster.bossPhase >= 3;
+    const reusePaused = !!(monster.pausedProblem && monster.pausedProblemKey === problemKey);
+    const problem = reusePaused
+      ? monster.pausedProblem
+      : isGoldenWanted
+      ? MathEngine.generateFactProblem(monster.wantedFact.a, monster.wantedFact.b)
+      : isAddSub && MathEngine.generateAddSubProblem
+      ? MathEngine.generateAddSubProblem(qMode, mult)
+      : isDivide && MathEngine.generateDivisionProblem
+      ? MathEngine.generateDivisionProblem(mult)
+      : MathEngine.generateSessionProblem(mult);
+    const bossMaxP = monster.bossMaxPhases || 3;
+    const bossPh = monster.bossPhase || 1;
+    const isBossP1 = monster.isBoss && bossPh === 1;
+    const isBossMid = monster.isBoss && bossPh > 1 && bossPh < bossMaxP;
+    const isBossFinal = monster.isBoss && bossPh >= bossMaxP;
     const stepText = isGoldenWanted
       ? '⭐ Golden Wanted Critter! Defeat for 2× Coins & Lucky Card Boost!'
       : isAddSub
@@ -185,21 +195,21 @@
       : isDivide
       ? `Reverse Quest: Think what × ${mult} makes ${problem.a}!`
       : isBossP1
-      ? 'Boss Round 1/3: Solve to shatter the Crystal Shield!'
-      : isBossP2
-      ? 'Boss Round 2/3: Solve to crack the Royal Armor!'
-      : isBossP3
-      ? 'Boss Round 3/3: Solve for the Mega Crown Finisher!'
+      ? `Boss Round 1/${bossMaxP}: Solve to shatter the Crystal Shield!`
+      : isBossMid
+      ? `Boss Round ${bossPh}/${bossMaxP}: Solve to crack the Royal Armor!`
+      : isBossFinal
+      ? `Boss Round ${bossMaxP}/${bossMaxP}: Solve for the Mega Crown Finisher!`
       : 'Solve to charge a snappy 1–3 Hit Star Finisher!';
 
     const badgeText = isGoldenWanted
       ? `⭐ WANTED · ${monster.name.toUpperCase()}`
       : isBossP1
-      ? '🛡️ BOSS ROUND 1/3'
-      : isBossP2
-      ? '⚡ BOSS ROUND 2/3'
-      : isBossP3
-      ? '👑 BOSS FINAL 3/3'
+      ? `🛡️ BOSS ROUND 1/${bossMaxP}`
+      : isBossMid
+      ? `⚡ BOSS ROUND ${bossPh}/${bossMaxP}`
+      : isBossFinal
+      ? `👑 BOSS FINAL ${bossMaxP}/${bossMaxP}`
       : `⚔️ ${monster.name.toUpperCase()}`;
 
     UI.openMathChallenge({
@@ -209,11 +219,13 @@
       badgeText,
       subHintText: stepText,
       problem,
+      pausedState: reusePaused ? (monster.pausedState || null) : null,
       onWrong: () => Missions.recordWrongMath(gameState.mission),
-      onCancel: () => {
-        // Keep the exact same math question when the player resumes this battle.
+      onCancel: (pauseState) => {
+        // Keep the exact same math question & hint/wrong/elapsed state when resuming this battle.
         monster.pausedProblem = problem;
         monster.pausedProblemKey = problemKey;
+        monster.pausedState = pauseState || null;
         // ✕ really exits: hold ALL auto-encounters until the hero walks
         // away or taps GO/FIGHT, instead of rolling the next critter.
         if (Entities.setEncounterHold) Entities.setEncounterHold(gameState);
@@ -223,6 +235,7 @@
       onSuccess: (answerMeta) => {
         monster.pausedProblem = null;
         monster.pausedProblemKey = null;
+        monster.pausedState = null;
         Entities.chargeMonsterEncounter(gameState, monster, problem, answerMeta || {});
       },
     });
@@ -285,6 +298,7 @@
   function triggerChestLock() {
     if (!gameState || gameState.chest.opened || UI.isMathActive() || UI.isModalOpen()) return;
     Audio.unlock();
+    const reuseChest = !!gameState.chestPausedProblem;
     const chestProblem =
       gameState.chestPausedProblem || MathEngine.generateProblem();
     UI.openMathChallenge({
@@ -292,15 +306,18 @@
       skillType: 'chest',
       badgeKey: 'chest',
       problem: chestProblem,
+      pausedState: reuseChest ? (gameState.chestPausedState || null) : null,
       onWrong: () => Missions.recordWrongMath(gameState.mission),
-      onCancel: () => {
+      onCancel: (pauseState) => {
         gameState.chestPausedProblem = chestProblem;
+        gameState.chestPausedState = pauseState || null;
         gameState.chestPausedHold = true;
         if (Entities.clearAutoRoute) Entities.clearAutoRoute(gameState);
         UI.showToast('🧰 Bonus Chest paused — tap SLIDE BACK, GO, or land to leave the island!');
       },
       onSuccess: (answerMeta) => {
         gameState.chestPausedProblem = null;
+        gameState.chestPausedState = null;
         gameState.chestPausedHold = false;
         Entities.openIslandChest(gameState, answerMeta || {});
       },

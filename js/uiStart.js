@@ -24,6 +24,7 @@
 
     let startAdultChallenge = null;
     let startReadyTimer = null;
+    let startHeroAtkTimer = null;
     let activeTutorialHighlightEl = null;
 
     function escapeStartText(value) {
@@ -36,8 +37,9 @@
       return !!(els.startPage && !els.startPage.classList.contains('hidden'));
     }
 
-    function syncHeroPortraitArt() {
+    function syncHeroPortraitArt(opts) {
       const Ent = window.StarlightEntities;
+      const Assets = window.StarlightAssets;
       const cls = Ent && Ent.getActiveHeroClass ? Ent.getActiveHeroClass() : null;
       const spriteKey = (cls && cls.sprite) || 'hero_swordsman';
       const url = `./assets/${spriteKey}.webp`;
@@ -45,15 +47,68 @@
         els.hudHeroPortrait.setAttribute('src', url);
         els.hudHeroPortrait.setAttribute('alt', (cls && cls.name) || 'Hero');
       }
-      if (els.startHeroArt && els.startHeroArt.getAttribute('src') !== url) {
-        els.startHeroArt.setAttribute('src', url);
+      if (els.startHeroArt) {
+        if (startHeroAtkTimer) {
+          clearTimeout(startHeroAtkTimer);
+          startHeroAtkTimer = null;
+        }
+        const atkKey = `${spriteKey}_atk`;
+        const flashAtk = !!(opts && opts.flashAtk && Assets && Assets.get && Assets.get(atkKey));
+        if (flashAtk) {
+          els.startHeroArt.setAttribute('src', `./assets/${atkKey}.webp`);
+          startHeroAtkTimer = setTimeout(() => {
+            startHeroAtkTimer = null;
+            if (els.startHeroArt) els.startHeroArt.setAttribute('src', url);
+          }, 350);
+        } else if (els.startHeroArt.getAttribute('src') !== url) {
+          els.startHeroArt.setAttribute('src', url);
+        }
       }
     }
 
-    function renderStartPage() {
+    function renderStartHeroPicker() {
+      const Ent = window.StarlightEntities;
+      const Store = window.StarlightStorage;
+      if (!els.startHeroPickerRow || !Ent || !Array.isArray(Ent.HERO_CLASSES)) return;
+      const save = Store && Store.getSave ? Store.getSave() : null;
+      const curClassId = (save && save.profile && save.profile.heroClass) || 'knight';
+      const activeCls = Ent.getHeroClass ? Ent.getHeroClass(curClassId) : Ent.HERO_CLASSES[0];
+
+      els.startHeroPickerRow.innerHTML = '';
+      Ent.HERO_CLASSES.forEach((cls) => {
+        const isCurrent = cls.id === curClassId;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `start-hero-btn${isCurrent ? ' active' : ''}`;
+        btn.dataset.startHero = cls.id;
+        btn.setAttribute('aria-pressed', isCurrent ? 'true' : 'false');
+        btn.setAttribute('aria-label', `${cls.name} — ${cls.perkSummary}`);
+        btn.title = `${cls.name}: ${cls.perkSummary}`;
+        const lazyAttr = cls.sprite === 'hero_swordsman' ? '' : ' loading="lazy"';
+        btn.innerHTML = `<img src="./assets/${cls.sprite}.webp" alt=""${lazyAttr} />`;
+        btn.addEventListener('click', () => {
+          const gs = ctx.getGameState();
+          if (Ent.setHeroClass) Ent.setHeroClass(cls.id, gs);
+          if (Store && Store.updateSection) {
+            Store.updateSection('profile', { heroClass: cls.id, avatar: cls.icon || '⚔️' });
+          }
+          Audio.hintChime();
+          syncHeroPortraitArt({ flashAtk: true });
+          renderStartPage({ skipHeroArtSync: true });
+        });
+        els.startHeroPickerRow.appendChild(btn);
+      });
+
+      if (els.startHeroPickerInfo && activeCls) {
+        els.startHeroPickerInfo.innerHTML = `${escapeStartText(activeCls.icon)} <strong>${escapeStartText(activeCls.name)}</strong> · ${escapeStartText(activeCls.perkSummary)}`;
+      }
+    }
+
+    function renderStartPage(opts) {
       const Store = window.StarlightStorage;
       if (!Store || !els.startPage) return;
-      syncHeroPortraitArt();
+      if (!(opts && opts.skipHeroArtSync)) syncHeroPortraitArt();
+      renderStartHeroPicker();
       const save = Store.getSave();
       const profiles = Store.listProfiles ? Store.listProfiles() : [];
       const active = profiles.find((p) => p.active) || profiles[0] || {};
@@ -94,6 +149,7 @@
         els.startContinueBtn.textContent = progress ? '▶ Continue Adventure' : '▶ Start Adventure';
       }
       if (els.startProfileGrid) {
+        const Ent = window.StarlightEntities;
         els.startProfileGrid.innerHTML = '';
         profiles.forEach((profile) => {
           const card = document.createElement('button');
@@ -101,8 +157,11 @@
           card.className = `start-profile-card${profile.active ? ' active' : ''}`;
           card.dataset.startProfile = String(profile.id);
           card.setAttribute('aria-pressed', profile.active ? 'true' : 'false');
+          const slotCls = Ent && Ent.getHeroClass ? Ent.getHeroClass(profile.heroClass || 'knight') : null;
+          const spriteKey = (slotCls && slotCls.sprite) || 'hero_swordsman';
+          const lazyAttr = spriteKey === 'hero_swordsman' ? '' : ' loading="lazy"';
           card.innerHTML = `
-            <span class="start-profile-avatar">${escapeStartText(profile.avatar)}</span>
+            <img class="start-profile-avatar-img" src="./assets/${spriteKey}.webp" alt=""${lazyAttr} />
             <span class="start-profile-name">${escapeStartText(profile.name)}</span>
             <span class="start-profile-meta">${profile.hasProgress ? `Lv ${profile.level} · ★ ${profile.totalStars} map stars` : 'New hero'}</span>`;
           card.addEventListener('click', () => switchStartProfile(profile.id));

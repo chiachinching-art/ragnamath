@@ -290,6 +290,7 @@
 
       catalog.forEach((m) => {
         const prog = Col.getMonsterProgress(m.id);
+        const isShiny = !!(prog.cardOwned && prog.shiny);
         const biome = Biomes ? Biomes.getBiome(m.biomeId) : null;
         const perk = Col.getCardPerk ? Col.getCardPerk(m) : null;
         const isEquippedCard = !!(eqCard && eqCard.id === m.id);
@@ -298,7 +299,7 @@
           : `./assets/${m.sprite}.webp`;
 
         const card = document.createElement('div');
-        card.className = `monster-card${prog.discovered ? ' discovered' : ' locked'}${prog.shiny ? ' shiny' : ''}${isEquippedCard ? ' lucky-equipped' : ''}`;
+        card.className = `monster-card${prog.discovered ? ' discovered' : ' locked'}${isShiny ? ' shiny' : ''}${isEquippedCard ? ' lucky-equipped' : ''}`;
         card.dataset.monsterId = m.id;
 
         const factsHtml =
@@ -310,7 +311,7 @@
             : `<span class="mc-fact-empty">${prog.discovered ? 'Battle more to log facts!' : `Explore ${biome ? biome.name : 'the world'}!`}</span>`;
 
         const perkHtml = perk
-          ? `<div class="mc-perk-pill">🍀 ${perk.label}${prog.shiny ? ' · ✨ Trail' : ''}</div>`
+          ? `<div class="mc-perk-pill">🍀 ${perk.label}${isShiny ? ' · ✨ Trail' : ''}</div>`
           : '';
 
         const equipBtnHtml = prog.discovered
@@ -320,7 +321,7 @@
         card.innerHTML = `
           <div class="mc-top-row">
             <span class="mc-biome-tag">${biome ? `${biome.icon} ${biome.shortLabel}` : 'Meadow'}</span>
-            ${prog.shiny ? '<span class="mc-shiny-tag">✨ SHINY</span>' : m.isBoss ? '<span class="mc-boss-tag">👑 BOSS</span>' : ''}
+            ${isShiny ? '<span class="mc-shiny-tag">✨ SHINY</span>' : m.isBoss ? '<span class="mc-boss-tag">👑 BOSS</span>' : ''}
           </div>
           <div class="mc-art-wrap">
             <img class="mc-sprite" src="${spriteUrl}" alt="${prog.discovered ? m.name : 'Mystery Monster'}" loading="lazy" />
@@ -385,7 +386,11 @@
         b.innerHTML = `<span>${stItem.icon}</span><span>${stItem.name.replace(' Sticker', '')}</span><span>${isPinned ? '📌' : '+'}</span>`;
         b.addEventListener('click', () => {
           const res = Shop.togglePinSticker(sid);
-          if (!res.ok) return;
+          if (!res.ok) {
+            Audio.wrongBonk();
+            ctx.showToast(res.error || '3 stickers max — unpin one first!');
+            return;
+          }
           Audio.hintChime();
           const gs = ctx.getGameState();
           if (gs && window.StarlightEntities && window.StarlightEntities.spawnSparkles) {
