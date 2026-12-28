@@ -292,6 +292,13 @@ window.StarlightUI = (function () {
       chestRewardModal: document.getElementById('chestRewardModal'),
       chestRewardText: document.getElementById('chestRewardText'),
       chestRewardDoneBtn: document.getElementById('chestRewardDoneBtn'),
+      stageSummaryModal: document.getElementById('stageSummaryModal'),
+      stageSummaryBadge: document.getElementById('stageSummaryBadge'),
+      stageSummaryTitle: document.getElementById('stageSummaryTitle'),
+      stageSummaryStats: document.getElementById('stageSummaryStats'),
+      stageSummaryClue: document.getElementById('stageSummaryClue'),
+      stageSummaryGoBtn: document.getElementById('stageSummaryGoBtn'),
+      stageSummaryExploreBtn: document.getElementById('stageSummaryExploreBtn'),
       victoryModal: document.getElementById('victoryModal'),
       victoryStars: document.getElementById('victoryStars'),
       victoryTitle: document.getElementById('victoryTitle'),
@@ -1026,6 +1033,48 @@ window.StarlightUI = (function () {
     if (els.chestRewardModal) els.chestRewardModal.classList.add('hidden');
   }
 
+  /* ---------- Stage Clear Summary Modal (Stages 1–4) ---------- */
+  function openStageSummaryModal(summary) {
+    if (!els.stageSummaryModal || !summary) return false;
+    if (els.stageSummaryBadge) {
+      els.stageSummaryBadge.textContent = `🎉 STAGE ${summary.stageNumber}/${summary.totalStages || 5} CLEAR!`;
+    }
+    if (els.stageSummaryTitle) {
+      els.stageSummaryTitle.textContent =
+        summary.stageNumber >= 4 ? 'Boss Gate Ahead!' : 'Awesome Job, Hero!';
+    }
+    if (els.stageSummaryStats) {
+      const critters = Number(summary.critters) || 0;
+      const coins = Number(summary.coins) || 0;
+      const cards = Number(summary.cards) || 0;
+      els.stageSummaryStats.innerHTML = `
+        <div class="stage-stat-pill">
+          <span class="stage-stat-val">⚔️ ${critters}</span>
+          <span class="stage-stat-lbl">Critter${critters === 1 ? '' : 's'} Cleared</span>
+        </div>
+        <div class="stage-stat-pill">
+          <span class="stage-stat-val">🪙 +${coins}</span>
+          <span class="stage-stat-lbl">Stage Coins</span>
+        </div>
+        <div class="stage-stat-pill">
+          <span class="stage-stat-val">🃏 ${cards}</span>
+          <span class="stage-stat-lbl">Card${cards === 1 ? '' : 's'} Found</span>
+        </div>
+      `;
+    }
+    if (els.stageSummaryClue) {
+      els.stageSummaryClue.textContent = `🧭 Next Clue: Walk to Signpost for ${summary.cluePrompt || '?'}`;
+    }
+    els.stageSummaryModal.classList.remove('hidden');
+    return true;
+  }
+
+  function closeStageSummaryModal(goNext) {
+    if (els.stageSummaryModal) els.stageSummaryModal.classList.add('hidden');
+    holdEncountersAfterModal();
+    if (goNext) goToQuest();
+  }
+
   /* ---------- Monster Card Drop Reveal ---------- */
   function openNextCardDrop(state) {
     if (!els.cardDropModal || activeCardDrop) return false;
@@ -1035,7 +1084,7 @@ window.StarlightUI = (function () {
     // A chest/victory/shop/album modal already on screen goes first; the
     // queued card is shown by updateHud as soon as that modal closes.
     const blocking = [
-      els.chestRewardModal, els.shopModal, els.albumModal, els.spellbookModal,
+      els.chestRewardModal, els.stageSummaryModal, els.shopModal, els.albumModal, els.spellbookModal,
       els.sessionsModal, els.settingsModal, els.dailyModal, els.parentModal,
       els.profileModal, els.devModal, els.bigMapModal, els.certificateModal,
     ];
@@ -1105,6 +1154,13 @@ window.StarlightUI = (function () {
     }
     if (gs && Array.isArray(gs.pendingCardDrops) && gs.pendingCardDrops.length > 0) {
       if (openNextCardDrop(gs)) return;
+    }
+    if (gs && gs.pendingStageSummary) {
+      const summary = gs.pendingStageSummary;
+      gs.pendingStageSummary = null;
+      gs.pendingStageSummaryToast = null;
+      openStageSummaryModal(summary);
+      return;
     }
     if (gs && gs.pendingStageSummaryToast) {
       const summaryMsg = gs.pendingStageSummaryToast;
@@ -2189,6 +2245,14 @@ window.StarlightUI = (function () {
   }
 
 
+  function shortMonsterName(m) {
+    if (!m || !m.name) return 'Critter';
+    const name = String(m.name).trim();
+    if (name.length <= 10) return name;
+    const parts = name.split(/\s+/);
+    return parts[parts.length - 1] || name;
+  }
+
   /* ---------- Kid Quests: big GO button, Picture Guide, Story chain ---------- */
   function questObjective(state) {
     if (!state || !state.mission || !state.hero) return null;
@@ -2198,7 +2262,7 @@ window.StarlightUI = (function () {
       if (zone) {
         return {
           x: zone.x, y: zone.y, kind: 'clue',
-          label: `GO to the ❓ signpost!`,
+          label: 'GO · ❓ Clue',
           routeLabel: 'Clue Signpost',
         };
       }
@@ -2207,28 +2271,40 @@ window.StarlightUI = (function () {
       const charged = window.StarlightEntities && window.StarlightEntities.getChargedMonster
         ? window.StarlightEntities.getChargedMonster(state) : null;
       if (charged) {
-        return { x: charged.x, y: charged.y, kind: 'hit', label: '⚔️ Tap HIT!', routeLabel: charged.name || 'Critter' };
+        const remain = charged.hitsTotal - charged.hitsDone;
+        const isShieldBreak = charged.isBoss && charged.bossPhase === 1;
+        const isArmorBreak = charged.isBoss && charged.bossPhase === 2;
+        const verb = remain <= 1
+          ? (isShieldBreak ? 'SHATTER!' : isArmorBreak ? 'SMASH!' : 'FINISH!')
+          : 'HIT!';
+        const icon = remain <= 1 ? (isShieldBreak ? '🛡️' : isArmorBreak ? '⚡' : '✨') : '⚔️';
+        return {
+          x: charged.x, y: charged.y, kind: 'hit',
+          actionVerb: verb,
+          label: `${icon} Tap ${verb}`,
+          routeLabel: charged.name || 'Critter',
+        };
       }
       if (state.boss && state.boss.alive) {
-        return { x: state.boss.x, y: state.boss.y, kind: 'boss', monster: state.boss, label: 'GO to the 👑 Boss!', routeLabel: 'Boss' };
+        return { x: state.boss.x, y: state.boss.y, kind: 'boss', monster: state.boss, label: 'GO · 👑 Boss!', routeLabel: 'Boss' };
       }
       const alive = (state.monsters || []).filter((m) => m.alive);
       if (alive.length > 0) {
         const paused = alive.find((m) => !!m.pausedProblem);
         if (paused) {
-          return { x: paused.x, y: paused.y, kind: 'battle', monster: paused, label: 'GO to the critter! ⚔️', routeLabel: paused.name || 'Critter' };
+          return { x: paused.x, y: paused.y, kind: 'battle', monster: paused, label: `GO · ${shortMonsterName(paused)}`, routeLabel: paused.name || 'Critter' };
         }
         alive.sort((a, b) =>
           Math.hypot(a.x - state.hero.x, a.y - state.hero.y) -
           Math.hypot(b.x - state.hero.x, b.y - state.hero.y));
         const m = alive[0];
-        return { x: m.x, y: m.y, kind: 'battle', monster: m, label: 'GO to the critter! ⚔️', routeLabel: m.name || 'Critter' };
+        return { x: m.x, y: m.y, kind: 'battle', monster: m, label: `GO · ${shortMonsterName(m)}`, routeLabel: m.name || 'Critter' };
       }
       const zone = mission.zones.find((z) => z.id === mission.activeZoneId);
-      if (zone) return { x: zone.x, y: zone.y, kind: 'zone', label: 'GO to the quest zone!', routeLabel: zone.name || 'Quest Zone' };
+      if (zone) return { x: zone.x, y: zone.y, kind: 'zone', label: 'GO · Quest Zone', routeLabel: zone.name || 'Quest Zone' };
     }
     if (mission.phase === 'victory') {
-      return { x: state.hero.x, y: state.hero.y, kind: 'done', label: '🏆 Quest Complete!', routeLabel: 'Done' };
+      return { x: state.hero.x, y: state.hero.y, kind: 'done', label: '🏆 Done!', routeLabel: 'Done' };
     }
     return null;
   }
@@ -2277,7 +2353,8 @@ window.StarlightUI = (function () {
       return { ok: false, done: true };
     }
     if (target.kind === 'hit') {
-      showToast('⚔️ You solved it — now tap the big HIT button!');
+      const verb = target.actionVerb || 'HIT!';
+      showToast(`✨ You solved it — now tap the big ${verb} button!`);
       if (els.hitActionBtn) {
         els.hitActionBtn.classList.remove('tutorial-highlight');
         void els.hitActionBtn.offsetWidth;
@@ -3056,6 +3133,7 @@ window.StarlightUI = (function () {
       isStartPageOpen() ||
       (els.cardDropModal && !els.cardDropModal.classList.contains('hidden')) ||
       (els.chestRewardModal && !els.chestRewardModal.classList.contains('hidden')) ||
+      (els.stageSummaryModal && !els.stageSummaryModal.classList.contains('hidden')) ||
       (els.spellbookModal && !els.spellbookModal.classList.contains('hidden')) ||
       (els.settingsModal && !els.settingsModal.classList.contains('hidden')) ||
       (els.sessionsModal && !els.sessionsModal.classList.contains('hidden')) ||
@@ -3330,6 +3408,11 @@ window.StarlightUI = (function () {
     updateHitActionButton(state);
     if (Array.isArray(state.pendingCardDrops) && state.pendingCardDrops.length > 0) {
       openNextCardDrop(state);
+    } else if (state.pendingStageSummary && !isModalOpen() && !isMathActive()) {
+      const summary = state.pendingStageSummary;
+      state.pendingStageSummary = null;
+      state.pendingStageSummaryToast = null;
+      openStageSummaryModal(summary);
     }
     updateTutorialCoach(state);
 
@@ -3356,18 +3439,18 @@ window.StarlightUI = (function () {
         const isArmorBreak = charged.isBoss && charged.bossPhase === 2;
         els.hitActionBtn.classList.add('mode-finisher');
         els.hitBtnBadge.textContent = isShieldBreak
-          ? 'BREAK!'
+          ? 'ROUND 1'
           : isArmorBreak
-          ? 'CRACK!'
+          ? 'ROUND 2'
           : charged.hitsTotal > 1
-          ? `HIT ${charged.hitsDone}/${charged.hitsTotal}`
-          : '1 HIT';
+          ? `TAP ${charged.hitsDone + 1}/${charged.hitsTotal}`
+          : '1 TAP';
         els.hitBtnEmoji.textContent = isShieldBreak ? '🛡️' : isArmorBreak ? '⚡' : '✨';
         els.hitBtnLabel.textContent = isShieldBreak ? 'SHATTER!' : isArmorBreak ? 'SMASH!' : 'FINISH!';
         els.hitBtnSub.textContent = `→ ${charged.targetValue}!`;
       } else {
         els.hitActionBtn.classList.add('mode-charged');
-        els.hitBtnBadge.textContent = `HIT ${charged.hitsDone}/${charged.hitsTotal}`;
+        els.hitBtnBadge.textContent = `TAP ${charged.hitsDone + 1}/${charged.hitsTotal}`;
         els.hitBtnEmoji.textContent = '⚔️';
         els.hitBtnLabel.textContent = 'HIT!';
         els.hitBtnSub.textContent = `→ ${charged.targetValue}`;
@@ -3377,7 +3460,7 @@ window.StarlightUI = (function () {
       els.hitBtnBadge.textContent = near ? 'BATTLE' : 'SPACE';
       els.hitBtnEmoji.textContent = near ? '❓' : '⚔️';
       els.hitBtnLabel.textContent = near ? 'FIGHT!' : 'HIT!';
-      els.hitBtnSub.textContent = near ? near.name.split(' ')[0] : 'Walk to mob';
+      els.hitBtnSub.textContent = near ? shortMonsterName(near) : 'Walk to mob';
     }
   }
 
@@ -4062,6 +4145,8 @@ window.StarlightUI = (function () {
     });
 
     if (els.chestRewardDoneBtn) els.chestRewardDoneBtn.addEventListener('click', closeChestRewardModal);
+    if (els.stageSummaryGoBtn) els.stageSummaryGoBtn.addEventListener('click', () => closeStageSummaryModal(true));
+    if (els.stageSummaryExploreBtn) els.stageSummaryExploreBtn.addEventListener('click', () => closeStageSummaryModal(false));
 
     // Spellbook Modal
     els.closeSpellbookBtn.addEventListener('click', closeSpellbook);

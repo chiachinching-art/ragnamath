@@ -171,12 +171,20 @@ window.StarlightEntities = (function () {
     return stats;
   }
 
+  function ensureStageStats(state) {
+    if (!state.stageStats || typeof state.stageStats !== 'object') {
+      state.stageStats = { critters: 0, coins: 0, cards: 0 };
+    }
+    return state.stageStats;
+  }
+
   function awardCoins(state, amount, source) {
     const value = Math.max(0, Math.round(Number(amount) || 0));
     if (!state || !state.hero || value <= 0) return 0;
     state.hero.coins += value;
     const stats = ensureSessionStats(state);
     stats.coinsEarned += value;
+    ensureStageStats(state).coins += value;
     if (source === 'speed') stats.speedBonusCoins += value;
     syncHeroToStorage(state);
     return value;
@@ -414,7 +422,10 @@ window.StarlightEntities = (function () {
       tapRipples: [],
       pendingToast: null,
       pendingReward: null,
+      pendingStageSummary: null,
+      pendingStageSummaryToast: null,
       pendingCardDrops: [],
+      stageStats: { critters: 0, coins: 0, cards: 0 },
       sessionStats: createSessionStats(canResume ? resume.stats : null),
       resumed: canResume,
     };
@@ -629,6 +640,7 @@ window.StarlightEntities = (function () {
     state.monsters = [];
     state.boss = null;
     state.engagedMonsterId = null;
+    state.stageStats = { critters: 0, coins: 0, cards: 0 };
 
     let idx = 0;
     const totalCount = waveTemplate.reduce((sum, g) => sum + g.count, 0);
@@ -670,21 +682,6 @@ window.StarlightEntities = (function () {
 
   function findNearestUnchargedMonster(state, maxRange = 0.14) {
     const h = state.hero;
-    // Prefer a recently paused battle monster if it is still within generous reach.
-    let pausedBest = null;
-    let pausedD = Math.max(maxRange, 0.22);
-    for (let i = 0; i < state.monsters.length; i++) {
-      const m = state.monsters[i];
-      if (!m.alive || m.charged || !m.pausedProblem) continue;
-      const d = dist(h.x, h.y, m.x, m.y);
-      const cap = m.isBoss ? Math.max(pausedD, 0.24) : pausedD;
-      if (d < cap) {
-        pausedD = d;
-        pausedBest = m;
-      }
-    }
-    if (pausedBest) return pausedBest;
-
     let best = null;
     let bestD = maxRange;
     for (let i = 0; i < state.monsters.length; i++) {
@@ -697,6 +694,23 @@ window.StarlightEntities = (function () {
         best = m;
       }
     }
+
+    // Prefer a recently paused battle monster ONLY when no other critter is
+    // clearly closer (prevents showing a distant paused Frost Fox label while
+    // standing right next to a Waddle Penguin).
+    let pausedBest = null;
+    let pausedD = Math.max(maxRange, 0.22);
+    for (let i = 0; i < state.monsters.length; i++) {
+      const m = state.monsters[i];
+      if (!m.alive || m.charged || !m.pausedProblem) continue;
+      const d = dist(h.x, h.y, m.x, m.y);
+      const cap = m.isBoss ? Math.max(pausedD, 0.24) : pausedD;
+      if (d < cap) {
+        pausedD = d;
+        pausedBest = m;
+      }
+    }
+    if (pausedBest && (!best || pausedD <= bestD + 0.03)) return pausedBest;
     return best;
   }
 
@@ -993,12 +1007,10 @@ window.StarlightEntities = (function () {
     if (isFinisher) {
       p.happyFlipTimer = 0.7;
       p.cheer = { text: (petSpec && petSpec.cheer) || 'Yay! ✨', timer: 2.6 };
-      const petBonus = Math.max(1, getGearStats().petPower || 1);
-      spawnLoot(state, monster.x, monster.y, 'coin', petBonus);
-      addPopup(state, p.x, p.y - 0.055, `🐾 ${petName} Assist! +${petBonus}🪙 coin to collect`, col, 1.02);
-    } else {
-      p.cheer = { text: `${moveName}!`, timer: 1.1 };
+      return Math.max(1, getGearStats().petPower || 1);
     }
+    p.cheer = { text: `${moveName}!`, timer: 1.1 };
+    return 0;
   }
 
   function applyChargedHit(state, m, opts = {}) {
@@ -1174,18 +1186,13 @@ window.StarlightEntities = (function () {
 
     Audio.skillBlast(style.key === 'bash' ? 'bash' : 'strike');
     Audio.critFanfare();
-    triggerPetBattleAssist(state, m, true);
+    const petBonus = triggerPetBattleAssist(state, m, true) || 0;
 
-    addPopup(state, m.x, m.y - 0.085, `${currentCount}! ${style.title}`, style.color, m.isBoss ? 1.55 : 1.48);
+    addPopup(state, m.x, m.y - 0.085, `${currentCount}! ${style.title}`, style.color, m.isBoss ? 1.42 : 1.32);
 
     const swordBonus = getGearStats().swordPower || 0;
-    if (swordBonus > 0) {
-      spawnLoot(state, m.x, m.y, 'coin', swordBonus);
-      addPopup(state, m.x, m.y - 0.11, `⚔️ +${swordBonus}🪙 Sword coin to collect`, '#ffe97d', 1.02);
-    }
-
     const wasBoss = !!m.isBoss;
-    killMonster(state, m);
+    killMonster(state, m, { swordBonus, petBonus });
 
     return {
       hit: true,
@@ -1610,7 +1617,7 @@ window.StarlightEntities = (function () {
     });
   }
 
-  function spawnLoot(state, x, y, kind, value = 1) {
+  function spawnLoot(state, x, y, kind, value = 1, opts) {
     const a = Math.random() * Math.PI * 2;
     const r = 0.012 + Math.random() * 0.028;
     let tx = x + Math.cos(a) * r;
@@ -1623,6 +1630,7 @@ window.StarlightEntities = (function () {
       id: nextId++,
       kind,
       value,
+      credited: !!(opts && opts.credited),
       x,
       y,
       tx,
@@ -1671,41 +1679,49 @@ window.StarlightEntities = (function () {
     syncHeroToStorage(state);
   }
 
-  function killMonster(state, m) {
+  function killMonster(state, m, bonusOpts) {
     m.alive = false;
     m.charged = false;
     m.pausedProblem = null;
     m.pausedProblemKey = null;
     state.hero.defeatedCount += 1;
     ensureSessionStats(state).monstersDefeated += 1;
+    ensureStageStats(state).critters += 1;
 
     setEncounterHold(state);
     const totalInStage = (state.monsters || []).length;
     const aliveAfter = (state.monsters || []).filter((x) => x.alive).length;
     const defeatedInStage = Math.max(0, totalInStage - aliveAfter);
-    if (aliveAfter > 0 && totalInStage > 1) {
-      addPopup(
-        state,
-        m.x,
-        m.y - 0.16,
-        `✅ ${defeatedInStage}/${totalInStage} cleared · ${aliveAfter} left!`,
-        '#9effb0',
-        1.05
-      );
-    }
     const feverMult = state.hero.feverTimer > 0 ? 2 : 1;
-    const baseDrops = m.type === 'acorn' ? 4 : m.isBoss ? 12 : 3;
-    const coinVal = Math.max(1, Math.round((m.coins * feverMult) / baseDrops));
-    for (let i = 0; i < baseDrops; i++) spawnLoot(state, m.x, m.y, 'coin', coinVal);
-    addPopup(
-      state, m.x, m.y - 0.13,
-      `🪙 Monster coins +${coinVal * baseDrops}${feverMult > 1 ? ' (🌈 Fever double!)' : ''} — collect them!`,
-      '#ffe97d', 1.05
-    );
-    if (m.stolenCoins > 0) {
-      for (let i = 0; i < Math.min(5, m.stolenCoins); i++) spawnLoot(state, m.x, m.y, 'coin', 2 * feverMult);
-      m.stolenCoins = 0;
+    const baseCoins = Math.max(1, Math.round((m.coins || 4) * feverMult));
+    const stolenCount = m.stolenCoins > 0 ? Math.min(5, m.stolenCoins) : 0;
+    const stolenCoins = stolenCount * 2 * feverMult;
+    m.stolenCoins = 0;
+    const swordCoins = Math.max(0, Math.round((bonusOpts && bonusOpts.swordBonus) || 0));
+    const petCoins = Math.max(0, Math.round((bonusOpts && bonusOpts.petBonus) || 0));
+    const totalDefeatCoins = baseCoins + stolenCoins + swordCoins + petCoins;
+
+    // Credit exact integer coins immediately so Coin HUD reconciles 1:1 with
+    // the single reward breakdown popup; spawn visual-only orbs for the shower.
+    awardCoins(state, totalDefeatCoins, 'monster');
+    const orbCount = Math.min(10, m.isBoss ? 8 : Math.max(3, Math.min(6, Math.ceil(totalDefeatCoins / 3))));
+    for (let i = 0; i < orbCount; i++) {
+      spawnLoot(state, m.x, m.y, 'coin', 0, { credited: true });
     }
+    const parts = [`${baseCoins}`];
+    if (stolenCoins > 0) parts.push(`${stolenCoins}💰`);
+    if (swordCoins > 0) parts.push(`${swordCoins}⚔️`);
+    if (petCoins > 0) parts.push(`${petCoins}🐾`);
+    const breakdown = parts.length > 1 ? ` (${parts.join('+')})` : feverMult > 1 ? ' (🌈×2)' : '';
+    const countSuffix = aliveAfter > 0 && totalInStage > 1 ? ` · ${defeatedInStage}/${totalInStage} cleared` : '';
+    addPopup(
+      state,
+      m.x,
+      m.y - 0.13,
+      `🪙 +${totalDefeatCoins}🪙${breakdown}${countSuffix}`,
+      '#ffe97d',
+      1.04
+    );
     if (Math.random() < (m.isBoss ? 1.0 : 0.5)) spawnLoot(state, m.x, m.y, 'apple', 24);
     if (Math.random() < (m.isBoss ? 1.0 : 0.4)) spawnLoot(state, m.x, m.y, 'star', m.isBoss ? 3 : 1);
 
@@ -1726,6 +1742,7 @@ window.StarlightEntities = (function () {
       if (colRes.cardDropped) {
         const stats = ensureSessionStats(state);
         stats.cardsCollected += 1;
+        ensureStageStats(state).cards += 1;
         if (colRes.isNewCard) stats.newCards += 1;
         if (colRes.isDuplicate) stats.duplicateCards += 1;
         if (!stats.cardNames.includes(m.name)) stats.cardNames.push(m.name);
@@ -1780,10 +1797,12 @@ window.StarlightEntities = (function () {
       c.alive = false;
       c.respawnTimer = 0; // Crates are once-per-run (no infinite timer farming)
       const feverMult = state.hero.feverTimer > 0 ? 2 : 1;
-      spawnLoot(state, c.x, c.y, 'coin', 2 * feverMult);
-      spawnLoot(state, c.x, c.y, 'coin', 2 * feverMult);
+      const crateCoins = 4 * feverMult;
+      awardCoins(state, crateCoins, 'crate');
+      spawnLoot(state, c.x, c.y, 'coin', 0, { credited: true });
+      spawnLoot(state, c.x, c.y, 'coin', 0, { credited: true });
       spawnLoot(state, c.x, c.y, 'apple', 22);
-      addPopup(state, c.x, c.y - 0.03, 'SMASH!', '#ffcf66', 1.1);
+      addPopup(state, c.x, c.y - 0.03, `SMASH! +${crateCoins}🪙`, '#ffcf66', 1.1);
       Audio.hitPop();
     }
   }
@@ -1819,8 +1838,9 @@ window.StarlightEntities = (function () {
     let coins = 0;
     let starCards = 0;
     state.loots.forEach((l) => {
-      if (l.kind === 'coin') coins += awardCoins(state, l.value, 'loot');
-      else if (l.kind === 'star') starCards += awardStarCards(state, l.value);
+      if (l.kind === 'coin') {
+        if (!l.credited && l.value > 0) coins += awardCoins(state, l.value, 'loot');
+      } else if (l.kind === 'star') starCards += awardStarCards(state, l.value);
       else if (l.kind === 'apple') {
         state.hero.hp = Math.min(state.hero.maxHp, state.hero.hp + (Number(l.value) || 0));
       }
@@ -2188,13 +2208,23 @@ window.StarlightEntities = (function () {
         state.engagedMonsterId = null;
         const res = Missions.onSquadCleared(state.mission);
         if (res.phase === 'clue') {
+          collectRemainingLoot(state);
           Audio.starCard();
           spawnSparkles(state, h.x, h.y, '#ffe857', 22, 0.1);
           const clearedStageNum = state.mission.stageIndex + 1;
+          const stStats = ensureStageStats(state);
           const summaryMsg = `🎉 Stage ${clearedStageNum}/5 Clear! Next: Walk to Signpost for ${res.clue.prompt}`;
-          addPopup(state, h.x, h.y - 0.07, `🎉 STAGE ${clearedStageNum}/5 CLEAR! Clue: ${res.clue.prompt}`, '#fff07a', 1.3);
           state.pendingToast = summaryMsg;
           state.pendingStageSummaryToast = summaryMsg;
+          state.pendingStageSummary = {
+            stageNumber: clearedStageNum,
+            totalStages: state.mission.totalStages || 5,
+            critters: stStats.critters || 1,
+            coins: stStats.coins || 0,
+            cards: stStats.cards || 0,
+            cluePrompt: res.clue.prompt,
+          };
+          state.stageStats = { critters: 0, coins: 0, cards: 0 };
           if (callbacks.onClueRevealed) callbacks.onClueRevealed(res);
         } else if (res.phase === 'victory') {
           collectRemainingLoot(state);
@@ -2598,13 +2628,15 @@ window.StarlightEntities = (function () {
         const d = Math.hypot(dx, dy);
         if (d < 0.026) {
           if (l.kind === 'coin') {
-            awardCoins(state, l.value, 'loot');
+            if (!l.credited && l.value > 0) {
+              awardCoins(state, l.value, 'loot');
+              addPopup(state, h.x, h.y - 0.035, `+${l.value} 🪙`, '#ffe55c', 0.9, {
+                coalesceKey: 'coinLoot',
+                coinAmount: l.value,
+                formatCoalesced: (tot) => `+${tot} 🪙`,
+              });
+            }
             Audio.coin();
-            addPopup(state, h.x, h.y - 0.035, `+${l.value} 🪙`, '#ffe55c', 0.9, {
-              coalesceKey: 'coinLoot',
-              coinAmount: l.value,
-              formatCoalesced: (tot) => `+${tot} 🪙`,
-            });
           } else if (l.kind === 'apple') {
             h.hp = Math.min(h.maxHp, h.hp + l.value);
             Audio.apple();
@@ -4027,6 +4059,32 @@ window.StarlightEntities = (function () {
         }
       }
       if (!found) {
+        // Try shifting left/right into an open lane before falling back to clamping.
+        const shiftX = Math.max(60, boxW * 0.56);
+        const candidates = [
+          Math.max(minX, Math.min(maxX, x - shiftX)),
+          Math.max(minX, Math.min(maxX, x + shiftX)),
+        ];
+        for (let c = 0; c < candidates.length && !found; c++) {
+          const tx = candidates[c];
+          const l = tx - boxW * 0.5 - 3;
+          const r = tx + boxW * 0.5 + 3;
+          const t = y - boxH * 0.5 - 3;
+          const b = y + boxH * 0.5 + 3;
+          let hit = false;
+          for (let i = 0; i < placedRects.length; i++) {
+            const o = placedRects[i];
+            if (l < o.r && r > o.l && t < o.b && b > o.t) {
+              hit = true;
+              break;
+            }
+          }
+          if (!hit) {
+            const rect = { l: tx - boxW * 0.5, r: tx + boxW * 0.5, t: y - boxH * 0.5, b: y + boxH * 0.5 };
+            placedRects.push(rect);
+            return { x: tx, y, rect };
+          }
+        }
         y = Math.max(minY, Math.min(maxY, y));
       }
     }
@@ -4410,9 +4468,12 @@ window.StarlightEntities = (function () {
               ctx.stroke();
             }
             ctx.restore();
-          } else if (m === (state.monsters || []).filter((x) => x.alive && !x.charged)
+          } else if (
+            !(state.monsters || []).some((x) => x.alive && x.charged) &&
+            m === (state.monsters || []).filter((x) => x.alive && !x.charged)
               .sort((a, b) => Math.hypot(a.x - state.hero.x, a.y - state.hero.y) -
-                Math.hypot(b.x - state.hero.x, b.y - state.hero.y))[0]) {
+                Math.hypot(b.x - state.hero.x, b.y - state.hero.y))[0]
+          ) {
             // Only the nearest uncharged critter shows the prompt, so labels
             // never stack/overlap in a crowded clearing.
             const topY = info.pos.y - info.size * 0.94 - info.zPx + Math.sin(state.time * 3 + m.id) * 2.5 * scale;
@@ -4977,11 +5038,23 @@ window.StarlightEntities = (function () {
       ctx.restore();
     });
 
+    // Reserve hero's center combat zone so wide reward banners float clearly
+    // above/outside the center instead of covering the hero.
+    if (state.hero && state.popups.length > 0) {
+      const hp = World.worldToScreen(state.hero.x, state.hero.y);
+      placedLabels.push({
+        l: hp.x - 54,
+        r: hp.x + 54,
+        t: hp.y - 76,
+        b: hp.y + 14,
+      });
+    }
+
     state.popups.forEach((pop) => {
       const p = World.worldToScreen(pop.x, pop.y);
       const u = 1 - pop.life / pop.maxLife;
       const bounce = u < 0.18 ? 0.78 + (u / 0.18) * 0.34 : 1.12 - (u - 0.18) * 0.14;
-      const baseFont = Math.max(12, Math.round(15.5 * pop.scale * bounce * scale));
+      const baseFont = Math.max(12, Math.round(14.5 * pop.scale * bounce * scale));
       const isBanner = pop.text && pop.text.length > 14;
       drawClampedPillLabel(
         ctx,
@@ -4989,18 +5062,18 @@ window.StarlightEntities = (function () {
         p.x,
         p.y,
         {
-          fontSize: Math.min(baseFont, labelBounds.compact ? 16 : 22),
+          fontSize: Math.min(baseFont, labelBounds.compact ? 15 : 20),
           fill: pop.color || '#ffffff',
           stroke: '#3b1907',
           strokeWidth: Math.max(2.6, 3.6 * scale),
-          bg: isBanner ? 'rgba(42, 18, 7, 0.74)' : null,
-          border: isBanner ? 'rgba(255, 232, 138, 0.72)' : null,
+          bg: isBanner ? 'rgba(42, 18, 7, 0.78)' : null,
+          border: isBanner ? 'rgba(255, 232, 138, 0.78)' : null,
           borderWidth: 1.8,
           padX: isBanner ? 10 : 4,
           padY: isBanner ? 4 : 2,
           alpha: Math.min(1, pop.life * 2.0),
-          maxWidthFrac: 0.76,
-          preferDown: true,
+          maxWidthFrac: 0.62,
+          preferDown: false,
         },
         placedLabels,
         labelBounds

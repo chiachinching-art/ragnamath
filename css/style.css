@@ -4561,11 +4561,11 @@ body {
 /* ---------- Kid Quests: GO button, Picture Guide, Daily Stars, Story ---------- */
 .quest-go-row { display: flex; gap: 7px; }
 .quest-go-btn {
-  flex: 1 1 auto; min-height: 42px; border-radius: 999px;
+  flex: 1 1 auto; min-width: 0; min-height: 42px; padding: 0 12px; border-radius: 999px;
   border: 3px solid #1d5c1d; cursor: pointer;
   background: linear-gradient(180deg, #8df58a 0%, #35b83a 100%);
   color: #083d08; font-family: var(--font-display);
-  font-size: 17px; font-weight: 950; letter-spacing: 0.02em;
+  font-size: 15px; font-weight: 950; letter-spacing: 0.01em;
   box-shadow: 0 3px 0 #1d5c1d, 0 0 14px rgba(90, 224, 96, 0.55);
   animation: pulsePop 0.8s ease-in-out infinite alternate;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
@@ -4637,7 +4637,7 @@ body {
 .story-quest-goal { margin-top: 3px; font-size: 12.5px; font-weight: 950; color: #1f7a38; }
 .story-quest-reward { flex: 0 0 auto; text-align: center; font-size: 13px; font-weight: 950; color: #8a5a00; }
 @media (max-height: 520px), (max-width: 900px) {
-  .quest-go-btn { min-height: 34px; font-size: 14.5px; }
+  .quest-go-btn { min-height: 34px; padding: 0 9px; font-size: 13px; }
   .story-quest-btn { min-height: 34px; font-size: 12px; padding: 0 10px; }
   .toast-banner { top: 112px; font-size: 12px; padding: 5px 12px; }
   .guide-grid { gap: 6px; }
@@ -4654,3 +4654,84 @@ body {
 
 /* GO/STORY must be visible immediately after Continue (no fade-in delay). */
 .hud-layer.hud-ready .quest-go-row { opacity: 1 !important; visibility: visible !important; }
+
+/* Stage Clear Summary Modal (Stages 1–4) */
+.stage-summary-card {
+  width: min(470px, 92vw);
+  padding: 20px 22px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 11px;
+}
+.stage-summary-badge {
+  display: inline-block;
+  padding: 4px 14px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #fff1a8 0%, #ffc940 100%);
+  border: 2.5px solid var(--wood-dark);
+  color: #4f2205;
+  font-size: 13.5px;
+  font-weight: 950;
+  letter-spacing: 0.03em;
+}
+.stage-summary-title {
+  margin: 0;
+  font-size: 23px;
+  color: var(--wood-dark);
+}
+.stage-summary-stats {
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.stage-stat-pill {
+  padding: 8px 6px;
+  border-radius: 14px;
+  background: rgba(255, 250, 236, 0.92);
+  border: 2.5px solid #d4a65a;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+.stage-stat-val {
+  font-size: 17px;
+  font-weight: 950;
+  color: #4f2208;
+  font-variant-numeric: tabular-nums;
+}
+.stage-stat-lbl {
+  font-size: 11px;
+  font-weight: 850;
+  color: var(--ink-muted);
+}
+.stage-summary-clue {
+  width: 100%;
+  padding: 10px 14px;
+  border-radius: 14px;
+  background: #eaffed;
+  border: 2.5px solid #24963c;
+  color: #145224;
+  font-size: 15px;
+  font-weight: 950;
+  line-height: 1.35;
+}
+.stage-summary-actions {
+  display: flex;
+  gap: 10px;
+  width: 100%;
+  justify-content: center;
+  flex-wrap: wrap;
+}
+.stage-summary-actions .glossy-btn {
+  flex: 1 1 160px;
+}
+@media (max-height: 520px), (max-width: 900px) {
+  .stage-summary-card { padding: 13px 16px; gap: 7px; }
+  .stage-summary-title { font-size: 18px; }
+  .stage-stat-val { font-size: 14.5px; }
+  .stage-summary-clue { padding: 7px 10px; font-size: 13px; }
+}

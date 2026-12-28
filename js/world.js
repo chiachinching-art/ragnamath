@@ -1238,30 +1238,49 @@ window.StarlightWorld = (function () {
       const alive = (monsters || []).filter((m) => m.alive);
       let target = null;
       let isBossTarget = false;
+      let isChargedTarget = false;
+      let isFinisherTarget = false;
       if (alive.length > 0) {
-        let best = alive[0];
-        let bestD = Math.hypot(best.x - hero.x, best.y - hero.y);
-        for (let i = 1; i < alive.length; i++) {
-          const d = Math.hypot(alive[i].x - hero.x, alive[i].y - hero.y);
-          if (alive[i].isBoss || d < bestD) {
-            best = alive[i];
-            bestD = d;
-            if (alive[i].isBoss) break;
+        const charged = alive.find((m) => !!m.charged);
+        const bossAlive = alive.find((m) => !!m.isBoss);
+        const paused = alive.find((m) => !!m.pausedProblem);
+        if (charged) {
+          target = charged;
+          isBossTarget = !!charged.isBoss;
+          isChargedTarget = true;
+          isFinisherTarget = (charged.hitsTotal - charged.hitsDone) <= 1;
+        } else if (bossAlive) {
+          target = bossAlive;
+          isBossTarget = true;
+        } else if (paused) {
+          target = paused;
+        } else {
+          let best = alive[0];
+          let bestD = Math.hypot(best.x - hero.x, best.y - hero.y);
+          for (let i = 1; i < alive.length; i++) {
+            const d = Math.hypot(alive[i].x - hero.x, alive[i].y - hero.y);
+            if (d < bestD) {
+              best = alive[i];
+              bestD = d;
+            }
           }
+          target = best;
         }
-        target = best;
-        isBossTarget = !!best.isBoss;
       } else {
         target = (mission.zones || []).find((z) => z.id === mission.activeZoneId) || null;
       }
       if (!target) return;
 
-      const label = isBossTarget ? '👑 BOSS!' : '⚔️ BATTLE';
+      const label = isChargedTarget
+        ? (isFinisherTarget ? '✨ FINISH!' : '⚔️ HIT!')
+        : isBossTarget
+        ? '👑 BOSS!'
+        : '⚔️ BATTLE';
       const drewEdge = drawEdgeBadge(
         target.x,
         target.y,
         label,
-        isBossTarget ? '#ff5d9e' : '#ffcf33',
+        isBossTarget ? '#ff5d9e' : isChargedTarget ? '#ffb82e' : '#ffcf33',
         '#4c2309',
         isBossTarget ? '#ffffff' : '#4a1f05',
         true

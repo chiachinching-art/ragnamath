@@ -2276,7 +2276,7 @@ test('Full-run fixes: encounter hold, GO shield, labels, HUD flash, tutorial GO'
   assert.ok(ui.includes('advanceTutorial()') && ui.includes('Tap the big FIGHT button'),
     'GO tap advances tutorial and close target points to FIGHT');
   // Coin breakdown + HP auto-walk protection/explanation
-  assert.ok(entities.includes('Fever +${feverBonus}') && entities.includes('Monster coins +'),
+  assert.ok(entities.includes('Fever +${feverBonus}') && entities.includes('+${totalDefeatCoins}🪙${breakdown}'),
     'Coin popups must break down fast/fever/monster coins');
   assert.ok(entities.includes('GO shield — no bump damage') && entities.includes('state.autoRoute || (state.time || 0) < (state.goShieldUntil || 0)'),
     'Auto-walk must not lose HP to contact bumps');
@@ -2298,8 +2298,8 @@ test('Remaining full-run bugs: cancel label/route, FROST, tutorial replay, popup
     ui.includes('updateTutorialCoach(gs)'),
     'Tutorial replay must show Step 1 immediately without auto-advance');
   assert.ok(ui.includes("fallback: 'bookBtn'"), 'Hint tutorial step needs a visible fallback target');
-  assert.ok(entities.includes('laneY') && entities.includes('coin to collect'),
-    'Coin popups must stack in lanes and say collect vs instant');
+  assert.ok(entities.includes('laneY') && entities.includes('awardCoins(state, totalDefeatCoins'),
+    'Coin popups must stack in lanes and credit defeat coins cleanly');
   assert.ok(entities.includes('goShieldUntil') && entities.includes('Shield grace after arrival'),
     'GO shield must cover arrival grace');
   assert.ok(entities.includes('byStage[z.stageIndex]') && storage.includes('stageIndex: clampInt(z.stageIndex'),
@@ -2531,6 +2531,84 @@ test('Live-test P1-P3 fixes: pause/idle HP safety, signpost/label overlap, HIT l
     'Mission plaque must show clear defeated/total critter count');
   assert.ok(ui.includes('window.StarlightEntities.collectRemainingLoot(gs)'),
     'Opening card drop modal must settle pending coin loot immediately');
+});
+
+test('6-Bug Fix Regression: HIT/FINISH sync, Frost/Waddle + Meet during HIT, center banners, Stage Summary modal, GO arrow & instant coin reconciliation', () => {
+  const sb = createSandbox();
+  sb.StarlightAssets = { get: () => null, getAnchor: () => ({ cx: 0.5, footY: 0.9 }), getWhiteFlash: () => null };
+  sb.StarlightAudio = {
+    swordSwing() {}, hitPop() {}, boing() {}, bounceLaunch() {}, coin() {}, apple() {},
+    starCard() {}, skillOpen() {}, skillBlast() {}, critFanfare() {}, wrongBonk() {},
+    hintChime() {}, chestOpen() {}, bossWarning() {}, levelUp() {}, footstep() {},
+    petAttack() {}, petChirp() {}, frostDash() {}, whirlwind() {}, prismBeam() {}, meteorCrash() {},
+  };
+  loadScript(sb, 'js/biomes.js');
+  loadScript(sb, 'js/storage.js');
+  loadScript(sb, 'js/collection.js');
+  loadScript(sb, 'js/shop.js');
+  loadScript(sb, 'js/mathEngine.js');
+  loadScript(sb, 'js/world.js');
+  loadScript(sb, 'js/missions.js');
+  loadScript(sb, 'js/entities.js');
+
+  const E = sb.StarlightEntities;
+  const ui = fs.readFileSync(path.join(root, 'js/ui.js'), 'utf8');
+  const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+  const entities = fs.readFileSync(path.join(root, 'js/entities.js'), 'utf8');
+  const world = fs.readFileSync(path.join(root, 'js/world.js'), 'utf8');
+
+  // 1. HIT/FINISH unified labels across button & GO objective
+  assert.ok(ui.includes('TAP ${charged.hitsDone + 1}/${charged.hitsTotal}') && ui.includes('`${icon} Tap ${verb}`'),
+    'HIT/FINISH orb and GO button must use consistent TAP X/Y + FINISH!/SHATTER!/SMASH! wording');
+
+  // 2. Frost/Waddle proximity priority & no Meet label during HIT
+  const st = E.createGameState(2, 'arctic_pairs', 'multiply');
+  st.monsters = [
+    { id: 1, type: 'fox', name: 'Frost Fox', sprite: 'monster_fox', alive: true, charged: false, x: 0.65, y: 0.50, pausedProblem: { a: 2, b: 3, answer: 6 } },
+    { id: 2, type: 'penguin', name: 'Waddle Penguin', sprite: 'monster_penguin', alive: true, charged: false, x: 0.52, y: 0.50, pausedProblem: null },
+  ];
+  st.hero.x = 0.50;
+  st.hero.y = 0.50;
+  const nearest = E.findNearestUnchargedMonster(st, 0.16);
+  assert.strictEqual(nearest && nearest.name, 'Waddle Penguin', 'Closer Waddle Penguin must not be overridden by a distant paused Frost Fox');
+  assert.ok(entities.includes('!(state.monsters || []).some((x) => x.alive && x.charged)'),
+    'Meet to Battle! label must be suppressed while any critter is charged for HIT');
+
+  // 3. Reward banners avoid center hero box & float upward
+  assert.ok(entities.includes('preferDown: false') && entities.includes('Reserve hero\'s center combat zone'),
+    'Reward banners must reserve hero center combat rect and float upward');
+
+  // 4. Stage Summary Modal for Stages 1-4
+  assert.ok(html.includes('id="stageSummaryModal"') && ui.includes('function openStageSummaryModal'),
+    'Stage Summary modal markup and opener must exist for Stages 1-4');
+
+  // 5. GO arrow synced with charged/paused priority & short non-truncating names
+  assert.ok(world.includes('const charged = alive.find((m) => !!m.charged)') && world.includes('const paused = alive.find((m) => !!m.pausedProblem)'),
+    'Canvas drawQuestArrow must follow same charged -> boss -> paused -> nearest priority as GO button');
+  assert.ok(ui.includes('function shortMonsterName(m)') && ui.includes('`GO · ${shortMonsterName(m)}`'),
+    'GO button must use concise non-truncating critter/clue labels');
+
+  // 6. Instant exact coin reconciliation on defeat (no partial ground-coin drift or double-credit)
+  const coinState = E.createGameState(2, 'arctic_pairs', 'multiply');
+  const m = coinState.monsters.find((x) => x.alive);
+  coinState.hero.coins = 10;
+  coinState.hero.x = m.x - 0.03;
+  coinState.hero.y = m.y;
+  E.chargeMonsterEncounter(coinState, m, { a: 2, b: 2, op: '×', answer: 4 }, { coinBonus: 0 });
+  const coinsBeforeFinish = coinState.hero.coins;
+  const expectedBase = m.coins;
+  // Finish all taps
+  for (let i = 0; i < 4 && m.alive; i++) {
+    coinState.hero.hitCooldown = 0;
+    E.performManualHit(coinState);
+  }
+  assert.strictEqual(m.alive, false, 'Monster defeated by finisher');
+  const coinsRightAfterKill = coinState.hero.coins;
+  assert.ok(coinsRightAfterKill >= coinsBeforeFinish + expectedBase, 'Monster defeat coins must credit immediately on kill');
+  // Collecting remaining loot orbs must NOT double-credit already-credited visual orbs
+  const extra = E.collectRemainingLoot(coinState);
+  assert.strictEqual(extra.coins, 0, 'Visual-only defeat coin orbs must not double-credit on collection');
+  assert.strictEqual(coinState.hero.coins, coinsRightAfterKill, 'HUD coin total must stay reconciled with zero drift');
 });
 
 console.log(`SUMMARY: ${passed} passed, ${failed} failed`);
