@@ -25,6 +25,7 @@
     let startAdultChallenge = null;
     let startReadyTimer = null;
     let startHeroAtkTimer = null;
+    let startHeroAtkKey = null;
     let activeTutorialHighlightEl = null;
 
     function escapeStartText(value) {
@@ -48,20 +49,32 @@
         els.hudHeroPortrait.setAttribute('alt', (cls && cls.name) || 'Hero');
       }
       if (els.startHeroArt) {
-        if (startHeroAtkTimer) {
-          clearTimeout(startHeroAtkTimer);
-          startHeroAtkTimer = null;
-        }
         const atkKey = `${spriteKey}_atk`;
         const flashAtk = !!(opts && opts.flashAtk && Assets && Assets.get && Assets.get(atkKey));
         if (flashAtk) {
+          if (startHeroAtkTimer) {
+            clearTimeout(startHeroAtkTimer);
+            startHeroAtkTimer = null;
+          }
+          startHeroAtkKey = atkKey;
+          const atkFlashMs = Math.round(((Ent && Ent.HERO_ATTACK_POSE_DURATION) || 0.62) * 1000);
           els.startHeroArt.setAttribute('src', `./assets/${atkKey}.webp`);
           startHeroAtkTimer = setTimeout(() => {
             startHeroAtkTimer = null;
+            startHeroAtkKey = null;
             if (els.startHeroArt) els.startHeroArt.setAttribute('src', url);
-          }, 350);
-        } else if (els.startHeroArt.getAttribute('src') !== url) {
-          els.startHeroArt.setAttribute('src', url);
+          }, atkFlashMs);
+        } else if (startHeroAtkTimer && startHeroAtkKey === atkKey) {
+          // Keep active _atk flash playing for the current hero across background updateHud ticks
+        } else {
+          if (startHeroAtkTimer) {
+            clearTimeout(startHeroAtkTimer);
+            startHeroAtkTimer = null;
+            startHeroAtkKey = null;
+          }
+          if (els.startHeroArt.getAttribute('src') !== url) {
+            els.startHeroArt.setAttribute('src', url);
+          }
         }
       }
     }
