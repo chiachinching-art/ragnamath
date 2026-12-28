@@ -206,6 +206,11 @@ window.StarlightStorage = (function () {
       if (!isPlainObject(z) || !/^[A-F]$/.test(String(z.id || ''))) return null;
       return {
         id: String(z.id),
+        stageIndex: clampInt(z.stageIndex, -1, 4, -1),
+        name: typeof z.name === 'string' ? z.name.replace(/[<>]/g, '').slice(0, 40) : '',
+        x: clampFloat(z.x, 0.03, 0.97, null),
+        y: clampFloat(z.y, 0.04, 0.96, null),
+        radius: clampFloat(z.radius, 0.02, 0.12, null),
         factor: clampInt(z.factor, 1, 10, 1),
         state: ['locked', 'active', 'cleared'].includes(z.state) ? z.state : 'locked',
       };

@@ -210,7 +210,7 @@ window.StarlightMissions = (function () {
       const z = mission.zones[i];
       if (z.state !== 'locked') continue;
       const d = Math.hypot(hx - z.x, hy - z.y);
-      if (d <= z.radius * 1.05) {
+      if (d <= z.radius * 0.9) {
         const expectedStage = mission.stageIndex + 1;
         if (z.stageIndex === expectedStage) {
           mission.stageIndex = expectedStage;

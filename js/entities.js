@@ -92,6 +92,16 @@ window.StarlightEntities = (function () {
     if (prog && prog.unlockAll) return true;
     if (prog && (prog.unlockedMax || 1) >= sk.unlockMap) return true;
     if (state && state.biome && (state.biome.order || 1) >= sk.unlockMap) return true;
+    // Fallbacks: biomeId alone (state.biome may be a fallback def), the
+    // skill's biome being unlocked by mastery stars, or playing its table.
+    const orderByBiomeId = { windmill_meadow: 1, arctic_pairs: 2, mushroom_forest: 3, crystal_cave: 4, dragon_castle: 5 };
+    if (state && (orderByBiomeId[state.biomeId] || 0) >= sk.unlockMap) return true;
+    if (state && state.mission && (state.mission.multiplier || 1) >= sk.unlockMap &&
+        (orderByBiomeId[state.biomeId] || 1) >= sk.unlockMap) return true;
+    if (MathEngine && MathEngine.isBiomeUnlocked) {
+      const biomeIdByOrder = { 2: 'arctic_pairs', 3: 'mushroom_forest', 4: 'crystal_cave', 5: 'dragon_castle' };
+      if (biomeIdByOrder[sk.unlockMap] && MathEngine.isBiomeUnlocked(biomeIdByOrder[sk.unlockMap])) return true;
+    }
     return false;
   }
 
@@ -187,7 +197,10 @@ window.StarlightEntities = (function () {
   // (or taps GO / FIGHT / a critter, which clears the hold manually).
   function setEncounterHold(state) {
     if (!state || !state.hero) return;
-    state.encounterHold = { x: state.hero.x, y: state.hero.y };
+    // Cancel/defeat must also stop any GO auto-walk, otherwise the route
+    // keeps moving the hero, clears the hold, and chains the next battle.
+    state.autoRoute = null;
+    state.encounterHold = { x: state.hero.x, y: state.hero.y, until: (state.time || 0) + 6 };
     (state.monsters || []).forEach((m) => {
       if (m.alive) m.engageCooldown = Math.max(m.engageCooldown || 0, 2.5);
     });
@@ -199,11 +212,15 @@ window.StarlightEntities = (function () {
 
   function isEncounterHeld(state) {
     if (!state || !state.encounterHold || !state.hero) return false;
-    if (dist(state.hero.x, state.hero.y, state.encounterHold.x, state.encounterHold.y) > 0.04) {
+    const walkedAway = dist(state.hero.x, state.hero.y, state.encounterHold.x, state.encounterHold.y) > 0.07;
+    const timedOut = (state.time || 0) > (state.encounterHold.until || 0);
+    if (walkedAway && timedOut) {
       state.encounterHold = null;
       return false;
     }
-    return true;
+    // Held while either still nearby or within the grace window, so a
+    // small drift/knockback cannot immediately re-trigger a battle.
+    return !walkedAway || !timedOut;
   }
 
   function createGameState(multiplier, biomeId, questMode, resume) {
@@ -226,11 +243,20 @@ window.StarlightEntities = (function () {
     );
     let spawn = defaultSpawn;
     if (canResume) {
+      // Restore by stageIndex (not anchor id): anchors are re-shuffled on
+      // every create, so id-keyed restore renumbered signposts on reload.
+      const byStage = {};
+      resume.zones.forEach((z) => { if (z.stageIndex != null) byStage[z.stageIndex] = z; });
       const byId = {};
       resume.zones.forEach((z) => { byId[z.id] = z; });
       mission.zones.forEach((z) => {
-        const saved = byId[z.id];
+        const saved = byStage[z.stageIndex] || byId[z.id];
         if (!saved) return;
+        if (saved.id) z.id = saved.id;
+        if (saved.name) z.name = saved.name;
+        if (Number.isFinite(saved.x)) z.x = saved.x;
+        if (Number.isFinite(saved.y)) z.y = saved.y;
+        if (Number.isFinite(saved.radius)) z.radius = saved.radius;
         z.factor = saved.factor;
         z.number = mission.questMode === 'divide' ? saved.factor : mission.multiplier * saved.factor;
         z.state = saved.state;
@@ -342,6 +368,7 @@ window.StarlightEntities = (function () {
       autoRoute: null,
       encounterHold: null,
       goShieldPopupTimer: 0,
+      goShieldUntil: 0,
       petProjectiles: [],
       owlNpc: {
         x: World.LANDMARKS.owlSage.x,
@@ -416,7 +443,7 @@ window.StarlightEntities = (function () {
       questMode: mission.questMode,
       stageIndex: mission.stageIndex,
       phase: mission.phase === 'clue' ? 'clue' : 'battle',
-      zones: mission.zones.map((z) => ({ id: z.id, factor: z.factor, state: z.state })),
+      zones: mission.zones.map((z) => ({ id: z.id, stageIndex: z.stageIndex, name: z.name, x: z.x, y: z.y, radius: z.radius, factor: z.factor, state: z.state })),
       heroX: state.hero.x,
       heroY: state.hero.y,
       heroHp: Math.round(state.hero.hp),
@@ -849,7 +876,7 @@ window.StarlightEntities = (function () {
       p.cheer = { text: (petSpec && petSpec.cheer) || 'Yay! ✨', timer: 2.6 };
       const petBonus = Math.max(1, getGearStats().petPower || 1);
       spawnLoot(state, monster.x, monster.y, 'coin', petBonus);
-      addPopup(state, p.x, p.y - 0.06, `🐾 ${petName} Team Assist! +${petBonus}🪙`, col, 1.12);
+      addPopup(state, p.x, p.y - 0.06, `🐾 ${petName} Team Assist! +${petBonus}🪙 coin to collect!`, col, 1.12);
     } else {
       p.cheer = { text: `${moveName}!`, timer: 1.1 };
     }
@@ -1033,7 +1060,7 @@ window.StarlightEntities = (function () {
     const swordBonus = getGearStats().swordPower || 0;
     if (swordBonus > 0) {
       spawnLoot(state, m.x, m.y, 'coin', swordBonus);
-      addPopup(state, m.x, m.y - 0.12, `⚔️ +${swordBonus}🪙 Sword Bonus!`, '#ffe97d', 1.12);
+      addPopup(state, m.x, m.y - 0.12, `⚔️ +${swordBonus}🪙 Sword coin to collect!`, '#ffe97d', 1.12);
     }
 
     const wasBoss = !!m.isBoss;
@@ -1360,9 +1387,12 @@ window.StarlightEntities = (function () {
   }
 
   function addPopup(state, x, y, text, color, scale = 1.0) {
+    // Stack simultaneous popups in lanes so coin breakdowns never overlap.
+    const near = (state.popups || []).filter((p) => Math.abs(p.x - x) < 0.09 && p.life > 0.35).length;
+    const laneY = y - Math.min(near, 4) * 0.022;
     state.popups.push({
       x,
-      y,
+      y: laneY,
       vy: -0.028,
       text,
       color: color || '#ffffff',
@@ -1737,6 +1767,9 @@ window.StarlightEntities = (function () {
             const arrivedLabel = state.autoRoute.label;
             const snapped = !!state.autoRoute.snapped;
             state.autoRoute = null;
+            // Shield grace after arrival so critters at the destination
+            // cannot bump HP away before the child reacts.
+            state.goShieldUntil = (state.time || 0) + 4;
             spawnSparkles(state, h.x, h.y, '#ffe866', 12, 0.06);
             addPopup(state, h.x, h.y - 0.06, snapped ? '📍 Closest safe spot!' : '📍 Arrived!', '#ffe966', 1.12);
             if (arrivedLabel && arrivedLabel.includes('Sage') && callbacks.onOpenSpellbook) {
@@ -1845,7 +1878,7 @@ window.StarlightEntities = (function () {
           Audio.critFanfare();
           addBurst(state, zEvent.zone.x, zEvent.zone.y, 'strike', zEvent.zone.radius * 1.1);
           spawnSparkles(state, zEvent.zone.x, zEvent.zone.y, '#ffe857', 22, 0.11);
-          addPopup(state, zEvent.zone.x, zEvent.zone.y - 0.055, `✨ SIGNPOST #${zEvent.zone.number} UNLOCKED!`, '#ffe95c', 1.35);
+          addPopup(state, zEvent.zone.x, zEvent.zone.y - 0.055, `✨ You solved it! SIGNPOST #${zEvent.zone.number} UNLOCKED!`, '#ffe95c', 1.35);
           state.pendingToast = `⚔️ Stage ${zEvent.stageNumber}/5 — Walk to a critter to start battle!`;
           spawnStageSquad(state, zEvent.zone, zEvent.wave);
           if (callbacks.onZoneUnlocked) callbacks.onZoneUnlocked(zEvent);
@@ -2245,8 +2278,9 @@ window.StarlightEntities = (function () {
   function hitHero(state, dmg, sourceMonster) {
     const h = state.hero;
     if (h.bounceArc || h.safeSpawnTimer > 0) return;
-    // GO shield: critters cannot bump HP away while auto-walking to a quest.
-    if (state.autoRoute) {
+    // GO shield: critters cannot bump HP away while auto-walking to a quest
+    // or during the short grace window after arriving.
+    if (state.autoRoute || (state.time || 0) < (state.goShieldUntil || 0)) {
       if (!(state.goShieldPopupTimer > 0)) {
         state.goShieldPopupTimer = 3;
         addPopup(state, h.x, h.y - 0.06, '🛡️ GO shield — no bump damage!', '#8ef5ff', 1.05);
@@ -4194,7 +4228,7 @@ window.StarlightEntities = (function () {
           );
         }
 
-        if (info && evolution.stage > 0) {
+        if (info && evolution.stage > 0 && !(p.cheer && p.cheer.text)) {
           const cx = info.pos.x;
           const cy = info.pos.y - info.size * 0.42 - info.zPx;
           const pulse = 1 + Math.sin(state.time * 4) * 0.06;

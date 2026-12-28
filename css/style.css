@@ -1352,9 +1352,11 @@ body {
 }
 
 .math-cancel-btn {
-  width: 34px;
+  min-width: 76px;
   height: 34px;
-  border-radius: 50%;
+  padding: 0 12px;
+  border-radius: 999px;
+  white-space: nowrap;
   border: 2.5px solid var(--wood-dark);
   background: linear-gradient(180deg, #d89b62, #9b5c28);
   color: #fff6df;
@@ -4612,3 +4614,6 @@ body {
   .story-quest-text { font-size: 11px; }
   .daily-star-card .daily-star-icon { font-size: 23px; }
 }
+
+/* GO/STORY must be visible immediately after Continue (no fade-in delay). */
+.hud-layer.hud-ready .quest-go-row { opacity: 1 !important; visibility: visible !important; }

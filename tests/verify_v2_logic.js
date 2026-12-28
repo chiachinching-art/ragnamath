@@ -2037,7 +2037,7 @@ test('Guidance & rewards: tutorial, fast bonus, gear reminder, 30% cards/pity, s
   assert.ok(css.includes('.tutorial-highlight') && css.includes('@keyframes cardDropFlip') &&
     css.includes('.victory-summary-grid') && css.includes('.shop-affordable-badge'),
     'Tutorial highlight, card flip, summary grid and gear badge CSS required');
-  assert.ok(sw.includes('starlight-meadows-v15'), 'PWA cache must bump for full-run bug fixes');
+  assert.ok(sw.includes('starlight-meadows-v16'), 'PWA cache must bump for full-run bug fixes');
 
   // v4 -> v5 migration preserves cards unlocked under the old always-drop rule.
   const sbMig = createSandbox();
@@ -2278,9 +2278,38 @@ test('Full-run fixes: encounter hold, GO shield, labels, HUD flash, tutorial GO'
   // Coin breakdown + HP auto-walk protection/explanation
   assert.ok(entities.includes('Fever +${feverBonus}') && entities.includes('Monster coins +'),
     'Coin popups must break down fast/fever/monster coins');
-  assert.ok(entities.includes('GO shield — no bump damage') && entities.includes('if (state.autoRoute)'),
+  assert.ok(entities.includes('GO shield — no bump damage') && entities.includes('state.autoRoute || (state.time || 0) < (state.goShieldUntil || 0)'),
     'Auto-walk must not lose HP to contact bumps');
   assert.ok(ui.includes('GO shield on (no bump damage)'), 'GO toast must explain shield');
+});
+
+test('Remaining full-run bugs: cancel label/route, FROST, tutorial replay, popup lanes, GO grace, resume identity', () => {
+  const read = (f) => fs.readFileSync(path.join(root, f), 'utf8');
+  const entities = read('js/entities.js'), ui = read('js/ui.js'),
+    html = read('index.html'), css = read('css/style.css'),
+    storage = read('js/storage.js'), missions = read('js/missions.js'), sw = read('sw.js');
+  assert.ok(html.includes('✕ Pause') && html.includes('aria-label="Pause battle'),
+    'Cancel must be labelled Pause, not a bare ✕');
+  assert.ok(entities.includes('state.autoRoute = null;\n    state.encounterHold'),
+    'Cancel/hold must stop GO auto-walk so it cannot chain battles');
+  assert.ok(entities.includes('orderByBiomeId') && entities.includes('isBiomeUnlocked(biomeIdByOrder'),
+    'FROST must unlock in Arctic even if biome def/progress lags');
+  assert.ok(ui.includes('tutorialReplay: true') && ui.includes('!prof.tutorialReplay && step === 0') &&
+    ui.includes('updateTutorialCoach(gs)'),
+    'Tutorial replay must show Step 1 immediately without auto-advance');
+  assert.ok(ui.includes("fallback: 'bookBtn'"), 'Hint tutorial step needs a visible fallback target');
+  assert.ok(entities.includes('laneY') && entities.includes('coin to collect'),
+    'Coin popups must stack in lanes and say collect vs instant');
+  assert.ok(entities.includes('goShieldUntil') && entities.includes('Shield grace after arrival'),
+    'GO shield must cover arrival grace');
+  assert.ok(entities.includes('byStage[z.stageIndex]') && storage.includes('stageIndex: clampInt(z.stageIndex'),
+    'Resume must restore zones by stage, not shuffled anchor id');
+  assert.ok(missions.includes('z.radius * 0.9') && entities.includes('You solved it! SIGNPOST'),
+    'Signpost unlock must be near the signpost and confirm the solve');
+  assert.ok(ui.includes('Higher tiers in the shop are also open'),
+    'Shop tip must not hide higher affordable tiers');
+  assert.ok(css.includes('.hud-ready .quest-go-row'), 'GO row must be visible immediately');
+  assert.ok(sw.includes('starlight-meadows-v16'), 'PWA cache must bump');
 });
 
 console.log(`SUMMARY: ${passed} passed, ${failed} failed`);

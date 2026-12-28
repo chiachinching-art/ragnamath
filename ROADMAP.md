@@ -91,3 +91,9 @@ Gate: weak fact accuracy improves over 3 short sessions.
 - [x] Encounter hold/cancel exit, label clarity, HUD flash, stage/signpost + skill text, tutorial GO timing, coin breakdown, GO shield
 - [ ] Level-up stat choice (deferred by Cc — do not build yet)
 - [ ] Landscape playtest desktop + phone before merge
+
+## Remaining full-run bugs (28 Dec 2026, local)
+- [x] ✕ Pause label + cancel stops auto-route/holds, FROST Arctic unlock, tutorial replay Step 1 + highlight fallback
+- [x] Popup lanes/coin collect wording, GO arrival shield grace, signpost radius/solve confirm, resume zone identity
+- [x] Shop tip higher tiers, GO row immediate visibility, pet label/cheer overlap; PWA cache v16; tests 42/42
+- [ ] Landscape playtest desktop + phone before merge

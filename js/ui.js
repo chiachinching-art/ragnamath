@@ -1952,7 +1952,10 @@ window.StarlightUI = (function () {
     if (els.shopLoadoutBar) {
       const eqPet = Shop.getItem('pet', st.equipped.pet) || Shop.getItem('pet', 'pet_dragon');
       const gear = Shop.getGearStats ? Shop.getGearStats() : null;
-      const nextTip = Shop.getRecommendedGear && gs ? Shop.getRecommendedGear(gs.biomeId).label : '';
+      let nextTip = Shop.getRecommendedGear && gs ? Shop.getRecommendedGear(gs.biomeId).label : '';
+      if (nextEquipment && nextEquipment.item && nextEquipment.affordable) {
+        nextTip = `🎉 Next gear: ${nextEquipment.item.name} (Tier ${nextEquipment.item.tier}) — you can buy it now! Higher tiers in the shop are also open to try.`;
+      }
       const tierLabel = gear
         ? gear.upgradedSlots === 0
           ? 'Starter Gear (0/4 upgraded)'
@@ -2887,7 +2890,7 @@ window.StarlightUI = (function () {
     { text: '🦉 Step 1/7 · Move: tap the big green GO button to walk to your quest, or tap the ground / use the joystick!', target: 'questGoBtn' },
     { text: '⚔️ Step 2/7 · Battle: solve the math spell, then tap HIT! 1–3 times to skip-count to the answer!', target: 'hitActionBtn' },
     { text: '🗺️ Step 3/7 · Minimap: this little map shows you, critters and signposts. Tap it for the big map, then tap a place to auto-walk there!', target: 'minimapBtn' },
-    { text: '💡 Step 4/7 · Hint: tap HINT during a question or clue for a picture trick. Hints are safe — they only make the fast-answer bonus smaller.', target: 'bookBtn' },
+    { text: '💡 Step 4/7 · Hint: tap HINT during a question or clue for a picture trick. Hints are safe — they only make the fast-answer bonus smaller.', target: 'clueHintBtn', fallback: 'bookBtn' },
     { text: '📖 Step 5/7 · Learn: tap BOOK (or Owl Sage) to learn fact tricks and practise. Faster correct answers earn extra coins, but there is no rush.', target: 'bookBtn' },
     { text: '🛍️ Step 6/7 · Coin Shop: tap your coins to buy gear for the next map. A red ! badge means new gear is affordable!', target: 'shopBtn' },
     { text: '🃏 Step 7/7 · Cards, Stars & Story: monsters drop cards, daily ⭐ treats wait at 1/3/5 spells, and 📜 STORY has Owl & Sparky quests!', target: 'storyQuestBtn' },
@@ -2903,6 +2906,7 @@ window.StarlightUI = (function () {
     if (window.StarlightStorage) {
       window.StarlightStorage.updateSection('profile', {
         tutorialDone: true,
+        tutorialReplay: false,
         tutorialStep: TUTORIAL_STEPS.length,
       });
     }
@@ -2942,11 +2946,11 @@ window.StarlightUI = (function () {
     const charged = window.StarlightEntities && window.StarlightEntities.getChargedMonster(state);
     // Gentle auto-advance for the first two action steps; the rest are
     // reading steps the child taps through with Next (or Skip anytime).
-    if (step === 0 && (charged || state.hero.defeatedCount > 0 || state.mission.phase === 'clue')) {
+    if (!prof.tutorialReplay && step === 0 && (charged || state.hero.defeatedCount > 0 || state.mission.phase === 'clue')) {
       step = 1;
       Store.updateSection('profile', { tutorialStep: 1 });
     }
-    if (step === 1 && (state.hero.defeatedCount > 0 || state.mission.phase === 'clue')) {
+    if (!prof.tutorialReplay && step === 1 && (state.hero.defeatedCount > 0 || state.mission.phase === 'clue')) {
       step = 2;
       Store.updateSection('profile', { tutorialStep: 2 });
     }
@@ -2957,8 +2961,11 @@ window.StarlightUI = (function () {
         step >= TUTORIAL_STEPS.length - 1 ? 'Finish ✓' : 'Next ▶';
     }
     clearTutorialHighlight();
-    const target = current.target ? els[current.target] : null;
-    if (target) target.classList.add('tutorial-highlight');
+    let target = current.target ? els[current.target] : null;
+    if ((!target || target.classList.contains('hidden') || target.offsetParent === null) && current.fallback) {
+      target = els[current.fallback];
+    }
+    if (target && !target.classList.contains('hidden')) target.classList.add('tutorial-highlight');
     els.tutorialCoachBanner.classList.remove('hidden');
   }
 
@@ -3805,7 +3812,8 @@ window.StarlightUI = (function () {
       if (activeMath) els.hintCard.classList.add('hidden');
       else hideStandaloneHint();
     });
-    els.cancelMathBtn.addEventListener('click', () => closeMathChallenge(true));
+    els.cancelMathBtn.addEventListener('pointerdown', (e) => e.stopPropagation());
+    els.cancelMathBtn.addEventListener('click', (e) => { e.stopPropagation(); closeMathChallenge(true); });
     els.mathAnswersRow.querySelectorAll('.answer-btn').forEach((btn) => {
       btn.addEventListener('click', () => handleAnswerPick(Number(btn.dataset.idx)));
     });
@@ -3843,10 +3851,13 @@ window.StarlightUI = (function () {
     if (els.replayTutorialBtn) {
       els.replayTutorialBtn.addEventListener('click', () => {
         if (window.StarlightStorage) {
-          window.StarlightStorage.updateSection('profile', { tutorialDone: false, tutorialStep: 0 });
+          window.StarlightStorage.updateSection('profile', { tutorialDone: false, tutorialStep: 0, tutorialReplay: true });
         }
         closeProfileModal();
         showToast('🦉 Guided Tour restarted!');
+        // Show Step 1 immediately instead of waiting for the next HUD tick.
+        const gs = getGameStateCb ? getGameStateCb() : null;
+        if (gs) updateTutorialCoach(gs);
       });
     }
     if (els.tutorialCoachNextBtn) {
