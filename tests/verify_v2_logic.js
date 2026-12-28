@@ -47,13 +47,32 @@ const ENTITIES_MODULE_FILES = [
   'js/entities.js',
 ];
 
+const UI_MODULE_FILES = [
+  'js/uiStart.js',
+  'js/uiShop.js',
+  'js/uiModals.js',
+  'js/ui.js',
+];
+
 function readEntitiesSource() {
   return ENTITIES_MODULE_FILES.map((rel) => fs.readFileSync(path.join(root, rel), 'utf8')).join('\n');
+}
+
+function readUiSource() {
+  return UI_MODULE_FILES.map((rel) => fs.readFileSync(path.join(root, rel), 'utf8')).join('\n');
 }
 
 function loadScript(sandbox, relPath) {
   if (relPath === 'js/entities.js') {
     ENTITIES_MODULE_FILES.forEach((partPath) => {
+      const full = path.join(root, partPath);
+      const code = fs.readFileSync(full, 'utf8');
+      vm.runInContext(code, sandbox, { filename: partPath });
+    });
+    return;
+  }
+  if (relPath === 'js/ui.js') {
+    UI_MODULE_FILES.forEach((partPath) => {
       const full = path.join(root, partPath);
       const code = fs.readFileSync(full, 'utf8');
       vm.runInContext(code, sandbox, { filename: partPath });
@@ -1232,7 +1251,7 @@ test('Parent PIN Report: Adult-gate setup (no leaked 1234), custom PIN verificat
   assert.strictEqual(P.hasCustomPin(), false, 'Fresh save must require adult-gate PIN setup');
   assert.strictEqual(P.verifyPin('1234'), false, 'Default 1234 must not unlock before setup');
   const htmlSrc = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
-  const uiSrc = fs.readFileSync(path.join(root, 'js', 'ui.js'), 'utf8');
+  const uiSrc = readUiSource();
   assert.strictEqual(htmlSrc.includes('1234'), false, 'index.html must not leak default PIN 1234');
   assert.strictEqual(uiSrc.includes('1234'), false, 'js/ui.js must not leak default PIN 1234');
 
@@ -1928,7 +1947,7 @@ test('Landscape-only, resume, safe spawn, chest reward, HIT explanation & path p
   const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
   const css = fs.readFileSync(path.join(root, 'css/style.css'), 'utf8');
   const main = fs.readFileSync(path.join(root, 'js/main.js'), 'utf8');
-  const ui = fs.readFileSync(path.join(root, 'js/ui.js'), 'utf8');
+  const ui = readUiSource();
   const worldCode = fs.readFileSync(path.join(root, 'js/world.js'), 'utf8');
   assert.ok(!html.includes('Play Here Anyway'), 'Portrait Play Anyway must be removed');
   assert.ok(/@media \(orientation: portrait\) \{\s*\.rotate-overlay \{\s*display: flex;/.test(css), 'Portrait rotate gate must cover all widths');
@@ -2004,7 +2023,7 @@ test('Landscape-only, resume, safe spawn, chest reward, HIT explanation & path p
 test('Start page: title art, continue/new/how/parent/settings, profile picker & grown-up reset guard', () => {
   const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
   const css = fs.readFileSync(path.join(root, 'css/style.css'), 'utf8');
-  const ui = fs.readFileSync(path.join(root, 'js/ui.js'), 'utf8');
+  const ui = readUiSource();
   const main = fs.readFileSync(path.join(root, 'js/main.js'), 'utf8');
   ['startPage','startContinueBtn','startNewGameBtn','startHowBtn','startParentBtn','startSettingsBtn','startProfileGrid','startSummary','startHowPanel','startNewPanel','startAdultInput','openStartPageBtn'].forEach((id) => {
     assert.ok(html.includes(`id="${id}"`), `Start page missing #${id}`);
@@ -2041,7 +2060,7 @@ test('Start page: title art, continue/new/how/parent/settings, profile picker & 
 test('Guidance & rewards: tutorial, fast bonus, gear reminder, 30% cards/pity, session summary', () => {
   const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
   const css = fs.readFileSync(path.join(root, 'css/style.css'), 'utf8');
-  const ui = fs.readFileSync(path.join(root, 'js/ui.js'), 'utf8');
+  const ui = readUiSource();
   const sw = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
   ['tutorialCoachNextBtn','tutorialCoachDismissBtn','shopAffordableBadge','cardDropModal',
    'cardDropAlbumBtn','cardDropDoneBtn','victorySummaryGrid','victoryGearGoal',
@@ -2187,7 +2206,7 @@ test('Guidance & rewards: tutorial, fast bonus, gear reminder, 30% cards/pity, s
 test('Kid quests: GO auto-walk, picture guide, daily stars 1/3/5, Owl/Sparky story', () => {
   const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
   const css = fs.readFileSync(path.join(root, 'css/style.css'), 'utf8');
-  const ui = fs.readFileSync(path.join(root, 'js/ui.js'), 'utf8');
+  const ui = readUiSource();
   const sw = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
   ['questGoBtn', 'storyQuestBtn', 'storyQuestBadge', 'dailyStarsRow',
    'storyModal', 'storyQuestList', 'claimStoryBtn', 'openGuideBtn'].forEach((id) => {
@@ -2271,7 +2290,7 @@ test('Kid quests: GO auto-walk, picture guide, daily stars 1/3/5, Owl/Sparky sto
 test('Full-run fixes: encounter hold, GO shield, labels, HUD flash, tutorial GO', () => {
   const fsx = require('fs'); const pathx = require('path');
   const read = (f) => fsx.readFileSync(pathx.join(root, f), 'utf8');
-  const entities = readEntitiesSource(), ui = read('js/ui.js'),
+  const entities = readEntitiesSource(), ui = readUiSource(),
     main = read('js/main.js'), html = read('index.html'), css = read('css/style.css');
   // Battle auto-chain / cancel exit / modal close hold
   assert.ok(entities.includes('function setEncounterHold') && entities.includes('isEncounterHeld(state)'),
@@ -2309,7 +2328,7 @@ test('Full-run fixes: encounter hold, GO shield, labels, HUD flash, tutorial GO'
 
 test('Remaining full-run bugs: cancel label/route, FROST, tutorial replay, popup lanes, GO grace, resume identity', () => {
   const read = (f) => fs.readFileSync(path.join(root, f), 'utf8');
-  const entities = readEntitiesSource(), ui = read('js/ui.js'),
+  const entities = readEntitiesSource(), ui = readUiSource(),
     html = read('index.html'), css = read('css/style.css'),
     storage = read('js/storage.js'), missions = read('js/missions.js'), sw = read('sw.js');
   assert.ok(html.includes('✕ Pause') && html.includes('aria-label="Pause battle'),
@@ -2352,7 +2371,7 @@ test('Live-verified fixes: Arctic island escape, tutorial replay persistence, ba
   const W = sb.StarlightWorld;
   const S = sb.StarlightStorage;
   const read = (f) => fs.readFileSync(path.join(root, f), 'utf8');
-  const ui = read('js/ui.js'), main = read('js/main.js'), css = read('css/style.css'), entities = readEntitiesSource();
+  const ui = readUiSource(), main = read('js/main.js'), css = read('css/style.css'), entities = readEntitiesSource();
 
   // 1. Arctic lake island escape: GO/tap auto-route, SLIDE BACK, and manual shore push
   const arcticState = E.createGameState(2, 'arctic_pairs', 'multiply');
@@ -2497,7 +2516,7 @@ test('Live-test P1-P3 fixes: pause/idle HP safety, signpost/label overlap, HIT l
 
   const E = sb.StarlightEntities;
   const W = sb.StarlightWorld;
-  const ui = fs.readFileSync(path.join(root, 'js/ui.js'), 'utf8');
+  const ui = readUiSource();
   const css = fs.readFileSync(path.join(root, 'css/style.css'), 'utf8');
   const entities = readEntitiesSource();
   const world = fs.readFileSync(path.join(root, 'js/world.js'), 'utf8');
@@ -2576,7 +2595,7 @@ test('6-Bug Fix Regression: HIT/FINISH sync, Frost/Waddle + Meet during HIT, cen
   loadScript(sb, 'js/entities.js');
 
   const E = sb.StarlightEntities;
-  const ui = fs.readFileSync(path.join(root, 'js/ui.js'), 'utf8');
+  const ui = readUiSource();
   const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
   const entities = readEntitiesSource();
   const world = fs.readFileSync(path.join(root, 'js/world.js'), 'utf8');
@@ -2814,7 +2833,7 @@ test('Milestone 1: v6->v7 migration (3 profiles), Lucky Monster Card slot, RO em
 
   // Verify HTML/CSS/UI hooks exist
   const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
-  const uiCode = fs.readFileSync(path.join(root, 'js/ui.js'), 'utf8');
+  const uiCode = readUiSource();
   assert.ok(html.includes('id="emoteToggleBtn"') && html.includes('id="emoteTray"') && html.includes('id="albumEquippedBar"') && html.includes('id="profileLuckyCardBadge"'),
     'HTML must include toggleable emote bar and Lucky Card badges');
   assert.ok(uiCode.includes("triggerHeroEmote(gsWrong, '💧', 2.5)"),
@@ -3546,14 +3565,86 @@ test('Checkpoint B: No Ground Tap, Option B Hold, Zero Mid-Run Modals, Boss Sign
 test('Mobile Landscape Character Change: visible HUD profile trigger, clickable portrait, and above-the-fold Hero Class picker', () => {
   const htmlSrc = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
   const cssSrc = fs.readFileSync(path.join(root, 'css', 'style.css'), 'utf8');
-  const uiSrc = fs.readFileSync(path.join(root, 'js', 'ui.js'), 'utf8');
+  const uiSrc = readUiSource();
   const swSrc = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
 
   assert.ok(htmlSrc.includes('<button id="hudPortraitBtn"'), 'Hero portrait must be a clickable button in index.html');
   assert.ok(uiSrc.includes("els.hudPortraitBtn.addEventListener('click', openProfileModal)"), 'Hero portrait button must open Profile modal in js/ui.js');
   assert.ok(!/\.hero-name\s*\{\s*display:\s*none\s*;?\s*\}/.test(cssSrc), 'Mobile landscape CSS must not hide #hudProfileBtn (.hero-name) with display: none');
   assert.ok(htmlSrc.indexOf('id="profileClassGrid"') < htmlSrc.indexOf('class="profile-edit-card"'), 'Hero Class picker must appear before profile-edit-card so characters are immediately visible on mobile landscape');
-  assert.ok(swSrc.includes("CACHE_NAME = 'starlight-meadows-v25'"), 'sw.js must be bumped to v25');
+  assert.ok(/CACHE_NAME = 'starlight-meadows-v(2[5-9]|[3-9]\d)'/.test(swSrc), 'sw.js must be bumped to v25+');
+});
+
+test('Modular split sanity: exact 3-place script order, module size budgets, and StarlightEntities/StarlightUI API parity', () => {
+  const htmlSrc = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+  const swSrc = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
+
+  // 1. Extract all <script src="js/..."> tags in exact DOM order
+  const htmlScripts = [];
+  const scriptRe = /<script\s+src="(js\/[^"]+\.js)"><\/script>/g;
+  let m;
+  while ((m = scriptRe.exec(htmlSrc)) !== null) htmlScripts.push(m[1]);
+  assert.ok(htmlScripts.length >= 24, `Expected >= 24 modular JS scripts in index.html, found ${htmlScripts.length}`);
+
+  // 2. Verify sw.js CORE_PRECACHE contains every JS file in the EXACT same load order
+  const precacheMatch = swSrc.match(/const\s+CORE_PRECACHE\s*=\s*\[([\s\S]*?)\];/);
+  assert.ok(precacheMatch, 'sw.js must define CORE_PRECACHE');
+  const swJs = [];
+  const swJsRe = /'\.\/(js\/[^']+\.js)'/g;
+  while ((m = swJsRe.exec(precacheMatch[1])) !== null) swJs.push(m[1]);
+  assert.deepStrictEqual(swJs, htmlScripts, 'sw.js CORE_PRECACHE JS list must match index.html script order 1:1');
+  assert.ok(swSrc.includes("CACHE_NAME = 'starlight-meadows-v26'"), 'sw.js must be bumped to starlight-meadows-v26');
+
+  // 3. Verify split submodules load strictly before their facades
+  ENTITIES_MODULE_FILES.forEach((f, idx) => {
+    if (idx > 0) {
+      assert.ok(
+        htmlScripts.indexOf(ENTITIES_MODULE_FILES[idx - 1]) < htmlScripts.indexOf(f),
+        `${ENTITIES_MODULE_FILES[idx - 1]} must load before ${f}`
+      );
+    }
+  });
+  UI_MODULE_FILES.forEach((f, idx) => {
+    if (idx > 0) {
+      assert.ok(
+        htmlScripts.indexOf(UI_MODULE_FILES[idx - 1]) < htmlScripts.indexOf(f),
+        `${UI_MODULE_FILES[idx - 1]} must load before ${f}`
+      );
+    }
+  });
+
+  // 4. Module size budget: every js/*.js stays focused (< 120 KB) and CORE_PRECACHE shell < 2 MB
+  const diskJsFiles = fs.readdirSync(path.join(root, 'js')).filter((f) => f.endsWith('.js'));
+  diskJsFiles.forEach((f) => {
+    const kb = fs.statSync(path.join(root, 'js', f)).size / 1024;
+    assert.ok(kb < 120, `js/${f} (${kb.toFixed(1)} KB) exceeded 120 KB modular budget`);
+    assert.ok(htmlScripts.includes(`js/${f}`), `js/${f} on disk must be registered in index.html`);
+  });
+
+  // 5. Verify StarlightUI loads cleanly in sandbox and exports the exact public API surface
+  const sb = createSandbox();
+  sb.StarlightMath = { getSessionProgress: () => ({ unlockAll: false }) };
+  sb.StarlightAudio = {};
+  sb.StarlightAssets = {};
+  sb.StarlightWorld = {};
+  loadScript(sb, 'js/ui.js');
+  const expectedUiExports = [
+    'init', 'setLoadingProgress', 'updateHud', 'showToast', 'showStandaloneHint', 'hideStandaloneHint',
+    'onWrongZoneGentle', 'openBigMapModal', 'closeBigMapModal', 'openMathChallenge', 'closeMathChallenge',
+    'toggleMathHint', 'handleAnswerPick', 'tickMathTimer', 'openSessionsModal', 'closeSessionsModal',
+    'openAlbumModal', 'closeAlbumModal', 'openCertificateModal', 'closeCertificateModal', 'openShopModal',
+    'closeShopModal', 'openDevModal', 'closeDevModal', 'openDailyModal', 'closeDailyModal', 'openStoryModal',
+    'closeStoryModal', 'goToQuest', 'questObjective', 'guideAction', 'openGuideBook', 'openParentModal',
+    'closeParentModal', 'openProfileModal', 'closeProfileModal', 'openStartPage', 'closeStartPage',
+    'renderStartPage', 'isStartPageOpen', 'openChestRewardModal', 'closeChestRewardModal', 'isPortrait',
+    'openVictoryModal', 'closeVictoryModal', 'openNextCardDrop', 'closeCardDropModal', 'TUTORIAL_STEPS',
+    'openSpellbook', 'closeSpellbook', 'openSettings', 'closeSettings', 'closeAllOverlays',
+    'isMathActive', 'isModalOpen',
+  ];
+  expectedUiExports.forEach((key) => {
+    assert.ok(key in sb.StarlightUI, `StarlightUI missing required export: ${key}`);
+  });
+  assert.strictEqual(sb.StarlightUI.TUTORIAL_STEPS.length, 7, 'StarlightUI.TUTORIAL_STEPS must keep all 7 steps');
 });
 
 console.log(`SUMMARY: ${passed} passed, ${failed} failed`);

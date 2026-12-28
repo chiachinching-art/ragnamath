@@ -1,0 +1,2567 @@
+/* ============================================================================
+   js/uiModals.js — Math Challenge & Visual Hints, Spellbook & Practice,
+   World Maps & Math Tables, Victory, Daily, Story, Profile, Parent, Settings,
+   Certificate & Dev Lab Modals
+   Part of StarlightUI (loaded before js/ui.js)
+   ============================================================================ */
+(function () {
+  'use strict';
+
+  const parts = (window._StarlightUIParts = window._StarlightUIParts || {});
+
+  const SPEED_CRIT_SECONDS = 30; // calm counting time for young kids
+  const OWL_CORRECT_QUOTES = [
+    '🦉 Hoo-hoo! Brilliant math magic!',
+    '🦉 Woohoo! You nailed that spell!',
+    '🦉 Starlight genius! Keep shining!',
+    '🦉 Awesome skip-counting hero!',
+    '🦉 Super sharp! One step closer to fireworks!',
+  ];
+
+  parts.createModals = function createModals(ctx) {
+    const els = ctx.els;
+    const MathEngine = window.StarlightMath;
+    const Audio = window.StarlightAudio;
+    const Assets = window.StarlightAssets;
+
+    let activeMath = null;
+    let activeSpellTab = 'quick';
+    let activeSessionsTab = 'muldiv';
+    let practiceState = null;
+    let resetConfirmTimer = null;
+    let resetConfirmArmed = false;
+    let activeAdultChallenge = null;
+    let practiceFwRaf = 0;
+    let practiceFwTimers = [];
+    let pendingSessionSwitch = null;
+
+    /* ---------- Visual Hint Diagram Renderer (Scaffolded Strategy + Array + Flip Trick) ---------- */
+    function appendArrayAndCommutative(container, hint, revealAnswer) {
+      if (!hint) return;
+      if (hint.array && hint.array.rows >= 2 && hint.array.rows <= 6 && hint.array.cols >= 2 && hint.array.cols <= 9) {
+        const wrap = document.createElement('div');
+        wrap.className = 'hv-array-wrap';
+        let rowsHtml = '';
+        for (let r = 0; r < hint.array.rows; r++) {
+          let dots = '';
+          for (let c = 0; c < hint.array.cols; c++) {
+            dots += '<span class="hv-array-dot"></span>';
+          }
+          const isLast = r === hint.array.rows - 1;
+          const cumLabel = !revealAnswer && isLast ? '?' : String((r + 1) * hint.array.cols);
+          rowsHtml += `<div class="hv-array-row">${dots}<span class="hv-array-cum">${cumLabel}</span></div>`;
+        }
+        wrap.innerHTML = `<div class="hv-array-label">${hint.array.rows} rows × ${hint.array.cols}:</div><div class="hv-array-grid">${rowsHtml}</div>`;
+        container.appendChild(wrap);
+      }
+      if (hint.commutativeNote) {
+        const note = document.createElement('div');
+        note.className = 'hv-commutative-pill';
+        note.textContent = hint.commutativeNote;
+        container.appendChild(note);
+      }
+    }
+
+    function renderHintVisual(container, hint, revealAnswer = false) {
+      container.innerHTML = '';
+      if (!hint) return;
+      const ansSlot = revealAnswer ? String(hint.answer) : '?';
+
+      if (hint.type === 'x0') {
+        container.innerHTML = `
+          <div class="hv-bubble">✨ Empty Basket → <strong>${ansSlot}</strong> ✨</div>
+          <div class="hv-tile hv-tile-zero">${ansSlot}</div>
+        `;
+        return;
+      }
+
+      if (hint.type === 'x1') {
+        container.innerHTML = `
+          <div class="hv-mirror">
+            <span class="hv-tile">${hint.n}</span>
+            <span>🪞</span>
+            <span>→</span>
+            <span class="hv-tile" style="background:#fff6be">${ansSlot}</span>
+          </div>
+        `;
+        appendArrayAndCommutative(container, hint, revealAnswer);
+        return;
+      }
+
+      if (hint.type === 'x2') {
+        const apples = '🍎'.repeat(Math.min(10, Math.max(1, hint.n)));
+        container.innerHTML = `
+          <div class="hv-basket"><div class="hv-basket-icons">${apples}</div><div class="hv-basket-num">${hint.n}</div></div>
+          <strong style="font-size:20px">+</strong>
+          <div class="hv-basket"><div class="hv-basket-icons">${apples}</div><div class="hv-basket-num">${hint.n}</div></div>
+          <strong style="font-size:20px">=</strong>
+          <div class="hv-tile" style="background:#ffe787">${ansSlot}</div>
+        `;
+        appendArrayAndCommutative(container, hint, revealAnswer);
+        return;
+      }
+
+      if (hint.type === 'x3') {
+        const stars = '⭐'.repeat(Math.min(9, Math.max(1, hint.n)));
+        container.innerHTML = `
+          <div class="hv-star-group"><div class="hv-basket-icons">${stars}</div><div class="hv-basket-num">${hint.n}</div></div>
+          <strong>+</strong>
+          <div class="hv-star-group"><div class="hv-basket-icons">${stars}</div><div class="hv-basket-num">${hint.n}</div></div>
+          <strong>+</strong>
+          <div class="hv-star-group"><div class="hv-basket-icons">${stars}</div><div class="hv-basket-num">${hint.n}</div></div>
+          <strong>=</strong>
+          <div class="hv-tile" style="background:#ffe787">${ansSlot}</div>
+        `;
+        appendArrayAndCommutative(container, hint, revealAnswer);
+        return;
+      }
+
+      if (hint.type === 'x5') {
+        let html = '';
+        hint.steps.forEach((val, idx) => {
+          const isLast = idx === hint.steps.length - 1;
+          const lbl = !revealAnswer && isLast ? '?' : String(val);
+          html += `<div class="hv-hand"><span class="hv-hand-emoji">🖐️</span><span class="hv-hand-count">${lbl}</span></div>`;
+        });
+        container.innerHTML = html || `<div class="hv-tile">${ansSlot}</div>`;
+        appendArrayAndCommutative(container, hint, revealAnswer);
+        return;
+      }
+
+      if (hint.type === 'x10') {
+        container.innerHTML = `
+          <div class="hv-tile">${hint.n}</div>
+          <strong style="font-size:18px">+</strong>
+          <div class="hv-tile hv-tile-zero">0</div>
+          <strong style="font-size:18px">→</strong>
+          <div class="hv-tile" style="background:#d9f7cb">${ansSlot}</div>
+        `;
+        appendArrayAndCommutative(container, hint, revealAnswer);
+        return;
+      }
+
+      if (hint.type === 'x4') {
+        container.innerHTML = `
+          <div class="hv-tile">${hint.n}</div>
+          <span class="hv-jump-pill">×2 double</span>
+          <div class="hv-tile" style="background:#ddf2ff">${hint.mid}</div>
+          <span class="hv-jump-pill">×2 again!</span>
+          <div class="hv-tile" style="background:#ffe787">${ansSlot}</div>
+        `;
+        appendArrayAndCommutative(container, hint, revealAnswer);
+        return;
+      }
+
+      if (hint.type === 'split') {
+        const clsB = hint.isSub ? 'hv-chunk-sub' : 'hv-chunk-b';
+        container.innerHTML = `
+          <div class="hv-split-bar">
+            <div class="hv-split-chunk hv-chunk-a">${hint.partALabel}</div>
+            <div class="hv-split-chunk ${clsB}">${hint.partBLabel}</div>
+            <strong style="font-size:18px">=</strong>
+            <div class="hv-tile" style="background:#ffe787">${ansSlot}</div>
+          </div>
+        `;
+        appendArrayAndCommutative(container, hint, revealAnswer);
+        return;
+      }
+
+      if (hint.type === 'division') {
+        let groupsHtml = '';
+        const maxGroups = Math.min(9, Math.max(1, hint.quotient));
+        for (let g = 0; g < maxGroups; g++) {
+          groupsHtml += `<div class="hv-div-group"><span class="hv-div-num">${hint.divisor}</span><span class="hv-div-idx">${revealAnswer ? `#${g + 1}` : '★'}</span></div>`;
+        }
+        container.innerHTML = `
+          <div class="hv-div-wrap">
+            <div class="hv-div-groups">${groupsHtml}</div>
+            <div class="hv-commutative-pill">🔄 ${revealAnswer ? hint.quotient : '?'} × ${hint.divisor} = ${hint.dividend}</div>
+          </div>
+        `;
+        return;
+      }
+
+      if (hint.type === 'tenframe') {
+        const total = hint.op === '+' ? hint.a + hint.b : hint.a;
+        const frames = total > 10 ? 2 : 1;
+        let html = '';
+        for (let f = 0; f < frames; f++) {
+          html += '<div class="hv-tenframe">';
+          for (let slot = 0; slot < 10; slot++) {
+            const idx = f * 10 + slot;
+            let cls = 'hv-dot';
+            if (hint.op === '+') {
+              if (idx < hint.a) cls += ' a';
+              else if (idx < hint.a + hint.b) cls += ' b';
+            } else {
+              if (idx < hint.a - hint.b) cls += ' a';
+              else if (idx < hint.a) cls += ' crossed';
+            }
+            html += `<span class="${cls}"></span>`;
+          }
+          html += '</div>';
+        }
+        html += `<strong style="font-size:18px">=</strong><div class="hv-tile" style="background:#ffe787">${ansSlot}</div>`;
+        container.innerHTML = html;
+        return;
+      }
+
+      if (hint.type === 'numline') {
+        let html = `<div class="hv-numline"><span class="hv-tile">${hint.start}</span>`;
+        if (hint.tens > 0) {
+          html += `<span class="hv-jump-pill">${hint.op}${hint.tens}</span><span class="hv-tile" style="background:#e0f4ff">${hint.mid}</span>`;
+        }
+        if (hint.ones > 0) {
+          html += `<span class="hv-jump-pill">${hint.op}${hint.ones}</span>`;
+        }
+        html += `<span class="hv-tile" style="background:#ffe787">${ansSlot}</span></div>`;
+        container.innerHTML = html;
+      }
+    }
+
+    function setHintFooterWithReveal(footerEl, hint, revealAnswer, onReveal, suffixText = '') {
+      if (!footerEl || !hint) return;
+      if (revealAnswer) {
+        footerEl.textContent = suffixText ? `${hint.footer}${suffixText}` : hint.footer;
+        return;
+      }
+      const baseText = hint.scaffoldFooter || 'Use the visual trick above to figure it out!';
+      footerEl.innerHTML = '';
+      const span = document.createElement('span');
+      span.textContent = baseText;
+      footerEl.appendChild(span);
+      if (typeof onReveal === 'function') {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'hint-reveal-btn';
+        btn.textContent = '👀 Show Answer';
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          onReveal();
+        });
+        footerEl.appendChild(btn);
+      }
+    }
+
+    /* ---------- Standalone Owl Sage Hint (For Clue Plaque & Wrong-Zone Blocks) ---------- */
+    function showStandaloneHint(problem, owlBannerText, revealAnswer = false) {
+      if (!problem || !problem.hint) return;
+      if (activeMath) closeMathChallenge(true);
+
+      const h = problem.hint;
+      if (owlBannerText) {
+        els.hintOwlBanner.textContent = owlBannerText;
+        els.hintOwlBanner.classList.remove('hidden');
+      } else {
+        els.hintOwlBanner.classList.add('hidden');
+      }
+      els.hintRuleTitle.textContent = h.title;
+      els.hintRuleSubtitle.textContent = h.subtitle;
+      renderHintVisual(els.hintVisual, h, revealAnswer);
+      setHintFooterWithReveal(
+        els.hintFooterText,
+        h,
+        revealAnswer,
+        () => showStandaloneHint(problem, owlBannerText, true),
+        `  →  Walk to Signpost #${problem.answer}!`
+      );
+
+      els.mathBar.classList.add('hidden');
+      els.hintCard.classList.remove('hidden');
+      els.mathOverlayStack.classList.remove('hidden');
+      els.hudLayer.classList.add('hint-open');
+      Audio.hintChime();
+    }
+
+    function hideStandaloneHint() {
+      els.hintCard.classList.add('hidden');
+      els.hintOwlBanner.classList.add('hidden');
+      els.hudLayer.classList.remove('hint-open');
+      if (!activeMath) {
+        els.mathOverlayStack.classList.add('hidden');
+      }
+    }
+
+    /* ---------- Bullet-Time Combat / Chest Math Bar ---------- */
+    function isMathActive() {
+      return !!activeMath;
+    }
+
+    function openMathChallenge(opts) {
+      const problem = opts.problem || MathEngine.generateProblem(opts.forcedRuleId);
+      activeMath = {
+        context: opts.context || 'skill',
+        skillType: opts.skillType || 'strike',
+        problem,
+        critTimer: SPEED_CRIT_SECONDS,
+        usedHint: false,
+        hintRevealed: false,
+        wrongAttempts: 0,
+        guessCooldown: 0,
+        onSuccess: opts.onSuccess,
+        onWrong: opts.onWrong,
+        onCancel: opts.onCancel,
+      };
+
+      const badgeMap = {
+        encounter: { text: opts.badgeText || '⚔️ HOW MANY HITS?', cls: 'badge-bash' },
+        heal: { text: '✚ MEADOW HEAL', cls: 'badge-heal' },
+        chest: { text: '🧰 CHEST LOCK', cls: 'badge-chest' },
+        boss: { text: opts.badgeText || '👑 BOSS HITS!', cls: 'badge-boss' },
+      };
+      const b = badgeMap[opts.badgeKey || opts.skillType] || badgeMap.encounter;
+      els.mathSkillBadge.textContent = b.text;
+      els.mathSkillBadge.className = `math-skill-badge ${b.cls}`;
+      els.mathPromptText.textContent = problem.prompt;
+      if (opts.subHintText) {
+        els.mathSubHintLine.textContent = problem.isWeakReview
+          ? `🌟 Practice Boost! ${opts.subHintText}`
+          : opts.subHintText;
+        els.mathSubHintLine.classList.remove('hidden');
+      } else if (problem.isWeakReview) {
+        els.mathSubHintLine.textContent = '🌟 Practice Boost! You saw this fact earlier — you’ve got this!';
+        els.mathSubHintLine.classList.remove('hidden');
+      } else {
+        els.mathSubHintLine.classList.add('hidden');
+      }
+      els.mathFeedbackLine.classList.add('hidden');
+      els.hintOwlBanner.classList.add('hidden');
+      els.hintCard.classList.add('hidden');
+      els.mathBar.classList.remove('hidden');
+
+      const buttons = els.mathAnswersRow.querySelectorAll('.answer-btn');
+      buttons.forEach((btn, i) => {
+        btn.classList.remove('wrong-picked', 'think-pause');
+        const hasChoice = i < problem.choices.length;
+        btn.classList.toggle('hidden', !hasChoice);
+        btn.disabled = !hasChoice;
+        const valEl = btn.querySelector('.ans-val');
+        if (valEl && hasChoice) valEl.textContent = problem.choices[i];
+      });
+
+      updateSpeedCritBar();
+      updateFiftyFiftyButton();
+      if (els.voiceSpeakBtn && window.StarlightVoice) {
+        els.voiceSpeakBtn.classList.toggle('hidden', !window.StarlightVoice.isSupported());
+        els.voiceSpeakBtn.classList.toggle('voice-on', window.StarlightVoice.isEnabled());
+      }
+      els.hudLayer.classList.add('math-active');
+      els.mathOverlayStack.classList.remove('hidden');
+      Audio.skillOpen();
+      if (window.StarlightVoice && window.StarlightVoice.isEnabled()) {
+        window.StarlightVoice.speakProblem(problem);
+      }
+    }
+
+    function updateFiftyFiftyButton() {
+      if (!els.fiftyFiftyBtn || !window.StarlightShop) return;
+      const count = window.StarlightShop.getFiftyFiftyCount();
+      if (els.fiftyFiftyCount) els.fiftyFiftyCount.textContent = String(count);
+      const usedHere = !!(activeMath && activeMath.usedFiftyFifty);
+      els.fiftyFiftyBtn.classList.toggle('hidden', count <= 0 && !usedHere);
+      els.fiftyFiftyBtn.disabled = count <= 0 || usedHere;
+    }
+
+    function triggerFiftyFifty() {
+      if (!activeMath || activeMath.usedFiftyFifty || !window.StarlightShop) return;
+      const buttons = Array.from(els.mathAnswersRow.querySelectorAll('.answer-btn'));
+      const wrongCandidates = buttons.filter((btn, i) => {
+        return !btn.disabled && activeMath.problem.choices[i] !== activeMath.problem.answer;
+      });
+      if (wrongCandidates.length === 0) return;
+      if (!window.StarlightShop.useFiftyFifty()) return;
+
+      activeMath.usedFiftyFifty = true;
+      const toHide = Math.min(2, Math.max(1, wrongCandidates.length - 1));
+      for (let k = 0; k < toHide; k++) {
+        const rIdx = Math.floor(Math.random() * wrongCandidates.length);
+        const pick = wrongCandidates.splice(rIdx, 1)[0];
+        pick.classList.add('wrong-picked');
+        pick.disabled = true;
+      }
+      els.mathFeedbackLine.textContent = toHide > 1
+        ? '🪄 50/50 Star Wand hid two wrong choices!'
+        : '🪄 50/50 Star Wand hid one wrong choice!';
+      els.mathFeedbackLine.classList.remove('hidden');
+      Audio.hintChime();
+      updateFiftyFiftyButton();
+    }
+
+    function closeMathChallenge(cancelled = false) {
+      if (!activeMath) {
+        hideStandaloneHint();
+        return;
+      }
+      const cb = activeMath.onCancel;
+      activeMath = null;
+      els.hudLayer.classList.remove('math-active');
+      els.mathBar.classList.add('hidden');
+      els.hintCard.classList.add('hidden');
+      els.mathOverlayStack.classList.add('hidden');
+      if (window.StarlightVoice) window.StarlightVoice.stop();
+      if (cancelled && cb) cb();
+    }
+
+    function showMathHint(revealAnswer = false) {
+      if (!activeMath) return;
+      activeMath.usedHint = true;
+      if (revealAnswer) activeMath.hintRevealed = true;
+      const h = activeMath.problem.hint;
+      els.hintOwlBanner.classList.add('hidden');
+      els.hintRuleTitle.textContent = h.title;
+      els.hintRuleSubtitle.textContent = h.subtitle;
+      renderHintVisual(els.hintVisual, h, !!activeMath.hintRevealed);
+      setHintFooterWithReveal(els.hintFooterText, h, !!activeMath.hintRevealed, () => showMathHint(true));
+      els.hintCard.classList.remove('hidden');
+      updateSpeedCritBar();
+      Audio.hintChime();
+    }
+
+    function toggleMathHint() {
+      if (activeMath) {
+        if (els.hintCard.classList.contains('hidden')) showMathHint(false);
+        else els.hintCard.classList.add('hidden');
+        return;
+      }
+      // If no combat bar is open, H key toggles Owl Sage's hint for the active Mission Clue!
+      const gs = ctx.getGameState();
+      if (gs && gs.mission && gs.mission.phase === 'clue' && gs.mission.activeClue) {
+        if (els.hintCard.classList.contains('hidden')) {
+          showStandaloneHint(gs.mission.activeClue, `🦉 Clue Helper: Find Signpost for ${gs.mission.activeClue.prompt}`, false);
+        } else {
+          hideStandaloneHint();
+        }
+      }
+    }
+
+    function handleAnswerPick(idx) {
+      if (!activeMath) return;
+      if (activeMath.guessCooldown > 0) return;
+      const problem = activeMath.problem;
+      if (idx < 0 || idx >= problem.choices.length) return;
+      const picked = problem.choices[idx];
+      const buttons = els.mathAnswersRow.querySelectorAll('.answer-btn');
+
+      if (picked === problem.answer) {
+        const elapsedSeconds = Math.max(0, SPEED_CRIT_SECONDS - activeMath.critTimer);
+        const coinBonus = window.StarlightEntities && window.StarlightEntities.calculateAnswerCoinBonus
+          ? window.StarlightEntities.calculateAnswerCoinBonus(elapsedSeconds, {
+              usedHint: activeMath.usedHint,
+              wrongAttempts: activeMath.wrongAttempts,
+            })
+          : 0;
+        const speedCrit = coinBonus >= 3 && !activeMath.usedHint && activeMath.wrongAttempts === 0;
+        const answerMeta = {
+          speedCrit,
+          coinBonus,
+          elapsedSeconds,
+          usedHint: !!activeMath.usedHint,
+          hintRevealed: !!activeMath.hintRevealed,
+          wrongAttempts: activeMath.wrongAttempts,
+          fast: elapsedSeconds <= 8 && !activeMath.usedHint && activeMath.wrongAttempts === 0,
+        };
+        if (Audio.answerCorrect) Audio.answerCorrect();
+        else Audio.coin();
+        MathEngine.recordResult(problem.ruleId, true, activeMath.usedHint || activeMath.wrongAttempts > 0, problem);
+        if (window.StarlightDaily) {
+          const dRes = window.StarlightDaily.recordMathSolve(1);
+          if (dRes.justCompleted) {
+            ctx.showToast('🎁 Daily Quest Complete! Tap 🎯 to claim your chosen reward!');
+          } else if (dRes.graceUsed) {
+            ctx.showToast(`🛡️ Grace Day kept your ${dRes.streak}-day streak alive!`);
+          }
+        }
+        const cb = activeMath.onSuccess;
+        const skillType = activeMath.skillType;
+        activeMath = null;
+        els.hudLayer.classList.remove('math-active');
+        els.mathBar.classList.add('hidden');
+        els.hintCard.classList.add('hidden');
+        els.mathOverlayStack.classList.add('hidden');
+        if (cb) cb(Object.assign({}, answerMeta, { skillType, problem }));
+      } else {
+        activeMath.wrongAttempts += 1;
+        activeMath.critTimer = 0; // Guessing wrong cancels Speed Crit so thinking beats mashing!
+        activeMath.guessCooldown = 0.75; // Gentle think-pause before next try
+        MathEngine.recordResult(problem.ruleId, false, activeMath.usedHint, problem);
+        if (activeMath.onWrong) activeMath.onWrong();
+        const gsWrong = ctx.getGameState();
+        if (gsWrong && window.StarlightEntities && window.StarlightEntities.triggerHeroEmote) {
+          window.StarlightEntities.triggerHeroEmote(gsWrong, '💧', 2.5);
+        }
+        Audio.wrongBonk();
+        if (buttons[idx]) {
+          buttons[idx].classList.add('wrong-picked');
+          buttons[idx].disabled = true;
+        }
+        buttons.forEach((btn) => {
+          if (!btn.disabled) btn.classList.add('think-pause');
+        });
+        els.mathBar.classList.remove('shake');
+        void els.mathBar.offsetWidth;
+        els.mathBar.classList.add('shake');
+        els.mathFeedbackLine.textContent = '🦉 Nice try! Look at the visual trick above, then try again!';
+        els.mathFeedbackLine.classList.remove('hidden');
+        updateSpeedCritBar();
+        // Gently open Step 1 visual trick (without spoiling the answer!) to coach understanding
+        if (els.hintCard.classList.contains('hidden')) {
+          showMathHint(false);
+        }
+      }
+    }
+
+    function updateSpeedCritBar() {
+      if (!activeMath) return;
+      const pct = Math.max(0, (activeMath.critTimer / SPEED_CRIT_SECONDS) * 100);
+      els.speedCritFill.style.width = `${pct.toFixed(1)}%`;
+      const elapsedSeconds = Math.max(0, SPEED_CRIT_SECONDS - activeMath.critTimer);
+      const coinBonus = window.StarlightEntities && window.StarlightEntities.calculateAnswerCoinBonus
+        ? window.StarlightEntities.calculateAnswerCoinBonus(elapsedSeconds, {
+            usedHint: activeMath.usedHint,
+            wrongAttempts: activeMath.wrongAttempts,
+          })
+        : 0;
+      if (activeMath.wrongAttempts > 0) {
+        els.speedCritLabel.textContent = '🦉 TAKE YOUR TIME · NORMAL COINS';
+        els.speedCritFill.style.width = '0%';
+      } else if (activeMath.usedHint) {
+        els.speedCritLabel.textContent = `🦉 HINT ON · +${coinBonus} BONUS COIN`;
+      } else if (coinBonus > 0) {
+        els.speedCritLabel.textContent = `⚡ FAST ANSWER · +${coinBonus} BONUS COINS`;
+      } else {
+        els.speedCritLabel.textContent = '✨ NORMAL COINS (NO RUSH!)';
+      }
+    }
+
+    function tickMathTimer(rawDt) {
+      if (!activeMath) return;
+      if (activeMath.guessCooldown > 0) {
+        activeMath.guessCooldown = Math.max(0, activeMath.guessCooldown - rawDt);
+        if (activeMath.guessCooldown <= 0 && els.mathAnswersRow) {
+          els.mathAnswersRow.querySelectorAll('.answer-btn.think-pause').forEach((btn) => {
+            btn.classList.remove('think-pause');
+          });
+        }
+      }
+      if (activeMath.critTimer > 0) {
+        activeMath.critTimer = Math.max(0, activeMath.critTimer - rawDt);
+        updateSpeedCritBar();
+      }
+    }
+
+    /* ---------- 10-Session Multiplier / Add-Sub Selector Modal ---------- */
+    function hideSessionsConfirm() {
+      pendingSessionSwitch = null;
+      if (els.sessionsConfirmBar) els.sessionsConfirmBar.classList.add('hidden');
+    }
+
+    function formatQuestModeLabel(mode) {
+      if (mode === 'divide') return 'Division (÷)';
+      if (mode === 'add') return 'Addition (+)';
+      if (mode === 'sub') return 'Subtraction (−)';
+      return 'Multiplication (×)';
+    }
+
+    function requestSessionSwitch(multiplier, biomeId, questMode) {
+      const targetMode = questMode || (MathEngine.getQuestMode ? MathEngine.getQuestMode() : 'multiply');
+      const gs = ctx.getGameState();
+      const midRunModeChange = !!(
+        gs &&
+        gs.mission &&
+        gs.mission.phase !== 'victory' &&
+        gs.mission.stageIndex >= 1 &&
+        targetMode !== gs.mission.questMode
+      );
+      if (midRunModeChange && els.sessionsConfirmBar && els.sessionsConfirmText) {
+        pendingSessionSwitch = { multiplier, biomeId: biomeId || null, questMode: targetMode };
+        els.sessionsConfirmText.textContent = `⚠️ You're on Stage ${gs.mission.stageIndex + 1}/5 of ${formatQuestModeLabel(gs.mission.questMode)}. Switching to ${formatQuestModeLabel(targetMode)} starts a fresh quest!`;
+        els.sessionsConfirmBar.classList.remove('hidden');
+        Audio.hintChime();
+        return;
+      }
+      hideSessionsConfirm();
+      closeSessionsModal();
+      const onSwitch = ctx.getCallbacks().onSwitchSession;
+      if (onSwitch) onSwitch(multiplier, biomeId || null, targetMode);
+    }
+
+    function openSessionsModal() {
+      ctx.closeAllOverlays();
+      hideSessionsConfirm();
+      const curMode = MathEngine.getQuestMode ? MathEngine.getQuestMode() : 'multiply';
+      activeSessionsTab = curMode === 'add' ? 'add' : curMode === 'sub' ? 'sub' : 'muldiv';
+      renderSessionsGrid();
+      els.sessionsModal.classList.remove('hidden');
+      Audio.hintChime();
+    }
+
+    function closeSessionsModal() {
+      hideSessionsConfirm();
+      els.sessionsModal.classList.add('hidden');
+    }
+
+    function renderSessionsGrid() {
+      const prog = MathEngine.getSessionProgress();
+      els.unlockAllToggle.checked = !!prog.unlockAll;
+      els.settingsUnlockAllToggle.checked = !!prog.unlockAll;
+
+      // Render World Biomes selector bar
+      if (els.biomeSelectorRow && window.StarlightBiomes) {
+        const activeBiomeId = prog.activeBiome || 'windmill_meadow';
+        els.biomeSelectorRow.innerHTML = '';
+        window.StarlightBiomes.getBiomeList().forEach((b) => {
+          const isCurrent = b.id === activeBiomeId;
+          const unlocked = MathEngine.isBiomeUnlocked ? MathEngine.isBiomeUnlocked(b) : true;
+          const reqStars = b.unlockStars != null ? b.unlockStars : 0;
+          const gearTip = window.StarlightShop && window.StarlightShop.getRecommendedGear ? window.StarlightShop.getRecommendedGear(b).label : '';
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = `biome-pill-btn${isCurrent ? ' active' : ''}${unlocked ? '' : ' locked'}`;
+          btn.dataset.biomeId = b.id;
+          btn.title = unlocked ? gearTip : `Locked — earn ${reqStars} total mastery stars to unlock ${b.name}.`;
+          btn.disabled = !unlocked;
+          btn.innerHTML = `
+            <span class="biome-pill-icon">${unlocked ? b.icon : '🔒'}</span>
+            <span class="biome-pill-info">
+              <span class="biome-pill-name">${b.name}</span>
+              <span class="biome-pill-sub">Map ${b.order} · ×${b.recommendedMultiplier} Focus${b.recommendedGearTier ? ` · Gear Tier ${b.recommendedGearTier} tip` : ''}</span>
+            </span>
+            <span class="biome-pill-tag">${isCurrent ? 'HERE' : unlocked ? 'GO ▶' : `⭐ ${reqStars} stars`}</span>
+          `;
+          if (unlocked) {
+            btn.addEventListener('click', () => {
+              const wantMode =
+                activeSessionsTab === 'add' || activeSessionsTab === 'sub'
+                  ? activeSessionsTab
+                  : prog.questMode === 'divide' &&
+                    MathEngine.isDivisionUnlocked &&
+                    MathEngine.isDivisionUnlocked(b.recommendedMultiplier)
+                  ? 'divide'
+                  : 'multiply';
+              const targetMult =
+                wantMode === 'add' || wantMode === 'sub'
+                  ? prog.activeSession
+                  : b.recommendedMultiplier;
+              requestSessionSwitch(targetMult, b.id, wantMode);
+            });
+          }
+          els.biomeSelectorRow.appendChild(btn);
+        });
+      }
+
+      if (els.sessionsModeTabs) {
+        els.sessionsModeTabs.querySelectorAll('.sessions-mode-tab').forEach((tabBtn) => {
+          const isOn = tabBtn.dataset.questTab === activeSessionsTab;
+          tabBtn.classList.toggle('active', isOn);
+          tabBtn.setAttribute('aria-selected', isOn ? 'true' : 'false');
+        });
+      }
+
+      els.sessionsGrid.innerHTML = '';
+
+      if ((activeSessionsTab === 'add' || activeSessionsTab === 'sub') && MathEngine.ADDSUB_LEVELS) {
+        const modeKey = activeSessionsTab;
+        const sym = modeKey === 'add' ? '+' : '−';
+        const asProg = MathEngine.getAddSubProgress ? MathEngine.getAddSubProgress(modeKey) : { unlockedMax: 1, starsBySession: {} };
+        MathEngine.ADDSUB_LEVELS.forEach((lv) => {
+          const unlocked = MathEngine.isAddSubLevelUnlocked ? MathEngine.isAddSubLevelUnlocked(modeKey, lv.level) : true;
+          const isActive = prog.activeSession === lv.level && prog.questMode === modeKey;
+          const earned = (asProg.starsBySession && asProg.starsBySession[lv.level]) || 0;
+          let starsHtml = '';
+          for (let s = 1; s <= 3; s++) starsHtml += `<span class="${s <= earned ? 'star-on' : ''}">★</span>`;
+          const card = document.createElement('div');
+          card.className = `session-card${isActive ? ' active' : ''}${unlocked ? '' : ' locked'}`;
+          card.innerHTML = `
+            <button type="button" class="session-main-btn" data-addsub-mode="${modeKey}" data-addsub-level="${lv.level}" ${unlocked ? '' : 'disabled'}>
+              <span style="font-size:24px">${unlocked ? lv.icon : '🔒'}</span>
+              <span class="session-card-mult">${sym} Lv ${lv.level}</span>
+              <span class="session-card-name">${lv.title}</span>
+              <span class="session-card-stars">${starsHtml}</span>
+              <span class="session-card-tag">${isActive ? `PLAYING ${sym}` : unlocked ? `PLAY ${sym} ▶` : `Clear ${sym} Lv ${lv.level - 1}`}</span>
+            </button>
+          `;
+          const mainBtn = card.querySelector('.session-main-btn');
+          if (unlocked && mainBtn) {
+            mainBtn.addEventListener('click', () => {
+              requestSessionSwitch(lv.level, null, modeKey);
+            });
+          }
+          els.sessionsGrid.appendChild(card);
+        });
+        return;
+      }
+
+      MathEngine.SESSIONS.forEach((sess) => {
+        const unlocked = MathEngine.isSessionUnlocked(sess.multiplier);
+        const isActive = prog.activeSession === sess.multiplier && prog.questMode === 'multiply';
+        const isDivActive = prog.activeSession === sess.multiplier && prog.questMode === 'divide';
+        const divUnlocked = MathEngine.isDivisionUnlocked && MathEngine.isDivisionUnlocked(sess.multiplier);
+        const earned = prog.starsBySession[sess.multiplier] || 0;
+
+        let starsHtml = '';
+        for (let s = 1; s <= 3; s++) {
+          starsHtml += `<span class="${s <= earned ? 'star-on' : ''}">★</span>`;
+        }
+
+        const card = document.createElement('div');
+        card.className = `session-card${isActive || isDivActive ? ' active' : ''}${unlocked ? '' : ' locked'}`;
+        card.innerHTML = `
+          <button type="button" class="session-main-btn" ${unlocked ? '' : 'disabled'}>
+            <span style="font-size:24px">${unlocked ? sess.icon : '🔒'}</span>
+            <span class="session-card-mult">×${sess.multiplier}</span>
+            <span class="session-card-name">${sess.title.replace(/^×\d+\s*/, '')}</span>
+            <span class="session-card-stars">${starsHtml}</span>
+            <span class="session-card-tag">${isActive ? 'PLAYING ×' : unlocked ? 'PLAY × ▶' : `Clear ×${sess.multiplier - 1}`}</span>
+          </button>
+          <button type="button" class="session-div-btn${isDivActive ? ' active' : ''}" data-div-mult="${sess.multiplier}" ${divUnlocked ? '' : 'disabled'}>
+            ${isDivActive ? `🔄 PLAYING ÷${sess.multiplier}` : divUnlocked ? `🔄 ÷${sess.multiplier} Reverse` : `🔒 ÷${sess.multiplier} (Master ×${sess.multiplier})`}
+          </button>
+        `;
+        const mainBtn = card.querySelector('.session-main-btn');
+        if (unlocked && mainBtn) {
+          mainBtn.addEventListener('click', () => {
+            requestSessionSwitch(sess.multiplier, null, 'multiply');
+          });
+        }
+        const divBtn = card.querySelector('.session-div-btn');
+        if (divUnlocked && divBtn) {
+          divBtn.addEventListener('click', () => {
+            requestSessionSwitch(sess.multiplier, null, 'divide');
+          });
+        }
+        els.sessionsGrid.appendChild(card);
+      });
+    }
+
+    /* ---------- Chest Reward & Stage Summary Modals ---------- */
+    function openChestRewardModal(reward) {
+      if (!els.chestRewardModal || !reward) return;
+      const bits = [`🪙 +${reward.coins} coins`, `⭐ +${reward.starCards} Star Card`, `✨ +${reward.xp} XP`];
+      if (reward.heal > 0) bits.push(`🍎 +${reward.heal} HP`);
+      if (reward.speedCrit) bits.push('⚡ Speed Crit bonus included');
+      if (reward.fever) bits.push('🌈 Fever double coins included');
+      els.chestRewardText.textContent = bits.join(' · ');
+      els.chestRewardModal.classList.remove('hidden');
+    }
+
+    function closeChestRewardModal() {
+      if (els.chestRewardModal) els.chestRewardModal.classList.add('hidden');
+    }
+
+    /* ---------- Stage Clear Summary Modal (Stages 1–4) ---------- */
+    function openStageSummaryModal(summary) {
+      if (!els.stageSummaryModal || !summary) return false;
+      if (els.stageSummaryBadge) {
+        els.stageSummaryBadge.textContent = `🎉 STAGE ${summary.stageNumber}/${summary.totalStages || 5} CLEAR!`;
+      }
+      if (els.stageSummaryTitle) {
+        els.stageSummaryTitle.textContent =
+          summary.stageNumber >= 4 ? 'Boss Gate Ahead!' : 'Awesome Job, Hero!';
+      }
+      if (els.stageSummaryStats) {
+        const critters = Number(summary.critters) || 0;
+        const coins = Number(summary.coins) || 0;
+        const cards = Number(summary.cards) || 0;
+        els.stageSummaryStats.innerHTML = `
+          <div class="stage-stat-pill">
+            <span class="stage-stat-val">⚔️ ${critters}</span>
+            <span class="stage-stat-lbl">Critter${critters === 1 ? '' : 's'} Cleared</span>
+          </div>
+          <div class="stage-stat-pill">
+            <span class="stage-stat-val">🪙 +${coins}</span>
+            <span class="stage-stat-lbl">Stage Coins</span>
+          </div>
+          <div class="stage-stat-pill">
+            <span class="stage-stat-val">🃏 ${cards}</span>
+            <span class="stage-stat-lbl">Card${cards === 1 ? '' : 's'} Found</span>
+          </div>
+        `;
+      }
+      if (els.stageSummaryClue) {
+        els.stageSummaryClue.textContent = `🧭 Next Clue: Walk to Signpost for ${summary.cluePrompt || '?'}`;
+      }
+      els.stageSummaryModal.classList.remove('hidden');
+      return true;
+    }
+
+    function closeStageSummaryModal(goNext) {
+      if (els.stageSummaryModal) els.stageSummaryModal.classList.add('hidden');
+      ctx.holdEncountersAfterModal();
+      if (goNext) ctx.goToQuest();
+    }
+
+    /* ---------- Mission Victory / Session Summary Modal ---------- */
+    function renderVictorySummary(victoryRes, gameState) {
+      const comp = victoryRes.completion;
+      const stats = (gameState && gameState.sessionStats) || {};
+      const cardBreakdown = (stats.newCards || stats.duplicateCards)
+        ? `${stats.newCards || 0} new · ${stats.duplicateCards || 0} duplicate${(stats.duplicateCards || 0) === 1 ? '' : 's'}`
+        : 'Monster card drops';
+      const tiles = [
+        ['🪙', `+${stats.coinsEarned || 0}`, 'Coins earned this quest'],
+        ['🃏', `+${stats.cardsCollected || 0}`, stats.cardNames && stats.cardNames.length
+          ? `Card drops (${cardBreakdown}): ${stats.cardNames.join(', ')}`
+          : cardBreakdown],
+        ['★', `${comp.starsEarned}/3`, 'Map stars this quest'],
+        ['⭐', `+${stats.starCardsEarned || 0}`, 'Star Cards earned'],
+        ['⚔️', `${stats.monstersDefeated || 0}`, 'Monsters defeated'],
+        ['✅', `${stats.correctAnswers || 0}`, 'Correct answers'],
+        ['⚡', `${stats.fastAnswers || 0}`, 'Fast answers'],
+        ['🦉', `${stats.hintsUsed || 0}`, 'Hints used'],
+      ];
+      if (els.victorySummaryGrid) {
+        els.victorySummaryGrid.innerHTML = '';
+        tiles.forEach(([icon, value, label]) => {
+          const tile = document.createElement('div');
+          tile.className = 'victory-summary-tile';
+          const iconEl = document.createElement('span');
+          iconEl.className = 'victory-summary-icon';
+          iconEl.textContent = icon;
+          const valueEl = document.createElement('strong');
+          valueEl.textContent = value;
+          const labelEl = document.createElement('span');
+          labelEl.className = 'victory-summary-label';
+          labelEl.textContent = label;
+          tile.append(iconEl, valueEl, labelEl);
+          els.victorySummaryGrid.appendChild(tile);
+        });
+      }
+      if (els.victoryRewards) {
+        const bonus = stats.speedBonusCoins
+          ? ` · ⚡ +${stats.speedBonusCoins} fast-answer bonus included`
+          : '';
+        els.victoryRewards.textContent =
+          `Wallet now: 🪙 ${gameState.hero.coins} coins · ⭐ ${gameState.hero.starCards} Star Cards in wallet${bonus} (earned this quest is above — spending makes the wallet smaller)`;
+      }
+      if (els.victoryGearGoal && window.StarlightShop && window.StarlightShop.getNextEquipment) {
+        const next = window.StarlightShop.getNextEquipment(gameState);
+        els.victoryGearGoal.innerHTML = '';
+        if (!next.item) {
+          els.victoryGearGoal.textContent = '🏆 All battle gear collected — legendary hero!';
+        } else {
+          const head = document.createElement('div');
+          head.className = 'victory-gear-head';
+          head.textContent = next.affordable
+            ? `🎉 Enough coins for ${next.item.icon} ${next.item.name}!`
+            : `🎯 Next gear: ${next.item.icon} ${next.item.name}`;
+          const detail = document.createElement('div');
+          detail.className = 'victory-gear-detail';
+          detail.textContent = next.affordable
+            ? `Tap Shop to buy it for 🪙 ${next.price}. You have 🪙 ${next.coins}.`
+            : `🪙 ${next.coins} / ${next.price} — need ${next.shortfall} more coins.`;
+          const track = document.createElement('div');
+          track.className = 'victory-gear-track';
+          const fill = document.createElement('div');
+          fill.className = 'victory-gear-fill';
+          fill.style.width = `${next.progressPct}%`;
+          track.appendChild(fill);
+          els.victoryGearGoal.append(head, detail, track);
+        }
+      }
+    }
+
+    function openVictoryModal(victoryRes, gameState, skipCardQueue) {
+      closeMathChallenge(true);
+      const gs = gameState || ctx.getGameState();
+      if (!skipCardQueue && gs && Array.isArray(gs.pendingCardDrops) && gs.pendingCardDrops.length > 0) {
+        ctx.setLastVictory({ res: victoryRes, state: gs });
+        if (ctx.openNextCardDrop(gs)) return;
+        ctx.setLastVictory(null);
+      }
+      const comp = victoryRes.completion;
+      const questMode = (gs && gs.mission && gs.mission.questMode) || comp.questMode || 'multiply';
+      const isAddSub = questMode === 'add' || questMode === 'sub';
+      const modeLabel =
+        questMode === 'divide' ? `÷${comp.multiplier}`
+        : questMode === 'add' ? `+ Lv ${comp.multiplier}`
+        : questMode === 'sub' ? `− Lv ${comp.multiplier}`
+        : `×${comp.multiplier}`;
+      const nextModeLabel =
+        questMode === 'divide' ? `÷${Math.min(10, comp.multiplier + 1)}`
+        : questMode === 'add' ? `+ Lv ${Math.min(10, comp.multiplier + 1)}`
+        : questMode === 'sub' ? `− Lv ${Math.min(10, comp.multiplier + 1)}`
+        : `×${Math.min(10, comp.multiplier + 1)}`;
+      const curBiome =
+        (gs && gs.biome) ||
+        (window.StarlightBiomes && window.StarlightBiomes.getBiome(gs && gs.biomeId)) ||
+        { id: 'windmill_meadow', icon: '🌻', name: 'Windmill Meadow' };
+      const nextDest = isAddSub
+        ? { multiplier: Math.min(10, comp.multiplier + 1), biomeId: curBiome.id, biomeName: curBiome.name, biomeIcon: curBiome.icon, isNewMap: false }
+        : MathEngine.getRecommendedNextDestination
+        ? MathEngine.getRecommendedNextDestination(comp.multiplier, curBiome.id)
+        : { multiplier: Math.min(10, comp.multiplier + 1), biomeId: curBiome.id, biomeName: curBiome.name, biomeIcon: curBiome.icon, isNewMap: false };
+      const starsStr = '★'.repeat(comp.starsEarned) + '☆'.repeat(3 - comp.starsEarned);
+
+      els.victoryStars.textContent = starsStr;
+      els.victoryTitle.textContent = `${curBiome.icon} ${curBiome.name} (${modeLabel}) Cleared!`;
+      els.victorySubtitle.textContent =
+        comp.multiplier < 10
+          ? nextDest.isNewMap
+            ? `Awesome! You conquered ${curBiome.name} and unlocked ${nextDest.biomeIcon} ${nextDest.biomeName} (${nextModeLabel})!`
+            : `Awesome! You mastered ${modeLabel} — ready for ${nextModeLabel} in ${nextDest.biomeIcon} ${nextDest.biomeName}!`
+          : isAddSub
+          ? `Legendary! You conquered all 10 ${questMode === 'add' ? 'Addition' : 'Subtraction'} levels!`
+          : 'Legendary! You conquered every single Math Table from ×1 to ×10!';
+
+      els.victoryFactsList.innerHTML = '';
+      (victoryRes.factsMastered || []).forEach((f) => {
+        const chip = document.createElement('span');
+        chip.className = 'victory-fact-chip';
+        chip.textContent = f;
+        els.victoryFactsList.appendChild(chip);
+      });
+
+      renderVictorySummary(victoryRes, gs);
+      ctx.setLastVictory({ res: victoryRes, state: gs });
+
+      const pet = comp.petEvolution || MathEngine.getPetEvolution();
+      if (els.victoryPetEvolution) {
+        if (comp.petEvolved) {
+          els.victoryPetEvolution.textContent = `🎉 Sparky evolved! ${comp.previousPetTitle} → ${pet.icon} ${pet.title}!`;
+        } else if (pet.nextTitle) {
+          els.victoryPetEvolution.textContent = `${pet.icon} ${pet.title} · ${pet.totalStars} map stars — ${pet.starsToNext} more to become ${pet.nextTitle}!`;
+        } else {
+          els.victoryPetEvolution.textContent = `${pet.icon} ${pet.title} · ${pet.totalStars} map stars — Sparky's final form!`;
+        }
+      }
+
+      if (comp.multiplier < 10) {
+        els.victoryNextBtn.classList.remove('hidden');
+        els.victoryNextBtn.textContent = nextDest.isNewMap
+          ? `NEXT MAP: ${nextDest.biomeIcon} ${nextDest.biomeName} (${nextModeLabel}) ▶`
+          : `NEXT QUEST: ${nextModeLabel} in ${nextDest.biomeIcon} ${nextDest.biomeName} ▶`;
+        els.victoryNextBtn.dataset.nextMult = String(nextDest.multiplier);
+        els.victoryNextBtn.dataset.nextBiome = nextDest.biomeId || '';
+        els.victoryNextBtn.dataset.nextMode = questMode;
+      } else {
+        els.victoryNextBtn.classList.add('hidden');
+      }
+      els.victoryReplayBtn.dataset.replayMult = String(comp.multiplier);
+      els.victoryReplayBtn.dataset.replayBiome = curBiome.id;
+      els.victoryReplayBtn.dataset.replayMode = questMode;
+      els.victoryModal.classList.remove('hidden');
+    }
+
+    function closeVictoryModal() {
+      els.victoryModal.classList.add('hidden');
+    }
+
+    function reopenVictoryIfNeeded(source) {
+      const pending = ctx.getLastVictory();
+      if (ctx.getReturnToVictoryAfter() !== source || !pending) return false;
+      ctx.setReturnToVictoryAfter(null);
+      // Keep lastVictory so Shop/Album can be visited again from the summary.
+      openVictoryModal(pending.res, pending.state, true);
+      return true;
+    }
+
+    /* ---------- Illustrated Quick Facts Spellbook & Practice ---------- */
+    function openSpellbook(gameState) {
+      ctx.closeAllOverlays();
+      els.spellbookModal.classList.remove('hidden');
+      els.practicePanel.classList.add('hidden');
+      els.spellbookGrid.classList.remove('hidden');
+      renderSpellbookCards(gameState);
+      Audio.hintChime();
+    }
+
+    function closeSpellbook() {
+      stopPracticeFireworks();
+      els.spellbookModal.classList.add('hidden');
+      practiceState = null;
+    }
+
+    function renderSpellbookCards(gameState) {
+      const mastery = MathEngine.getAllMastery();
+      const rules = MathEngine.SPELL_RULES.filter((r) => r.tab === activeSpellTab);
+      els.spellbookGrid.innerHTML = '';
+
+      if (els.weakFactsBanner && els.weakFactsChips && MathEngine.getWeakFacts) {
+        const weakList = MathEngine.getWeakFacts();
+        if (weakList.length > 0) {
+          els.weakFactsChips.innerHTML = weakList
+            .slice(0, 6)
+            .map((f) => `<span class="wf-chip">${f.a} × ${f.b}</span>`)
+            .join('');
+          els.weakFactsBanner.classList.remove('hidden');
+        } else {
+          els.weakFactsBanner.classList.add('hidden');
+        }
+      }
+
+      rules.forEach((rule) => {
+        const m = mastery[rule.id] || { stars: 0 };
+        let starsHtml = '';
+        for (let s = 1; s <= 3; s++) starsHtml += `<span class="${s <= m.stars ? 'star-on' : ''}">★</span>`;
+        const card = document.createElement('button');
+        card.type = 'button';
+        card.className = 'spell-card';
+        card.innerHTML = `
+          <div class="spell-card-top">
+            <span class="spell-card-icon">${rule.icon}</span>
+            <span class="spell-card-name">${rule.title}</span>
+            <span class="spell-stars">${starsHtml}</span>
+          </div>
+          <div class="spell-trick">${rule.trick}</div>
+          <div class="spell-example">Example: ${rule.example}</div>
+          <div class="spell-practice-cta">PRACTICE! ▶</div>
+        `;
+        card.addEventListener('click', () => startPractice(rule.id, gameState));
+        els.spellbookGrid.appendChild(card);
+      });
+    }
+
+    function stopPracticeFireworks() {
+      if (practiceFwRaf) {
+        cancelAnimationFrame(practiceFwRaf);
+        practiceFwRaf = 0;
+      }
+      practiceFwTimers.forEach((t) => clearTimeout(t));
+      practiceFwTimers = [];
+    }
+
+    function startPracticeFireworks() {
+      stopPracticeFireworks();
+      const canvas = els.practiceFireworksCanvas;
+      if (!canvas) return;
+      const ctx2d = canvas.getContext('2d');
+      if (!ctx2d) return;
+      const particles = [];
+      const palette = ['#ff5e9c', '#ffe44d', '#5ee7ff', '#7cff88', '#c68aff', '#ff9442'];
+
+      function spawnBurst(bx, by) {
+        if (Audio.fireworkBurst) Audio.fireworkBurst();
+        const baseCol = palette[Math.floor(Math.random() * palette.length)];
+        for (let i = 0; i < 34; i++) {
+          const ang = (i / 34) * Math.PI * 2 + (Math.random() - 0.5) * 0.2;
+          const spd = 45 + Math.random() * 110;
+          particles.push({
+            x: bx,
+            y: by,
+            vx: Math.cos(ang) * spd,
+            vy: Math.sin(ang) * spd - 22,
+            color: i % 3 === 0 ? '#ffffff' : i % 2 === 0 ? baseCol : palette[(i + 2) % palette.length],
+            size: 2.8 + Math.random() * 2.8,
+            life: 0.95 + Math.random() * 0.45,
+            maxLife: 1.4,
+          });
+        }
+      }
+
+      const w = canvas.width;
+      const h = canvas.height;
+      spawnBurst(w * 0.24, h * 0.34);
+      practiceFwTimers.push(setTimeout(() => spawnBurst(w * 0.76, h * 0.3), 260));
+      practiceFwTimers.push(setTimeout(() => spawnBurst(w * 0.5, h * 0.22), 540));
+      practiceFwTimers.push(setTimeout(() => spawnBurst(w * 0.34, h * 0.42), 900));
+      practiceFwTimers.push(setTimeout(() => spawnBurst(w * 0.68, h * 0.4), 1180));
+
+      let last = performance.now();
+      const loopFw = (now) => {
+        if (!els.practiceSummary || els.practiceSummary.classList.contains('hidden')) {
+          practiceFwRaf = 0;
+          return;
+        }
+        const dt = Math.min(0.05, Math.max(0.001, (now - last) / 1000));
+        last = now;
+        ctx2d.clearRect(0, 0, w, h);
+        for (let i = particles.length - 1; i >= 0; i--) {
+          const p = particles[i];
+          p.life -= dt;
+          if (p.life <= 0) {
+            particles.splice(i, 1);
+            continue;
+          }
+          p.vy += 115 * dt;
+          p.x += p.vx * dt;
+          p.y += p.vy * dt;
+          ctx2d.save();
+          ctx2d.globalAlpha = Math.max(0, p.life / p.maxLife);
+          ctx2d.fillStyle = p.color;
+          ctx2d.beginPath();
+          ctx2d.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+          ctx2d.fill();
+          ctx2d.restore();
+        }
+        if (particles.length > 0 || practiceFwTimers.length > 0) {
+          practiceFwRaf = requestAnimationFrame(loopFw);
+        } else {
+          practiceFwRaf = 0;
+        }
+      };
+      practiceFwRaf = requestAnimationFrame(loopFw);
+    }
+
+    function updatePracticeStars() {
+      if (!els.practiceStarsTrack || !practiceState) return;
+      const done = Math.min(practiceState.total, practiceState.score);
+      els.practiceStarsTrack.textContent = '★'.repeat(done) + '☆'.repeat(Math.max(0, practiceState.total - done));
+    }
+
+    function triggerOwlReaction(kind, text) {
+      if (els.practiceOwlCheer && text) els.practiceOwlCheer.textContent = text;
+      if (els.practiceOwlMascot) {
+        els.practiceOwlMascot.classList.remove('owl-cheer', 'owl-wiggle');
+        void els.practiceOwlMascot.offsetWidth;
+        els.practiceOwlMascot.classList.add(kind === 'wrong' ? 'owl-wiggle' : 'owl-cheer');
+      }
+    }
+
+    function startPractice(ruleId, gameState, mode) {
+      stopPracticeFireworks();
+      const isWeakMode = mode === 'weak';
+      const rule = !isWeakMode && ruleId ? MathEngine.getRule(ruleId) : null;
+      practiceState = {
+        ruleId: isWeakMode ? null : ruleId || null,
+        mode: isWeakMode ? 'weak' : 'rule',
+        label: isWeakMode
+          ? '🌟 Tricky Facts Boost'
+          : rule
+          ? rule.title
+          : `Session ×${MathEngine.getActiveSession()} Mix`,
+        step: 0,
+        total: 5,
+        score: 0,
+        coinsEarned: 0,
+        currentProblem: null,
+        gameState,
+      };
+
+      els.spellbookGrid.classList.add('hidden');
+      els.practicePanel.classList.remove('hidden');
+      els.practiceQuestionCard.classList.remove('hidden');
+      els.practiceSummary.classList.add('hidden');
+      els.practiceRuleBadge.textContent = practiceState.label;
+      els.practiceCoinsEarned.textContent = '0';
+      updatePracticeStars();
+      triggerOwlReaction('cheer', '🦉 Solve 5 fun spells to earn +5 🪙 coins & fireworks!');
+      nextPracticeQuestion();
+    }
+
+    function nextPracticeQuestion() {
+      if (!practiceState) return;
+      if (practiceState.step >= practiceState.total) {
+        finishPractice();
+        return;
+      }
+      const prob =
+        practiceState.mode === 'weak' && MathEngine.generateWeakFactProblem
+          ? MathEngine.generateWeakFactProblem()
+          : practiceState.ruleId
+          ? MathEngine.generateForRule(practiceState.ruleId)
+          : MathEngine.generateSessionProblem(MathEngine.getActiveSession());
+      practiceState.currentProblem = prob;
+      practiceState.usedHint = false;
+
+      els.practiceStepText.textContent = `Question ${practiceState.step + 1} / ${practiceState.total}`;
+      els.practicePromptText.textContent = prob.prompt;
+      els.practiceHintBox.classList.add('hidden');
+      els.practiceFeedback.textContent = '';
+
+      els.practiceAnswers.querySelectorAll('.answer-btn').forEach((btn, idx) => {
+        const hasChoice = idx < prob.choices.length;
+        btn.classList.toggle('hidden', !hasChoice);
+        btn.disabled = !hasChoice;
+        btn.classList.remove('wrong-picked');
+        if (hasChoice) btn.querySelector('.ans-val').textContent = prob.choices[idx];
+      });
+
+      if (els.practiceVoiceBtn && window.StarlightVoice) {
+        els.practiceVoiceBtn.classList.toggle('hidden', !window.StarlightVoice.isSupported());
+        els.practiceVoiceBtn.classList.toggle('voice-on', window.StarlightVoice.isEnabled());
+        if (window.StarlightVoice.isEnabled()) {
+          window.StarlightVoice.speakProblem(prob);
+        }
+      }
+      updatePracticeFiftyFiftyButton();
+    }
+
+    function updatePracticeFiftyFiftyButton() {
+      if (!els.practiceFiftyFiftyBtn || !window.StarlightShop) return;
+      const count = window.StarlightShop.getFiftyFiftyCount();
+      if (els.practiceFiftyFiftyCount) els.practiceFiftyFiftyCount.textContent = String(count);
+      const usedHere = !!(practiceState && practiceState.usedFiftyFifty);
+      els.practiceFiftyFiftyBtn.classList.toggle('hidden', count <= 0 && !usedHere);
+      els.practiceFiftyFiftyBtn.disabled = count <= 0 || usedHere;
+    }
+
+    function triggerPracticeFiftyFifty() {
+      if (!practiceState || !practiceState.currentProblem || practiceState.usedFiftyFifty || !window.StarlightShop) {
+        return;
+      }
+      const prob = practiceState.currentProblem;
+      const btns = Array.from(els.practiceAnswers.querySelectorAll('.answer-btn'));
+      const wrongs = btns.filter((b, idx) => !b.disabled && prob.choices[idx] !== prob.answer);
+      if (wrongs.length === 0) return;
+      if (!window.StarlightShop.useFiftyFifty()) return;
+      practiceState.usedFiftyFifty = true;
+      const toHide = Math.min(2, Math.max(1, wrongs.length - 1));
+      for (let k = 0; k < toHide; k++) {
+        const rIdx = Math.floor(Math.random() * wrongs.length);
+        const pick = wrongs.splice(rIdx, 1)[0];
+        pick.classList.add('wrong-picked');
+        pick.disabled = true;
+      }
+      els.practiceFeedback.textContent = toHide > 1
+        ? '🪄 50/50 Star Wand hid two wrong choices!'
+        : '🪄 50/50 Star Wand hid one wrong choice!';
+      els.practiceFeedback.style.color = '#6f2cb8';
+      Audio.hintChime();
+      updatePracticeFiftyFiftyButton();
+    }
+
+    function showPracticeHint(revealAnswer = false) {
+      if (!practiceState || !practiceState.currentProblem) return;
+      practiceState.usedHint = true;
+      const h = practiceState.currentProblem.hint;
+      els.practiceHintTitle.textContent = `${h.title} — ${h.subtitle}`;
+      renderHintVisual(els.practiceHintVisual, h, !!revealAnswer);
+      setHintFooterWithReveal(els.practiceHintFooter, h, !!revealAnswer, () => showPracticeHint(true));
+      els.practiceHintBox.classList.remove('hidden');
+      Audio.hintChime();
+    }
+
+    function handlePracticeAnswer(idx) {
+      if (!practiceState || !practiceState.currentProblem) return;
+      const prob = practiceState.currentProblem;
+      const picked = prob.choices[idx];
+      const btns = els.practiceAnswers.querySelectorAll('.answer-btn');
+
+      if (picked === prob.answer) {
+        practiceState.score += 1;
+        practiceState.coinsEarned = practiceState.score;
+        MathEngine.recordResult(prob.ruleId, true, practiceState.usedHint, prob);
+        if (window.StarlightDaily) {
+          window.StarlightDaily.recordMathSolve(1);
+        }
+        els.practiceCoinsEarned.textContent = String(practiceState.coinsEarned);
+        updatePracticeStars();
+        const quote = OWL_CORRECT_QUOTES[(practiceState.score - 1) % OWL_CORRECT_QUOTES.length];
+        triggerOwlReaction('cheer', quote);
+        els.practiceFeedback.textContent = `✨ Awesome! ${prob.a} ${prob.op} ${prob.b} = ${prob.answer}! (${practiceState.score}/5 ⭐)`;
+        els.practiceFeedback.style.color = '#1e8537';
+        if (Audio.answerCorrect) Audio.answerCorrect();
+        else Audio.coin();
+        btns.forEach((b) => (b.disabled = true));
+        practiceState.step += 1;
+        setTimeout(() => nextPracticeQuestion(), 650);
+      } else {
+        MathEngine.recordResult(prob.ruleId, false, practiceState.usedHint, prob);
+        if (Audio.wrongDeiDei) Audio.wrongDeiDei();
+        else Audio.wrongBonk();
+        if (btns[idx]) {
+          btns[idx].classList.add('wrong-picked');
+          btns[idx].disabled = true;
+        }
+        triggerOwlReaction('wrong', '🦉 Dei-dei! Almost—try another button or tap 💡 HINT!');
+        els.practiceFeedback.textContent = 'Dei-dei! Try another button, or tap 💡 HINT for Owl Sage!';
+        els.practiceFeedback.style.color = '#b85310';
+        if (els.practiceHintBtn) {
+          els.practiceHintBtn.classList.remove('hint-pulse');
+          void els.practiceHintBtn.offsetWidth;
+          els.practiceHintBtn.classList.add('hint-pulse');
+        }
+      }
+    }
+
+    function finishPractice() {
+      if (!practiceState) return;
+      const rewardCoins = 5;
+      practiceState.coinsEarned = rewardCoins;
+      if (practiceState.gameState && practiceState.gameState.hero) {
+        if (window.StarlightEntities && window.StarlightEntities.awardCoins) {
+          window.StarlightEntities.awardCoins(practiceState.gameState, rewardCoins, 'practice');
+        } else {
+          practiceState.gameState.hero.coins += rewardCoins;
+        }
+      } else if (window.StarlightStorage) {
+        const cur = window.StarlightStorage.getSave().hero.coins || 0;
+        window.StarlightStorage.updateHero({ coins: cur + rewardCoins });
+      }
+      const targetRule = practiceState.ruleId || `x${MathEngine.getActiveSession()}`;
+      MathEngine.boostPracticeMastery(targetRule, practiceState.score);
+      els.practiceCoinsEarned.textContent = String(rewardCoins);
+      els.practiceQuestionCard.classList.add('hidden');
+      els.practiceSummary.classList.remove('hidden');
+      els.summaryStars.textContent = '★★★★★';
+      els.summaryHeadline.textContent = `🎆 ${practiceState.label} Complete!`;
+      els.summaryDetail.textContent = `Woohoo! You solved all ${practiceState.total} spells and earned +${rewardCoins} 🪙 gold coins!`;
+      Audio.levelUp();
+      startPracticeFireworks();
+    }
+
+    /* ---------- Settings Modal ---------- */
+    function setSaveStatus(msg, kind) {
+      if (!els.saveStatusText) return;
+      els.saveStatusText.textContent = msg || '';
+      els.saveStatusText.classList.remove('is-ok', 'is-error');
+      if (kind === 'ok') els.saveStatusText.classList.add('is-ok');
+      else if (kind === 'error') els.saveStatusText.classList.add('is-error');
+    }
+
+    function disarmResetConfirm() {
+      resetConfirmArmed = false;
+      if (resetConfirmTimer) {
+        clearTimeout(resetConfirmTimer);
+        resetConfirmTimer = null;
+      }
+      if (els.resetProgressBtn) {
+        els.resetProgressBtn.textContent = 'Reset Progress & Stars';
+        els.resetProgressBtn.classList.remove('confirm-armed');
+        delete els.resetProgressBtn.dataset.confirm;
+      }
+    }
+
+    function updatePwaStatusUi() {
+      if (!window.StarlightPWA) return;
+      const st = window.StarlightPWA.getStatus();
+      if (els.pwaInstallBtn) {
+        els.pwaInstallBtn.classList.toggle('hidden', !st.canInstall);
+      }
+      if (els.pwaStatusText) {
+        if (st.installed) {
+          els.pwaStatusText.textContent = '✅ Installed as an App — Ready for offline play!';
+        } else if (st.canInstall) {
+          els.pwaStatusText.textContent = '📲 Install Starlight Meadows on your device for one-tap offline play!';
+        } else if (st.iosHint) {
+          els.pwaStatusText.textContent = '📱 On iPad/iPhone: tap Share ↑ then "Add to Home Screen" for offline play!';
+        } else if (st.swRegistered) {
+          els.pwaStatusText.textContent = '✅ Offline cache active — works even without Wi-Fi!';
+        } else {
+          els.pwaStatusText.textContent = '💡 Works in any browser; use Chrome/Edge/Safari to install offline.';
+        }
+      }
+    }
+
+    function openSettings(isDebugOn) {
+      ctx.closeAllOverlays();
+      els.settingsModal.classList.remove('hidden');
+      els.settingsSoundToggle.checked = !Audio.isMuted();
+      if (els.settingsBgmToggle && Audio.isBgmMuted) {
+        els.settingsBgmToggle.checked = !Audio.isBgmMuted();
+      }
+      if (els.settingsVoiceToggle && window.StarlightVoice) {
+        const supported = window.StarlightVoice.isSupported();
+        els.settingsVoiceToggle.disabled = !supported;
+        els.settingsVoiceToggle.checked = supported && window.StarlightVoice.isEnabled();
+        if (els.settingsVoiceLabel) {
+          els.settingsVoiceLabel.textContent = supported
+            ? '🗣️ Voice Read-Aloud (EN)'
+            : '🗣️ Voice Read-Aloud (Unavailable in this browser)';
+        }
+      }
+      els.settingsDebugToggle.checked = !!isDebugOn;
+      els.settingsUnlockAllToggle.checked = !!MathEngine.getSessionProgress().unlockAll;
+      const devOn = ctx.getDevModeEnabled();
+      if (els.settingsDevModeToggle) els.settingsDevModeToggle.checked = devOn;
+      if (els.settingsDevOpenWrap) els.settingsDevOpenWrap.classList.toggle('hidden', !devOn);
+      if (els.saveCodeInput) els.saveCodeInput.value = '';
+      setSaveStatus('');
+      updatePwaStatusUi();
+      disarmResetConfirm();
+    }
+
+    function closeSettings() {
+      disarmResetConfirm();
+      els.settingsModal.classList.add('hidden');
+    }
+
+    /* ---------- Developer & Test Lab Modal ---------- */
+    function openDevModal() {
+      ctx.closeAllOverlays();
+      renderDevModal();
+      if (els.devModal) els.devModal.classList.remove('hidden');
+      Audio.hintChime();
+    }
+
+    function closeDevModal() {
+      if (els.devModal) els.devModal.classList.add('hidden');
+    }
+
+    function renderDevModal() {
+      const gs = ctx.getGameState();
+      const Entities = window.StarlightEntities;
+      if (els.devUnlockSkillsToggle && Entities && Entities.isDevUnlockAllSkills) {
+        els.devUnlockSkillsToggle.checked = Entities.isDevUnlockAllSkills();
+      }
+      if (els.devStatusPill) {
+        const coins = gs && gs.hero ? gs.hero.coins : 0;
+        const unlockedSkills =
+          Entities && Entities.ACTION_SKILLS
+            ? Entities.ACTION_SKILLS.filter((sk) => Entities.isSkillUnlocked(sk.id, gs)).length
+            : 0;
+        els.devStatusPill.textContent = `🪙 ${coins} Gold · ⚡ Skills: ${unlockedSkills}/4`;
+      }
+    }
+
+    /* ---------- Story Quests Modal ---------- */
+    function openStoryModal() {
+      ctx.closeAllOverlays();
+      renderStoryModal();
+      if (els.storyModal) els.storyModal.classList.remove('hidden');
+      Audio.hintChime();
+    }
+
+    function closeStoryModal() {
+      ctx.holdEncountersAfterModal();
+      if (els.storyModal) els.storyModal.classList.add('hidden');
+    }
+
+    function renderStoryModal() {
+      const Story = window.StarlightStory;
+      if (!Story || !els.storyQuestList) return;
+      const st = Story.getState();
+      if (els.storyProgressPill) {
+        els.storyProgressPill.textContent = st.allDone
+          ? '🏆 All story quests done!'
+          : `${st.claimedCount}/${st.total} done`;
+      }
+      els.storyQuestList.innerHTML = '';
+      st.quests.forEach((q) => {
+        const card = document.createElement('div');
+        card.className = `story-quest-card${q.current ? ' current' : ''}${q.claimed ? ' claimed' : ''}${!q.unlocked ? ' locked' : ''}`;
+        const img = q.npc === 'owl' ? './assets/npc_owl.webp' : './assets/pet_dragon.webp';
+        const status = q.claimed
+          ? '✓ Done!'
+          : !q.unlocked
+          ? '🔒 Finish the story above first'
+          : q.canClaim
+          ? '🎁 Ready — tap Claim below!'
+          : `${q.goalLabel}: ${q.progress}/${q.target}`;
+        card.innerHTML = `
+          <img src="${img}" alt="${q.npcName}" />
+          <div class="story-quest-main">
+            <div class="story-quest-title">${q.icon} ${q.title}</div>
+            <div class="story-quest-text">${q.story}</div>
+            <div class="story-quest-goal">${status}</div>
+          </div>
+          <div class="story-quest-reward">+${q.coins}🪙${q.starCards ? `<br />+${q.starCards}⭐` : ''}</div>`;
+        els.storyQuestList.appendChild(card);
+      });
+      if (els.claimStoryBtn) {
+        if (st.allDone) {
+          els.claimStoryBtn.disabled = true;
+          els.claimStoryBtn.textContent = '🏆 Story Complete — You Are a Hero!';
+        } else if (st.canClaim) {
+          els.claimStoryBtn.disabled = false;
+          els.claimStoryBtn.textContent = `🎁 Claim: +${st.current.coins}🪙${st.current.starCards ? ` +${st.current.starCards}⭐` : ''}`;
+        } else {
+          els.claimStoryBtn.disabled = true;
+          els.claimStoryBtn.textContent = `${st.current.goalLabel}: ${st.current.progress}/${st.current.target}`;
+        }
+      }
+    }
+
+    /* ---------- Daily Quest & Gentle Streak Modal ---------- */
+    function openDailyModal() {
+      ctx.closeAllOverlays();
+      renderDailyModal();
+      if (els.dailyModal) els.dailyModal.classList.remove('hidden');
+      Audio.hintChime();
+    }
+
+    function closeDailyModal() {
+      ctx.holdEncountersAfterModal();
+      if (els.dailyModal) els.dailyModal.classList.add('hidden');
+    }
+
+    function renderDailyModal() {
+      const Daily = window.StarlightDaily;
+      if (!Daily || !els.dailyRewardsGrid) return;
+      const st = Daily.syncForToday();
+
+      if (els.dailyQuestTitle) els.dailyQuestTitle.textContent = `${st.theme.icon} ${st.theme.title}`;
+      if (els.dailyQuestDesc) els.dailyQuestDesc.textContent = st.theme.desc;
+      if (els.dailyStreakPill) {
+        els.dailyStreakPill.textContent = `🔥 ${st.streak}-Day Streak · 🛡️ Grace Day`;
+      }
+      if (els.dailyProgressLabel) {
+        els.dailyProgressLabel.textContent = st.questClaimed
+          ? `🎉 All ${st.questTarget} / ${st.questTarget} spells complete — Reward Claimed!`
+          : `Today's Progress: ${st.questProgress} / ${st.questTarget} spells`;
+      }
+      if (els.dailyGraceHint) {
+        els.dailyGraceHint.textContent = st.graceActiveToday
+          ? '🛡️ Grace Day ready! Solve 1 spell today to keep your streak glowing!'
+          : '🛡️ Missing 1 day never breaks your streak!';
+      }
+      if (els.dailyBarFill) {
+        const pct = Math.min(100, Math.round((st.questProgress / Math.max(1, st.questTarget)) * 100));
+        els.dailyBarFill.style.width = `${pct}%`;
+      }
+
+      if (els.dailyStarsRow && st.stars) {
+        els.dailyStarsRow.innerHTML = '';
+        st.stars.milestones.forEach((m) => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = `daily-star-card${m.reached ? ' reached' : ''}${m.canClaim ? ' can-claim' : ''}${m.claimed ? ' claimed' : ''}`;
+          btn.disabled = !m.canClaim;
+          btn.dataset.dailyStar = String(m.at);
+          btn.innerHTML = `
+            <span class="daily-star-icon">${m.claimed ? '🌟' : '⭐'}</span>
+            <span class="daily-star-name">${m.label}</span>
+            <span class="daily-star-sub">${m.claimed ? '✓ Claimed!' : m.canClaim ? `Tap for +${m.coins}🪙` : `Solve ${m.at} spell${m.at === 1 ? '' : 's'}`}</span>`;
+          btn.addEventListener('click', () => {
+            const gs = ctx.getGameState();
+            const res = Daily.claimStar(m.at, gs);
+            if (res.ok) {
+              Audio.levelUp();
+              ctx.showToast(`🌟 ${m.label} claimed: +${m.coins}🪙 coins!`);
+              renderDailyModal();
+            } else if (res.error) {
+              ctx.showToast(`⭐ ${res.error}`);
+            }
+          });
+          els.dailyStarsRow.appendChild(btn);
+        });
+      }
+
+      els.dailyRewardsGrid.innerHTML = '';
+      Daily.REWARD_OPTIONS.forEach((opt) => {
+        const selected = st.rewardChoice === opt.id;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `daily-reward-card${selected ? ' selected' : ''}`;
+        btn.dataset.rewardId = opt.id;
+        btn.disabled = st.questClaimed;
+        btn.innerHTML = `
+          <span class="dr-icon">${opt.icon}</span>
+          <span class="dr-title">${opt.title}</span>
+          <span class="dr-label">${opt.label}</span>
+          <span class="dr-desc">${opt.desc}</span>
+          <span class="dr-tag">${selected ? '✓ My Goal' : 'Choose'}</span>
+        `;
+        btn.addEventListener('click', () => {
+          Daily.setRewardChoice(opt.id);
+          Audio.hintChime();
+          renderDailyModal();
+        });
+        els.dailyRewardsGrid.appendChild(btn);
+      });
+
+      if (els.claimDailyBtn) {
+        if (st.questClaimed) {
+          els.claimDailyBtn.disabled = true;
+          els.claimDailyBtn.textContent = '✓ Reward Claimed — See You Tomorrow!';
+        } else if (st.canClaim) {
+          const chosen = Daily.REWARD_OPTIONS.find((o) => o.id === st.rewardChoice) || Daily.REWARD_OPTIONS[0];
+          els.claimDailyBtn.disabled = false;
+          els.claimDailyBtn.textContent = `🎁 Claim ${chosen.icon} ${chosen.label}!`;
+        } else {
+          const left = st.questTarget - st.questProgress;
+          els.claimDailyBtn.disabled = true;
+          els.claimDailyBtn.textContent = `Solve ${left} More Spell${left === 1 ? '' : 's'} to Claim!`;
+        }
+      }
+    }
+
+    /* ---------- Parent PIN Gate & Learning Report Modal ---------- */
+    function showParentSetupGate() {
+      if (!window.StarlightParent) return;
+      activeAdultChallenge = window.StarlightParent.generateAdultChallenge();
+      if (els.parentAdultPrompt) els.parentAdultPrompt.textContent = activeAdultChallenge.prompt;
+      if (els.parentAdultAnswerInput) els.parentAdultAnswerInput.value = '';
+      if (els.parentSetupPinInput) els.parentSetupPinInput.value = '';
+      if (els.parentSetupError) els.parentSetupError.textContent = '';
+      if (els.parentPinGate) els.parentPinGate.classList.add('hidden');
+      if (els.parentDashboard) els.parentDashboard.classList.add('hidden');
+      if (els.parentSetupGate) els.parentSetupGate.classList.remove('hidden');
+      if (els.parentAdultAnswerInput) els.parentAdultAnswerInput.focus();
+    }
+
+    function openParentModal() {
+      ctx.closeAllOverlays();
+      if (!els.parentModal) return;
+      if (els.parentDashboard) els.parentDashboard.classList.add('hidden');
+      if (els.parentPinError) els.parentPinError.textContent = '';
+      if (els.parentSetupError) els.parentSetupError.textContent = '';
+      if (els.parentPinSaveStatus) els.parentPinSaveStatus.textContent = '';
+      els.parentModal.classList.remove('hidden');
+
+      if (window.StarlightParent && window.StarlightParent.hasCustomPin()) {
+        if (els.parentSetupGate) els.parentSetupGate.classList.add('hidden');
+        if (els.parentPinGate) els.parentPinGate.classList.remove('hidden');
+        if (els.parentPinInput) {
+          els.parentPinInput.value = '';
+          els.parentPinInput.focus();
+        }
+      } else {
+        showParentSetupGate();
+      }
+    }
+
+    function closeParentModal() {
+      if (els.parentModal) els.parentModal.classList.add('hidden');
+    }
+
+    function renderParentDashboard() {
+      const Parent = window.StarlightParent;
+      if (!Parent) return;
+      const rep = Parent.buildReport();
+
+      if (els.parentLastPlayed) {
+        const lastStr = rep.lastPlayedAt
+          ? new Date(rep.lastPlayedAt).toLocaleString()
+          : 'Active now';
+        els.parentLastPlayed.textContent = `Last played: ${lastStr} · 100% local on this device`;
+      }
+
+      if (els.parentKpiGrid) {
+        const accStr = rep.totalAttempts > 0 && rep.accuracyPct != null ? `${rep.accuracyPct}%` : '—';
+        els.parentKpiGrid.innerHTML = `
+          <div class="parent-kpi-card"><span class="pk-val">${rep.playTimeFormatted}</span><span class="pk-lbl">Study Time</span></div>
+          <div class="parent-kpi-card"><span class="pk-val">${accStr}</span><span class="pk-lbl">Accuracy (${rep.totalCorrect}/${rep.totalAttempts})</span></div>
+          <div class="parent-kpi-card"><span class="pk-val">★ ${rep.totalSessionStars}/${rep.maxSessionStars}</span><span class="pk-lbl">Table Stars</span></div>
+          <div class="parent-kpi-card"><span class="pk-val">🔥 ${rep.streak}d</span><span class="pk-lbl">Daily Streak</span></div>
+          <div class="parent-kpi-card"><span class="pk-val">🃏 ${rep.discoveredMonsters}/${rep.totalMonsters}</span><span class="pk-lbl">Monster Cards</span></div>
+        `;
+      }
+
+      if (els.parentWeakFactsList) {
+        if (rep.weakFacts.length === 0) {
+          els.parentWeakFactsList.innerHTML =
+            '<div class="parent-weak-empty">🌟 No tricky facts queued right now — great momentum!</div>';
+        } else {
+          els.parentWeakFactsList.innerHTML = rep.weakFacts
+            .map(
+              (f) =>
+                `<span class="parent-weak-chip"><strong>${f.a} × ${f.b} = ${f.a * f.b}</strong> · ${f.misses} miss${f.misses === 1 ? '' : 'es'} · Box ${f.box}/4</span>`
+            )
+            .join('');
+        }
+      }
+
+      if (els.parentTablesGrid) {
+        els.parentTablesGrid.innerHTML = rep.tables
+          .map((t) => {
+            const starsHtml = '★'.repeat(t.stars) + '☆'.repeat(3 - t.stars);
+            const accText = (t.attempts || 0) > 0 && t.accuracyPct != null ? `${t.accuracyPct}%` : '—';
+            const badgeMap = {
+              mastered: 'Mastered',
+              focus: 'Focus',
+              learning: 'Learning',
+              new: 'New',
+            };
+            return `
+              <div class="parent-table-card status-${t.status}">
+                <div class="pt-mult">×${t.multiplier}</div>
+                <div class="pt-stars">${starsHtml}</div>
+                <div class="pt-acc">${accText}</div>
+                <div class="pt-tag">${badgeMap[t.status]}</div>
+              </div>
+            `;
+          })
+          .join('');
+      }
+
+      if (els.parentAddSubRow && rep.addSub) {
+        const divInfo = rep.divide || { attempts: 0, accuracyPct: null };
+        const addInfo = rep.addSub.add || { stars: 0, maxStars: 30, completedLevels: 0, attempts: 0, accuracyPct: null };
+        const subInfo = rep.addSub.sub || { stars: 0, maxStars: 30, completedLevels: 0, attempts: 0, accuracyPct: null };
+        const fmtAcc = (info) => (info && (info.attempts || 0) > 0 && info.accuracyPct != null ? `${info.accuracyPct}%` : '—');
+        els.parentAddSubRow.innerHTML = `
+          <div class="parent-addsub-pill"><strong>🔄 Division (÷):</strong> Accuracy ${fmtAcc(divInfo)} (${divInfo.attempts || 0} tries)</div>
+          <div class="parent-addsub-pill"><strong>➕ Addition (+):</strong> ★ ${addInfo.stars}/${addInfo.maxStars} · ${addInfo.completedLevels}/10 lv · Acc ${fmtAcc(addInfo)}</div>
+          <div class="parent-addsub-pill"><strong>➖ Subtraction (−):</strong> ★ ${subInfo.stars}/${subInfo.maxStars} · ${subInfo.completedLevels}/10 lv · Acc ${fmtAcc(subInfo)}</div>
+        `;
+      }
+    }
+
+    /* ---------- Printable Achievement Certificate Modal ---------- */
+    function openCertificateModal() {
+      ctx.closeAllOverlays();
+      renderCertificateModal();
+      if (els.certificateModal) els.certificateModal.classList.remove('hidden');
+      Audio.hintChime();
+    }
+
+    function closeCertificateModal() {
+      if (els.certificateModal) els.certificateModal.classList.add('hidden');
+    }
+
+    function renderCertificateModal() {
+      const Cert = window.StarlightCertificate;
+      if (!Cert) return;
+      const d = Cert.buildCertificateData();
+      if (els.certNameInput && document.activeElement !== els.certNameInput) {
+        els.certNameInput.value = d.childName;
+      }
+      if (els.certHeroNameDisplay) els.certHeroNameDisplay.textContent = d.childName;
+      if (els.certRankDisplay) els.certRankDisplay.textContent = `Rank: ${d.rankTitle}`;
+      if (els.certDateDisplay) els.certDateDisplay.textContent = d.dateStr;
+      if (els.certStatsRibbon) {
+        els.certStatsRibbon.innerHTML = `
+          <div class="cert-stat"><strong>★ ${d.totalStars}/${d.maxStars}</strong><span>Table Stars</span></div>
+          <div class="cert-stat"><strong>🃏 ${d.discoveredMonsters}/${d.totalMonsters}</strong><span>Monster Cards</span></div>
+          <div class="cert-stat"><strong>⭐ ${d.stickersCollected}/${d.stickersTotal}</strong><span>Stickers${d.stickerSetComplete ? ' ✓' : ''}</span></div>
+          <div class="cert-stat"><strong>${d.petIcon} ${d.petTitle}</strong><span>Dragon Partner</span></div>
+        `;
+      }
+      if (els.certTablesLine) {
+        els.certTablesLine.textContent =
+          d.masteredTables.length > 0
+            ? `Tables Mastered: ${d.masteredTables.map((t) => `×${t.multiplier} ${'★'.repeat(t.stars)}`).join(' · ')}`
+            : 'Adventure Started — Keep collecting Stars across all 5 worlds!';
+      }
+    }
+
+    /* ---------- Hero Profile & Local Kid Slots Modal ---------- */
+    function openProfileModal() {
+      ctx.closeAllOverlays();
+      renderProfileModal();
+      if (els.profileModal) els.profileModal.classList.remove('hidden');
+      Audio.hintChime();
+    }
+
+    function closeProfileModal() {
+      if (els.profileModal) els.profileModal.classList.add('hidden');
+    }
+
+    function renderProfileModal() {
+      const Store = window.StarlightStorage;
+      if (!Store) return;
+      const save = Store.getSave();
+      const curName = (save.hero && save.hero.name) || 'Star Knight';
+      const curAvatar = (save.profile && save.profile.avatar) || '⚔️';
+
+      if (els.profileNameInput && document.activeElement !== els.profileNameInput) {
+        els.profileNameInput.value = curName;
+      }
+      if (els.profileAvatarRow) {
+        els.profileAvatarRow.querySelectorAll('.profile-avatar-btn').forEach((btn) => {
+          btn.classList.toggle('active', btn.dataset.avatar === curAvatar);
+        });
+      }
+      if (els.profileLuckyCardBadge) {
+        const Col = window.StarlightCollection;
+        const eqCard = Col && Col.getEquippedCardInfo ? Col.getEquippedCardInfo() : null;
+        if (eqCard) {
+          const eqUrl = Assets && Assets.getSpritePreviewUrl
+            ? Assets.getSpritePreviewUrl(eqCard.monster.sprite)
+            : `./assets/${eqCard.monster.sprite}.webp`;
+          els.profileLuckyCardBadge.innerHTML = `
+            <img class="profile-card-thumb" src="${eqUrl}" alt="${eqCard.monster.name}" />
+            <div class="profile-card-info">
+              <span class="profile-card-title">🍀 Lucky Card: <strong>${eqCard.monster.name}</strong>${eqCard.shiny ? ' ✨' : ''}</span>
+              <span class="profile-card-perk">${eqCard.perk.icon} ${eqCard.perk.label}</span>
+            </div>
+            <button type="button" class="glossy-btn btn-blue btn-tiny profile-change-card-btn">Change</button>
+          `;
+        } else {
+          els.profileLuckyCardBadge.innerHTML = `
+            <span class="profile-card-empty">🍀 Lucky Card: <strong>None equipped</strong></span>
+            <button type="button" class="glossy-btn btn-orange btn-tiny profile-change-card-btn">🃏 Open Album</button>
+          `;
+        }
+        const changeBtn = els.profileLuckyCardBadge.querySelector('.profile-change-card-btn');
+        if (changeBtn) {
+          changeBtn.addEventListener('click', () => {
+            ctx.openAlbumModal();
+          });
+        }
+      }
+      ctx.renderProfilePinnedStickers(save, renderProfileModal);
+      if (els.profileClassGrid && window.StarlightEntities && window.StarlightEntities.HERO_CLASSES) {
+        const Ent = window.StarlightEntities;
+        const curClassId = (save.profile && save.profile.heroClass) || 'knight';
+        els.profileClassGrid.innerHTML = '';
+        Ent.HERO_CLASSES.forEach((cls) => {
+          const isCurrent = cls.id === curClassId;
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = `profile-class-card${isCurrent ? ' active' : ''}`;
+          btn.dataset.heroClass = cls.id;
+          btn.setAttribute('aria-pressed', isCurrent ? 'true' : 'false');
+          btn.innerHTML = `
+            <img class="profile-class-sprite" src="./assets/${cls.sprite}.webp" alt="${cls.name}" loading="lazy" />
+            <span class="profile-class-name">${cls.icon} ${cls.name}</span>
+            <span class="profile-class-perk">${cls.perkSummary}</span>
+            <span class="profile-slot-tag">${isCurrent ? 'ACTIVE' : 'PICK FREE'}</span>
+          `;
+          btn.addEventListener('click', () => {
+            if (cls.id === curClassId) return;
+            const gs = ctx.getGameState();
+            Ent.setHeroClass(cls.id, gs);
+            ctx.syncHeroPortraitArt();
+            Audio.critFanfare();
+            renderProfileModal();
+            ctx.showToast(`${cls.icon} Switched hero to ${cls.name}! (${cls.perkSummary})`);
+          });
+          els.profileClassGrid.appendChild(btn);
+        });
+      }
+      ctx.syncHeroPortraitArt();
+      if (els.profileSlotsGrid && Store.listProfiles) {
+        const profiles = Store.listProfiles();
+        els.profileSlotsGrid.innerHTML = '';
+        profiles.forEach((p) => {
+          const card = document.createElement('button');
+          card.type = 'button';
+          card.className = `profile-slot-card${p.active ? ' active' : ''}`;
+          card.dataset.profileSlot = String(p.id);
+          card.innerHTML = `
+            <span class="profile-slot-icon">${p.avatar}</span>
+            <span class="profile-slot-name">${p.name}</span>
+            <span class="profile-slot-meta">Lv ${p.level} · ★ ${p.totalStars} map stars · 🪙 ${p.coins}</span>
+            <span class="profile-slot-tag">${p.active ? 'ACTIVE' : p.exists ? 'SWITCH ▶' : 'NEW SLOT'}</span>
+          `;
+          card.addEventListener('click', () => {
+            if (!p.active && Store.switchProfile) {
+              Store.switchProfile(p.id);
+              Audio.critFanfare();
+              renderProfileModal();
+              ctx.showToast(`🪪 Switched to ${Store.getSave().hero.name}!`);
+            }
+          });
+          els.profileSlotsGrid.appendChild(card);
+        });
+      }
+    }
+
+    function bindEvents(callbacks) {
+      const onSwitch = () => ctx.getCallbacks().onSwitchSession;
+      const onDebugToggled = () => ctx.getCallbacks().onDebugToggled;
+
+      // Developer & Test Mode wiring
+      if (els.devToolsBtn) els.devToolsBtn.addEventListener('click', openDevModal);
+      if (els.closeDevBtn) els.closeDevBtn.addEventListener('click', closeDevModal);
+      if (els.closeDevDoneBtn) els.closeDevDoneBtn.addEventListener('click', closeDevModal);
+      if (els.settingsDevModeToggle) {
+        els.settingsDevModeToggle.addEventListener('change', () => {
+          ctx.saveDevModeFlag(els.settingsDevModeToggle.checked);
+          ctx.showToast(ctx.getDevModeEnabled() ? '🛠️ Developer Mode ON! Use 🛠️ DEV or F9 anytime.' : '🛠️ Developer Mode OFF');
+        });
+      }
+      if (els.openDevPanelFromSettingsBtn) {
+        els.openDevPanelFromSettingsBtn.addEventListener('click', openDevModal);
+      }
+
+      const addDevCoins = (amt) => {
+        const gs = ctx.getGameState();
+        if (gs && gs.hero) {
+          gs.hero.coins += amt;
+          if (window.StarlightEntities && window.StarlightEntities.syncHeroToStorage) {
+            window.StarlightEntities.syncHeroToStorage(gs);
+          }
+        } else if (window.StarlightStorage) {
+          const cur = window.StarlightStorage.getSave().hero.coins || 0;
+          window.StarlightStorage.updateHero({ coins: cur + amt });
+        }
+        Audio.coin();
+        ctx.showToast(`🛠️ Added +${amt} 🪙 Gold!`);
+        renderDevModal();
+      };
+      if (els.devAdd100CoinsBtn) els.devAdd100CoinsBtn.addEventListener('click', () => addDevCoins(100));
+      if (els.devAdd500CoinsBtn) els.devAdd500CoinsBtn.addEventListener('click', () => addDevCoins(500));
+      if (els.devAddWandsBtn) {
+        els.devAddWandsBtn.addEventListener('click', () => {
+          if (window.StarlightStorage) {
+            window.StarlightStorage.updateSection('shop', (draft) => {
+              if (!draft.consumables) draft.consumables = { fiftyFifty: 0 };
+              draft.consumables.fiftyFifty = Math.min(99, (draft.consumables.fiftyFifty || 0) + 5);
+            });
+          }
+          Audio.hintChime();
+          ctx.showToast('🛠️ Added +5 🪄 50/50 Star Wands!');
+          renderDevModal();
+        });
+      }
+      if (els.devOpenShopBtn) els.devOpenShopBtn.addEventListener('click', () => ctx.openShopModal());
+      if (els.devUnlockAllShopBtn) {
+        els.devUnlockAllShopBtn.addEventListener('click', () => {
+          if (window.StarlightShop && window.StarlightShop.unlockAllItems) {
+            window.StarlightShop.unlockAllItems();
+          }
+          Audio.chestOpen();
+          ctx.showToast('🎁 Unlocked ALL Capes, Swords, Hats, Pets, Pet Auras & Stickers!');
+          renderDevModal();
+        });
+      }
+      if (els.devResetShopBtn) {
+        els.devResetShopBtn.addEventListener('click', () => {
+          if (window.StarlightShop && window.StarlightShop.resetShopItems) {
+            window.StarlightShop.resetShopItems();
+          }
+          const gs = ctx.getGameState();
+          if (gs && window.StarlightEntities && window.StarlightEntities.applyEquipment) {
+            window.StarlightEntities.applyEquipment(gs);
+          }
+          Audio.hintChime();
+          ctx.showToast('🧹 Reset Coin Shop items & equipment to defaults.');
+          renderDevModal();
+        });
+      }
+      if (els.devUnlockSkillsToggle) {
+        els.devUnlockSkillsToggle.addEventListener('change', () => {
+          if (window.StarlightEntities && window.StarlightEntities.setDevUnlockAllSkills) {
+            window.StarlightEntities.setDevUnlockAllSkills(els.devUnlockSkillsToggle.checked);
+          }
+          Audio.hintChime();
+          ctx.showToast(
+            els.devUnlockSkillsToggle.checked
+              ? '⚡ All 4 Map Action Skills Unlocked (Keys 3–6)!'
+              : '🔒 Skills back to map-progression unlock.'
+          );
+          renderDevModal();
+        });
+      }
+      if (els.devResetCdsBtn) {
+        els.devResetCdsBtn.addEventListener('click', () => {
+          const gs = ctx.getGameState();
+          if (gs && gs.hero && gs.hero.cooldowns) {
+            Object.keys(gs.hero.cooldowns).forEach((k) => { gs.hero.cooldowns[k] = 0; });
+          }
+          Audio.hintChime();
+          ctx.showToast('🔄 All skill cooldowns reset!');
+        });
+      }
+      if (els.devFeverBtn) {
+        els.devFeverBtn.addEventListener('click', () => {
+          const gs = ctx.getGameState();
+          if (gs && gs.hero) {
+            gs.hero.feverTimer = gs.hero.feverDuration || 18;
+            gs.hero.comboCount = 3;
+          }
+          Audio.critFanfare();
+          closeDevModal();
+          ctx.showToast('🌟 Rainbow Fever activated!');
+        });
+      }
+      if (els.devFullHealBtn) {
+        els.devFullHealBtn.addEventListener('click', () => {
+          const gs = ctx.getGameState();
+          if (gs && gs.hero) {
+            gs.hero.hp = gs.hero.maxHp;
+            gs.hero.mp = gs.hero.maxMp;
+            gs.hero.shieldTimer = 10;
+          }
+          Audio.skillBlast('heal');
+          ctx.showToast('❤️ Hero fully healed with a 10s Golden Shield!');
+        });
+      }
+      if (els.devSpawnBossBtn) {
+        els.devSpawnBossBtn.addEventListener('click', () => {
+          const gs = ctx.getGameState();
+          if (gs && window.StarlightEntities && window.StarlightMissions) {
+            gs.monsters = [];
+            gs.engagedMonsterId = null;
+            gs.mission.stageIndex = 4;
+            gs.mission.phase = 'battle';
+            const z = window.StarlightMissions.getActiveZone(gs.mission) || gs.mission.zones[0];
+            const wave = window.StarlightMissions.getWaveTemplate(4, gs.biomeId);
+            window.StarlightEntities.spawnStageSquad(gs, z, wave);
+            gs.hero.x = Math.max(0.12, Math.min(0.88, z.x - 0.08));
+            gs.hero.y = z.y;
+          }
+          Audio.bossWarning();
+          closeDevModal();
+          ctx.showToast('👑 Stage 5 Boss spawned right ahead!');
+        });
+      }
+      if (els.devClearStageBtn) {
+        els.devClearStageBtn.addEventListener('click', () => {
+          const gs = ctx.getGameState();
+          if (gs && gs.monsters) {
+            gs.monsters.forEach((m) => { m.alive = false; m.hp = 0; });
+            gs.engagedMonsterId = null;
+          }
+          Audio.critFanfare();
+          closeDevModal();
+          ctx.showToast('✅ Current squad cleared!');
+        });
+      }
+      if (els.devLevelUpBtn) {
+        els.devLevelUpBtn.addEventListener('click', () => {
+          const gs = ctx.getGameState();
+          if (gs && gs.hero) {
+            gs.hero.level += 1;
+            if (window.StarlightEntities && window.StarlightEntities.applyEquipment) {
+              window.StarlightEntities.applyEquipment(gs);
+            } else {
+              gs.hero.maxHp = 120 + (gs.hero.level - 1) * 20;
+            }
+            gs.hero.hp = gs.hero.maxHp;
+            if (window.StarlightEntities && window.StarlightEntities.syncHeroToStorage) {
+              window.StarlightEntities.syncHeroToStorage(gs);
+            }
+          }
+          Audio.levelUp();
+          ctx.showToast('⬆️ Hero leveled up!');
+        });
+      }
+      document.querySelectorAll('.dev-warp-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const bId = btn.dataset.devBiome;
+          const mult = Number(btn.dataset.devMult) || 1;
+          MathEngine.setUnlockAll(true);
+          if (els.unlockAllToggle) els.unlockAllToggle.checked = true;
+          if (els.settingsUnlockAllToggle) els.settingsUnlockAllToggle.checked = true;
+          closeDevModal();
+          const sw = onSwitch();
+          if (sw) sw(mult, bId, 'multiply');
+        });
+      });
+      if (els.devUnlockAllMapsBtn) {
+        els.devUnlockAllMapsBtn.addEventListener('click', () => {
+          MathEngine.setUnlockAll(true);
+          if (els.unlockAllToggle) els.unlockAllToggle.checked = true;
+          if (els.settingsUnlockAllToggle) els.settingsUnlockAllToggle.checked = true;
+          Audio.critFanfare();
+          ctx.showToast('🔓 All 5 Maps & Sessions ×1–×10 unlocked!');
+          renderDevModal();
+        });
+      }
+      if (els.devUnlockAlbumBtn) {
+        els.devUnlockAlbumBtn.addEventListener('click', () => {
+          if (window.StarlightCollection && window.StarlightBiomes) {
+            const allMobs = window.StarlightBiomes.getAllMonsters();
+            allMobs.forEach((m) => {
+              window.StarlightCollection.recordMonsterDefeat(m.id, `${m.factBadge} ★`, { shiny: true });
+            });
+          }
+          Audio.starCard();
+          ctx.showToast('✨ Unlocked all 20 Shiny Monster Cards in the Album!');
+        });
+      }
+      if (els.devCompleteDailyBtn) {
+        els.devCompleteDailyBtn.addEventListener('click', () => {
+          if (window.StarlightDaily) {
+            for (let i = 0; i < 6; i++) window.StarlightDaily.recordSpellSolved();
+          }
+          Audio.critFanfare();
+          ctx.showToast('🎯 Daily Quest filled to 6/6 — ready to claim!');
+        });
+      }
+      if (els.devToggleDebugBtn) {
+        els.devToggleDebugBtn.addEventListener('click', () => {
+          const next = !(els.settingsDebugToggle && els.settingsDebugToggle.checked);
+          if (els.settingsDebugToggle) els.settingsDebugToggle.checked = next;
+          const dbg = onDebugToggled();
+          if (dbg) dbg(next);
+          ctx.showToast(next ? '🗺️ Collision Debug Overlay ON' : '🗺️ Collision Debug Overlay OFF');
+        });
+      }
+      if (els.devGiveStarsBtn) {
+        els.devGiveStarsBtn.addEventListener('click', () => {
+          for (let s = 1; s <= 9; s++) MathEngine.completeSession(s, 0);
+          Audio.levelUp();
+          ctx.showToast('⭐ Max Pet Evolution unlocked (27 Stars)!');
+          renderDevModal();
+        });
+      }
+
+      // Math Bar & Hint Card controls
+      if (els.voiceSpeakBtn) {
+        els.voiceSpeakBtn.addEventListener('click', () => {
+          if (!window.StarlightVoice || !activeMath) return;
+          if (!window.StarlightVoice.isSupported()) {
+            ctx.showToast('🗣️ Voice read-aloud is not supported in this browser.');
+            return;
+          }
+          window.StarlightVoice.speakProblem(activeMath.problem, { force: true });
+        });
+      }
+      if (els.practiceVoiceBtn) {
+        els.practiceVoiceBtn.addEventListener('click', () => {
+          if (!window.StarlightVoice || !practiceState || !practiceState.currentProblem) return;
+          window.StarlightVoice.speakProblem(practiceState.currentProblem, { force: true });
+        });
+      }
+      if (els.fiftyFiftyBtn) els.fiftyFiftyBtn.addEventListener('click', triggerFiftyFifty);
+      els.hintToggleBtn.addEventListener('click', toggleMathHint);
+      els.closeHintBtn.addEventListener('click', () => {
+        if (activeMath) els.hintCard.classList.add('hidden');
+        else hideStandaloneHint();
+      });
+      els.cancelMathBtn.addEventListener('pointerdown', (e) => e.stopPropagation());
+      els.cancelMathBtn.addEventListener('click', (e) => { e.stopPropagation(); closeMathChallenge(true); });
+      els.mathAnswersRow.querySelectorAll('.answer-btn').forEach((btn) => {
+        btn.addEventListener('click', () => handleAnswerPick(Number(btn.dataset.idx)));
+      });
+
+      // Profile Modal controls
+      if (els.closeProfileBtn) els.closeProfileBtn.addEventListener('click', closeProfileModal);
+      if (els.saveProfileDoneBtn) {
+        els.saveProfileDoneBtn.addEventListener('click', () => {
+          if (window.StarlightStorage && els.profileNameInput) {
+            const clean = els.profileNameInput.value.replace(/[<>]/g, '').trim() || 'Star Knight';
+            window.StarlightStorage.updateHero({ name: clean });
+          }
+          closeProfileModal();
+          Audio.hintChime();
+        });
+      }
+      if (els.profileNameInput) {
+        els.profileNameInput.addEventListener('input', () => {
+          if (!window.StarlightStorage) return;
+          const clean = els.profileNameInput.value.replace(/[<>]/g, '').trim() || 'Star Knight';
+          window.StarlightStorage.updateHero({ name: clean });
+        });
+      }
+      if (els.profileAvatarRow) {
+        els.profileAvatarRow.querySelectorAll('.profile-avatar-btn').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            if (!window.StarlightStorage) return;
+            window.StarlightStorage.updateSection('profile', { avatar: btn.dataset.avatar || '⚔️' });
+            Audio.hintChime();
+            renderProfileModal();
+          });
+        });
+      }
+
+      // Sessions Modal
+      els.sessionsBtn.addEventListener('click', openSessionsModal);
+      els.hudSessionPill.addEventListener('click', openSessionsModal);
+      els.closeSessionsBtn.addEventListener('click', closeSessionsModal);
+      els.unlockAllToggle.addEventListener('change', () => {
+        MathEngine.setUnlockAll(els.unlockAllToggle.checked);
+        renderSessionsGrid();
+      });
+      if (els.sessionsModeTabs) {
+        els.sessionsModeTabs.querySelectorAll('.sessions-mode-tab').forEach((tabBtn) => {
+          tabBtn.addEventListener('click', () => {
+            activeSessionsTab = tabBtn.dataset.questTab || 'muldiv';
+            hideSessionsConfirm();
+            renderSessionsGrid();
+            Audio.hintChime();
+          });
+        });
+      }
+      if (els.sessionsConfirmGoBtn) {
+        els.sessionsConfirmGoBtn.addEventListener('click', () => {
+          const pending = pendingSessionSwitch;
+          hideSessionsConfirm();
+          closeSessionsModal();
+          const sw = onSwitch();
+          if (pending && sw) {
+            sw(pending.multiplier, pending.biomeId, pending.questMode);
+            ctx.showToast(`✨ Switched to ${formatQuestModeLabel(pending.questMode)} — fresh quest started!`);
+          }
+        });
+      }
+      if (els.sessionsConfirmCancelBtn) {
+        els.sessionsConfirmCancelBtn.addEventListener('click', () => {
+          hideSessionsConfirm();
+          Audio.hintChime();
+        });
+      }
+
+      // Victory / session summary Modal
+      if (els.victoryShopBtn) {
+        els.victoryShopBtn.addEventListener('click', () => {
+          closeVictoryModal();
+          ctx.setShopGroup('gear', 'all');
+          ctx.openShopModal();
+          ctx.setReturnToVictoryAfter('shop');
+        });
+      }
+      if (els.victoryAlbumBtn) {
+        els.victoryAlbumBtn.addEventListener('click', () => {
+          closeVictoryModal();
+          ctx.openAlbumModal();
+          ctx.setReturnToVictoryAfter('album');
+        });
+      }
+      els.victoryNextBtn.addEventListener('click', () => {
+        const nextM = Number(els.victoryNextBtn.dataset.nextMult || 2);
+        const nextBiome = els.victoryNextBtn.dataset.nextBiome || null;
+        const nextMode = els.victoryNextBtn.dataset.nextMode || 'multiply';
+        closeVictoryModal();
+        ctx.setLastVictory(null);
+        ctx.setReturnToVictoryAfter(null);
+        const sw = onSwitch();
+        if (sw) sw(nextM, nextBiome, nextMode);
+      });
+      els.victoryReplayBtn.addEventListener('click', () => {
+        const replayM = Number(els.victoryReplayBtn.dataset.replayMult || 1);
+        const replayBiome = els.victoryReplayBtn.dataset.replayBiome || null;
+        const replayMode = els.victoryReplayBtn.dataset.replayMode || 'multiply';
+        closeVictoryModal();
+        ctx.setLastVictory(null);
+        ctx.setReturnToVictoryAfter(null);
+        const sw = onSwitch();
+        if (sw) sw(replayM, replayBiome, replayMode);
+      });
+      els.victoryMapBtn.addEventListener('click', () => {
+        closeVictoryModal();
+        ctx.setLastVictory(null);
+        ctx.setReturnToVictoryAfter(null);
+        openSessionsModal();
+      });
+
+      if (els.chestRewardDoneBtn) els.chestRewardDoneBtn.addEventListener('click', closeChestRewardModal);
+      if (els.stageSummaryGoBtn) els.stageSummaryGoBtn.addEventListener('click', () => closeStageSummaryModal(true));
+      if (els.stageSummaryExploreBtn) els.stageSummaryExploreBtn.addEventListener('click', () => closeStageSummaryModal(false));
+
+      // Spellbook Modal
+      els.closeSpellbookBtn.addEventListener('click', closeSpellbook);
+      els.spellbookPracticeAllBtn.addEventListener('click', () => startPractice(null, callbacks.getGameState()));
+      if (els.practiceWeakBtn) {
+        els.practiceWeakBtn.addEventListener('click', () => startPractice(null, callbacks.getGameState(), 'weak'));
+      }
+      document.querySelectorAll('.book-tab').forEach((tab) => {
+        tab.addEventListener('click', () => {
+          activeSpellTab = tab.dataset.tab;
+          document.querySelectorAll('.book-tab').forEach((t) => t.classList.toggle('active', t === tab));
+          els.practicePanel.classList.add('hidden');
+          els.spellbookGrid.classList.remove('hidden');
+          renderSpellbookCards(callbacks.getGameState());
+        });
+      });
+      els.practiceBackBtn.addEventListener('click', () => {
+        els.practicePanel.classList.add('hidden');
+        els.spellbookGrid.classList.remove('hidden');
+        renderSpellbookCards(callbacks.getGameState());
+      });
+      if (els.practiceHintBtn) els.practiceHintBtn.addEventListener('click', () => showPracticeHint(false));
+      if (els.practiceFiftyFiftyBtn) {
+        els.practiceFiftyFiftyBtn.addEventListener('click', triggerPracticeFiftyFifty);
+      }
+      els.practiceAnswers.querySelectorAll('.answer-btn').forEach((btn) => {
+        btn.addEventListener('click', () => handlePracticeAnswer(Number(btn.dataset.pidx)));
+      });
+      els.practiceAgainBtn.addEventListener('click', () => {
+        if (practiceState) startPractice(practiceState.ruleId, callbacks.getGameState(), practiceState.mode);
+      });
+      els.practiceDoneBtn.addEventListener('click', closeSpellbook);
+
+      // Certificate Modal
+      if (els.openCertificateBtn) els.openCertificateBtn.addEventListener('click', openCertificateModal);
+      if (els.closeCertificateBtn) els.closeCertificateBtn.addEventListener('click', closeCertificateModal);
+      if (els.certNameInput) {
+        els.certNameInput.addEventListener('input', () => {
+          if (!window.StarlightCertificate) return;
+          const nextName = window.StarlightCertificate.setChildName(els.certNameInput.value);
+          if (els.certHeroNameDisplay) els.certHeroNameDisplay.textContent = nextName;
+        });
+      }
+      if (els.printCertBtn) {
+        els.printCertBtn.addEventListener('click', () => {
+          if (typeof window.print === 'function') window.print();
+        });
+      }
+      if (els.downloadCertBtn) {
+        els.downloadCertBtn.addEventListener('click', () => {
+          if (!window.StarlightCertificate) return;
+          const svg = window.StarlightCertificate.buildCertificateSvg();
+          const safeName = window.StarlightCertificate.getChildName().toLowerCase().replace(/[^a-z0-9]+/g, '-') || 'hero';
+          try {
+            const blob = new Blob([svg], { type: 'image/svg+xml;charset=utf-8' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `starlight-certificate-${safeName}.svg`;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            setTimeout(() => URL.revokeObjectURL(url), 1000);
+            ctx.showToast('🏅 Certificate saved as printable SVG!');
+          } catch (_) {
+            ctx.showToast('🖨️ Use the Print button to print your Certificate!');
+          }
+        });
+      }
+
+      // Daily Quest Modal
+      if (els.dailyBtn) els.dailyBtn.addEventListener('click', openDailyModal);
+      if (els.closeDailyBtn) els.closeDailyBtn.addEventListener('click', closeDailyModal);
+      if (els.claimDailyBtn) {
+        els.claimDailyBtn.addEventListener('click', () => {
+          if (!window.StarlightDaily) return;
+          const gs = ctx.getGameState();
+          const res = window.StarlightDaily.claimReward(gs);
+          if (res.ok) {
+            Audio.levelUp();
+            ctx.showToast(`🎉 Daily Quest Reward Claimed: ${res.reward.icon} ${res.reward.label}!`);
+            renderDailyModal();
+          }
+        });
+      }
+
+      // Story Quest Modal
+      if (els.storyQuestBtn) els.storyQuestBtn.addEventListener('click', openStoryModal);
+      if (els.closeStoryBtn) els.closeStoryBtn.addEventListener('click', closeStoryModal);
+      if (els.claimStoryBtn) {
+        els.claimStoryBtn.addEventListener('click', () => {
+          if (!window.StarlightStory) return;
+          const gs = ctx.getGameState();
+          const res = window.StarlightStory.claimCurrent(gs);
+          if (res.ok) {
+            Audio.levelUp();
+            ctx.showToast(`📜 ${res.quest.title} done: +${res.quest.coins}🪙${res.quest.starCards ? ` +${res.quest.starCards}⭐` : ''}!`);
+            renderStoryModal();
+          } else if (res.error) {
+            ctx.showToast(`📜 ${res.error}`);
+          }
+        });
+      }
+
+      // Parent Report Modal
+      if (els.openParentReportBtn) {
+        els.openParentReportBtn.addEventListener('click', openParentModal);
+      }
+      if (els.closeParentBtn) {
+        els.closeParentBtn.addEventListener('click', closeParentModal);
+      }
+      function tryUnlockParentPin() {
+        if (!window.StarlightParent || !els.parentPinInput) return;
+        if (window.StarlightParent.verifyPin(els.parentPinInput.value)) {
+          if (els.parentPinError) els.parentPinError.textContent = '';
+          if (els.parentPinGate) els.parentPinGate.classList.add('hidden');
+          if (els.parentSetupGate) els.parentSetupGate.classList.add('hidden');
+          if (els.parentDashboard) els.parentDashboard.classList.remove('hidden');
+          renderParentDashboard();
+          Audio.hintChime();
+        } else {
+          if (els.parentPinError) els.parentPinError.textContent = 'Incorrect 4-digit PIN.';
+          Audio.wrongBonk();
+        }
+      }
+      function tryParentSetupUnlock() {
+        if (!window.StarlightParent || !els.parentAdultAnswerInput || !els.parentSetupPinInput) return;
+        if (!window.StarlightParent.verifyAdultAnswer(activeAdultChallenge, els.parentAdultAnswerInput.value)) {
+          if (els.parentSetupError) els.parentSetupError.textContent = 'Check the adult math answer and try again.';
+          Audio.wrongBonk();
+          return;
+        }
+        const res = window.StarlightParent.setPin(els.parentSetupPinInput.value);
+        if (!res.ok) {
+          if (els.parentSetupError) els.parentSetupError.textContent = res.error;
+          Audio.wrongBonk();
+          return;
+        }
+        if (els.parentSetupError) els.parentSetupError.textContent = '';
+        if (els.parentSetupGate) els.parentSetupGate.classList.add('hidden');
+        if (els.parentPinGate) els.parentPinGate.classList.add('hidden');
+        if (els.parentDashboard) els.parentDashboard.classList.remove('hidden');
+        renderParentDashboard();
+        Audio.hintChime();
+        ctx.showToast('🔐 Parent PIN saved!');
+      }
+      if (els.parentPinUnlockBtn) {
+        els.parentPinUnlockBtn.addEventListener('click', tryUnlockParentPin);
+      }
+      if (els.parentForgotPinBtn) {
+        els.parentForgotPinBtn.addEventListener('click', showParentSetupGate);
+      }
+      if (els.parentSetupUnlockBtn) {
+        els.parentSetupUnlockBtn.addEventListener('click', tryParentSetupUnlock);
+      }
+      if (els.parentPinInput) {
+        els.parentPinInput.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter') tryUnlockParentPin();
+        });
+      }
+      if (els.parentSetupPinInput) {
+        els.parentSetupPinInput.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter') tryParentSetupUnlock();
+        });
+      }
+      if (els.parentSavePinBtn && els.parentNewPinInput) {
+        els.parentSavePinBtn.addEventListener('click', () => {
+          if (!window.StarlightParent) return;
+          const res = window.StarlightParent.setPin(els.parentNewPinInput.value);
+          if (els.parentPinSaveStatus) {
+            els.parentPinSaveStatus.textContent = res.ok ? '✅ PIN updated!' : `⚠️ ${res.error}`;
+            els.parentPinSaveStatus.classList.toggle('is-ok', !!res.ok);
+            els.parentPinSaveStatus.classList.toggle('is-error', !res.ok);
+          }
+          if (res.ok) els.parentNewPinInput.value = '';
+        });
+      }
+      if (els.parentExportBtn && els.exportSaveFileBtn) {
+        els.parentExportBtn.addEventListener('click', () => els.exportSaveFileBtn.click());
+      }
+
+      // Settings Modal
+      els.closeSettingsBtn.addEventListener('click', closeSettings);
+      els.closeSettingsDoneBtn.addEventListener('click', closeSettings);
+      els.settingsSoundToggle.addEventListener('change', () => {
+        const muted = !els.settingsSoundToggle.checked;
+        Audio.setMuted(muted);
+        els.muteBtn.textContent = muted ? '🔇' : '🔊';
+      });
+      if (els.settingsVoiceToggle) {
+        els.settingsVoiceToggle.addEventListener('change', () => {
+          if (!window.StarlightVoice) return;
+          const on = window.StarlightVoice.setEnabled(els.settingsVoiceToggle.checked);
+          if (on) {
+            window.StarlightVoice.speak('Voice reading is on! Ready for math adventure!', { force: true });
+            ctx.showToast('🗣️ Voice Read-Aloud ON');
+          } else {
+            ctx.showToast('🗣️ Voice Read-Aloud OFF');
+          }
+        });
+      }
+      els.settingsDebugToggle.addEventListener('change', () => {
+        const dbg = onDebugToggled();
+        if (dbg) dbg(els.settingsDebugToggle.checked);
+      });
+      els.settingsUnlockAllToggle.addEventListener('change', () => {
+        MathEngine.setUnlockAll(els.settingsUnlockAllToggle.checked);
+        els.unlockAllToggle.checked = els.settingsUnlockAllToggle.checked;
+      });
+
+      if (els.exportSaveFileBtn) {
+        els.exportSaveFileBtn.addEventListener('click', () => {
+          const store = window.StarlightStorage;
+          if (!store) return;
+          const json = store.exportSaveString();
+          const dateTag = new Date().toISOString().slice(0, 10);
+          const filename = `starlight-meadows-save-v${store.SCHEMA_VERSION}-${dateTag}.json`;
+          try {
+            const blob = new Blob([json], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = filename;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            setTimeout(() => URL.revokeObjectURL(url), 1000);
+            setSaveStatus(`✅ Downloaded ${filename}`, 'ok');
+          } catch (_) {
+            if (els.saveCodeInput) els.saveCodeInput.value = json;
+            setSaveStatus('⚠️ Download blocked — copy the save code above instead.', 'error');
+          }
+        });
+      }
+
+      if (els.copySaveCodeBtn) {
+        els.copySaveCodeBtn.addEventListener('click', () => {
+          const store = window.StarlightStorage;
+          if (!store) return;
+          const json = store.exportSaveString();
+          if (els.saveCodeInput) {
+            els.saveCodeInput.value = json;
+            els.saveCodeInput.focus();
+            els.saveCodeInput.select();
+          }
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard
+              .writeText(json)
+              .then(() => setSaveStatus('📋 Save code copied! Paste it on another device.', 'ok'))
+              .catch(() => {
+                try {
+                  document.execCommand('copy');
+                } catch (_) {}
+                setSaveStatus('📋 Save code ready in the box above (Ctrl+C / Copy).', 'ok');
+              });
+          } else {
+            try {
+              document.execCommand('copy');
+            } catch (_) {}
+            setSaveStatus('📋 Save code copied! Paste it on another device.', 'ok');
+          }
+        });
+      }
+
+      function applyImportedSaveText(text) {
+        const store = window.StarlightStorage;
+        if (!store) return;
+        const res = store.importSaveString(text);
+        if (!res.ok) {
+          setSaveStatus(`⚠️ ${res.error}`, 'error');
+          return;
+        }
+        els.settingsUnlockAllToggle.checked = !!MathEngine.getSessionProgress().unlockAll;
+        els.unlockAllToggle.checked = els.settingsUnlockAllToggle.checked;
+        setSaveStatus('✅ Save restored! Progress & coins updated.', 'ok');
+        ctx.showToast(`✨ Save restored! Welcome back to Session ×${MathEngine.getActiveSession()}!`);
+      }
+
+      if (els.importSaveFileBtn && els.importSaveFileInput) {
+        els.importSaveFileBtn.addEventListener('click', () => {
+          els.importSaveFileInput.value = '';
+          els.importSaveFileInput.click();
+        });
+        els.importSaveFileInput.addEventListener('change', () => {
+          const file = els.importSaveFileInput.files && els.importSaveFileInput.files[0];
+          if (!file) return;
+          const reader = new FileReader();
+          reader.onload = () => applyImportedSaveText(String(reader.result || ''));
+          reader.onerror = () => setSaveStatus('⚠️ Could not read that file. Your progress is safe.', 'error');
+          reader.readAsText(file);
+          els.importSaveFileInput.value = '';
+        });
+      }
+
+      if (els.importSaveCodeBtn) {
+        els.importSaveCodeBtn.addEventListener('click', () => {
+          const text = els.saveCodeInput ? els.saveCodeInput.value.trim() : '';
+          applyImportedSaveText(text);
+        });
+      }
+
+      if (els.pwaInstallBtn) {
+        els.pwaInstallBtn.addEventListener('click', async () => {
+          if (!window.StarlightPWA) return;
+          const res = await window.StarlightPWA.triggerInstall();
+          updatePwaStatusUi();
+          if (res.ok) ctx.showToast('📲 Starlight Meadows installed for offline play!');
+        });
+      }
+      if (window.StarlightPWA && window.StarlightPWA.subscribe) {
+        window.StarlightPWA.subscribe(() => updatePwaStatusUi());
+      }
+
+      els.resetProgressBtn.addEventListener('click', () => {
+        if (!resetConfirmArmed) {
+          resetConfirmArmed = true;
+          els.resetProgressBtn.textContent = 'Tap Again to Confirm Reset';
+          els.resetProgressBtn.classList.add('confirm-armed');
+          els.resetProgressBtn.dataset.confirm = 'true';
+          setSaveStatus('⚠️ Tap again within 4 seconds to reset all stars & coins.', 'error');
+          resetConfirmTimer = setTimeout(disarmResetConfirm, 4000);
+          return;
+        }
+        disarmResetConfirm();
+        if (window.StarlightStorage) {
+          window.StarlightStorage.resetSave();
+        } else {
+          MathEngine.resetMastery();
+          const sw = onSwitch();
+          if (sw) sw(1);
+        }
+        closeSettings();
+        ctx.showToast('✨ Progress reset! Back to Session ×1!');
+      });
+    }
+
+    return {
+      isMathActive,
+      showStandaloneHint,
+      hideStandaloneHint,
+      openMathChallenge,
+      closeMathChallenge,
+      toggleMathHint,
+      handleAnswerPick,
+      tickMathTimer,
+      openSessionsModal,
+      closeSessionsModal,
+      openChestRewardModal,
+      closeChestRewardModal,
+      openVictoryModal,
+      closeVictoryModal,
+      reopenVictoryIfNeeded,
+      openSpellbook,
+      closeSpellbook,
+      openSettings,
+      closeSettings,
+      openDevModal,
+      closeDevModal,
+      openDailyModal,
+      closeDailyModal,
+      openStoryModal,
+      closeStoryModal,
+      openParentModal,
+      closeParentModal,
+      openCertificateModal,
+      closeCertificateModal,
+      openProfileModal,
+      closeProfileModal,
+      bindEvents,
+    };
+  };
+})();

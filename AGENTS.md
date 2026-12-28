@@ -50,9 +50,40 @@ Do not regress or revert these without explicit user approval:
 10. **Mobile landscape character-change visibility:** Keep `#hudPortraitBtn` clickable and `#hudProfileBtn` visible at `844×390`, with all 5 hero classes above the fold in 1 row inside `#profileModal`.
 
 ## 6. Modularity & File Map
-- Keep vanilla JS modules focused (`~< 100 KB` each); do not accumulate new subsystems inside `entities.js` or `ui.js` facades once split.
+- Keep vanilla JS modules focused (`~< 100 KB` each, hard budget `< 120 KB`); do not accumulate new subsystems inside `entities.js` or `ui.js` facades.
 - Any newly added `js/*.js` file must be registered in the exact same load order in:
   1. `index.html` (`<script>` tags)
   2. `sw.js` (`CORE_PRECACHE`, keeping total shell `< 2 MB`)
   3. `tests/verify_v2_logic.js` (sandbox script loader)
-- *(Update this file map after the `entities.js` / `ui.js` modular split and when `js/coop.js` lands.)*
+
+### Current Load-Order File Map (`js/*.js`)
+- **Core Data, Assets & Platform:**
+  - `js/biomes.js` — 5 biome definitions, walkability masks, monsters/bosses, landmarks, and interactive toys.
+  - `js/assets.js` — Core WebP preloader + `EXTRA_MANIFEST` lazy-loader (`img.decode()`, white-flash cache, sprite anchors).
+  - `js/audio.js` — Web Audio SFX synthesizer and cozy biome BGM loop.
+  - `js/voice.js` — Optional Web Speech API read-aloud wrapper.
+  - `js/storage.js` — Schema v7 local persistence (`starlight_save_v1`), 3 sibling slots, migrations `v1 → v7`, export/import.
+  - `js/collection.js` — Monster Card Album catalog, drop/pity rules, Shiny upgrades, and Lucky Charm Card perks.
+  - `js/shop.js` — Coin Shop catalog, Gear Tiers 1–5, per-hero weapon theming, pet friendship, cosmetics, and pinned stickers.
+  - `js/daily.js` — Daily Quest (6 spells), Daily Stars (`1/3/5`), and Grace Day streak logic.
+  - `js/story.js` — Owl & Sparky 6-step Story Quest progression.
+  - `js/parentReport.js` — Parent PIN / Adult Math Gate and local accuracy/weak-fact report builder.
+  - `js/certificate.js` — Printable & downloadable SVG Achievement Certificate builder.
+  - `js/pwa.js` — Service Worker registration & offline install prompt helper.
+- **Math, World & Missions:**
+  - `js/mathEngine.js` — `×1–×10`, `÷1–÷10`, and gentle `+`/`−` (`Lv 1–10`) generators, distractors, visual hints, and Leitner weak-fact queue.
+  - `js/world.js` — Zoomed camera, collision polygons, footprint-aware fine A* (`96×54`), signposts, bridges, and biome toys.
+  - `js/missions.js` — 5-stage mission state machine, signpost clues, wrong-zone detection, and wave templates.
+- **Entities Subsystem (`window._StarlightEntitiesParts` → `window.StarlightEntities`):**
+  - `js/entitiesData.js` — Static configs (`FINISHER_STYLES`, `ACTION_SKILLS`, `CLASS_SKILLS`, `HERO_CLASSES`, `HERO_EMOTES`, `BOSS_TAUNTS`), unlock getters, and pure math/session helpers.
+  - `js/entitiesCosmetics.js` — Split-layer canvas cosmetic renderers (wings, capes, swords, hats, boots, armour, shields, pet auras/friendship, overhead emotes, Lucky Charm Medallion, hero world renderer, and Shop Preview).
+  - `js/entitiesCombat.js` — Combat, Class Skills (`Q`), Biome Skills (`3–6`), Heal, crates, loot, pet battle assist, Starfall Surprise, and combat VFX simulation/rendering.
+  - `js/entities.js` — Lean `StarlightEntities` facade: state lifecycle, resume serialization, squad spawning, Option B encounter hold, auto-route/island return, simulation loops, world `drawAll`, and public export.
+- **UI Subsystem (`window._StarlightUIParts` → `window.StarlightUI`):**
+  - `js/uiStart.js` — Start Page, 3-slot profile picker, New Game adult-check guard, Picture Guide Book, and 7-step Guided Tutorial coach.
+  - `js/uiShop.js` — 5-tab Coin Shop, live Shop Preview RAF loop + `Test Swing` + equip bursts, Stickers & pinned stickers, Monster Card Album, and Card Drop flip modal.
+  - `js/uiModals.js` — Math Challenge modal & 2-step visual hints, Owl Sage Spellbook & Practice fireworks, World Maps & Math Tables, Victory modal, Daily Quest, Story Quests, Hero Profile modal, Parent PIN & Report, Settings, Certificate, and Dev Lab.
+  - `js/ui.js` — Lean `StarlightUI` facade: `cacheElements`, `init`, `updateHud`, Mission Plaque & `GO` objective engine, Minimap & Big Map + mobile collapse toggle, Emote & Sticker Stamp tray, Toast & Boss Warning banners, Rotate gate, and public export.
+- **Entrypoint:**
+  - `js/main.js` — Game loop, input bindings (keyboard, joystick, direct entity taps), session switching, and `window.__STARLIGHT__` debug bridge.
+- *(Update this file map when `js/coop.js` or future subsystems land.)*
