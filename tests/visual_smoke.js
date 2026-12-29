@@ -399,6 +399,9 @@ async function inspectScreenHealth(cdp, screen) {
               if (!rectOf(document.getElementById('hudMenuToggleBtn'))) {
                 issues.push('#hudMenuToggleBtn must be visible on mobile landscape');
               }
+              if (!rectOf(document.getElementById('fullscreenBtn'))) {
+                issues.push('#fullscreenBtn must remain always visible on mobile landscape');
+              }
               if (plaqueRect && plaqueRect.height > 48) {
                 issues.push('Collapsed mobile #missionPlaque too tall (' + Math.round(plaqueRect.height) + 'px > 48px)');
               }

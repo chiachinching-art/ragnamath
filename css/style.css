@@ -1214,7 +1214,7 @@ to {transform: translate(-50%,-50%) scale(1.05);}
 .hud-top-left.bag-open .hud-bag-drawer {display: flex;}
 .hud-bag-drawer .currency-pill {justify-content: flex-start;min-height: 28px;padding: 3px 8px;font-size: 11px;white-space: nowrap;}
 
-.hud-top-center {top: max(4px,env(safe-area-inset-top));width: auto;max-width: min(460px,calc(100vw - 310px));gap: 3px;z-index: 36;}
+.hud-top-center {top: max(4px,env(safe-area-inset-top));width: auto;max-width: min(440px,calc(100vw - 348px));gap: 3px;z-index: 36;}
 .mission-clue-prefix {display: none;}
 .mission-plaque {flex-direction: row;align-items: center;justify-content: center;flex-wrap: nowrap;width: auto;max-width: 100%;padding: 3px 6px;gap: 4px;border-radius: 999px;border-width: 2px;}
 .mission-plaque .mission-top-row,.mission-plaque #clueHintBtn,.mission-plaque #storyQuestBtn,.mission-plaque .fever-timer-track {display: none !important;}
@@ -1238,7 +1238,8 @@ to {transform: translate(-50%,-50%) scale(1.05);}
 
 .hud-top-right {top: max(4px,env(safe-area-inset-top));right: max(6px,env(safe-area-inset-right));gap: 4px;z-index: 36;}
 .utility-buttons {position: relative;gap: 4px;}
-.hud-menu-toggle-btn {display: inline-flex;align-items: center;justify-content: center;font-weight: 950;}
+.hud-menu-toggle-btn {display: inline-flex;align-items: center;justify-content: center;font-weight: 950;order: 2;}
+#fullscreenBtn {order: 1;}
 .hud-top-right.menu-open .hud-menu-toggle-btn {background: linear-gradient(180deg,#ffe878 0%,#f0a422 100%);color: #4c2308;border-color: #4c2308;}
 .hud-menu-drawer {display: none;position: absolute;top: calc(100% + 5px);right: 0;z-index: 44;padding: 6px;gap: 5px;border-radius: 14px;background: linear-gradient(180deg,#6e3d17 0%,#47230a 100%);border: 2.5px solid #ffd87a;box-shadow: 0 8px 20px rgba(0,0,0,0.42);}
 .hud-top-right.menu-open .hud-menu-drawer {display: flex;align-items: center;flex-wrap: nowrap;}
