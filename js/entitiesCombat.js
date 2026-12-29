@@ -672,6 +672,13 @@
       if (m.atkState === 'windup') {
         wasClashed = true;
         cancelMonsterAttack(m);
+        if (Array.isArray(state.popups)) {
+          for (let pi = state.popups.length - 1; pi >= 0; pi--) {
+            if (state.popups[pi] && String(state.popups[pi].text || '').includes('CLASH! Tap HIT!')) {
+              state.popups.splice(pi, 1);
+            }
+          }
+        }
         const midX = (h.x + m.x) * 0.5;
         const midY = (h.y + m.y) * 0.5;
         spawnMonsterAttackVfx(state, m, midX, midY, 'clash_parry');
