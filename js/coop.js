@@ -188,9 +188,7 @@ window.StarlightCoop = (function () {
     const card = w.StarlightCollection && w.StarlightCollection.getEquippedCardInfo ? w.StarlightCollection.getEquippedCardInfo() : null;
     const x = e || {};
     const rawHeroName = typeof hero.name === 'string' ? hero.name.trim() : '';
-    const resolvedName = (!rawHeroName || (cls && DEFAULT_HERO_NAMES.has(rawHeroName) && rawHeroName !== cls.name))
-      ? ((cls && cls.name) || 'Star Knight')
-      : rawHeroName;
+    const resolvedName = rawHeroName || ((cls && cls.name) || 'Star Knight');
     return sPlayer({
       id: x.id || 'local', isHost: !!x.isHost, name: resolvedName, level: hero.level || 1,
       heroClass: cid, heroSprite: (cls && cls.sprite) || 'hero_swordsman', avatar: prof.avatar || (cls && cls.icon) || '⚔️',

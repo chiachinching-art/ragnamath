@@ -2297,6 +2297,16 @@
         els.devSpawnBossBtn.addEventListener('click', () => {
           const gs = ctx.getGameState();
           if (gs && window.StarlightEntities && window.StarlightMissions) {
+            // Preserve the player's real saved mission progress before entering Dev Boss test mode
+            if (
+              !gs.devSandboxBoss &&
+              window.StarlightStorage &&
+              window.StarlightStorage.updateSection &&
+              window.StarlightEntities.serializeResume
+            ) {
+              window.StarlightStorage.updateSection('resume', window.StarlightEntities.serializeResume(gs));
+            }
+            gs.devSandboxBoss = true;
             gs.monsters = [];
             gs.engagedMonsterId = null;
             const bossStage = (gs.mission.totalStages || 10) - 1;
@@ -2315,7 +2325,7 @@
           }
           Audio.bossWarning();
           closeDevModal();
-          ctx.showToast('👑 Mission 10 Boss spawned right ahead!');
+          ctx.showToast('👑 Mission 10 Boss spawned (Test mode — saved progress untouched)!');
         });
       }
       if (els.devClearStageBtn) {

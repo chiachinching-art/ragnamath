@@ -366,8 +366,15 @@
     });
   }
 
+  function isCombatInputBlocked(allowDuringSpotlight) {
+    if (!gameState || UI.isMathActive() || UI.isModalOpen()) return true;
+    if (UI.isHintOpen && UI.isHintOpen()) return true;
+    if (!allowDuringSpotlight && UI.isSpotlightBlockingWorld && UI.isSpotlightBlockingWorld()) return true;
+    return false;
+  }
+
   function handleHitAction() {
-    if (!gameState || UI.isMathActive() || UI.isModalOpen()) return;
+    if (isCombatInputBlocked(false)) return;
     Audio.unlock();
     const res = Entities.performManualHit(gameState);
     if (res && res.promptMonster) {
@@ -376,7 +383,8 @@
   }
 
   function handleClassSkill() {
-    if (!gameState || UI.isMathActive() || UI.isModalOpen()) return;
+    if (isCombatInputBlocked(false)) return;
+    if ((gameState.counterTiming && !gameState.counterTiming.resolved) || gameState.pendingBlockFinisher) return;
     Audio.unlock();
     if (!Entities.performClassSkill) return;
     const res = Entities.performClassSkill(gameState);
@@ -386,7 +394,8 @@
   }
 
   function handleActionSkill(skillId) {
-    if (!gameState || UI.isMathActive() || UI.isModalOpen()) return;
+    if (isCombatInputBlocked(false)) return;
+    if ((gameState.counterTiming && !gameState.counterTiming.resolved) || gameState.pendingBlockFinisher) return;
     Audio.unlock();
     if (!Entities.performActionSkill) return;
     const res = Entities.performActionSkill(gameState, skillId);
@@ -401,7 +410,8 @@
   }
 
   function triggerHeal() {
-    if (!gameState || UI.isMathActive() || UI.isModalOpen()) return;
+    if (isCombatInputBlocked(false)) return;
+    if ((gameState.counterTiming && !gameState.counterTiming.resolved) || gameState.pendingBlockFinisher) return;
     Audio.unlock();
     const h = gameState.hero;
     if (h.cooldowns.heal > 0.05) {
@@ -821,7 +831,7 @@
   }
 
   function saveResumeNow() {
-    if (!gameState || !Storage || !Storage.updateSection || !Entities.serializeResume) return;
+    if (!gameState || gameState.devSandboxBoss || !Storage || !Storage.updateSection || !Entities.serializeResume) return;
     if (Storage.getActiveProfileId && gameState.profileId != null && gameState.profileId !== Storage.getActiveProfileId()) return;
     Storage.updateSection('resume', Entities.serializeResume(gameState));
   }

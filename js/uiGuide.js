@@ -74,6 +74,7 @@
         });
       }
       replayBaselineDefeats = state && state.hero ? (state.hero.defeatedCount || 0) : null;
+      if (state && state.autoRoute) state.autoRoute = null;
       sessionDismissed = {};
       hideSpotlight();
     }
@@ -307,7 +308,10 @@
       const Coop = typeof window !== 'undefined' ? window.StarlightCoop : null;
       if (Coop && Coop.isInCoop && Coop.isInCoop()) return null;
       if ((state.catchBreathTimer || 0) > 0) return null;
-      if (state.boss && state.boss.alive) return null;
+      const prof = (window.StarlightStorage.getSave().profile || {});
+      const isReplay = !!prof.tutorialReplay;
+      const bossAlive = !!(state.boss && state.boss.alive);
+      if (bossAlive && (!isReplay || (state.boss.counterTurnTimer || 0) > 0)) return null;
 
       const guides = getGuidesSeen();
       const Ent = window.StarlightEntities;
@@ -327,8 +331,6 @@
 
       // ================= GUIDE 1: FIRST BATTLE =================
       if (!guides.battle) {
-        const prof = (window.StarlightStorage.getSave().profile || {});
-        const isReplay = !!prof.tutorialReplay;
         if (isReplay && replayBaselineDefeats === null) {
           replayBaselineDefeats = (state.hero && state.hero.defeatedCount) || 0;
         }
@@ -376,15 +378,37 @@
             targetEl: els.hitActionBtn,
           } : null;
         }
-        // Step 1: Tap GO! to walk to first monster
+        // Step 1: Tap GO! to walk to first monster (with reliable fallbacks so Replay Tour is never invisible!)
         if (els.questGoBtn && isElementVisible(els.questGoBtn) && !state.autoRoute) {
           return {
             guide: 'battle',
             stepKey: 'battle_go',
             badge: '🦉 FIRST BATTLE · 1/4',
-            text: isReplay ? 'Tap GO! to start your next battle!' : 'Tap GO! to meet your first monster!',
+            text: isReplay
+              ? (bossAlive ? 'Tap GO! to challenge the Boss!' : 'Tap GO! to start your next battle!')
+              : 'Tap GO! to meet your first monster!',
             sub: 'Your hero will walk right over automatically.',
             targetEl: els.questGoBtn,
+          };
+        }
+        if (isReplay && !state.autoRoute && els.hitActionBtn && isElementVisible(els.hitActionBtn)) {
+          return {
+            guide: 'battle',
+            stepKey: 'battle_go',
+            badge: '🦉 FIRST BATTLE · 1/4',
+            text: 'Tap FIGHT! to start your battle!',
+            sub: 'Solve the spell, strike, then block in the gold zone!',
+            targetEl: els.hitActionBtn,
+          };
+        }
+        if (isReplay && els.sessionsBtn && isElementVisible(els.sessionsBtn)) {
+          return {
+            guide: 'battle',
+            stepKey: 'battle_go',
+            badge: '🦉 GUIDED TOUR · 1/4',
+            text: 'Tap Maps to pick your next adventure!',
+            sub: 'Start a fresh world to replay the full battle tour.',
+            targetEl: els.sessionsBtn,
           };
         }
         return null;
@@ -657,6 +681,12 @@
     function bindEvents() {
       if (els.sgSkipBtn) {
         els.sgSkipBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          skipActiveGuide();
+        });
+      }
+      if (els.sgCloseBtn) {
+        els.sgCloseBtn.addEventListener('click', (e) => {
           e.stopPropagation();
           skipActiveGuide();
         });

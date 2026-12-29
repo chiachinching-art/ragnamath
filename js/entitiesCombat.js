@@ -828,11 +828,12 @@
       const sweetEnd = Number(Math.min(0.92, center + width * 0.5).toFixed(3));
       const autoBlock = (h.autoBlockCharges || 0) > 0;
 
+      const leadInSec = 0.65;
       m.atkState = 'windup';
       m.atkMode = 'clash';
-      m.atkTimer = duration + 0.34;
-      m.atkDuration = duration + 0.34;
-      if (m.isBoss && setBossPose) setBossPose(m, 'atk', duration + 0.65, true);
+      m.atkTimer = duration + leadInSec;
+      m.atkDuration = duration + leadInSec;
+      if (m.isBoss && setBossPose) setBossPose(m, 'atk', duration + leadInSec + 0.35, true);
 
       state.counterTiming = {
         monsterId: m.id,
@@ -842,8 +843,8 @@
         duration,
         sweetStart,
         sweetEnd,
-        leadInTimer: 0.34,
-        graceTimer: 0.22,
+        leadInTimer: leadInSec,
+        graceTimer: leadInSec,
         resolved: false,
         outcome: null,
         slowMult,
@@ -871,7 +872,7 @@
       if (nextPhase === 2 && summonBossMinions) {
         summonBossMinions(state, m);
       }
-      if (typeof window !== 'undefined' && window.StarlightStorage && window.StarlightStorage.updateSection) {
+      if (!state.devSandboxBoss && typeof window !== 'undefined' && window.StarlightStorage && window.StarlightStorage.updateSection) {
         window.StarlightStorage.updateSection('resume', serializeResume(state));
       }
     }
@@ -882,6 +883,7 @@
       ct.resolved = true;
       ct.outcome = outcome;
       const h = state.hero;
+      h.hitCooldown = 0;
       const m = (state.monsters || []).find((x) => x.alive && x.id === ct.monsterId) || null;
       state.counterTiming = null;
       if (!m) return { handled: true, outcome, bonusCoins: 0 };
@@ -976,7 +978,7 @@
           m.hitsTotal = 1;
           m.hp = Math.max(1, Math.round(m.maxHp * 0.12));
           state.engagedMonsterId = m.id;
-          addPopup(state, m.x, m.y - 0.06, '⚔️ Tap HIT! to finish!', '#ffe85c', 1.2);
+          addPopup(state, m.x, m.y - 0.06, '✨ Tap FINISH!', '#ffe85c', 1.2);
         } else {
           m.monsterRound = round + 1;
           m.hp = Math.max(1, Math.round(m.maxHp * 0.55));
@@ -1233,7 +1235,7 @@
       };
       state.engagedMonsterId = null;
       setEncounterHold(state);
-      if (typeof window !== 'undefined' && window.StarlightStorage && window.StarlightStorage.updateSection) {
+      if (!state.devSandboxBoss && typeof window !== 'undefined' && window.StarlightStorage && window.StarlightStorage.updateSection) {
         window.StarlightStorage.updateSection('resume', serializeResume(state));
       }
       state.hitStopTimer = 0.07;
@@ -1276,6 +1278,9 @@
       if (h.bounceArc) return { hit: false, reason: 'bouncing' };
       if (state.counterTiming && !state.counterTiming.resolved) {
         return attemptCounterTiming(state);
+      }
+      if (state.pendingBlockFinisher) {
+        return { hit: false, reason: 'finishing' };
       }
       if (h.hitCooldown > 0) return { hit: false, reason: 'cooldown' };
       const hc = getActiveHeroClass();
@@ -1343,6 +1348,13 @@
 
     function performClassSkill(state) {
       if (!state || !state.hero) return { ok: false, reason: 'invalid' };
+      const UIRef = typeof window !== 'undefined' ? window.StarlightUI : null;
+      if (UIRef && ((UIRef.isMathActive && UIRef.isMathActive()) || (UIRef.isHintOpen && UIRef.isHintOpen()))) {
+        return { ok: false, reason: 'math_active' };
+      }
+      if ((state.counterTiming && !state.counterTiming.resolved) || state.pendingBlockFinisher) {
+        return { ok: false, reason: 'counter' };
+      }
       const h = state.hero;
       if (h.bounceArc) return { ok: false, reason: 'bouncing' };
       const hc = getActiveHeroClass();
@@ -1355,6 +1367,8 @@
       triggerHeroAttackPose(state, HERO_ATTACK_POSE_DURATION);
 
       const m = getChargedMonster(state);
+      const hasPausedQuestion = (state.monsters || []).some((mob) => mob.alive && mob.pausedProblem);
+      const allowWorldCrates = !m && !hasPausedQuestion;
       const origin = getHeroVfxOrigin(hc.id, h);
 
       if (hc.id === 'knight') {
@@ -1370,9 +1384,11 @@
         if (typeof window !== 'undefined' && window.StarlightCoop && window.StarlightCoop.isInCoop && window.StarlightCoop.isInCoop()) {
           window.StarlightCoop.sendSkillRipple('star_guard', h.x, h.y);
         }
-        state.crates.forEach((c) => {
-          if (c.alive && dist(h.x, h.y, c.x, c.y) <= 0.16) damageCrate(state, c, 35);
-        });
+        if (allowWorldCrates) {
+          state.crates.forEach((c) => {
+            if (c.alive && dist(h.x, h.y, c.x, c.y) <= 0.16) damageCrate(state, c, 35);
+          });
+        }
         state.monsters.forEach((mob) => {
           if (!mob.alive || (m && mob.id === m.id)) return;
           const d = dist(h.x, h.y, mob.x, mob.y);
@@ -1416,17 +1432,21 @@
             slowedCount += 1;
           }
         });
-        state.crates.forEach((c) => {
-          if (c.alive && dist(cx, cy, c.x, c.y) <= 0.15) damageCrate(state, c, 25);
-        });
-        // Pull nearby coins/loots cleanly straight to hero (including any freshly dropped crate coins!)
+        if (allowWorldCrates) {
+          state.crates.forEach((c) => {
+            if (c.alive && dist(cx, cy, c.x, c.y) <= 0.15) damageCrate(state, c, 25);
+          });
+        }
+        // Pull nearby coins/loots cleanly straight to hero (only outside active duel/question!)
         let pulled = 0;
-        (state.loots || []).forEach((lt) => {
-          if (dist(h.x, h.y, lt.x, lt.y) <= 0.48) {
-            lt.magnetized = true;
-            pulled += 1;
-          }
-        });
+        if (allowWorldCrates) {
+          (state.loots || []).forEach((lt) => {
+            if (dist(h.x, h.y, lt.x, lt.y) <= 0.48) {
+              lt.magnetized = true;
+              pulled += 1;
+            }
+          });
+        }
         if (m && dist(h.x, h.y, m.x, m.y) <= 0.25) {
           const res = applyChargedHit(state, m, {
             label: '🕸️ SILK TRAP!',
@@ -1450,9 +1470,11 @@
         World.triggerShake(5, 0.22);
         if (Audio.prismBeam) Audio.prismBeam();
         else Audio.skillBlast('strike');
-        state.crates.forEach((c) => {
-          if (c.alive && dist(h.x, h.y, c.x, c.y) <= 0.24) damageCrate(state, c, 50);
-        });
+        if (allowWorldCrates) {
+          state.crates.forEach((c) => {
+            if (c.alive && dist(h.x, h.y, c.x, c.y) <= 0.24) damageCrate(state, c, 50);
+          });
+        }
         if (m && dist(h.x, h.y, m.x, m.y) <= 0.30) {
           const res = applyChargedHit(state, m, {
             label: '🌀 PORTAL NOVA!',
@@ -1477,11 +1499,13 @@
         }
         const targets = [];
         if (m) targets.push({ x: m.x, y: m.y, kind: 'monster', ref: m });
-        state.crates.forEach((c) => {
-          if (c.alive && dist(h.x, h.y, c.x, c.y) <= 0.34) {
-            targets.push({ x: c.x, y: c.y, kind: 'crate', ref: c });
-          }
-        });
+        if (allowWorldCrates) {
+          state.crates.forEach((c) => {
+            if (c.alive && dist(h.x, h.y, c.x, c.y) <= 0.34) {
+              targets.push({ x: c.x, y: c.y, kind: 'crate', ref: c });
+            }
+          });
+        }
         if (targets.length === 0) {
           targets.push({ x: h.x + h.facing * 0.20, y: h.y - 0.02, kind: 'air' });
           targets.push({ x: h.x + h.facing * 0.24, y: h.y + 0.015, kind: 'air' });
@@ -1529,9 +1553,11 @@
       World.triggerShake(12, 0.36);
       if (Audio.meteorCrash) Audio.meteorCrash();
       else Audio.skillBlast('bash');
-      state.crates.forEach((c) => {
-        if (c.alive && dist(h.x, h.y, c.x, c.y) <= 0.24) damageCrate(state, c, 50);
-      });
+      if (allowWorldCrates) {
+        state.crates.forEach((c) => {
+          if (c.alive && dist(h.x, h.y, c.x, c.y) <= 0.24) damageCrate(state, c, 50);
+        });
+      }
       state.monsters.forEach((mob) => {
         if (!mob.alive || (m && mob.id === m.id)) return;
         const d = dist(h.x, h.y, mob.x, mob.y);
@@ -1558,6 +1584,10 @@
     }
 
     function performActionSkill(state, skillId) {
+      const UIRef = typeof window !== 'undefined' ? window.StarlightUI : null;
+      if (UIRef && ((UIRef.isMathActive && UIRef.isMathActive()) || (UIRef.isHintOpen && UIRef.isHintOpen()))) {
+        return { ok: false, reason: 'math_active' };
+      }
       const h = state.hero;
       const sk = getSkillById(skillId);
       if (!sk) return { ok: false, reason: 'unknown' };
@@ -1577,6 +1607,9 @@
           skill: sk,
           remaining: h.cooldowns[skillId],
         };
+      }
+      if ((state && state.counterTiming && !state.counterTiming.resolved) || (state && state.pendingBlockFinisher)) {
+        return { ok: false, reason: 'counter' };
       }
 
       const cdMult = (getActiveHeroClass().skillCooldownMult) || 1.0;

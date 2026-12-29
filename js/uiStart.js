@@ -140,9 +140,8 @@
       const Ent = window.StarlightEntities;
       const curClassId = (save.profile && save.profile.heroClass) || 'knight';
       const activeCls = Ent && Ent.getHeroClass ? Ent.getHeroClass(curClassId) : null;
-      const rawName = (save.hero && save.hero.name) || active.name || 'Star Knight';
-      const isDefaultOther = activeCls && Ent && Array.isArray(Ent.HERO_CLASSES) && Ent.HERO_CLASSES.some((c) => c.name === rawName) && rawName !== activeCls.name;
-      const name = escapeStartText(isDefaultOther ? activeCls.name : rawName);
+      const rawName = (save.hero && save.hero.name) || active.name || (activeCls && activeCls.name) || 'Star Knight';
+      const name = escapeStartText(rawName);
       const avatar = escapeStartText((save.profile && save.profile.avatar) || active.avatar || '⚔️');
       if (els.startSummary) {
         els.startSummary.innerHTML = progress
@@ -507,8 +506,14 @@
           }
           ctx.closeProfileModal();
           ctx.showToast('🦉 Interactive Guide restarted!');
-          // Show Step 1 immediately instead of waiting for the next HUD tick.
+          // Show Step 1 immediately and re-sync on the next animation frame after modal layout settles.
           if (gs) updateTutorialCoach(gs);
+          if (typeof requestAnimationFrame === 'function') {
+            requestAnimationFrame(() => {
+              const cur = ctx.getGameState && ctx.getGameState();
+              if (cur) updateTutorialCoach(cur);
+            });
+          }
         });
       }
       if (els.tutorialCoachNextBtn) {
