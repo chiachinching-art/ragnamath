@@ -568,7 +568,7 @@
       deps.spawnSparkles(state, cx, cy, '#ffe85c', 20, 0.12);
       const bonus = Math.max(1, Math.min(5, Math.round(Number(pkt.bonusCoins) || 3)));
       deps.awardCoins(state, bonus, 'team_clash');
-      deps.addPopup(state, state.hero.x, state.hero.y - 0.10, `🤝 TEAM CLASH! +${bonus}🪙`, '#ffe85c', 1.35);
+      deps.addPopup(state, state.hero.x, state.hero.y - 0.10, `🤝 TEAM CLASH! +${bonus}🪙`, '#ffe85c', 1.35, { banner: true });
       state.pendingToast = `🤝 TEAM CLASH! +${bonus}🪙 — Teammate blocked the monster swing!`;
       if (Audio && Audio.critFanfare) Audio.critFanfare();
       return true;

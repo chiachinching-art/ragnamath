@@ -3507,14 +3507,14 @@ test('Checkpoint B: No Ground Tap, Option B Hold, Zero Mid-Run Modals, Boss Sign
   st.hero.x += 0.06;
   assert.strictEqual(E.isEncounterHeld(st), false, 'Hold must clear immediately once hero walks >= 0.055 away');
 
-  // 3. No Stage 1-4 pop-out modal (pendingStageSummary stays null; toast + floating popup emitted)
+  // 3. No Stage 1-4 pop-out modal (pendingStageSummary stays null; top toast strip only, no duplicate hero popup)
   const stClear = E.createGameState(1, 'windmill_meadow');
   stClear.monsters.forEach((m) => { m.alive = false; });
   E.update(stClear, 0.05, { moveX: 0, moveY: 0 }, {});
   assert.strictEqual(stClear.mission.phase, 'clue');
   assert.strictEqual(stClear.pendingStageSummary, null, 'Stage 1-4 clear must NOT queue #stageSummaryModal');
   assert.ok(stClear.pendingToast && stClear.pendingToast.includes('Stage 1/5 Clear'), 'Stage 1-4 clear must show crisp toast');
-  assert.ok(stClear.popups.some((p) => p.text.includes('Stage 1/5 Clear')), 'Stage 1-4 clear must show floating banner popup');
+  assert.ok(!stClear.popups.some((p) => p.text.includes('Stage 1/5 Clear')), 'Stage 1-4 clear must NOT duplicate Stage Clear as a hero popup');
 
   // 4. Dramatic Stage 5 Boss spawn sets 2.0s bossWarningBanner + Boss clear auto-stamps active sticker
   const stBoss = E.createGameState(1, 'windmill_meadow');
@@ -6075,6 +6075,87 @@ test('Final-review regressions: hitTilt preserved under stun, protected Clash gu
 
   sbG.StarlightCoop.leaveParty();
   sbH.StarlightCoop.leaveParty();
+});
+
+test('Unobstructed floating combat popups, max-3 cap preserving banners & Stage 1-4 clear deduplication (v41)', () => {
+  const s = createSandbox();
+  s.StarlightAssets = { get: () => null, getAnchor: () => ({ cx: 0.5, footY: 0.9 }), getWhiteFlash: () => null, loadKeys: () => Promise.resolve([]) };
+  s.StarlightAudio = {
+    swordSwing(){}, hitPop(){}, boing(){}, coin(){}, apple(){}, starCard(){}, skillOpen(){},
+    skillBlast(){}, critFanfare(){}, wrongBonk(){}, hintChime(){}, chestOpen(){}, bossWarning(){},
+    levelUp(){}, petAttack(){}, petChirp(){}, frostDash(){}, whirlwind(){}, prismBeam(){}, meteorCrash(){},
+  };
+  loadScript(s, 'js/biomes.js');
+  loadScript(s, 'js/storage.js');
+  loadScript(s, 'js/collection.js');
+  loadScript(s, 'js/shop.js');
+  loadScript(s, 'js/mathEngine.js');
+  loadScript(s, 'js/world.js');
+  loadScript(s, 'js/missions.js');
+  loadScript(s, 'js/entities.js');
+
+  const E = s.StarlightEntities;
+  const st = E.createGameState(2, 'windmill_meadow');
+  st.popups = [];
+
+  // 1. Default addPopup -> banner: false, maxLife === 1.15
+  E.addPopup(st, 0.5, 0.5, '+2 → 4!', '#ffe85c', 1.25);
+  assert.strictEqual(st.popups.length, 1);
+  assert.strictEqual(st.popups[0].banner, false, 'Default popup must have banner === false');
+  assert.strictEqual(st.popups[0].maxLife, 1.15, 'Default popup maxLife must be 1.15s');
+
+  // 2. Explicit banner: true -> banner: true, maxLife === 1.35
+  st.popups = [];
+  E.addPopup(st, 0.5, 0.5, 'LEVEL UP! Lv 2!', '#ffe84d', 1.45, { banner: true });
+  assert.strictEqual(st.popups[0].banner, true, 'Banner popup must have banner === true');
+  assert.strictEqual(st.popups[0].maxLife, 1.35, 'Banner popup maxLife must be 1.35s');
+
+  // 3. Rapid burst of 5 popups (1 banner + 4 plain) caps at 3 and preserves the banner popup
+  E.addPopup(st, 0.51, 0.5, '+2 → 4!', '#ffe85c', 1.2);
+  E.addPopup(st, 0.52, 0.5, '6! 🔥 PHOENIX FIRE FINISHER!', '#ff944d', 1.32);
+  E.addPopup(st, 0.53, 0.5, '🪙 +5🪙', '#ffe97d', 1.04);
+  E.addPopup(st, 0.54, 0.5, '+1 ⭐', '#ffe866', 1.1);
+  assert.strictEqual(st.popups.length, 3, `Popups must cap at 3, got ${st.popups.length}`);
+  assert.ok(
+    st.popups.some((p) => p.banner === true && p.text.includes('LEVEL UP!')),
+    'Max-3 cap must never evict a banner:true popup in favor of plain popups'
+  );
+
+  // 4. Coalesced coin popup updates in-place when already at cap 3 without evicting others
+  st.popups = [];
+  E.addPopup(st, 0.5, 0.5, 'LEVEL UP! Lv 2!', '#ffe84d', 1.45, { banner: true });
+  E.addPopup(st, 0.5, 0.5, '+2 🪙', '#ffe97d', 1.04, {
+    coalesceKey: 'coin_pickup',
+    coinAmount: 2,
+    formatCoalesced: (amt) => `+${amt} 🪙`,
+  });
+  E.addPopup(st, 0.5, 0.5, '+2 → 4!', '#ffe85c', 1.2);
+  assert.strictEqual(st.popups.length, 3);
+  E.addPopup(st, 0.5, 0.5, '+3 🪙', '#ffe97d', 1.04, {
+    coalesceKey: 'coin_pickup',
+    coinAmount: 3,
+    formatCoalesced: (amt) => `+${amt} 🪙`,
+  });
+  assert.strictEqual(st.popups.length, 3, 'Coalescing at cap 3 must keep length 3');
+  assert.ok(st.popups.some((p) => p.text === '+5 🪙'), 'Coalesced popup must sum coins in place');
+  assert.ok(st.popups.some((p) => p.text === '+2 → 4!'), 'Coalescing must not evict sibling popups');
+
+  // 5. Stage 1 clear sets pendingToast/pendingStageSummaryToast without duplicate hero Stage Clear popup
+  const stClear = E.createGameState(2, 'windmill_meadow');
+  stClear.mission.phase = 'battle';
+  stClear.mission.stageIndex = 0;
+  stClear.monsters.forEach((m) => { m.alive = false; });
+  stClear.popups = [];
+  E.update(stClear, 0.05, { moveX: 0, moveY: 0 }, {});
+  assert.ok(
+    String(stClear.pendingToast || '').includes('Stage 1/5 Clear!') &&
+      String(stClear.pendingStageSummaryToast || '').includes('Stage 1/5 Clear!'),
+    'Stage 1 clear must still set top toast banner'
+  );
+  assert.ok(
+    !stClear.popups.some((p) => String(p.text || '').includes('Stage 1/5 Clear!')),
+    'Stage 1 clear must NOT push a duplicate Stage 1/5 Clear! hero popup'
+  );
 });
 
 Promise.all(asyncQueue).then(() => {
