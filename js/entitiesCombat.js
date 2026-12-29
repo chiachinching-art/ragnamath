@@ -105,6 +105,7 @@
       m.atkState = 'idle';
       m.atkMode = 'world';
       m.atkTimer = 0;
+      m.atkStrikeDur = 0;
       m.atkApplied = false;
       m.lungeX = 0;
       m.lungeY = 0;
@@ -219,12 +220,60 @@
       return false;
     }
 
+    function ensureDuelSpacing(state, m, opts = {}) {
+      if (!state || !state.hero || !m || !m.alive) return false;
+      const h = state.hero;
+      if (h.bounceArc) return false;
+      const minSep = m.isBoss ? 0.105 : 0.084;
+      const minDx = m.isBoss ? 0.068 : 0.056;
+      const dx = h.x - m.x;
+      const dy = h.y - m.y;
+      const d = Math.hypot(dx, dy);
+      if (d >= minSep && Math.abs(dx) >= minDx) return false;
+
+      const side = Math.abs(dx) > 0.004 ? (dx >= 0 ? 1 : -1) : (h.facing ? -h.facing : -1);
+      const targetDy = Math.max(-0.024, Math.min(0.024, dy));
+      const targetDx = side * Math.max(minDx, Math.sqrt(Math.max(0.0004, minSep * minSep - targetDy * targetDy)));
+      const goalHx = m.x + targetDx;
+      const goalHy = m.y + targetDy;
+      const blend = opts.instant ? 1 : Math.min(1, (opts.dt || 0.016) * 14);
+      const nextHx = h.x + (goalHx - h.x) * blend;
+      const nextHy = h.y + (goalHy - h.y) * blend;
+
+      if (World && World.resolveMovement) {
+        const resH = World.resolveMovement(h.x, h.y, nextHx, nextHy, 0.009);
+        h.x = resH.x;
+        h.y = resH.y;
+        // If hero is backed up against a wall/boundary, gently nudge the monster away too
+        const afterD = Math.hypot(h.x - m.x, h.y - m.y);
+        if (afterD < minSep * 0.92 || Math.abs(h.x - m.x) < minDx * 0.88) {
+          const remX = (h.x - targetDx) - m.x;
+          const remY = (h.y - targetDy) - m.y;
+          const resM = World.resolveMovement(m.x, m.y, m.x + remX * blend, m.y + remY * blend, 0.009);
+          m.x = resM.x;
+          m.y = resM.y;
+        }
+      } else {
+        h.x = nextHx;
+        h.y = nextHy;
+      }
+      h.facing = m.x >= h.x ? 1 : -1;
+      m.facing = -h.facing;
+      return true;
+    }
+
     function updateMonsterAttack(state, m, simDt, hitHeroFn, bumpSafe, activeCharged) {
       if (!m || !m.atkState || m.atkState === 'idle') return false;
       const h = state.hero;
       const isClash = m.atkMode === 'clash';
+      const isCounterMiss = m.atkMode === 'counter_miss';
 
-      if (isClash) {
+      if (isCounterMiss) {
+        if (!m.alive || (state.catchBreathTimer || 0) > 0) {
+          cancelMonsterAttack(m);
+          return false;
+        }
+      } else if (isClash) {
         if (
           !m.alive ||
           !m.charged ||
@@ -277,15 +326,17 @@
       }
 
       if (m.atkState === 'strike') {
-        const dur = MONSTER_ATK_TIMING.strikeSec;
+        const dur = m.atkStrikeDur || MONSTER_ATK_TIMING.strikeSec;
         const u = Math.max(0, Math.min(1, 1 - m.atkTimer / dur));
         const peak = Math.sin(u * Math.PI);
-        const reachAmt = m.isBoss ? 0.032 : 0.025;
+        const reachAmt = isCounterMiss
+          ? (m.isBoss ? 0.044 : 0.036)
+          : (m.isBoss ? 0.032 : 0.025);
         m.lungeX = dirX * reachAmt * peak;
-        m.lungeY = dirY * 0.018 * peak;
+        m.lungeY = dirY * (isCounterMiss ? 0.022 : 0.018) * peak;
         m.atkScaleX = 1 - 0.08 * peak;
-        m.atkScaleY = 1 + 0.14 * peak;
-        m.atkRot = 0.22 * (m.facing || 1) * peak;
+        m.atkScaleY = 1 + (isCounterMiss ? 0.18 : 0.14) * peak;
+        m.atkRot = (isCounterMiss ? 0.28 : 0.22) * (m.facing || 1) * peak;
 
         if (u >= 0.45 && !m.atkApplied) {
           m.atkApplied = true;
@@ -463,7 +514,8 @@
       monster.stunTimer = Math.max(monster.stunTimer, 0.6);
       state.engagedMonsterId = monster.id;
 
-      // Face each other cleanly
+      // Face each other cleanly with comfortable side-by-side duel spacing
+      ensureDuelSpacing(state, monster, { instant: true });
       h.facing = monster.x >= h.x ? 1 : -1;
       monster.facing = -h.facing;
 
@@ -829,6 +881,7 @@
       const autoBlock = (h.autoBlockCharges || 0) > 0;
 
       const leadInSec = 0.65;
+      ensureDuelSpacing(state, m, { instant: true });
       m.atkState = 'windup';
       m.atkMode = 'clash';
       m.atkTimer = duration + leadInSec;
@@ -888,13 +941,13 @@
       state.counterTiming = null;
       if (!m) return { handled: true, outcome, bonusCoins: 0 };
 
-      cancelMonsterAttack(m);
       clearClashPopups(state);
       const ang = Math.atan2(m.y - h.y, m.x - h.x);
       const midX = (h.x + m.x) * 0.5;
       const midY = (h.y + m.y) * 0.5;
 
       if (outcome === 'nice') {
+        cancelMonsterAttack(m);
         h.attackPoseTimer = 0;
         h.attackWindup = 0;
         h.attackLunge = 0;
@@ -957,7 +1010,27 @@
         return { handled: true, outcome: 'nice', bonusCoins };
       }
 
-      // Missed Timing: real HP drop via hitHero
+      // Missed Timing: play unmistakable monster forward strike lunge + VFX, then real HP drop & hero flinch!
+      const sdx = h.x - m.x;
+      const sdy = h.y - m.y;
+      const sd = Math.hypot(sdx, sdy);
+      const sux = sd > 0.0001 ? sdx / sd : (m.facing || 1);
+      const suy = sd > 0.0001 ? sdy / sd : 0;
+      m.facing = h.x >= m.x ? 1 : -1;
+      m.atkDirX = sux;
+      m.atkDirY = suy;
+      m.atkMode = 'counter_miss';
+      m.atkState = 'strike';
+      m.atkStrikeDur = 0.24;
+      m.atkTimer = 0.24;
+      m.atkApplied = true;
+      m.pendingClashTimer = 0;
+      if (m.emote && (m.emote.text === '⚔️!' || m.emote.text === '!')) m.emote = null;
+      if (m.isBoss && setBossPose) setBossPose(m, 'atk', 0.60, true);
+      spawnDustPuff(state, m.x, m.y, 4, 0.018);
+      spawnMonsterAttackVfx(state, m, midX, midY);
+      if (Audio && Audio.swordSwing) Audio.swordSwing();
+
       const dmg = Math.max(8, Math.round((h.maxHp || 120) * (m.isBoss ? 0.26 : 0.22)));
       if (hitHero) {
         hitHero(state, dmg, m, { fromDuelCounter: true, bypassEncounterHold: true });
@@ -3058,6 +3131,7 @@
       MONSTER_VFX_MAP,
       startMonsterAttack,
       cancelMonsterAttack,
+      ensureDuelSpacing,
       clearClashPopups,
       spawnMonsterAttackVfx,
       updateMonsterAttack,

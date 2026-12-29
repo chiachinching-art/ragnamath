@@ -7852,6 +7852,70 @@ test('v53 Retest QA Fixes: BLOCK world-damage immunity + GET READY, single-tap F
   assert.ok(guideSrc.includes('bossAlive && (!isReplay'), 'Replay Guided Tour must remain visible during Boss fights');
 });
 
+test('v54: Missed timing bar plays monster strike + hero hurt reaction, and duels keep hero/monster clearly spaced', () => {
+  const sb = createSandbox();
+  ['js/biomes.js', 'js/assets.js', 'js/audio.js', 'js/storage.js', 'js/collection.js', 'js/shop.js', 'js/mathEngine.js', 'js/world.js', 'js/missions.js', 'js/entities.js'].forEach((p) => loadScript(sb, p));
+  const E = sb.StarlightEntities;
+  const M = sb.StarlightMath;
+  const st = E.createGameState(1, 'windmill_meadow');
+  const mob = st.monsters[0];
+  // Place hero practically on top of the monster (standing way too close!)
+  mob.x = st.hero.x + 0.008;
+  mob.y = st.hero.y + 0.005;
+  mob.atkCooldown = 0;
+  st.monsters = [mob];
+
+  // Charging an encounter should ensure clear side-by-side spacing so the monster is never hidden behind the hero
+  E.chargeMonsterEncounter(st, mob, M.generateSessionProblem(1, 3));
+  const sepAfterCharge = Math.hypot(st.hero.x - mob.x, st.hero.y - mob.y);
+  assert.ok(sepAfterCharge >= 0.075, `Duel spacing after charge must be >= 0.075, got ${sepAfterCharge.toFixed(4)}`);
+  assert.ok(Math.abs(st.hero.x - mob.x) >= 0.045, `Hero and monster must have clear horizontal separation, got ${Math.abs(st.hero.x - mob.x).toFixed(4)}`);
+
+  // Even if the player pushes the joystick directly into the dueling monster, soft spacing prevents overlapping on top of it
+  for (let i = 0; i < 12; i++) {
+    const dx = mob.x - st.hero.x;
+    const dy = mob.y - st.hero.y;
+    const d = Math.hypot(dx, dy) || 1;
+    E.update(st, 0.05, { moveX: dx / d, moveY: dy / d }, {});
+  }
+  const sepAfterWalkIn = Math.hypot(st.hero.x - mob.x, st.hero.y - mob.y);
+  assert.ok(sepAfterWalkIn >= 0.070, `Walking into a dueling monster must not overlap sprites, got ${sepAfterWalkIn.toFixed(4)}`);
+
+  // Trigger Strike -> Timing Bar -> Miss!
+  st.hero.hitCooldown = 0;
+  E.performManualHit(st);
+  assert.ok(st.counterTiming && !st.counterTiming.resolved, 'Strike must open timing bar');
+  st.counterTiming.leadInTimer = 0;
+  st.counterTiming.graceTimer = 0;
+  st.counterTiming.progress = 0.15; // early miss
+  st.monsterEffects = [];
+  const hpBeforeMiss = st.hero.hp;
+  const xBeforeMiss = st.hero.x;
+  const missRes = E.attemptCounterTiming(st);
+  assert.strictEqual(missRes.outcome, 'miss');
+
+  // 1. Hero must visibly react: HP dropped, hurtTimer active, recoilHop > 0, hitFlash >= 0.28, attackPose cleared, pushed back
+  assert.ok(st.hero.hp < hpBeforeMiss, 'Missed block must reduce hero HP');
+  assert.ok((st.hero.hurtTimer || 0) >= 0.40, `Hero must enter visible hurt flinch (hurtTimer >= 0.40), got ${st.hero.hurtTimer}`);
+  assert.ok((st.hero.recoilHop || 0) > 0.01, `Hero must have visible recoilHop on hit, got ${st.hero.recoilHop}`);
+  assert.strictEqual(st.hero.attackPoseTimer, 0, 'Hero attack pose must clear immediately when hit');
+  assert.ok(Math.abs(st.hero.x - xBeforeMiss) > 0.005 || Math.hypot(st.hero.x - mob.x, st.hero.y - mob.y) >= 0.08, 'Hero must recoil away from monster');
+
+  // 2. Monster must visibly play its forward strike lunge + attack VFX (NOT snap straight to idle!)
+  assert.strictEqual(mob.atkState, 'strike', `Monster must play visible strike lunge on missed block, got ${mob.atkState}`);
+  assert.strictEqual(mob.atkMode, 'counter_miss', `Monster atkMode must be counter_miss, got ${mob.atkMode}`);
+  assert.ok(st.monsterEffects.length > 0, 'Monster must spawn its signature attack VFX on missed block');
+
+  // 3. Ticking forward must animate strike -> recover -> idle cleanly without dealing double damage!
+  const hpAfterMiss = st.hero.hp;
+  for (let i = 0; i < 20; i++) {
+    E.update(st, 0.05, { moveX: 0, moveY: 0 }, {});
+  }
+  assert.strictEqual(st.hero.hp, hpAfterMiss, 'Monster strike follow-through must NOT deal double damage');
+  assert.strictEqual(mob.atkState, 'idle', `Monster must return to idle after strike follow-through, got ${mob.atkState}`);
+  assert.strictEqual(st.hero.hurtTimer, 0, 'Hero hurtTimer must decay cleanly back to 0');
+});
+
 Promise.all(asyncQueue).then(() => {
   console.log(`SUMMARY: ${passed} passed, ${failed} failed`);
   if (failed > 0) process.exit(1);
