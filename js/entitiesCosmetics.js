@@ -339,6 +339,105 @@
     };
   }
 
+  function drawHeroAttackWeaponAura(ctx, x, y, size, scale, facing, rot, time, swordVis, classId) {
+    if (!swordVis || !swordVis.bladeColor) return;
+    const clsId = classId || 'knight';
+    const hue = Math.floor((time * 240) % 360);
+    const primary = swordVis.rainbow ? `hsl(${hue}, 94%, 60%)` : swordVis.bladeColor;
+    const edge = swordVis.rainbow ? `hsl(${(hue + 110) % 360}, 96%, 72%)` : swordVis.edgeColor || '#ffffff';
+    const gemCol = swordVis.gemColor || '#fff6b8';
+    const pulse = 0.5 + 0.5 * Math.sin(time * 16);
+
+    // Hand/weapon focal point on each class's _atk.webp pose (relative to hero feet)
+    const tipOffsets = {
+      knight: { ox: 0.34, oy: -0.49, r: 0.16, arc: true },
+      silk_ranger: { ox: 0.36, oy: -0.53, r: 0.15, arc: false },
+      astral_mystic: { ox: 0.33, oy: -0.45, r: 0.16, arc: false },
+      sunstone_artificer: { ox: 0.28, oy: -0.57, r: 0.16, arc: false },
+      jade_brawler: { ox: 0.36, oy: -0.45, r: 0.17, arc: false },
+    };
+    const spec = tipOffsets[clsId] || tipOffsets.knight;
+
+    ctx.save();
+    ctx.translate(x, y);
+    if (rot) ctx.rotate(rot);
+    ctx.scale(facing === -1 ? -1 : 1, 1);
+
+    const ax = size * spec.ox;
+    const ay = size * spec.oy;
+    const r = size * spec.r * (0.94 + pulse * 0.14);
+
+    // Crisp storybook elemental ring/crest around the attacking weapon/hand
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    if (spec.arc) {
+      // Sweeping elemental blade aura along the sword swing
+      ctx.strokeStyle = '#4c2b1a';
+      ctx.lineWidth = Math.max(5.2, 6.2 * scale);
+      ctx.beginPath();
+      ctx.arc(ax - r * 0.35, ay + r * 0.12, r * 1.15, -Math.PI * 0.62, Math.PI * 0.28);
+      ctx.stroke();
+
+      ctx.strokeStyle = primary;
+      ctx.lineWidth = Math.max(3.2, 4.0 * scale);
+      ctx.stroke();
+
+      ctx.strokeStyle = edge;
+      ctx.lineWidth = Math.max(1.4, 1.8 * scale);
+      ctx.stroke();
+    } else {
+      // Elemental burst ring around gauntlet/orb/ribbon/hammer hand
+      ctx.strokeStyle = '#4c2b1a';
+      ctx.lineWidth = Math.max(4.4, 5.2 * scale);
+      ctx.beginPath();
+      ctx.arc(ax, ay, r * 0.72, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.strokeStyle = primary;
+      ctx.lineWidth = Math.max(2.6, 3.2 * scale);
+      ctx.stroke();
+
+      ctx.strokeStyle = edge;
+      ctx.lineWidth = Math.max(1.1, 1.4 * scale);
+      ctx.beginPath();
+      ctx.arc(ax, ay, r * 0.50, -0.4, Math.PI * 1.35);
+      ctx.stroke();
+    }
+
+    // 4-point elemental weapon star crest + orbiting spark dots
+    const starR = (5.2 + pulse * 1.6) * scale;
+    ctx.fillStyle = gemCol;
+    ctx.strokeStyle = '#4c2b1a';
+    ctx.lineWidth = Math.max(1.2, 1.5 * scale);
+    ctx.beginPath();
+    ctx.moveTo(ax, ay - starR);
+    ctx.lineTo(ax + starR * 0.42, ay - starR * 0.25);
+    ctx.lineTo(ax + starR, ay);
+    ctx.lineTo(ax + starR * 0.42, ay + starR * 0.25);
+    ctx.lineTo(ax, ay + starR);
+    ctx.lineTo(ax - starR * 0.42, ay + starR * 0.25);
+    ctx.lineTo(ax - starR, ay);
+    ctx.lineTo(ax - starR * 0.42, ay - starR * 0.25);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    for (let i = 0; i < 3; i++) {
+      const ang = time * 8 + i * ((Math.PI * 2) / 3);
+      const sx = ax + Math.cos(ang) * r * 0.95;
+      const sy = ay + Math.sin(ang) * r * 0.75;
+      ctx.fillStyle = i % 2 === 0 ? primary : edge;
+      ctx.strokeStyle = '#4c2b1a';
+      ctx.lineWidth = Math.max(1.0, 1.2 * scale);
+      ctx.beginPath();
+      ctx.arc(sx, sy, (2.2 + (i === 0 ? 0.8 : 0)) * scale, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+
+    ctx.restore();
+  }
+
   function drawHeroWeaponOverlay(ctx, x, y, size, scale, facing, rot, time, swordVis, classId) {
     if (!swordVis || !swordVis.bladeColor) return;
     const clsId = classId || 'knight';
@@ -1429,18 +1528,25 @@
       drawCapeFrontClasp(ctx, drawHeroX, heroY - bob, heroSize, scale, 1, rot, shopVis.cape);
     }
 
-    // 3. Equipped Battle Gear (hide idle shield/sword overlays during _atk frames so nothing double-stacks!)
+    // 3. Equipped Battle Gear (keep armour, boots, shield & weapon elemental aura visible during _atk frames!)
     if (shopVis && shopVis.armour) {
       drawHeroArmourOverlay(ctx, drawHeroX, heroY - bob, heroSize, scale, 1, rot, time, shopVis.armour);
     }
     if (shopVis && shopVis.boots) {
       drawHeroBootsOverlay(ctx, drawHeroX, heroY - bob, heroSize, scale, 1, rot, time, shopVis.boots, activeHeroCls.sprite);
     }
-    if (!useAtkPose && shopVis && shopVis.shield) {
-      drawHeroShieldOverlay(ctx, drawHeroX, heroY - bob, heroSize, scale, 1, rot, time, shopVis.shield, previewSpread);
+    if (shopVis && shopVis.shield) {
+      const atkPreviewSpread = useAtkPose
+        ? Object.assign({}, previewSpread, { shieldX: (previewSpread.shieldX != null ? previewSpread.shieldX : -0.25) - 0.04, shieldY: (previewSpread.shieldY != null ? previewSpread.shieldY : -0.31) + 0.02 })
+        : previewSpread;
+      drawHeroShieldOverlay(ctx, drawHeroX, heroY - bob, heroSize, scale, 1, rot, time, shopVis.shield, atkPreviewSpread);
     }
-    if (!useAtkPose && shopVis && shopVis.equipped && shopVis.equipped.sword !== 'default' && shopVis.sword) {
-      drawHeroWeaponOverlay(ctx, drawHeroX, heroY - bob, heroSize, scale, 1, rot, time, shopVis.sword, activeHeroCls.id);
+    if (shopVis && shopVis.equipped && shopVis.equipped.sword !== 'default' && shopVis.sword) {
+      if (useAtkPose) {
+        drawHeroAttackWeaponAura(ctx, drawHeroX, heroY - bob, heroSize, scale, 1, rot, time, shopVis.sword, activeHeroCls.id);
+      } else {
+        drawHeroWeaponOverlay(ctx, drawHeroX, heroY - bob, heroSize, scale, 1, rot, time, shopVis.sword, activeHeroCls.id);
+      }
     }
 
     // 4. Equipped Hat / Crown
@@ -2055,31 +2161,49 @@
       drawCapeFrontClasp(ctx, info.pos.x, info.pos.y - info.zPx, info.size, cosmeticScale, h.facing, drawRot, shopVis.cape);
     }
 
-    // Draw Equipped Battle Gear (hide idle weapon/shield overlays during _atk frames so nothing double-stacks!)
+    // Draw Equipped Battle Gear (keep armour, boots, shield & weapon elemental aura visible during _atk frames!)
     if (info && shopVis && shopVis.armour) {
       drawHeroArmourOverlay(ctx, info.pos.x, info.pos.y - info.zPx, info.size, cosmeticScale, h.facing, drawRot, state.time, shopVis.armour);
     }
     if (info && !isArticulatedWalk && shopVis && shopVis.boots) {
       drawHeroBootsOverlay(ctx, info.pos.x, info.pos.y - info.zPx, info.size, cosmeticScale, h.facing, drawRot, state.time, shopVis.boots, activeHeroCls.sprite);
     }
-    if (info && !usingAtkPose && shopVis && shopVis.shield) {
-      drawHeroShieldOverlay(ctx, info.pos.x, info.pos.y - info.zPx, info.size, cosmeticScale, h.facing, drawRot, state.time, shopVis.shield, worldSpread);
+    if (info && shopVis && shopVis.shield) {
+      const atkWorldSpread = usingAtkPose
+        ? Object.assign({}, worldSpread, { shieldX: (worldSpread.shieldX != null ? worldSpread.shieldX : -0.25) - 0.04, shieldY: (worldSpread.shieldY != null ? worldSpread.shieldY : -0.31) + 0.02 })
+        : worldSpread;
+      drawHeroShieldOverlay(ctx, info.pos.x, info.pos.y - info.zPx, info.size, cosmeticScale, h.facing, drawRot, state.time, shopVis.shield, atkWorldSpread);
     }
 
-    // Draw Persistent Elemental Weapon Overlay for ALL 5 Hero Classes (hidden during _atk frames so nothing double-stacks!)
-    if (info && !usingAtkPose && hasCustomSword) {
-      drawHeroWeaponOverlay(
-        ctx,
-        info.pos.x,
-        info.pos.y - info.zPx,
-        info.size,
-        cosmeticScale,
-        h.facing,
-        drawRot,
-        state.time,
-        shopVis.sword,
-        activeHeroCls.id
-      );
+    // Draw Persistent Elemental Weapon Overlay (or attacking elemental weapon aura during _atk frames!)
+    if (info && hasCustomSword) {
+      if (usingAtkPose) {
+        drawHeroAttackWeaponAura(
+          ctx,
+          info.pos.x,
+          info.pos.y - info.zPx,
+          info.size,
+          cosmeticScale,
+          h.facing,
+          drawRot,
+          state.time,
+          shopVis.sword,
+          activeHeroCls.id
+        );
+      } else {
+        drawHeroWeaponOverlay(
+          ctx,
+          info.pos.x,
+          info.pos.y - info.zPx,
+          info.size,
+          cosmeticScale,
+          h.facing,
+          drawRot,
+          state.time,
+          shopVis.sword,
+          activeHeroCls.id
+        );
+      }
     }
 
     // Draw Equipped Hero Hat / Crown right on Hero's Head!

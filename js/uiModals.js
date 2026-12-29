@@ -2655,6 +2655,9 @@
       if (els.closeParentBtn) {
         els.closeParentBtn.addEventListener('click', closeParentModal);
       }
+      if (els.closeParentDoneBtn) {
+        els.closeParentDoneBtn.addEventListener('click', closeParentModal);
+      }
       function tryUnlockParentPin() {
         if (!window.StarlightParent || !els.parentPinInput) return;
         if (window.StarlightParent.verifyPin(els.parentPinInput.value)) {

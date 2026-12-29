@@ -693,6 +693,9 @@
 
     function applyChargedHit(state, m, opts = {}) {
       const h = state.hero;
+      // Player is actively swinging at a charged monster: clear spawn/post-modal grace shields so Clash triggers promptly!
+      if ((h.thinkingShieldTimer || 0) > 0) h.thinkingShieldTimer = 0;
+      if ((h.safeSpawnTimer || 0) > 0) h.safeSpawnTimer = 0;
       const ang = Math.atan2(m.y - h.y, m.x - h.x);
       const nf = m.x >= h.x ? 1 : -1;
       if (nf !== h.facing) {
@@ -712,8 +715,8 @@
         addBurst(state, midX, midY, 'bounce', 0.11);
         spawnSparkles(state, midX, midY, '#ffe85c', 20, 0.12);
         spawnSparkles(state, midX, midY, '#ffffff', 12, 0.08);
-        state.hitStopTimer = Math.max(state.hitStopTimer || 0, 0.05);
-        World.triggerShake(5, 0.18);
+        state.hitStopTimer = Math.max(state.hitStopTimer || 0, 0.06);
+        World.triggerShake(6.5, 0.20);
         if (Audio && Audio.critFanfare) Audio.critFanfare();
         const CoopClash = typeof window !== 'undefined' ? window.StarlightCoop : null;
         const inCoopParty = !!(
@@ -771,10 +774,12 @@
         } else {
           m.hp = Math.max(1, Math.round(m.maxHp * remainFrac));
         }
-        m.hitFlash = 0.18;
-        m.hitSquash = 0.24;
-        m.hitTilt = -0.22 * (m.x >= h.x ? -1 : 1);
-        m.recoilHop = 0.016;
+        m.hitFlash = 0.20;
+        m.hitSquash = 0.28;
+        m.hitTilt = -0.26 * (m.x >= h.x ? -1 : 1);
+        m.recoilHop = 0.02;
+        state.hitStopTimer = Math.max(state.hitStopTimer || 0, 0.018);
+        World.triggerShake(2.8, 0.09);
         const swordPower = getGearStats().swordPower || 0;
         const knock = opts.knockScale != null ? opts.knockScale : (m.isBoss ? 0.006 : 0.009);
         m.knockX = Math.cos(ang) * knock;
@@ -829,9 +834,9 @@
           addPopup(state, h.x, h.y - 0.085, hype, '#7cf5ff', 1.2);
         }
 
-        // Schedule interactive Back-and-Forth Clash on Medium (1x), Heavy (2x), or Boss (2x/round) when hits remain
+        // Schedule interactive Back-and-Forth Clash on ALL tiers (Light/Medium 1x, Heavy/Boss 2x) when hits remain
         const tier = getMonsterStrengthTier(m, m.isBoss);
-        const maxClashes = m.isBoss ? 2 : tier >= 3 ? 2 : tier === 2 ? 1 : 0;
+        const maxClashes = m.isBoss ? 2 : tier >= 3 ? 2 : 1;
         if (maxClashes > 0 && (m.hitsTotal - m.hitsDone) >= 1 && (m.clashesUsed || 0) < maxClashes) {
           m.pendingClashTimer = MONSTER_ATK_TIMING.clashDelaySec;
         }

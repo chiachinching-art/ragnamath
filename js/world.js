@@ -686,23 +686,9 @@ window.StarlightWorld = (function () {
       }
 
       const postX = pos.x - rx * 0.52;
-      let postY = pos.y - ry * 0.62;
+      const postY = pos.y - ry * 0.62;
       const pw = 48 * scale;
       const ph = 34 * scale;
-      // Keep visible signposts (including ✓ cleared badges) from hiding behind #missionPlaque.
-      if (
-        plaqueRect &&
-        pos.x >= -40 && pos.x <= (camera.canvasW || 1280) + 40 &&
-        pos.y >= 0 && pos.y <= (camera.canvasH || 720) + 60
-      ) {
-        const signL = postX - pw * 0.5;
-        const signR = postX + pw * 0.5;
-        const signT = postY - ph - 6 * scale;
-        const signB = postY - 6 * scale;
-        if (signR > plaqueRect.left - 6 && signL < plaqueRect.right + 6 && signT < plaqueRect.bottom + 6 && signB > plaqueRect.top) {
-          postY = plaqueRect.bottom + 8 + ph + 6 * scale;
-        }
-      }
       if (
         postX + pw * 0.5 >= 0 && postX - pw * 0.5 <= (camera.canvasW || 1280) &&
         postY >= 0 && postY - ph - 6 * scale <= (camera.canvasH || 720)
