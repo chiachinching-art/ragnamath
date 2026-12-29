@@ -6948,7 +6948,11 @@ test('v46 Mobile Landscape HUD Trim — Bag/Mission/Menu Drawers, Badge Sync & D
   assert.ok(uiSrc.includes('mission-clue-prefix'), 'js/ui.js must wrap signpost prefix in .mission-clue-prefix');
   assert.ok(uiSrc.includes('els.hudBagBadge'), 'js/ui.js must sync Daily badge to #hudBagBadge');
   assert.ok(uiSrc.includes('els.missionExpandBadge'), 'js/ui.js must sync Story badge to #missionExpandBadge');
-  assert.ok(swSrc.includes("CACHE_NAME = 'starlight-meadows-v46'"), 'sw.js CACHE_NAME must be starlight-meadows-v46');
+  const cacheMatch46 = swSrc.match(/CACHE_NAME\s*=\s*'starlight-meadows-v(\d+)'/);
+  assert.ok(cacheMatch46 && Number(cacheMatch46[1]) >= 46, 'sw.js CACHE_NAME must be starlight-meadows-v46 or newer');
+  // #fullscreenBtn sits outside #hudMenuDrawer so it stays always visible on mobile landscape
+  const menuDrawerBlock = (htmlSrc.match(/id="hudMenuDrawer"[\s\S]*?<\/div>/) || [''])[0];
+  assert.ok(!menuDrawerBlock.includes('id="fullscreenBtn"'), '#fullscreenBtn must be outside #hudMenuDrawer so it stays always visible');
 });
 
 Promise.all(asyncQueue).then(() => {
