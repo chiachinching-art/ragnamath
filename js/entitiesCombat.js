@@ -1282,8 +1282,9 @@
       const origin = getHeroVfxOrigin(hc.id, h);
 
       if (hc.id === 'knight') {
-        // Star Guard: brief golden shield + light counter-burst around hero
+        // Star Guard: golden shield that auto-blocks & counters the next strike!
         h.shieldTimer = Math.max(h.shieldTimer || 0, 4.5);
+        h.autoBlockCharges = Math.max(h.autoBlockCharges || 0, 1);
         h.guardFlash = 0.65;
         addBurst(state, h.x, h.y, 'shieldBreak', 0.15);
         addBurst(state, h.x, h.y, 'heal', 0.11);
@@ -1319,7 +1320,8 @@
       }
 
       if (hc.id === 'silk_ranger') {
-        // Silk Trap: glowing star-silk web net that slows nearby critters & pulls nearby coins
+        // Silk Trap: glowing star-silk web net that slows Timing Bar & pulls nearby coins
+        h.timingSlowTimer = Math.max(h.timingSlowTimer || 0, 4.5);
         const cx = m ? m.x : h.x + h.facing * 0.07;
         const cy = m ? m.y : h.y;
         state.classEffects.push({ kind: 'silk_trap', sx: origin.x, sy: origin.y, tx: cx, ty: cy, life: 0.72, maxLife: 0.72 });
@@ -1364,7 +1366,8 @@
       }
 
       if (hc.id === 'astral_mystic') {
-        // Portal Nova: expanding golden rune ring that hits charged target & damages nearby crates
+        // Portal Nova: expanding golden rune ring that widens the Timing Bar sweet spot & hits crates
+        h.timingWideTimer = Math.max(h.timingWideTimer || 0, 4.5);
         state.classEffects.push({ kind: 'portal_nova', sx: origin.x, sy: origin.y, tx: h.x, ty: h.y, life: 0.65, maxLife: 0.65 });
         addBurst(state, h.x, h.y, 'strike', 0.18);
         spawnSparkles(state, h.x, h.y, '#ffe066', 26, 0.14);
@@ -1389,7 +1392,13 @@
       }
 
       if (hc.id === 'sunstone_artificer') {
-        // Star Volley: homing golden gauntlet star-missiles at nearby target & crates
+        // Star Volley: homing golden gauntlet star-missiles + mini healing star (+15% HP)
+        const healAmt = Math.max(10, Math.round((h.maxHp || 120) * 0.15));
+        if (h.hp < h.maxHp) {
+          h.hp = Math.min(h.maxHp, h.hp + healAmt);
+          addBurst(state, h.x, h.y, 'heal', 0.10);
+          addPopup(state, h.x, h.y - 0.095, `🌟 +${healAmt} HP Star!`, '#7dff9e', 1.15);
+        }
         const targets = [];
         if (m) targets.push({ x: m.x, y: m.y, kind: 'monster', ref: m });
         state.crates.forEach((c) => {
@@ -1457,6 +1466,7 @@
         }
       });
       if (m && dist(h.x, h.y, m.x, m.y) <= 0.26) {
+        m.dizzyTimer = Math.max(m.dizzyTimer || 0, 4.5);
         const res = applyChargedHit(state, m, {
           label: '💥 TITAN SMASH!',
           color: '#56e88d',
@@ -1535,14 +1545,14 @@
         if (Audio.frostDash) Audio.frostDash();
         else Audio.skillBlast('strike');
         if (m) {
-          m.slowTimer = Math.max(m.slowTimer || 0, 3.5);
+          m.slowTimer = Math.max(m.slowTimer || 0, 4.0);
+          h.timingSlowTimer = Math.max(h.timingSlowTimer || 0, 4.0);
           if (m.isBoss) {
             awardCoins(state, 2, 'skill');
             World.triggerShake(7, 0.25);
           }
           const res = applyChargedHit(state, m, {
-            hitSteps: 2,
-            label: '❄️ FROST ×2!',
+            label: '❄️ FROST CHILL!',
             color: '#78f0ff',
             emote: '❄️',
             stunSec: 1.4,
@@ -1585,8 +1595,9 @@
         });
 
         if (m) {
-          awardCoins(state, 2, 'skill');
-          addPopup(state, h.x, h.y - 0.075, '🌪️ +2🪙 Spin Bonus!', '#ffe866', 1.18);
+          h.timingWideTimer = Math.max(h.timingWideTimer || 0, 4.5);
+          awardCoins(state, 3, 'skill');
+          addPopup(state, h.x, h.y - 0.075, '🌪️ +3🪙 Spin Bonus!', '#ffe866', 1.18);
           const res = applyChargedHit(state, m, {
             label: '🌪️ SPIN!',
             color: '#7cff9b',
@@ -1596,7 +1607,7 @@
             skipDefaultSlash: true,
             finisherStyle: { key: 'rainbow', title: '🌪️ STARLIGHT TORNADO FINISHER!', color: '#7cff9b', beam: '#7cff9b' },
           });
-          return Object.assign({ ok: true, skillId, bonusCoins: 2 }, res);
+          return Object.assign({ ok: true, skillId, bonusCoins: 3 }, res);
         }
         addPopup(state, h.x, h.y - 0.065, '🌪️ STAR WHIRLWIND!', '#8dff9b', 1.28);
         return { ok: true, skillId, hit: false };
@@ -1641,8 +1652,8 @@
             World.triggerShake(8, 0.28);
           }
           const res = applyChargedHit(state, m, {
-            hitSteps: 2,
-            label: '💎 BEAM ×2!',
+            skipFightBack: true,
+            label: '💎 STUN BEAM!',
             color: '#e29eff',
             emote: '✨',
             knockScale: 0.014,
@@ -1687,16 +1698,14 @@
         });
 
         if (m) {
-          // Cap Biome Skills on Bosses at max 2 HIT taps (+ bonus coins + heavy shake) so a single skill never skips a full 3-tap Boss round
-          const meteorSteps = m.isBoss ? 2 : 3;
           if (m.isBoss) {
             awardCoins(state, 3, 'skill');
             World.triggerShake(14, 0.46);
             addPopup(state, h.x, h.y - 0.08, '☄️ Boss Meteor +3🪙!', '#ffe45c', 1.2);
           }
           const res = applyChargedHit(state, m, {
-            hitSteps: meteorSteps,
-            label: m.isBoss ? '☄️ METEOR ×2!' : '☄️ METEOR ×3!',
+            oneShotHeavy: !m.isBoss,
+            label: m.isBoss ? '☄️ MEGA METEOR!' : '☄️ METEOR KO!',
             color: '#ffae38',
             emote: '🔥',
             stunSec: 1.8,

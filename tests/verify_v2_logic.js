@@ -7116,6 +7116,78 @@ test('v47 Phase 1 Task 3: Boss Fight-Back After Every Hit (Strike vs Skill Alter
   assert.ok((st.hazards || []).length > 0 && boss.counterTurnTimer > 0, 'Boss skill fight-back must launch dodgeable hazards');
 });
 
+test('v47 Phase 1 Task 4: Meaningful Class & Biome Skills + Counter Cooldown Recharge', () => {
+  const sb = createSandbox();
+  ['js/biomes.js', 'js/audio.js', 'js/storage.js', 'js/collection.js', 'js/shop.js', 'js/mathEngine.js', 'js/world.js', 'js/missions.js', 'js/entities.js'].forEach((p) => loadScript(sb, p));
+  const E = sb.StarlightEntities;
+  const M = sb.StarlightMath;
+  E.setDevUnlockAllSkills(true);
+
+  // 1. FROST slows Timing Bar (slowMult <= 0.6)
+  const st1 = E.createGameState(2, 'windmill_meadow');
+  const m1 = st1.monsters[0]; m1.x = st1.hero.x + 0.06; m1.y = st1.hero.y;
+  E.chargeMonsterEncounter(st1, m1, M.generateSessionProblem(2, 3));
+  E.performActionSkill(st1, 'frost_dash');
+  assert.ok(st1.counterTiming && st1.counterTiming.slowMult <= 0.6, 'Frost Dash must slow Timing Bar');
+
+  // 2. SPIN widens sweet spot (~1.4x) and awards +3 bonus coins
+  const st2 = E.createGameState(2, 'windmill_meadow');
+  const m2 = st2.monsters[0]; m2.x = st2.hero.x + 0.06; m2.y = st2.hero.y;
+  const c2Before = st2.hero.coins;
+  E.chargeMonsterEncounter(st2, m2, M.generateSessionProblem(2, 3));
+  E.performActionSkill(st2, 'star_whirlwind');
+  assert.ok(st2.counterTiming && st2.counterTiming.wideMult >= 1.35, 'Star Whirlwind must widen sweet spot');
+  assert.ok(st2.hero.coins >= c2Before + 3, 'Star Whirlwind must award +3 bonus coins');
+
+  // 3. BEAM stuns and skips fight-back (defeats Tier 1 without counterTiming)
+  const st3 = E.createGameState(2, 'windmill_meadow');
+  const m3 = st3.monsters[0]; m3.x = st3.hero.x + 0.12; m3.y = st3.hero.y;
+  E.chargeMonsterEncounter(st3, m3, M.generateSessionProblem(2, 3));
+  E.performActionSkill(st3, 'prism_beam');
+  assert.strictEqual(st3.counterTiming, null, 'Prism Beam must skip fight-back');
+  assert.strictEqual(m3.alive, false, 'Prism Beam must safely finish Tier 1 monster');
+
+  // 4. METEOR one-shots 2-round Heavy Monster in 1 round
+  const st4 = E.createGameState(2, 'windmill_meadow');
+  const heavy = E.createMonster('tortoise', st4.hero.x + 0.06, st4.hero.y, false);
+  st4.monsters = [heavy];
+  E.chargeMonsterEncounter(st4, heavy, M.generateSessionProblem(2, 5));
+  assert.strictEqual(heavy.monsterMaxRounds, 2);
+  E.performActionSkill(st4, 'dragon_meteor');
+  assert.strictEqual(heavy.alive, false, 'Dragon Meteor must one-shot a 2-round Heavy Monster');
+
+  // 5. Knight Star Guard auto-blocks the next Timing Bar automatically
+  const st5 = E.createGameState(2, 'windmill_meadow');
+  E.setHeroClass('knight');
+  const m5 = st5.monsters[0]; m5.x = st5.hero.x + 0.06; m5.y = st5.hero.y;
+  E.chargeMonsterEncounter(st5, m5, M.generateSessionProblem(2, 3));
+  E.performClassSkill(st5);
+  assert.ok(st5.counterTiming && st5.counterTiming.autoBlock, 'Knight Star Guard must arm auto-block on Timing Bar');
+  // Tick until midpoint -> auto-blocks cleanly!
+  for (let i = 0; i < 40 && st5.counterTiming; i++) E.updateCounterTiming(st5, 0.05);
+  assert.strictEqual(st5.counterTiming, null, 'Auto-block must resolve Timing Bar automatically');
+  assert.strictEqual(m5.alive, false, 'Auto-block Nice Counter must finish Tier 1 monster');
+
+  // 6. Sunstone Artificer Star Volley heals +15% maxHp
+  const st6 = E.createGameState(2, 'windmill_meadow');
+  E.setHeroClass('sunstone_artificer');
+  st6.hero.hp = Math.round(st6.hero.maxHp * 0.5);
+  const hp6Before = st6.hero.hp;
+  const m6 = st6.monsters[0]; m6.x = st6.hero.x + 0.08; m6.y = st6.hero.y;
+  E.chargeMonsterEncounter(st6, m6, M.generateSessionProblem(2, 3));
+  E.performClassSkill(st6);
+  assert.ok(st6.hero.hp >= hp6Before + Math.round(st6.hero.maxHp * 0.14), 'Star Volley must restore ~15% maxHp');
+
+  // 7. Nice Counter shaves 2.0s off active skill cooldowns
+  st6.hero.cooldowns.class_skill = 5.0;
+  st6.hero.cooldowns.frost_dash = 3.5;
+  st6.counterTiming.graceTimer = 0;
+  st6.counterTiming.progress = (st6.counterTiming.sweetStart + st6.counterTiming.sweetEnd) * 0.5;
+  E.attemptCounterTiming(st6);
+  assert.ok(st6.hero.cooldowns.class_skill <= 3.01, `Nice Counter must shave 2s off class_skill CD, got ${st6.hero.cooldowns.class_skill}`);
+  assert.ok(st6.hero.cooldowns.frost_dash <= 1.51, `Nice Counter must shave 2s off frost_dash CD, got ${st6.hero.cooldowns.frost_dash}`);
+});
+
 Promise.all(asyncQueue).then(() => {
   console.log(`SUMMARY: ${passed} passed, ${failed} failed`);
   if (failed > 0) process.exit(1);

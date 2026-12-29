@@ -29,7 +29,7 @@
       unlockBiomeName: 'Arctic Pairs',
       cooldown: 3.5,
       color: '#6ce8ff',
-      desc: 'Fast icy dash + chill that counts as 2 HIT taps on charged critters!',
+      desc: 'Icy dash + chill that slows the Counter Timing Bar so blocking is super easy!',
     },
     {
       id: 'star_whirlwind',
@@ -41,7 +41,7 @@
       unlockBiomeName: 'Mushroom Forest',
       cooldown: 4.5,
       color: '#7cff8f',
-      desc: '360° whirlwind smashing all nearby crates, bouncing critters & +2 bonus coins!',
+      desc: '360° whirlwind smashing crates, +3 bonus coins & widens the BLOCK sweet spot!',
     },
     {
       id: 'prism_beam',
@@ -53,7 +53,7 @@
       unlockBiomeName: 'Crystal Cave',
       cooldown: 5.5,
       color: '#d48aff',
-      desc: 'Long-range sniper laser from afar that counts as 2 HIT taps!',
+      desc: 'Long-range laser that stuns the monster so it skips its fight-back!',
     },
     {
       id: 'dragon_meteor',
@@ -65,7 +65,7 @@
       unlockBiomeName: 'Dragon Castle',
       cooldown: 7.5,
       color: '#ff9c38',
-      desc: 'Dramatic meteor shower that finishes remaining taps (3 HITs) with heavy shake!',
+      desc: 'Double-power sky finisher that one-shots 2-hit heavy monsters & blasts Bosses!',
     },
   ];
 
@@ -77,7 +77,7 @@
       emoji: '🛡️',
       color: '#5ecbff',
       cooldown: 6.0,
-      desc: 'Brief golden shield + light counter-burst around hero!',
+      desc: 'Golden shield that automatically blocks & counters the next strike for you!',
     },
     silk_ranger: {
       id: 'silk_trap',
@@ -86,7 +86,7 @@
       emoji: '🕸️',
       color: '#f272ad',
       cooldown: 6.0,
-      desc: 'Glowing star-silk web net that slows nearby critters and pulls nearby coins!',
+      desc: 'Star-silk web net that slows the Counter Timing Bar and pulls nearby coins!',
     },
     astral_mystic: {
       id: 'portal_nova',
@@ -95,7 +95,7 @@
       emoji: '🌀',
       color: '#ffd966',
       cooldown: 6.0,
-      desc: 'Expanding golden rune ring that hits charged targets & damages nearby crates!',
+      desc: 'Golden rune ring that widens the BLOCK sweet spot & smashes nearby crates!',
     },
     sunstone_artificer: {
       id: 'star_volley',
@@ -104,7 +104,7 @@
       emoji: '🌟',
       color: '#ffad38',
       cooldown: 6.0,
-      desc: 'Fires homing golden gauntlet star-missiles at nearby targets & crates!',
+      desc: 'Homing star-missiles that also drop a mini healing star (+15% HP)!',
     },
     jade_brawler: {
       id: 'titan_smash',
@@ -113,7 +113,7 @@
       emoji: '💥',
       color: '#56e88d',
       cooldown: 6.0,
-      desc: 'Heavy emerald ground-pound shockwave that bounces critters & smashes nearby crates!',
+      desc: 'Heavy shockwave that dizzies monsters for an easy counter + bonus coins!',
     },
   };
 
