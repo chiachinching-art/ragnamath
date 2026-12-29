@@ -2068,6 +2068,28 @@
     }
 
     const usingBlockPose = (h.blockTimer || 0) > 0;
+    const usingHurtFlinch = !usingBlockPose && (h.hurtTimer || 0) > 0;
+    const hurtDur = h.hurtDuration || 0.52;
+    const hurtElapsed = usingHurtFlinch ? Math.max(0, hurtDur - (h.hurtTimer || 0)) : 0;
+    const hurtU = usingHurtFlinch ? Math.max(0, Math.min(1, (h.hurtTimer || 0) / Math.max(0.1, hurtDur))) : 0;
+    let hurtOffsetPx = 0;
+    if (usingHurtFlinch) {
+      const dir = h.hurtDir || -(h.facing || 1);
+      if (hurtElapsed < 0.16) {
+        const u = hurtElapsed / 0.16;
+        const kick = Math.sin(u * Math.PI * 0.5);
+        sx *= 1 + kick * 0.16;
+        sy *= 1 - kick * 0.15;
+        rot += dir * kick * 0.24;
+        hurtOffsetPx = dir * kick * 10.5;
+      } else {
+        const wobble = Math.sin(hurtElapsed * 44) * hurtU;
+        sx *= 1 + hurtU * 0.06;
+        sy *= 1 - hurtU * 0.05;
+        rot += dir * (0.18 * hurtU) + wobble * 0.09;
+        hurtOffsetPx = dir * (7.5 * hurtU) + wobble * 5.5;
+      }
+    }
     const blockDur = h.blockDuration || 1.05;
     const blockElapsed = usingBlockPose ? Math.max(0, blockDur - (h.blockTimer || 0)) : 0;
     let blockBracePx = 0;
@@ -2091,9 +2113,11 @@
         blockBracePx = -h.facing * (3.0 * (1 - outU));
       }
     }
-    const usingAtkPose = !usingBlockPose && (atkMotion.useAtkPose || h.spinTimer > 0);
+    const usingAtkPose = !usingBlockPose && !usingHurtFlinch && (atkMotion.useAtkPose || h.spinTimer > 0);
     const lungeX = usingBlockPose
       ? (blockBracePx * scale) / Math.max(400, World.camera.mapW || 1600)
+      : usingHurtFlinch
+      ? (hurtOffsetPx * scale) / Math.max(400, World.camera.mapW || 1600)
       : atkMotion.active
       ? h.facing * ((atkMotion.lungePx * scale) / Math.max(400, World.camera.mapW || 1600))
       : 0;
@@ -2128,16 +2152,16 @@
     const sporeHopZ = h.sporeHopTimer > 0 ? Math.sin((h.sporeHopTimer / 0.42) * Math.PI) * 0.055 : 0;
     const finisherHopZ = h.finisherHopTimer > 0 ? Math.sin((h.finisherHopTimer / 0.42) * Math.PI) * 0.038 : 0;
     const isArticulatedWalk =
-      !usingBlockPose && !usingAtkPose && !!HERO_WALK_RIGS[heroSpriteKey] && moving && !h.bounceArc && h.spinTimer <= 0 && h.attackLunge <= 0;
+      !usingBlockPose && !usingHurtFlinch && !usingAtkPose && !!HERO_WALK_RIGS[heroSpriteKey] && moving && !h.bounceArc && h.spinTimer <= 0 && h.attackLunge <= 0;
     const smoothWalkBob =
-      !usingAtkPose && !isArticulatedWalk && moving && !h.bounceArc && h.spinTimer <= 0
+      !usingAtkPose && !usingHurtFlinch && !isArticulatedWalk && moving && !h.bounceArc && h.spinTimer <= 0
         ? Math.abs(Math.cos(h.walkPhase)) * 0.0085
         : 0;
     const smoothWalkRot =
-      !usingAtkPose && !isArticulatedWalk && moving && !h.bounceArc && h.spinTimer <= 0 && h.attackLunge <= 0
+      !usingAtkPose && !usingHurtFlinch && !isArticulatedWalk && moving && !h.bounceArc && h.spinTimer <= 0 && h.attackLunge <= 0
         ? Math.sin(h.walkPhase) * 0.055
         : 0;
-    const drawZ = (h.zHeight || 0) + sporeHopZ + finisherHopZ + spinHopZ + smoothWalkBob;
+    const drawZ = (h.zHeight || 0) + (h.recoilHop || 0) + sporeHopZ + finisherHopZ + spinHopZ + smoothWalkBob;
     const drawRot = rot + smoothWalkRot;
     const walkBodyBobPx = isArticulatedWalk ? Math.abs(Math.cos(h.walkPhase)) * 3.0 * scale : 0;
     const heroPos = World.worldToScreen(h.x + lungeX, h.y);
@@ -2217,6 +2241,30 @@
         ? Object.assign({}, worldSpread, { shieldX: (worldSpread.shieldX != null ? worldSpread.shieldX : -0.25) - 0.04, shieldY: (worldSpread.shieldY != null ? worldSpread.shieldY : -0.31) + 0.02 })
         : worldSpread;
       drawHeroShieldOverlay(ctx, info.pos.x, info.pos.y - info.zPx, info.size, cosmeticScale, drawFacing, drawRot, state.time, shopVis.shield, atkWorldSpread);
+    }
+    if (info && usingHurtFlinch && hurtElapsed < 0.34) {
+      // Storybook impact flash & comic bonk ring (source-over, never muddy)
+      ctx.save();
+      const ringU = Math.min(1, hurtElapsed / 0.34);
+      const hx = info.pos.x;
+      const hy = info.pos.y - info.zPx - info.size * 0.48;
+      ctx.globalAlpha = (1 - ringU) * 0.85;
+      ctx.strokeStyle = '#4c2b1a';
+      ctx.lineWidth = Math.max(3, 5.2 * cosmeticScale);
+      ctx.beginPath();
+      ctx.arc(hx, hy, info.size * (0.28 + ringU * 0.36), 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.strokeStyle = '#ff6b4a';
+      ctx.lineWidth = Math.max(1.8, 3.0 * cosmeticScale);
+      ctx.beginPath();
+      ctx.arc(hx, hy, info.size * (0.28 + ringU * 0.36), 0, Math.PI * 2);
+      ctx.stroke();
+      if (hurtElapsed < 0.24) {
+        ctx.font = `700 ${Math.max(14, Math.round(18 * cosmeticScale))}px Fredoka, sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.fillText('💥', hx - (h.hurtDir || 1) * info.size * 0.26, hy - info.size * 0.22 - ringU * 8 * cosmeticScale);
+      }
+      ctx.restore();
     }
     if (info && usingBlockPose) {
       ctx.save();

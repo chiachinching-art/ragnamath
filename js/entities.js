@@ -130,6 +130,7 @@ window.StarlightEntities = (function () {
     MONSTER_VFX_MAP,
     startMonsterAttack,
     cancelMonsterAttack,
+    ensureDuelSpacing,
     clearClashPopups,
     spawnMonsterAttackVfx,
     updateMonsterAttack,
@@ -366,6 +367,10 @@ window.StarlightEntities = (function () {
         spinTimer: 0,
         dashTimer: 0,
         hitFlash: 0,
+        hurtTimer: 0,
+        hurtDuration: 0.52,
+        hurtDir: -1,
+        recoilHop: 0,
         guardFlash: 0,
         shieldTimer: 0,
         isThinking: false,
@@ -1231,6 +1236,11 @@ window.StarlightEntities = (function () {
     });
     if (h.hitCooldown > 0) h.hitCooldown = Math.max(0, h.hitCooldown - simDt);
     if (h.hitFlash > 0) h.hitFlash = Math.max(0, h.hitFlash - simDt);
+    if ((h.hurtTimer || 0) > 0) h.hurtTimer = Math.max(0, h.hurtTimer - simDt);
+    if ((h.recoilHop || 0) > 0.0005) {
+      h.recoilHop *= Math.pow(0.001, simDt);
+      if (h.recoilHop < 0.0005) h.recoilHop = 0;
+    }
     if (h.guardFlash > 0) h.guardFlash = Math.max(0, h.guardFlash - simDt);
     if (h.attackWindup > 0) h.attackWindup = Math.max(0, h.attackWindup - simDt);
     if (h.attackLunge > 0) h.attackLunge = Math.max(0, h.attackLunge - simDt);
@@ -1368,6 +1378,14 @@ window.StarlightEntities = (function () {
         const res = World.resolveMovement(h.x, h.y, h.x + nx * spd * simDt, h.y + ny * spd * simDt, 0.009);
         h.x = res.x;
         h.y = res.y;
+        // Soft duel personal-space guard: never let hero walk on top of the active dueling monster
+        const duelMobNow =
+          (state.counterTiming && !state.counterTiming.resolved &&
+            (state.monsters || []).find((m) => m.alive && m.id === state.counterTiming.monsterId)) ||
+          getChargedMonster(state);
+        if (duelMobNow && ensureDuelSpacing) {
+          ensureDuelSpacing(state, duelMobNow, { instant: true });
+        }
         // Manual keyboard/joystick push against the island shore smoothly triggers slide-back
         // so the hero can never get trapped on an island.
         if (onIslandNow && !state.autoRoute) {
@@ -1864,6 +1882,7 @@ window.StarlightEntities = (function () {
       if (activeCounter) {
         if (isFlyingMob) m.zHeight = hoverZ;
         if (m.id === activeCounter.monsterId) {
+          if (ensureDuelSpacing) ensureDuelSpacing(state, m, { instant: false, dt: simDt });
           m.facing = h.x >= m.x ? 1 : -1;
           m.atkState = 'windup';
           m.atkMode = 'clash';
@@ -2131,11 +2150,37 @@ window.StarlightEntities = (function () {
     if (h.shieldTimer > 0) finalDmg = Math.max(1, Math.round(finalDmg * 0.35));
     const canCatchBreath = !!(o.fromDuelCounter || o.isHazard);
     h.hp = canCatchBreath ? Math.max(0, h.hp - finalDmg) : Math.max(1, h.hp - finalDmg);
-    h.hitFlash = 0.22;
-    h.hpFlashTimer = 0.50;
+    const isBigHit = !!(o.fromDuelCounter || o.isHazard || (sourceMonster && sourceMonster.isBoss));
+    const hurtDur = isBigHit ? 0.54 : 0.36;
+    h.attackPoseTimer = 0;
+    h.attackWindup = 0;
+    h.attackLunge = 0;
+    h.hurtDuration = hurtDur;
+    h.hurtTimer = hurtDur;
+    h.hurtDir = sourceMonster ? (h.x >= sourceMonster.x ? 1 : -1) : -(h.facing || 1);
+    h.recoilHop = isBigHit ? 0.028 : 0.016;
+    h.hitFlash = isBigHit ? 0.36 : 0.26;
+    h.hpFlashTimer = isBigHit ? 0.65 : 0.50;
+    if (sourceMonster && !h.bounceArc && World && World.resolveMovement) {
+      const kdx = h.x - sourceMonster.x;
+      const kdy = h.y - sourceMonster.y;
+      const kd = Math.hypot(kdx, kdy);
+      const kux = kd > 0.004 ? kdx / kd : h.hurtDir;
+      const kuy = kd > 0.004 ? (kdy / kd) * 0.45 : 0;
+      const pushAmt = isBigHit ? 0.036 : 0.018;
+      const pushedHero = World.resolveMovement(h.x, h.y, h.x + kux * pushAmt, h.y + kuy * pushAmt, 0.009);
+      h.x = pushedHero.x;
+      h.y = pushedHero.y;
+    }
     if (blocked > 0) {
       h.guardFlash = 0.38;
       spawnSparkles(state, h.x, h.y - 0.02, '#8ef5ff', 8, 0.06);
+    }
+    addBurst(state, h.x, h.y - 0.012, 'hit', isBigHit ? 0.13 : 0.085);
+    spawnSparkles(state, h.x, h.y - 0.018, blocked > 0 ? '#8ef5ff' : '#ff8a5c', isBigHit ? 16 : 9, isBigHit ? 0.095 : 0.065);
+    if (World && World.triggerShake) World.triggerShake(isBigHit ? 7.5 : 4.0, isBigHit ? 0.24 : 0.14);
+    if (isBigHit) {
+      state.hitStopTimer = Math.max(state.hitStopTimer || 0, 0.085);
     }
     Audio.hitPop();
     const bumpName = o.label || (sourceMonster && sourceMonster.name ? `${sourceMonster.name} hit! ` : 'Critter bump! ');
@@ -2800,7 +2845,7 @@ window.StarlightEntities = (function () {
     state.monsters.forEach((m) => {
       if (!m.alive) return;
       renderList.push({
-        y: m.y,
+        y: m.y + (m.atkState === 'strike' ? 0.025 : 0),
         draw: () => {
           const basePos = World.worldToScreen(m.x, m.y);
           const mobDepth = World.getDepthScale ? World.getDepthScale(m.y) : 1;

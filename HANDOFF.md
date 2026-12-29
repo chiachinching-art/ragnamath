@@ -1,10 +1,18 @@
-# Handoff — Starlight Meadows (`main`)
+# Handoff — Starlight Meadows (`fix/combat-hit-reaction-spacing`)
 
-- **Current Branch:** `main` (merged `fix/qa-retest-v53` — Retest QA Fixes: BLOCK World-Damage Immunity & Clear `GET READY` Lead-In, Replay Guided Tour Visibility & `✕` Dismiss on Boss/All States, Single-Tap `STRIKE! → BLOCK! → FINISH!` Flow, Preserved Hero Name Across Class Switches, Dev Lab Boss Spawn Sandbox Isolation, and `Q` Question/Duel Crate Guard, `v53`)
-- **PWA Cache (`sw.js`):** `starlight-meadows-v53` (`CORE_PRECACHE`: `45 files, < 3 MB`, including `js/uiGuide.js`; all 5 `assets/hero_*_block.webp` poses, 5 Phase 2 monsters + `_atk.webp`, 145 British English spelling `.mp3` clips, 15 original monster `_atk.webp` sprites, Maps 2–5, extra heroes/pets, hero `_atk` poses, and Boss poses strictly lazy-loaded via `EXTRA_MANIFEST`; PeerJS lazy-loaded on demand)
+- **Current Branch:** `fix/combat-hit-reaction-spacing` (v54 — Missed-Block Hero Hit Reaction, Monster Strike Follow-Through & Automatic Side-by-Side Duel Spacing)
+- **PWA Cache (`sw.js`):** `starlight-meadows-v54` (`CORE_PRECACHE`: `45 files, < 3 MB`, including `js/uiGuide.js`; all 5 `assets/hero_*_block.webp` poses, 5 Phase 2 monsters + `_atk.webp`, 145 British English spelling `.mp3` clips, 15 original monster `_atk.webp` sprites, Maps 2–5, extra heroes/pets, hero `_atk` poses, and Boss poses strictly lazy-loaded via `EXTRA_MANIFEST`; PeerJS lazy-loaded on demand)
 - **Save Schema (`js/storage.js`):** `schemaVersion: 10` (`starlight_save_v1`, 3 local player slots, forward migrations `v1 → v10`, per-profile `guidesSeen: { battle, album, shop, quest }`, `spelling: { subjectMode: 'mix', levelOverride: null, wordStats: {}, totalAnswered: 0 }`; Half 1/2 `stageIndex 0..9` + `half: 1 | 2` resume sanitization; all existing v1–v9 saves, coins, gear & math mastery preserved)
 - **Live Public URL:** `https://chiachinching-art.github.io/ragnamath/` (GitHub Pages from `main`)
-- **Tests:** `98/98` logic tests pass (`node tests/verify_v2_logic.js`) · `34 screenshots captured, 0 issue(s)` (`node tests/visual_smoke.js` across `1280×720`, `844×390`, and `390×844` portrait gate) · Live interactive CDP E2E walkthrough verified at both Desktop (`1280×720`) and Mobile Landscape (`844×390`) with `0` console errors and `0` exceptions (all 6 v53 retest fixes verified end-to-end) · `node --check` clean on all modified `js/*.js` + `sw.js`.
+- **Tests:** `99/99` logic tests pass (`node tests/verify_v2_logic.js`) · `34 screenshots captured, 0 issue(s)` (`node tests/visual_smoke.js` across `1280×720`, `844×390`, and `390×844` portrait gate) · Live interactive CDP E2E walkthrough verified at both Desktop (`1280×720`) and Mobile Landscape (`844×390`) with `0` console errors and mid-action visual inspection · `node --check` clean on all modified `js/*.js` + `sw.js`.
+
+## Combat Hit Reaction & Duel Spacing (`v54`)
+- **Missed Timing Bar Monster Strike & Hero Flinch (`js/entitiesCombat.js`, `js/entities.js`, `js/entitiesCosmetics.js`, `sw.js`):**
+  - On a missed `BLOCK!` timing bar (`resolveCounterTiming('miss')`), stopped canceling the monster's attack animation prematurely — the monster now plays a clear forward lunge strike (`atkMode: 'counter_miss'`, `strike → recover → idle` with zero double-damage) and spawns its signature attack VFX (`spawnMonsterAttackVfx`) + dust + swing SFX.
+  - Added full Hero Hurt / Flinch physics in `hitHero` and `drawHeroWorld` (`hurtTimer`, `hurtDir`, `recoilHop`, backward knockback via `World.resolveMovement`, squash/tilt/shudder, storybook coral-red impact ring + `💥` bonk flash, hit sparks, screen shake, and brief hit-stop, clearing any leftover attack pose immediately).
+- **Automatic Side-by-Side Duel Spacing (`js/entitiesCombat.js`, `js/entities.js`):**
+  - Added `ensureDuelSpacing` (minimum separation `0.084` regular / `0.105` Boss with clean horizontal spread `>= 0.056` / `0.068`, falling back to nudging the monster if the hero is near a wall) invoked on `chargeMonsterEncounter`, `startCounterTiming`, during active `counterTiming`, and as a soft personal-space guard during hero movement so the hero can never overlap on top of the active dueling monster.
+  - Gave striking monsters (`m.atkState === 'strike'`) a slight Y-sort priority (`+0.025`) so monster strikes are never hidden behind the hero's cape or wings. Bumped `sw.js` to `starlight-meadows-v54`.
 
 ## Retest QA Fixes (`v53`)
 - **BLOCK World-Damage Immunity & Unmistakable `GET READY` (`js/entities.js`, `js/entitiesCombat.js`, `js/ui.js`):** Froze dueling & sibling monsters during active `counterTiming` and `pendingBlockFinisher` (fixing the root cause where `m.charged = false` let monsters cancel clash wind-up and fire real world attacks before the player tapped `BLOCK!`), guarded `hitHero` + `isPlayerSafeFromBump`, lengthened `leadInTimer`/`graceTimer` to `0.65s`, and synced the overhead pill (`👀 GET READY...` → `🛡️ WATCH GOLD!` → `✨ BLOCK NOW! ✨`) and combat orb (`READY...` → `BLOCK!`).
@@ -102,4 +110,4 @@
 
 ## Known Issues & Next Steps
 - **Restrictive NAT / UDP-blocked networks (environmental limit of zero-backend P2P):** Co-op uses direct WebRTC DataChannels with Google + Cloudflare STUN; guests time out cleanly after `15s` when UDP/mDNS is blocked.
-- **Next:** Merged and pushed to `main` (`starlight-meadows-v53`, live on GitHub Pages) with all 6 v53 retest QA fixes verified across logic, visual smoke, and live desktop + mobile browser E2E.
+- **Next:** Ready to review/merge `fix/combat-hit-reaction-spacing` (`starlight-meadows-v54`) into `main` once the user tests and confirms the updated hit reaction & duel spacing.
