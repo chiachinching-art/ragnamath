@@ -228,6 +228,13 @@
 
   function openMonsterEncounter(monster, opts) {
     if (!gameState || !monster || !monster.alive || UI.isMathActive() || UI.isModalOpen()) return;
+    if (
+      (gameState.counterTiming && !gameState.counterTiming.resolved) ||
+      (gameState.catchBreathTimer || 0) > 0 ||
+      (gameState.hero && (gameState.hero.blockTimer || 0) > 0)
+    ) {
+      return;
+    }
     if (monster.isBoss && monster.minionShieldActive) {
       UI.showToast('🛡️ Clear the 2 Boss Helpers first to lower Minion Guard!');
       return;

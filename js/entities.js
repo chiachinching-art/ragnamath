@@ -1557,6 +1557,9 @@ window.StarlightEntities = (function () {
       // Meeting an Uncharged Monster -> Pop the "How many hits?" Question! (No Auto-Hit!)
       const activeCharged = getChargedMonster(state);
       if (!activeCharged && h.safeSpawnTimer <= 0 && !isEncounterHeld(state) &&
+          !(state.counterTiming && !state.counterTiming.resolved) &&
+          !(state.catchBreathTimer > 0) &&
+          !((h.blockTimer || 0) > 0) &&
           !(state.pendingCardDrops && state.pendingCardDrops.length > 0) && callbacks.onMonsterEncounter) {
         for (let i = 0; i < state.monsters.length; i++) {
           const m = state.monsters[i];
@@ -3026,7 +3029,11 @@ window.StarlightEntities = (function () {
             const topY = basePos.y - info.size * 0.94 - info.zPx + Math.sin(state.time * 3 + m.id) * 2.5 * scale;
             drawClampedPillLabel(
               ctx,
-              heldNow ? '⚔️ Tap FIGHT!' : '❓ Meet to Battle!',
+              (state.counterTiming && !state.counterTiming.resolved && state.counterTiming.monsterId === m.id)
+                ? '🛡️ BLOCK NOW!'
+                : heldNow
+                ? '⚔️ Tap FIGHT!'
+                : '❓ Meet to Battle!',
               basePos.x,
               topY,
               {
