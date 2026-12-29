@@ -1,6 +1,6 @@
-# Handoff — Starlight Meadows (`feat/monster-hit-actions-v40`)
+# Handoff — Starlight Meadows (`main`)
 
-- **Current Branch:** `feat/monster-hit-actions-v40` (branched from `main` at `6b44ccb`: **v40 Interactive Monster Combat, Back-and-Forth Clash, Close-Up Flinch, Strength-Scaled Hit Caps & Co-op Team Clash**)
+- **Current Branch:** `main` (merged `feat/monster-hit-actions-v40`: **v40 Interactive Monster Combat, Back-and-Forth Clash, Close-Up Flinch, Strength-Scaled Hit Caps & Co-op Team Clash**)
 - **PWA Cache (`sw.js`):** `starlight-meadows-v40` (`CORE_PRECACHE`: `43 files, < 3 MB`, 0 KB added; Maps 2–5, extra heroes/pets, all hero `_atk` poses, and all 5 Boss idle/`_atk`/`_skill` sprites strictly lazy-loaded via `EXTRA_MANIFEST`; PeerJS strictly lazy-loaded on demand)
 - **Save Schema (`js/storage.js`):** `schemaVersion: 8` (`starlight_save_v1`, 3 local player slots, forward migrations `v1 → v8`, per-profile `math.sessions.mixAddSub: true`; all existing v1–v7 saves & progress preserved; v40 adds transient runtime combat fields only)
 - **Live Public URL:** `https://chiachinching-art.github.io/ragnamath/` (GitHub Pages from `main`)
@@ -22,4 +22,4 @@
 
 ## Known Issues & Next Steps
 - **Restrictive NAT / UDP-blocked networks (environmental limit of zero-backend P2P):** Co-op uses direct WebRTC DataChannels with Google + Cloudflare STUN; guests time out cleanly after `15s` when UDP/mDNS is blocked.
-- **Next:** Ready for review & merge to `main`; optional Phase 2 next step is adding hand-painted Map 1 `monster_*_atk.webp` sprites.
+- **Next:** Merged locally on `main` (`starlight-meadows-v40`, ready to push to GitHub Pages whenever you're ready); optional Phase 2 next step is adding hand-painted Map 1 `monster_*_atk.webp` sprites.
