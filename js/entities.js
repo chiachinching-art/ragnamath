@@ -1558,12 +1558,13 @@ window.StarlightEntities = (function () {
       const activeCharged = getChargedMonster(state);
       if (!activeCharged && h.safeSpawnTimer <= 0 && !isEncounterHeld(state) &&
           !(state.counterTiming && !state.counterTiming.resolved) &&
+          !state.pendingBlockFinisher &&
           !(state.catchBreathTimer > 0) &&
           !((h.blockTimer || 0) > 0) &&
           !(state.pendingCardDrops && state.pendingCardDrops.length > 0) && callbacks.onMonsterEncounter) {
         for (let i = 0; i < state.monsters.length; i++) {
           const m = state.monsters[i];
-          if (!m.alive || m.charged || m.engageCooldown > 0) continue;
+          if (!m.alive || m.charged || m.finishingFromBlock || m.engageCooldown > 0) continue;
           if (m.isBoss && ((m.counterTurnTimer || 0) > 0 || m.minionShieldActive)) continue;
           const meetRadius = m.isBoss ? 0.115 : 0.092;
           if (dist(h.x, h.y, m.x, m.y) <= meetRadius) {
@@ -1640,10 +1641,13 @@ window.StarlightEntities = (function () {
     // Phase 1 Close-Up Combat Camera: zoom in on active duel, ease out during Boss skill hazards
     if (World && World.setCombatCamera && World.clearCombatCamera) {
       const ct = state.counterTiming;
+      const pf = state.pendingBlockFinisher;
       const duelMob =
         (ct && state.monsters.find((m) => m.alive && m.id === ct.monsterId)) ||
+        (pf && state.monsters.find((m) => m.alive && m.id === pf.monsterId)) ||
         getChargedMonster(state) ||
         (state.boss && state.boss.alive && ((state.boss.counterTurnTimer || 0) > 0 || (state.hazards && state.hazards.length > 0)) ? state.boss : null) ||
+        ((h.blockTimer || 0) > 0.2 ? state.monsters.find((m) => m.alive && (m.tumbleTimer || 0) > 0) : null) ||
         (state.round2DuelMobId ? state.monsters.find((m) => m.alive && m.id === state.round2DuelMobId && dist(h.x, h.y, m.x, m.y) < 0.24) : null);
       if (duelMob && !(state.catchBreathTimer > 0)) {
         const easeOut = !ct && !!(duelMob.isBoss && ((state.hazards && state.hazards.length > 0) || (duelMob.counterTurnTimer || 0) > 0));
@@ -1830,6 +1834,11 @@ window.StarlightEntities = (function () {
 
       const isFlyingMob = m.type === 'cave_bat' || m.type === 'baby_wyvern' || m.type === 'firefly';
       const hoverZ = isFlyingMob ? 0.026 + Math.sin((state.time || 0) * 4.2 + m.id) * 0.009 : 0;
+
+      if (m.finishingFromBlock) {
+        m.animPhase += simDt * 3.0;
+        continue;
+      }
 
       // While a monster is charged and awaiting the child's manual HIT! taps, it stays poised
       // (and Medium/Heavy/Boss monsters can trigger their interactive Back-and-Forth Clash!)
@@ -2092,6 +2101,7 @@ window.StarlightEntities = (function () {
     h.hitFlash = 0.35;
     state.catchBreathTimer = 1.6;
     state.counterTiming = null;
+    state.pendingBlockFinisher = null;
     state.hazards = [];
     state.round2DuelMobId = null;
     state.engagedMonsterId = null;
@@ -2834,8 +2844,8 @@ window.StarlightEntities = (function () {
           sy *= (m.atkScaleY || 1);
           rot += (m.atkRot || 0) + (m.hitTilt || 0);
           if ((m.tumbleTimer || 0) > 0) {
-            const tu = m.tumbleTimer / 0.68;
-            rot += (m.facing >= 0 ? -1 : 1) * Math.sin(tu * Math.PI) * 0.42;
+            const tu = m.tumbleTimer / (m.tumbleDuration || 0.80);
+            rot += (m.facing >= 0 ? -1 : 1) * Math.sin(tu * Math.PI) * 0.46;
           }
           if (m.slowTimer > 0) rot += Math.sin(state.time * 26 + m.id) * 0.035;
           if (m.stunTimer > 0 && (!m.atkState || m.atkState === 'idle')) rot += Math.sin(state.time * 14) * 0.13;
@@ -2843,7 +2853,7 @@ window.StarlightEntities = (function () {
           const drawKey = getMonsterDrawSpriteKey(m);
           const drawXPos = m.x + (m.lungeX || 0);
           const drawYPos = m.y + (m.lungeY || 0);
-          const tumbleHop = (m.tumbleTimer || 0) > 0 ? Math.sin((m.tumbleTimer / 0.68) * Math.PI) * 0.032 : 0;
+          const tumbleHop = (m.tumbleTimer || 0) > 0 ? Math.sin((m.tumbleTimer / (m.tumbleDuration || 0.80)) * Math.PI) * 0.038 : 0;
           const drawZ = (m.zHeight || 0) + (m.recoilHop || 0) + tumbleHop;
           const mobCharScale = World.getCharacterScaleMultiplier ? World.getCharacterScaleMultiplier(!!m.isBoss) : 1;
           const drawDepth = World.getDepthScale ? World.getDepthScale(drawYPos) : 1;
@@ -3017,8 +3027,11 @@ window.StarlightEntities = (function () {
             }
             ctx.restore();
           } else if (
+            !m.finishingFromBlock &&
+            !(m.tumbleTimer > 0) &&
             !(state.monsters || []).some((x) => x.alive && x.charged) &&
             m === (state.monsters || []).filter((x) => x.alive && !x.charged)
+              .filter((x) => !x.finishingFromBlock && !(x.tumbleTimer > 0))
               .filter((x) => !(x.isBoss && ((x.counterTurnTimer || 0) > 0 || x.minionShieldActive)))
               .sort((a, b) => Math.hypot(a.x - state.hero.x, a.y - state.hero.y) -
                 Math.hypot(b.x - state.hero.x, b.y - state.hero.y))[0]

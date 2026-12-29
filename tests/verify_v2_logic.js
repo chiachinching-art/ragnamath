@@ -89,8 +89,13 @@ function loadScript(sandbox, relPath) {
 function resolveNiceCounter(E, state) {
   if (state && state.counterTiming && !state.counterTiming.resolved) {
     state.counterTiming.graceTimer = 0;
+    state.counterTiming.leadInTimer = 0;
     state.counterTiming.progress = (state.counterTiming.sweetStart + state.counterTiming.sweetEnd) * 0.5;
-    return E.attemptCounterTiming(state);
+    const res = E.attemptCounterTiming(state);
+    if (state.pendingBlockFinisher && typeof E.updateCounterTiming === 'function') {
+      E.updateCounterTiming(state, 0.75);
+    }
+    return res;
   }
   return null;
 }
@@ -5409,7 +5414,7 @@ test('Boss idle WebPs, footY pose sync, STORYBOOK_SVGS removal & Start Hero 620m
 
   // 4. sw.js header updated to <3MB and cache bumped to v41
   assert.ok(swSrc.includes('(<3MB)'), 'sw.js header comment must reflect (<3MB)');
-  assert.ok(/CACHE_NAME = 'starlight-meadows-v4[2-9]'/.test(swSrc), 'sw.js CACHE_NAME must be starlight-meadows-v42+');
+  assert.ok(/CACHE_NAME = 'starlight-meadows-v(4[2-9]|[5-9]\d)'/.test(swSrc), 'sw.js CACHE_NAME must be starlight-meadows-v42+');
 
   // 5. Monster bios refreshed (no legacy cute mismatches on fierce sprites)
   const M = sb.StarlightBiomes.MONSTERS;
@@ -6576,7 +6581,7 @@ test('v43 British Voice Auto-Speak, Mute Guard & Spelling HIT! Callouts (2-4 Tap
 
   // Verify sw.js CACHE_NAME >= v43 & 1:1 spellingEngine.js precache
   const swSrc = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
-  assert.ok(/CACHE_NAME = 'starlight-meadows-v4[3-9]'/.test(swSrc), 'sw.js CACHE_NAME must be >= starlight-meadows-v43');
+  assert.ok(/CACHE_NAME = 'starlight-meadows-v(4[3-9]|[5-9]\d)'/.test(swSrc), 'sw.js CACHE_NAME must be >= starlight-meadows-v43');
   assert.ok(swSrc.includes('./js/spellingEngine.js'), 'sw.js CORE_PRECACHE must include ./js/spellingEngine.js');
 });
 
@@ -6981,17 +6986,25 @@ test('v47 Phase 1 Task 2: Tiered 1-Hit/2-Hit Duels & Timing Bar Counter Engine',
   assert.strictEqual(graceRes.outcome, 'grace', 'Tap during graceTimer must return grace');
   assert.ok(st.counterTiming, 'Timing bar must stay active after grace tap');
 
-  // Nice Timing inside [sweetStart, sweetEnd] blocks, tumbles monster, awards +2 coins, and defeats Tier 1 monster
+  // Nice Timing inside [sweetStart, sweetEnd] blocks, tumbles monster visibly (two-beat), awards +2 coins, then finishes Tier 1 monster
+  assert.ok(st.counterTiming.duration >= 2.2, 'Regular monster timing bar must be kid-friendly (>= 2.2s)');
+  assert.ok(st.counterTiming.leadInTimer >= 0.25, 'Timing bar must include a visual lead-in pause');
   st.counterTiming.graceTimer = 0;
+  st.counterTiming.leadInTimer = 0;
   st.counterTiming.progress = (st.counterTiming.sweetStart + st.counterTiming.sweetEnd) * 0.5;
   const coinsBefore = st.hero.coins;
   const niceRes = E.attemptCounterTiming(st);
   assert.strictEqual(niceRes.outcome, 'nice', 'Tap inside sweet spot must succeed');
   assert.strictEqual(niceRes.bonusCoins, 2, 'Nice counter must award 2 bonus coins');
-  assert.ok(st.hero.coins >= coinsBefore + 2, 'Coins must include +2 counter bonus (plus monster defeat coins)');
-  assert.ok(st.hero.blockTimer > 0, 'Hero must enter block pose timer');
-  assert.strictEqual(acorn.alive, false, 'Nice counter on Tier 1 monster must finish it cleanly');
+  assert.ok(st.hero.coins >= coinsBefore + 2, 'Coins must include +2 counter bonus');
+  assert.ok(st.hero.blockTimer >= 1.0, 'Hero must hold block pose long enough to feel chunky (>= 1.0s)');
+  assert.strictEqual(acorn.alive, true, 'Monster must stay alive briefly during Block-and-Tumble showcase beat');
+  assert.strictEqual(acorn.finishingFromBlock, true, 'Monster must be flagged finishingFromBlock while tumbling');
+  assert.ok(st.pendingBlockFinisher && st.pendingBlockFinisher.timer > 0, 'Pending block finisher timer must be queued');
   assert.strictEqual(st.counterTiming, null, 'Timing bar must clear after resolving');
+  E.updateCounterTiming(st, 0.75);
+  assert.strictEqual(acorn.alive, false, 'Monster must finish cleanly after the block-and-tumble showcase beat');
+  assert.strictEqual(st.pendingBlockFinisher, null, 'Pending block finisher must clear after firing');
 
   // Missed Timing on Tier 1 monster drops HP and leaves sliverFinish=true for 1 quick HIT! (no extra question)
   const acorn2 = st.monsters[1];
@@ -7124,9 +7137,10 @@ test('v47 Phase 1 Task 4: Meaningful Class & Biome Skills + Counter Cooldown Rec
   E.chargeMonsterEncounter(st5, m5, M.generateSessionProblem(2, 3));
   E.performClassSkill(st5);
   assert.ok(st5.counterTiming && st5.counterTiming.autoBlock, 'Knight Star Guard must arm auto-block on Timing Bar');
-  // Tick until midpoint -> auto-blocks cleanly!
-  for (let i = 0; i < 40 && st5.counterTiming; i++) E.updateCounterTiming(st5, 0.05);
+  // Tick until midpoint -> auto-blocks cleanly, then finishes after the Block-and-Tumble showcase beat!
+  for (let i = 0; i < 65 && st5.counterTiming; i++) E.updateCounterTiming(st5, 0.05);
   assert.strictEqual(st5.counterTiming, null, 'Auto-block must resolve Timing Bar automatically');
+  if (st5.pendingBlockFinisher) E.updateCounterTiming(st5, 0.75);
   assert.strictEqual(m5.alive, false, 'Auto-block Nice Counter must finish Tier 1 monster');
 
   // 6. Sunstone Artificer Star Volley heals +15% maxHp

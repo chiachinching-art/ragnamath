@@ -2067,8 +2067,34 @@
       sx *= 1.05;
     }
 
-    const usingAtkPose = atkMotion.useAtkPose || h.spinTimer > 0;
-    const lungeX = atkMotion.active
+    const usingBlockPose = (h.blockTimer || 0) > 0;
+    const blockDur = h.blockDuration || 1.05;
+    const blockElapsed = usingBlockPose ? Math.max(0, blockDur - (h.blockTimer || 0)) : 0;
+    let blockBracePx = 0;
+    if (usingBlockPose) {
+      if (blockElapsed < 0.18) {
+        const u = blockElapsed / 0.18;
+        const kick = Math.sin(u * Math.PI * 0.5);
+        sx *= 1 + kick * 0.13;
+        sy *= 1 - kick * 0.12;
+        rot -= h.facing * kick * 0.14;
+        blockBracePx = -h.facing * kick * 9.5;
+      } else if (blockElapsed < blockDur - 0.25) {
+        const holdU = (blockElapsed - 0.18) / Math.max(0.1, blockDur - 0.43);
+        sx *= 1.05 - holdU * 0.03;
+        sy *= 0.95 + holdU * 0.03;
+        rot -= h.facing * (0.09 - holdU * 0.04);
+        blockBracePx = -h.facing * (6.5 - holdU * 3.5);
+      } else {
+        const outU = Math.min(1, (blockElapsed - (blockDur - 0.25)) / 0.25);
+        rot -= h.facing * (0.05 * (1 - outU));
+        blockBracePx = -h.facing * (3.0 * (1 - outU));
+      }
+    }
+    const usingAtkPose = !usingBlockPose && (atkMotion.useAtkPose || h.spinTimer > 0);
+    const lungeX = usingBlockPose
+      ? (blockBracePx * scale) / Math.max(400, World.camera.mapW || 1600)
+      : atkMotion.active
       ? h.facing * ((atkMotion.lungePx * scale) / Math.max(400, World.camera.mapW || 1600))
       : 0;
     const shopVis =
@@ -2094,7 +2120,6 @@
     const charScale = World && World.getCharacterScaleMultiplier ? World.getCharacterScaleMultiplier(false) : 1;
     const depthScale = World && World.getDepthScale ? World.getDepthScale(h.y) : 1;
     const cosmeticScale = scale * charScale * depthScale;
-    const usingBlockPose = (h.blockTimer || 0) > 0;
     const heroSpriteKey = usingBlockPose
       ? (data.getActiveHeroBlockSpriteKey ? data.getActiveHeroBlockSpriteKey() : data.getActiveHeroSpriteKey())
       : usingAtkPose
@@ -2197,12 +2222,72 @@
       ctx.save();
       const bx = info.pos.x + drawFacing * info.size * 0.28;
       const by = info.pos.y - info.zPx - info.size * 0.42;
-      ctx.strokeStyle = '#ffe85c';
-      ctx.lineWidth = Math.max(2.5, 3.5 * cosmeticScale);
-      ctx.globalAlpha = Math.min(0.92, (h.blockTimer || 0) * 1.8);
+      const bProgress = Math.max(0, Math.min(1, blockElapsed / Math.max(0.2, blockDur)));
+      const fadeOut = Math.min(1, (h.blockTimer || 0) / 0.28);
+      const startAng = drawFacing > 0 ? -1.18 : Math.PI - 1.18;
+      const endAng = drawFacing > 0 ? 1.18 : Math.PI + 1.18;
+      const baseR = info.size * 0.37;
+
+      // 1. Expanding golden impact shockwave ring on first 0.36s
+      if (blockElapsed < 0.38) {
+        const ringU = blockElapsed / 0.38;
+        ctx.save();
+        ctx.globalAlpha = (1 - ringU) * 0.85;
+        ctx.strokeStyle = '#fff9c4';
+        ctx.lineWidth = Math.max(2, (5.5 - ringU * 3.5) * cosmeticScale);
+        ctx.beginPath();
+        ctx.arc(bx, by, baseR * (0.85 + ringU * 0.95), 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // 2. Warm storybook golden barrier fill crescent (source-over, never muddy)
+      ctx.globalAlpha = 0.28 * fadeOut;
+      ctx.fillStyle = '#ffe85c';
       ctx.beginPath();
-      ctx.arc(bx, by, info.size * 0.34, drawFacing > 0 ? -1.1 : Math.PI - 1.1, drawFacing > 0 ? 1.1 : Math.PI + 1.1);
+      ctx.arc(bx, by, baseR, startAng, endAng);
+      ctx.closePath();
+      ctx.fill();
+
+      // 3. Crisp dark ink outer rim + glowing gold shield arc + bright white inner highlight
+      ctx.globalAlpha = 0.92 * fadeOut;
+      ctx.lineCap = 'round';
+      ctx.strokeStyle = '#4c2b1a';
+      ctx.lineWidth = Math.max(5.5, 7.5 * cosmeticScale);
+      ctx.beginPath();
+      ctx.arc(bx, by, baseR, startAng, endAng);
       ctx.stroke();
+
+      ctx.strokeStyle = '#ffe85c';
+      ctx.lineWidth = Math.max(3.5, 5.0 * cosmeticScale);
+      ctx.beginPath();
+      ctx.arc(bx, by, baseR, startAng, endAng);
+      ctx.stroke();
+
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = Math.max(1.5, 2.2 * cosmeticScale);
+      ctx.beginPath();
+      ctx.arc(bx, by, baseR * 0.92, startAng + 0.22, endAng - 0.22);
+      ctx.stroke();
+
+      // 4. Sparkling 4-point parry glint at the shield's front center
+      const glintX = bx + drawFacing * baseR * 0.92;
+      const glintR = (10 + Math.sin(bProgress * Math.PI * 3) * 3) * cosmeticScale * (1 - bProgress * 0.35);
+      if (glintR > 1.5) {
+        ctx.globalAlpha = 0.95 * fadeOut;
+        ctx.fillStyle = '#fffbe0';
+        ctx.strokeStyle = '#4c2b1a';
+        ctx.lineWidth = Math.max(1.2, 1.8 * cosmeticScale);
+        ctx.beginPath();
+        ctx.moveTo(glintX, by - glintR);
+        ctx.quadraticCurveTo(glintX + glintR * 0.22, by - glintR * 0.22, glintX + glintR, by);
+        ctx.quadraticCurveTo(glintX + glintR * 0.22, by + glintR * 0.22, glintX, by + glintR);
+        ctx.quadraticCurveTo(glintX - glintR * 0.22, by + glintR * 0.22, glintX - glintR, by);
+        ctx.quadraticCurveTo(glintX - glintR * 0.22, by - glintR * 0.22, glintX, by - glintR);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      }
       ctx.restore();
     }
 

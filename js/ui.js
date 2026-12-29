@@ -865,6 +865,10 @@ window.StarlightUI = (function () {
       const ct = state.counterTiming && !state.counterTiming.resolved ? state.counterTiming : null;
       els.counterTimingHud.classList.toggle('hidden', !ct);
       if (ct) {
+        const inLeadIn = (ct.leadInTimer || 0) > 0;
+        const inSweet = !inLeadIn && ct.progress >= (ct.sweetStart - 0.025) && ct.progress <= (ct.sweetEnd + 0.025);
+        els.counterTimingHud.classList.toggle('in-sweet', inSweet);
+        els.counterTimingHud.classList.toggle('lead-in', inLeadIn);
         if (els.counterTimingSweet) {
           els.counterTimingSweet.style.left = `${(ct.sweetStart * 100).toFixed(1)}%`;
           els.counterTimingSweet.style.width = `${Math.max(8, (ct.sweetEnd - ct.sweetStart) * 100).toFixed(1)}%`;
@@ -875,10 +879,16 @@ window.StarlightUI = (function () {
         if (els.counterTimingLabel) {
           els.counterTimingLabel.textContent = ct.autoBlock
             ? '🛡️ STAR GUARD AUTO-BLOCK!'
+            : inLeadIn
+            ? '👀 GET READY TO BLOCK...'
+            : inSweet
+            ? '✨ TAP BLOCK NOW! ✨'
             : ct.slowMult < 0.9
-            ? '❄️ SLOWED — TAP BLOCK IN GOLD!'
+            ? '❄️ SLOWED — TAP IN GOLD!'
             : '🛡️ TAP BLOCK IN GOLD!';
         }
+      } else {
+        els.counterTimingHud.classList.remove('in-sweet', 'lead-in');
       }
     }
     els.mpBarFill.style.width = `${Math.max(0, Math.min(100, (h.mp / h.maxMp) * 100))}%`;

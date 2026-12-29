@@ -481,7 +481,7 @@ window.StarlightWorld = (function () {
     cb.easeOut = easeOut;
     cb.targetMult = easeOut
       ? (compact ? 1.02 : 1.04)
-      : (compact ? 1.16 : 1.24);
+      : (compact ? 1.28 : 1.38);
     const hx = Number(o.heroX);
     const hy = Number(o.heroY);
     const tx = Number(o.targetX);
@@ -554,7 +554,7 @@ window.StarlightWorld = (function () {
       const compact = canvasH < 460 || canvasW < 920;
       cb.targetMult = cb.easeOut
         ? (compact ? 1.02 : 1.04)
-        : (compact ? 1.16 : 1.24);
+        : (compact ? 1.28 : 1.38);
     }
     const cbRate = cb.targetMult > cb.mult ? 5.2 : 4.6;
     cb.mult += (cb.targetMult - cb.mult) * Math.min(1, rawDt * cbRate);
@@ -598,8 +598,8 @@ window.StarlightWorld = (function () {
 
     const zoomProgress = Math.max(0, Math.min(1, (c.mult - 1.0) / 0.055));
     const focusBlend = c.focusX != null && c.focusY != null ? c.focusWeight * zoomProgress : 0;
-    const cbProgress = Math.max(0, Math.min(1, (cb.mult - 1.0) / 0.12));
-    const cbBlend = cb.focusX != null && cb.focusY != null ? (cb.easeOut ? 0.25 : 0.62) * cbProgress : 0;
+    const cbProgress = Math.max(0, Math.min(1, (cb.mult - 1.0) / 0.14));
+    const cbBlend = cb.focusX != null && cb.focusY != null ? (cb.easeOut ? 0.25 : 0.72) * cbProgress : 0;
     let effTargetX = targetX;
     let effTargetY = targetY;
     if (cbBlend > 0.001) {
