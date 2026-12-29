@@ -388,6 +388,7 @@ window.StarlightUI = (function () {
       openParentReportBtn: document.getElementById('openParentReportBtn'),
       parentModal: document.getElementById('parentModal'),
       closeParentBtn: document.getElementById('closeParentBtn'),
+      closeParentDoneBtn: document.getElementById('closeParentDoneBtn'),
       parentPinGate: document.getElementById('parentPinGate'),
       parentPinInput: document.getElementById('parentPinInput'),
       parentPinUnlockBtn: document.getElementById('parentPinUnlockBtn'),
@@ -644,6 +645,10 @@ window.StarlightUI = (function () {
       return { ok: false, done: true };
     }
     if (target.kind === 'hit') {
+      if (onHitActionCb) {
+        onHitActionCb();
+        return { ok: true, hit: true };
+      }
       const verb = target.actionVerb || 'HIT!';
       showToast(`✨ You solved it — now tap the big ${verb} button!`);
       if (els.hitActionBtn) {

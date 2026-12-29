@@ -1147,9 +1147,11 @@ window.StarlightEntities = (function () {
 
   function update(state, simDt, input, callbacks) {
     if (state.hitStopTimer > 0) {
-      state.hitStopTimer = Math.max(0, state.hitStopTimer - simDt);
-      updateVfx(state, simDt * 0.35);
-      return;
+      const froze = Math.min(simDt, state.hitStopTimer);
+      state.hitStopTimer = Math.max(0, state.hitStopTimer - froze);
+      updateVfx(state, froze * 0.35);
+      simDt -= froze;
+      if (simDt <= 0.0001) return;
     }
 
     state.time += simDt;

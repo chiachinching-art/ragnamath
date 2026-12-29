@@ -5752,16 +5752,17 @@ test('Monster 3-beat attacks, 20-monster VFX map, early boss _atk & Back-and-For
   assert.strictEqual(med.hitsDone, 2);
   assert.ok(stC.hero.coins >= fastTapCoins0 + 2, 'Fast-tap Clash must award +2 bonus coins');
 
-  // Light monster guard: Tier 1 (acorn, 2 hits) has maxClashes=0 and never opens Clash windup
+  // Light monster (v44): Tier 1 (acorn, 2 hits) also gets 1 lively Back-and-Forth Clash after Hit 1!
   const lightMon = stC.monsters[0];
   lightMon.monsterId = 'acorn'; lightMon.type = 'acorn'; lightMon.isBoss = false;
   E.chargeMonsterEncounter(stC, lightMon, p2x7, { speedCrit: false });
   stC.hero.hitCooldown = 0;
   E.performManualHit(stC);
-  assert.strictEqual(lightMon.pendingClashTimer, 0, 'Light monster must not schedule pendingClashTimer');
+  assert.ok(lightMon.pendingClashTimer >= 0.10 && lightMon.pendingClashTimer < 0.38, 'Light monster must schedule Clash after Hit 1');
   E.update(stC, 0.40, { moveX: 0, moveY: 0 }, {});
-  assert.strictEqual(lightMon.atkState, 'idle', 'Light monster must never open Clash windup');
-  // Restore med as turnip for remaining Clash checks
+  assert.strictEqual(lightMon.atkState, 'windup', 'Light monster must open Clash windup after Hit 1');
+  // Restore med as turnip cleanly for remaining Clash checks
+  lightMon.atkState = 'idle'; lightMon.pendingClashTimer = 0; lightMon.clashesUsed = 0;
   med.monsterId = 'turnip'; med.type = 'turnip'; med.isBoss = false;
 
   // Watch-for-! Clash win with Tier 5 sword stun active
@@ -6606,10 +6607,61 @@ test('v43 British Voice Auto-Speak, Mute Guard & Spelling HIT! Callouts (2-4 Tap
   assert.deepStrictEqual(hitCallouts, ['C!', 'A!', 'T!', 'CAT! ✨']);
   assert.strictEqual(heavyMob.alive, false, 'Monster must be defeated on the final spelling finisher tap');
 
-  // Verify sw.js CACHE_NAME v43 & 1:1 spellingEngine.js precache
+  // Verify sw.js CACHE_NAME >= v43 & 1:1 spellingEngine.js precache
   const swSrc = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
-  assert.ok(swSrc.includes("CACHE_NAME = 'starlight-meadows-v43'"), 'sw.js CACHE_NAME must be starlight-meadows-v43');
+  assert.ok(/CACHE_NAME = 'starlight-meadows-v4[3-9]'/.test(swSrc), 'sw.js CACHE_NAME must be >= starlight-meadows-v43');
   assert.ok(swSrc.includes('./js/spellingEngine.js'), 'sw.js CORE_PRECACHE must include ./js/spellingEngine.js');
+});
+
+test('v44 UX, Equipment & Combat Polish: Light monsters clash promptly & post-modal shield clears on active HIT!', () => {
+  const s = createSandbox();
+  s.StarlightAudio = {
+    swordSwing(){}, hitPop(){}, boing(){}, coin(){}, apple(){}, starCard(){}, skillOpen(){},
+    skillBlast(){}, critFanfare(){}, wrongBonk(){}, hintChime(){}, chestOpen(){}, bossWarning(){},
+    levelUp(){}, petAttack(){}, petChirp(){}, frostDash(){}, whirlwind(){}, prismBeam(){}, meteorCrash(){},
+  };
+  loadScript(s, 'js/biomes.js');
+  loadScript(s, 'js/storage.js');
+  loadScript(s, 'js/collection.js');
+  loadScript(s, 'js/shop.js');
+  loadScript(s, 'js/mathEngine.js');
+  loadScript(s, 'js/world.js');
+  loadScript(s, 'js/missions.js');
+  loadScript(s, 'js/entities.js');
+
+  const E = s.StarlightEntities;
+  const st = E.createGameState(1, 'windmill_meadow', 'multiply');
+  const lightMob = st.monsters[0];
+  lightMob.type = 'acorn';
+  lightMob.monsterId = 'acorn';
+  lightMob.behavior = 'hop';
+  lightMob.x = st.hero.x + 0.04;
+  lightMob.y = st.hero.y;
+  E.chargeMonsterEncounter(st, lightMob, { a: 1, b: 2, answer: 2, prompt: '1 × 2 = ?' });
+  assert.strictEqual(lightMob.hitsTotal, 2, 'Light monster must still cap at 2 hits');
+
+  // Simulate post-math modal 2.0s grace shield active right before player taps HIT!
+  st.hero.thinkingShieldTimer = 2.0;
+  st.hero.hitCooldown = 0;
+  const hit1 = E.performManualHit(st);
+  assert.strictEqual(hit1.hit, true, 'First hit on Light monster must connect');
+  assert.strictEqual(st.hero.thinkingShieldTimer, 0, 'Active HIT! must clear thinkingShieldTimer so Clash is not delayed');
+  assert.ok(lightMob.pendingClashTimer > 0 && lightMob.pendingClashTimer < 0.38, 'Light monster must schedule Clash after Hit 1');
+
+  // Advance 0.20s so Clash wind-up starts immediately
+  E.update(st, 0.20, { moveX: 0, moveY: 0 }, {});
+  assert.strictEqual(lightMob.atkState, 'windup', 'Light monster must enter Clash windup promptly after Hit 1');
+
+  // Second HIT! parries the Clash and finishes the Light monster
+  st.hero.hitCooldown = 0;
+  const hit2 = E.performManualHit(st);
+  assert.strictEqual(hit2.hit, true);
+  assert.strictEqual(hit2.clashed, true, 'Second HIT! during Light monster windup must trigger Clash');
+  assert.strictEqual(lightMob.alive, false, 'Light monster must be defeated on Hit 2');
+
+  // Verify sw.js CACHE_NAME is v44
+  const swSrc = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
+  assert.ok(swSrc.includes("CACHE_NAME = 'starlight-meadows-v44'"), 'sw.js CACHE_NAME must be starlight-meadows-v44');
 });
 
 Promise.all(asyncQueue).then(() => {
