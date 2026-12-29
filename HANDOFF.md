@@ -1,6 +1,6 @@
-# Handoff — Starlight Meadows (`feat/monster-atk-poses-all-maps-v42`)
+# Handoff — Starlight Meadows (`main`)
 
-- **Current Branch:** `feat/monster-atk-poses-all-maps-v42` (**v42 Combat Phase 2: All 15 Hand-Painted Regular Monster Attack Poses Across Maps 1–5**)
+- **Current Branch:** `main` (merged `feat/monster-atk-poses-all-maps-v42`: **v42 Combat Phase 2: All 15 Hand-Painted Regular Monster Attack Poses Across Maps 1–5**)
 - **PWA Cache (`sw.js`):** `starlight-meadows-v42` (`CORE_PRECACHE`: `43 files, < 3 MB`, 0 KB added; all 15 regular monster `_atk.webp` sprites, Maps 2–5, extra heroes/pets, all hero `_atk` poses, and all 5 Boss idle/`_atk`/`_skill` sprites strictly lazy-loaded via `EXTRA_MANIFEST`; PeerJS strictly lazy-loaded on demand)
 - **Save Schema (`js/storage.js`):** `schemaVersion: 8` (`starlight_save_v1`, 3 local player slots, forward migrations `v1 → v8`; v42 adds zero save schema changes)
 - **Live Public URL:** `https://chiachinching-art.github.io/ragnamath/` (GitHub Pages from `main`)
@@ -28,4 +28,4 @@
 
 ## Known Issues & Next Steps
 - **Restrictive NAT / UDP-blocked networks (environmental limit of zero-backend P2P):** Co-op uses direct WebRTC DataChannels with Google + Cloudflare STUN; guests time out cleanly after `15s` when UDP/mDNS is blocked.
-- **Next:** Ready to merge `feat/monster-atk-poses-all-maps-v42` into `main` (and then merge concurrent `feat/spelling-mix-mode-v43` once complete).
+- **Next:** Merged and pushed to `main` (`starlight-meadows-v42`, live on GitHub Pages); ready to merge concurrent `feat/spelling-mix-mode-v43` onto `main` next.
