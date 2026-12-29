@@ -1908,15 +1908,19 @@
     const bodyBob = passPeak * 3.0 * scale;
     const torsoLean = 0.026 + strideL * 0.032;
 
-    // Dynamic grounded shadow (widens slightly at stride extension, tightens at passing)
-    ctx.save();
-    ctx.fillStyle = 'rgba(22, 34, 18, 0.34)';
-    ctx.beginPath();
+    // Dynamic grounded directional shadow (widens slightly at stride extension, tightens at passing)
     const shRx = size * (0.33 + Math.abs(strideL) * 0.035 - passPeak * 0.02);
     const shRy = size * (0.125 - passPeak * 0.008);
-    ctx.ellipse(pos.x, pos.y + 2 * scale, shRx, shRy, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
+    if (World.drawEntityShadow) {
+      World.drawEntityShadow(ctx, pos.x, pos.y, shRx, shRy, scale, opts.zHeight || 0);
+    } else {
+      ctx.save();
+      ctx.fillStyle = 'rgba(22, 34, 18, 0.34)';
+      ctx.beginPath();
+      ctx.ellipse(pos.x, pos.y + 2 * scale, shRx, shRy, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
 
     const baseFacing = opts.facing === -1 ? -1 : 1;
     const baseSx = baseFacing * (opts.scaleX || 1);
@@ -2080,10 +2084,26 @@
     const activeHeroCls = data.getActiveHeroClass();
     const worldSpread = getHeroCosmeticSpread(activeHeroCls.id, false);
     const charScale = World && World.getCharacterScaleMultiplier ? World.getCharacterScaleMultiplier(false) : 1;
-    const cosmeticScale = scale * charScale;
+    const depthScale = World && World.getDepthScale ? World.getDepthScale(h.y) : 1;
+    const cosmeticScale = scale * charScale * depthScale;
+    const heroSpriteKey = usingAtkPose ? data.getActiveHeroAttackSpriteKey() : data.getActiveHeroSpriteKey();
+    const sporeHopZ = h.sporeHopTimer > 0 ? Math.sin((h.sporeHopTimer / 0.42) * Math.PI) * 0.055 : 0;
+    const finisherHopZ = h.finisherHopTimer > 0 ? Math.sin((h.finisherHopTimer / 0.42) * Math.PI) * 0.038 : 0;
+    const isArticulatedWalk =
+      !usingAtkPose && !!HERO_WALK_RIGS[heroSpriteKey] && moving && !h.bounceArc && h.spinTimer <= 0 && h.attackLunge <= 0;
+    const smoothWalkBob =
+      !usingAtkPose && !isArticulatedWalk && moving && !h.bounceArc && h.spinTimer <= 0
+        ? Math.abs(Math.cos(h.walkPhase)) * 0.0085
+        : 0;
+    const smoothWalkRot =
+      !usingAtkPose && !isArticulatedWalk && moving && !h.bounceArc && h.spinTimer <= 0 && h.attackLunge <= 0
+        ? Math.sin(h.walkPhase) * 0.055
+        : 0;
+    const drawZ = (h.zHeight || 0) + sporeHopZ + finisherHopZ + smoothWalkBob;
+    const drawRot = rot + smoothWalkRot;
     const heroPos = World.worldToScreen(h.x + lungeX, h.y);
-    const heroZPx = (h.zHeight || 0) * World.camera.mapH;
-    const heroBaseSize = 78 * charScale;
+    const heroZPx = drawZ * World.camera.mapH;
+    const heroBaseSize = 78 * charScale * depthScale;
     const heroDrawSize = heroBaseSize * scale;
     if (shopVis && shopVis.wing && shopVis.wing.style !== 'none') {
       drawWingLayer(
@@ -2093,9 +2113,9 @@
         heroDrawSize,
         cosmeticScale,
         h.facing,
-        rot,
+        drawRot,
         state.time,
-        moving || h.dashTimer > 0,
+        moving || h.dashTimer > 0 || !!h.bounceArc || h.finisherHopTimer > 0,
         shopVis.wing,
         'back',
         worldSpread
@@ -2107,9 +2127,9 @@
         heroDrawSize,
         cosmeticScale,
         h.facing,
-        rot,
+        drawRot,
         state.time,
-        moving || h.dashTimer > 0,
+        moving || h.dashTimer > 0 || !!h.bounceArc || h.finisherHopTimer > 0,
         shopVis.wing,
         'front',
         worldSpread
@@ -2118,21 +2138,6 @@
     if (hasCustomCape) {
       drawCapeVisual(ctx, heroPos.x, heroPos.y - heroZPx, cosmeticScale, h.facing, state.time, moving, shopVis.cape, worldSpread);
     }
-
-    const heroSpriteKey = usingAtkPose ? data.getActiveHeroAttackSpriteKey() : data.getActiveHeroSpriteKey();
-    const sporeHopZ = h.sporeHopTimer > 0 ? Math.sin((h.sporeHopTimer / 0.42) * Math.PI) * 0.055 : 0;
-    const isArticulatedWalk =
-      !usingAtkPose && !!HERO_WALK_RIGS[heroSpriteKey] && moving && !h.bounceArc && h.spinTimer <= 0 && h.attackLunge <= 0;
-    const smoothWalkBob =
-      !usingAtkPose && !isArticulatedWalk && moving && !h.bounceArc && h.spinTimer <= 0
-        ? Math.abs(Math.cos(h.walkPhase)) * 0.0085
-        : 0;
-    const smoothWalkRot =
-      !usingAtkPose && !isArticulatedWalk && moving && !h.bounceArc && h.spinTimer <= 0 && h.attackLunge <= 0
-        ? Math.sin(h.walkPhase) * 0.055
-        : 0;
-    const drawZ = (h.zHeight || 0) + sporeHopZ + smoothWalkBob;
-    const drawRot = rot + smoothWalkRot;
 
     const info = isArticulatedWalk
       ? drawWalkingHeroSprite(ctx, h.x + lungeX, h.y, heroBaseSize, h.walkPhase, {
@@ -2365,8 +2370,9 @@
     const rot = remoteMotion.active ? facing * remoteMotion.rot : (isRemoteArticulated ? 0 : (moving ? Math.sin(rp.walkPhase || 0) * 0.055 : 0));
     const pos = World.worldToScreen(rp.x + lungeX, rp.y);
     const charScale = World && World.getCharacterScaleMultiplier ? World.getCharacterScaleMultiplier(false) : 1;
-    const cosmeticScale = scale * charScale;
-    const remoteBaseSize = 76 * charScale;
+    const depthScale = World && World.getDepthScale ? World.getDepthScale(rp.y) : 1;
+    const cosmeticScale = scale * charScale * depthScale;
+    const remoteBaseSize = 76 * charScale * depthScale;
     const drawSize = remoteBaseSize * scale;
     const hasCape = !!(shopVis && shopVis.cape && (shopVis.cape.color || shopVis.cape.rainbow));
     const hasSword = !!(shopVis && shopVis.equipped && shopVis.equipped.sword && shopVis.equipped.sword !== 'default' && shopVis.sword);
@@ -2436,13 +2442,14 @@
     const drawKey = Assets && Assets.get(petKey) ? petKey : 'pet_dragon';
     const World = typeof window !== 'undefined' ? window.StarlightWorld : null;
     const petCharScale = World && World.getCharacterScaleMultiplier ? World.getCharacterScaleMultiplier(false) : 1;
+    const petDepth = World && World.getDepthScale ? World.getDepthScale(rp.petY) : 1;
     const zH = 0.022 + Math.sin(rp.petHoverPhase || 0) * 0.008;
-    const info = drawAnimatedSprite(ctx, drawKey, rp.petX, rp.petY, 50 * ((petSpec && petSpec.scale) || 1) * petCharScale, {
+    const info = drawAnimatedSprite(ctx, drawKey, rp.petX, rp.petY, 50 * ((petSpec && petSpec.scale) || 1) * petCharScale * petDepth, {
       facing: rp.petFacing || 1, zHeight: zH, rotation: Math.sin(rp.petHoverPhase || 0) * 0.08, shadowWidth: 0.26,
     });
     const skId = shopVis && shopVis.equipped ? shopVis.equipped.sparky : 'default';
     if (info && shopVis && shopVis.sparky && shopVis.sparky.auraColor && skId !== 'default') {
-      drawPetAuraOverlay(ctx, info.pos.x, info.pos.y - info.size * 0.44 - info.zPx, info.size, scale * petCharScale, state.time, shopVis.sparky, skId);
+      drawPetAuraOverlay(ctx, info.pos.x, info.pos.y - info.size * 0.44 - info.zPx, info.size, scale * petCharScale * petDepth, state.time, shopVis.sparky, skId);
     }
   }
 

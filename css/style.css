@@ -193,9 +193,10 @@ html,body {margin: 0;padding: 0;width: 100%;height: 100%;overflow: hidden;backgr
 .spell-letter {display: inline-block;margin: 0 1px;}
 .spell-blank {display: inline-block;min-width: 1.05ch;margin: 0 2px;padding: 0 3px;border-bottom: 4px solid #c9680e;color: #c9680e;text-align: center;line-height: 1.02;}
 .voice-speak-btn.is-spelling {width: auto;height: 32px;padding: 0 11px;gap: 4px;font-family: var(--font-display);font-size: 12.5px;font-weight: 900;color: #103e5e;white-space: nowrap;box-shadow: 0 2px 0 #1e5f8a;}
-.math-overlay-stack.is-spelling {width: min(760px,calc(100% - 20px));}
+.math-overlay-stack.is-spelling {width: min(820px,calc(100% - 20px));}
 .math-bar.is-spelling .math-skill-badge {max-width: 178px;}
 .math-bar.is-spelling .math-prompt-wrap {flex-wrap: nowrap;}
+.math-bar.is-spelling-word .math-prompt-text {font-size: clamp(18px,2.3vw,24px);}
 .math-bar.is-spelling-word .answer-btn {font-size: clamp(13px,1.85vw,19px);padding: 4px 6px 0;letter-spacing: 0.3px;}
 .math-bar.is-spelling-word .ans-val {display: block;max-width: 100%;overflow: hidden;text-overflow: ellipsis;white-space: nowrap;padding-top: 6px;}
 .math-bar.is-spelling-word .ans-key {top: 3px;left: 5px;font-size: 9.5px;padding: 0 5px;}

@@ -375,6 +375,7 @@ window.StarlightEntities = (function () {
         feverDuration: 18,
         heroClass: 'knight',
         sporeHopTimer: 0,
+        finisherHopTimer: 0,
         emoteBubble: null,
         cardPerk: null,
         cardInfo: null,
@@ -836,6 +837,16 @@ window.StarlightEntities = (function () {
     if (state.boss) {
       Audio.bossWarning();
       World.triggerShake(9, 0.55);
+      if (World && World.triggerCinematicZoom) {
+        World.triggerCinematicZoom({
+          kind: 'boss_intro',
+          focusX: state.boss.x,
+          focusY: state.boss.y,
+          holdSec: 1.45,
+          zoomBoostDesktop: 0.10,
+          zoomBoostMobile: 0.065,
+        });
+      }
       state.bossWarningBanner = {
         name: state.boss.name || 'Session Boss',
         timer: 2.0,
@@ -1185,6 +1196,7 @@ window.StarlightEntities = (function () {
     if (h.bounceCooldown > 0) h.bounceCooldown = Math.max(0, h.bounceCooldown - simDt);
     if (h.owlCooldown > 0) h.owlCooldown = Math.max(0, h.owlCooldown - simDt);
     if (h.sporeHopTimer > 0) h.sporeHopTimer = Math.max(0, h.sporeHopTimer - simDt);
+    if (h.finisherHopTimer > 0) h.finisherHopTimer = Math.max(0, h.finisherHopTimer - simDt);
     if (h.emoteBubble) {
       h.emoteBubble.timer -= simDt;
       if (h.emoteBubble.timer <= 0) h.emoteBubble = null;
@@ -1738,9 +1750,13 @@ window.StarlightEntities = (function () {
         m.knockY *= Math.pow(0.08, simDt);
       }
 
+      const isFlyingMob = m.type === 'cave_bat' || m.type === 'baby_wyvern' || m.type === 'firefly';
+      const hoverZ = isFlyingMob ? 0.026 + Math.sin((state.time || 0) * 4.2 + m.id) * 0.009 : 0;
+
       // While a monster is charged and awaiting the child's manual HIT! taps, it stays poised
       // (and Medium/Heavy/Boss monsters can trigger their interactive Back-and-Forth Clash!)
       if (m.charged) {
+        if (isFlyingMob) m.zHeight = hoverZ;
         if (m.atkState && m.atkState !== 'idle' && m.atkMode === 'world') {
           cancelMonsterAttack(m);
         }
@@ -1764,6 +1780,7 @@ window.StarlightEntities = (function () {
 
       // Also keep sibling monsters calm and respectful while child is tapping HIT! on another monster
       if (activeCharged) {
+        if (isFlyingMob) m.zHeight = hoverZ;
         if ((m.atkState && m.atkState !== 'idle') || (m.pendingClashTimer || 0) > 0) {
           cancelMonsterAttack(m);
         }
@@ -1902,9 +1919,13 @@ window.StarlightEntities = (function () {
           }
         }
         m.animPhase += simDt * (m.behavior === 'hop' ? 7.2 : m.behavior === 'wobble' ? 6.8 : 4.5);
-        m.zHeight = m.behavior === 'hop' ? Math.abs(Math.sin(m.animPhase)) * 0.018 : 0;
+        m.zHeight = isFlyingMob
+          ? hoverZ
+          : m.behavior === 'hop'
+          ? Math.abs(Math.sin(m.animPhase)) * 0.018
+          : 0;
       } else {
-        m.zHeight *= 0.85;
+        m.zHeight = isFlyingMob ? hoverZ : m.zHeight * 0.85;
       }
 
       const triggerR = m.isBoss ? 0.068 : 0.052;
@@ -2077,21 +2098,19 @@ window.StarlightEntities = (function () {
     const zPx = (opts.zHeight || 0) * World.camera.mapH;
 
     if (!opts.noShadow) {
-      const shadowFactor = Math.max(0.32, 1 - (opts.zHeight || 0) * 3.8);
-      ctx.save();
-      ctx.fillStyle = `rgba(22, 34, 18, ${(0.34 * shadowFactor).toFixed(2)})`;
-      ctx.beginPath();
-      ctx.ellipse(
-        pos.x,
-        pos.y + 2 * scale,
-        size * (opts.shadowWidth || 0.34) * shadowFactor,
-        size * (opts.shadowHeight || 0.13) * shadowFactor,
-        0,
-        0,
-        Math.PI * 2
-      );
-      ctx.fill();
-      ctx.restore();
+      const shRx = size * (opts.shadowWidth || 0.34);
+      const shRy = size * (opts.shadowHeight || 0.13);
+      if (World.drawEntityShadow) {
+        World.drawEntityShadow(ctx, pos.x, pos.y, shRx, shRy, scale, opts.zHeight || 0, opts.alpha);
+      } else {
+        const shadowFactor = Math.max(0.32, 1 - (opts.zHeight || 0) * 3.8);
+        ctx.save();
+        ctx.fillStyle = `rgba(22, 34, 18, ${(0.34 * shadowFactor).toFixed(2)})`;
+        ctx.beginPath();
+        ctx.ellipse(pos.x, pos.y + 2 * scale, shRx * shadowFactor, shRy * shadowFactor, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
     }
 
     ctx.save();
@@ -2603,6 +2622,8 @@ window.StarlightEntities = (function () {
         y: m.y,
         draw: () => {
           const basePos = World.worldToScreen(m.x, m.y);
+          const mobDepth = World.getDepthScale ? World.getDepthScale(m.y) : 1;
+          const ringScale = scale * mobDepth;
 
           // Golden "Wanted" Critter shimmering aura underneath!
           if (m.isGoldenWanted) {
@@ -2610,12 +2631,12 @@ window.StarlightEntities = (function () {
             ctx.save();
             ctx.fillStyle = `rgba(255, 224, 72, ${(0.22 + gp * 0.12).toFixed(2)})`;
             ctx.beginPath();
-            ctx.ellipse(basePos.x, basePos.y - 14 * scale, (36 + gp * 5) * scale, (26 + gp * 4) * scale, 0, 0, Math.PI * 2);
+            ctx.ellipse(basePos.x, basePos.y - 14 * ringScale, (36 + gp * 5) * ringScale, (26 + gp * 4) * ringScale, 0, 0, Math.PI * 2);
             ctx.fill();
             ctx.strokeStyle = `rgba(255, 214, 48, ${(0.78 + gp * 0.22).toFixed(2)})`;
-            ctx.lineWidth = 3.2 * scale;
+            ctx.lineWidth = 3.2 * ringScale;
             ctx.beginPath();
-            ctx.ellipse(basePos.x, basePos.y + 2 * scale, (33 + gp * 5) * scale, (17 + gp * 2.5) * scale, 0, 0, Math.PI * 2);
+            ctx.ellipse(basePos.x, basePos.y + 2 * ringScale, (33 + gp * 5) * ringScale, (17 + gp * 2.5) * ringScale, 0, 0, Math.PI * 2);
             ctx.stroke();
             ctx.restore();
           }
@@ -2625,12 +2646,12 @@ window.StarlightEntities = (function () {
             const fp = 0.5 + 0.5 * Math.sin(state.time * 7 + m.id);
             ctx.save();
             ctx.strokeStyle = '#4c2b1a';
-            ctx.lineWidth = 4.8 * scale;
+            ctx.lineWidth = 4.8 * ringScale;
             ctx.beginPath();
-            ctx.ellipse(basePos.x, basePos.y + 2 * scale, (31 + fp * 3) * scale, (16 + fp * 1.5) * scale, 0, 0, Math.PI * 2);
+            ctx.ellipse(basePos.x, basePos.y + 2 * ringScale, (31 + fp * 3) * ringScale, (16 + fp * 1.5) * ringScale, 0, 0, Math.PI * 2);
             ctx.stroke();
             ctx.strokeStyle = '#8ef4ff';
-            ctx.lineWidth = 2.6 * scale;
+            ctx.lineWidth = 2.6 * ringScale;
             ctx.stroke();
             ctx.restore();
           }
@@ -2641,13 +2662,13 @@ window.StarlightEntities = (function () {
             ctx.save();
             ctx.fillStyle = `rgba(255, 196, 48, ${(0.20 + cp * 0.14).toFixed(2)})`;
             ctx.beginPath();
-            ctx.ellipse(basePos.x, basePos.y + 2 * scale, (44 + cp * 8) * scale, (23 + cp * 4) * scale, 0, 0, Math.PI * 2);
+            ctx.ellipse(basePos.x, basePos.y + 2 * ringScale, (44 + cp * 8) * ringScale, (23 + cp * 4) * ringScale, 0, 0, Math.PI * 2);
             ctx.fill();
             ctx.strokeStyle = '#4c2b1a';
-            ctx.lineWidth = 6.2 * scale;
+            ctx.lineWidth = 6.2 * ringScale;
             ctx.stroke();
             ctx.strokeStyle = cp > 0.5 ? '#fff3a6' : '#ffae19';
-            ctx.lineWidth = 3.4 * scale;
+            ctx.lineWidth = 3.4 * ringScale;
             ctx.stroke();
             ctx.restore();
           }
@@ -2660,9 +2681,9 @@ window.StarlightEntities = (function () {
             ctx.strokeStyle = isFin
               ? `hsl(${Math.floor((state.time * 260) % 360)}, 95%, 65%)`
               : `rgba(255, 232, 92, ${(0.65 + pulse * 0.35).toFixed(2)})`;
-            ctx.lineWidth = (isFin ? 4.5 : 3.2) * scale;
+            ctx.lineWidth = (isFin ? 4.5 : 3.2) * ringScale;
             ctx.beginPath();
-            ctx.ellipse(basePos.x, basePos.y + 2 * scale, (36 + pulse * 6) * scale, (19 + pulse * 3) * scale, 0, 0, Math.PI * 2);
+            ctx.ellipse(basePos.x, basePos.y + 2 * ringScale, (36 + pulse * 6) * ringScale, (19 + pulse * 3) * ringScale, 0, 0, Math.PI * 2);
             ctx.stroke();
             ctx.restore();
           }
@@ -2703,7 +2724,8 @@ window.StarlightEntities = (function () {
           const drawYPos = m.y + (m.lungeY || 0);
           const drawZ = (m.zHeight || 0) + (m.recoilHop || 0);
           const mobCharScale = World.getCharacterScaleMultiplier ? World.getCharacterScaleMultiplier(!!m.isBoss) : 1;
-          const info = drawAnimatedSprite(ctx, drawKey, drawXPos, drawYPos, m.size * mobCharScale, {
+          const drawDepth = World.getDepthScale ? World.getDepthScale(drawYPos) : 1;
+          const info = drawAnimatedSprite(ctx, drawKey, drawXPos, drawYPos, m.size * mobCharScale * drawDepth, {
             facing: m.facing,
             zHeight: drawZ,
             scaleX: sx,
@@ -2959,7 +2981,8 @@ window.StarlightEntities = (function () {
 
         const petFlipRot = p.happyFlipTimer > 0 ? (p.happyFlipTimer / 0.65) * Math.PI * 2 * p.facing : 0;
         const petCharScale = World.getCharacterScaleMultiplier ? World.getCharacterScaleMultiplier(false) : 1;
-        const info = drawAnimatedSprite(ctx, drawKey, p.x, p.y, 56 * evolution.scale * petScaleMul * petCharScale, {
+        const petDepth = World.getDepthScale ? World.getDepthScale(p.y) : 1;
+        const info = drawAnimatedSprite(ctx, drawKey, p.x, p.y, 56 * evolution.scale * petScaleMul * petCharScale * petDepth, {
           facing: p.facing,
           zHeight: p.zHeight,
           rotation: Math.sin(p.hoverPhase) * 0.09 + petFlipRot,
@@ -2976,7 +2999,7 @@ window.StarlightEntities = (function () {
             info.pos.x,
             info.pos.y - info.size * 0.44 - info.zPx,
             info.size,
-            scale * petCharScale,
+            scale * petCharScale * petDepth,
             state.time,
             sparkySkin,
             sparkySkinId
@@ -2988,7 +3011,7 @@ window.StarlightEntities = (function () {
             info.pos.x,
             info.pos.y - info.size * 0.44 - info.zPx,
             info.size,
-            scale,
+            scale * petDepth,
             state.time,
             shopVis.petFriendship
           );

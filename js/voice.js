@@ -1,13 +1,30 @@
 /* ============================================================================
-   js/voice.js — Kid-Friendly Voice Read-Aloud (Web Speech API)
-   Reads math questions, clues & hints in English with graceful fallback when
-   browser SpeechSynthesis is unavailable
+   js/voice.js — Kid-Friendly Voice Read-Aloud & Pre-Recorded British Spelling
+   Plays warm pre-recorded British English (.mp3) clips for Spelling words and
+   praise first (with automatic BGM ducking), falling back seamlessly to
+   window.speechSynthesis if a clip is loading, unavailable, or reading clues.
    ============================================================================ */
 window.StarlightVoice = (function () {
   'use strict';
 
   const STORAGE_KEY = 'starlight_voice_enabled_v1';
+  const SPELLING_AUDIO_BASE = './assets/audio/spelling/';
+  const CONFIRM_CLIPS = [
+    'confirm_brilliant',
+    'confirm_well_done',
+    'confirm_fantastic',
+    'confirm_great_job',
+    'confirm_splendid',
+  ];
+  const AUDIO_CACHE_MAX = 42;
+
   let enabled = false;
+  let playToken = 0;
+  let activeAudio = null;
+  let activeFallbackTimer = null;
+  let activeChainTimer = null;
+  let confirmCursor = 0;
+  const audioCache = new Map();
 
   try {
     enabled = localStorage.getItem(STORAGE_KEY) === '1';
@@ -22,6 +39,14 @@ window.StarlightVoice = (function () {
       typeof window.speechSynthesis.speak === 'function' &&
       typeof window.SpeechSynthesisUtterance === 'function'
     );
+  }
+
+  function isAudioClipSupported() {
+    return typeof window !== 'undefined' && typeof window.Audio === 'function';
+  }
+
+  function isSpellingSupported() {
+    return isAudioClipSupported() || isSupported();
   }
 
   function isEnabled() {
@@ -48,6 +73,43 @@ window.StarlightVoice = (function () {
       .trim();
   }
 
+  function sanitizeWordSlug(word) {
+    return String(word || '')
+      .trim()
+      .toLowerCase()
+      .replace(/[^a-z]/g, '');
+  }
+
+  function getSpellingAudioUrl(word) {
+    const slug = sanitizeWordSlug(word);
+    return slug ? `${SPELLING_AUDIO_BASE}${slug}.mp3` : '';
+  }
+
+  function getConfirmAudioUrl(indexOrId) {
+    let id = '';
+    if (typeof indexOrId === 'string' && CONFIRM_CLIPS.includes(indexOrId)) {
+      id = indexOrId;
+    } else if (Number.isInteger(indexOrId)) {
+      id = CONFIRM_CLIPS[Math.abs(indexOrId) % CONFIRM_CLIPS.length];
+    } else {
+      id = CONFIRM_CLIPS[confirmCursor % CONFIRM_CLIPS.length];
+      confirmCursor = (confirmCursor + 1) % CONFIRM_CLIPS.length;
+    }
+    return `${SPELLING_AUDIO_BASE}${id}.mp3`;
+  }
+
+  function setBgmDucking(active) {
+    try {
+      if (
+        typeof window !== 'undefined' &&
+        window.StarlightAudio &&
+        typeof window.StarlightAudio.setVoiceDucking === 'function'
+      ) {
+        window.StarlightAudio.setVoiceDucking(!!active);
+      }
+    } catch (_) {}
+  }
+
   function pickBritishVoice() {
     if (!isSupported()) return null;
     try {
@@ -57,7 +119,10 @@ window.StarlightVoice = (function () {
       const gbExact = voices.find((v) => v && /^en[-_]GB$/i.test(String(v.lang || '')));
       if (gbExact) return gbExact;
       const gbNamed = voices.find(
-        (v) => v && /^en/i.test(String(v.lang || '')) && /(british|united kingdom|uk|daniel|serena|martha|kate|arthur)/i.test(String(v.name || ''))
+        (v) =>
+          v &&
+          /^en/i.test(String(v.lang || '')) &&
+          /(british|united kingdom|uk|libby|sonia|daniel|serena|martha|kate|arthur)/i.test(String(v.name || ''))
       );
       if (gbNamed) return gbNamed;
       const anyEn = voices.find((v) => v && /^en/i.test(String(v.lang || '')));
@@ -78,6 +143,51 @@ window.StarlightVoice = (function () {
     } catch (_) {
       return false;
     }
+  }
+
+  function clearAudioTimers() {
+    if (activeFallbackTimer) {
+      clearTimeout(activeFallbackTimer);
+      activeFallbackTimer = null;
+    }
+    if (activeChainTimer) {
+      clearTimeout(activeChainTimer);
+      activeChainTimer = null;
+    }
+  }
+
+  function stopAudioClipOnly() {
+    clearAudioTimers();
+    if (activeAudio) {
+      try {
+        activeAudio.onended = null;
+        activeAudio.onerror = null;
+        activeAudio.onplaying = null;
+        activeAudio.pause();
+        activeAudio.currentTime = 0;
+      } catch (_) {}
+      activeAudio = null;
+    }
+  }
+
+  function getCachedAudio(url) {
+    if (!isAudioClipSupported() || !url) return null;
+    let audio = audioCache.get(url);
+    if (audio) {
+      audioCache.delete(url);
+      audioCache.set(url, audio);
+      return audio;
+    }
+    audio = new window.Audio(url);
+    audio.preload = 'auto';
+    audioCache.set(url, audio);
+    if (audioCache.size > AUDIO_CACHE_MAX) {
+      const oldestKey = audioCache.keys().next().value;
+      if (oldestKey && audioCache.get(oldestKey) !== activeAudio) {
+        audioCache.delete(oldestKey);
+      }
+    }
+    return audio;
   }
 
   function formatProblemForSpeech(problem) {
@@ -106,6 +216,9 @@ window.StarlightVoice = (function () {
   }
 
   function stop() {
+    playToken += 1;
+    stopAudioClipOnly();
+    setBgmDucking(false);
     if (!isSupported()) return false;
     try {
       window.speechSynthesis.cancel();
@@ -132,6 +245,11 @@ window.StarlightVoice = (function () {
     }
 
     try {
+      if (!options._keepToken) {
+        playToken += 1;
+        stopAudioClipOnly();
+      }
+      const token = playToken;
       window.speechSynthesis.cancel();
       const utt = new window.SpeechSynthesisUtterance(clean);
       const wantBritish = !!options.preferBritish || /^en[-_]GB$/i.test(String(options.lang || ''));
@@ -146,35 +264,203 @@ window.StarlightVoice = (function () {
       utt.rate = typeof options.rate === 'number' ? options.rate : 0.92;
       utt.pitch = typeof options.pitch === 'number' ? options.pitch : 1.06;
       utt.volume = typeof options.volume === 'number' ? options.volume : 1.0;
+
+      if (options.duckBgm !== false) {
+        setBgmDucking(true);
+        utt.onend = () => {
+          if (token === playToken) setBgmDucking(false);
+        };
+        utt.onerror = () => {
+          if (token === playToken) setBgmDucking(false);
+        };
+      }
+
       window.speechSynthesis.speak(utt);
-      return { spoken: true, text: clean, lang: utt.lang };
+      return { spoken: true, source: 'speechSynthesis', text: clean, lang: utt.lang };
     } catch (_) {
+      setBgmDucking(false);
       return { spoken: false, reason: 'error' };
+    }
+  }
+
+  function playPreRecordedClip(url, opts) {
+    const o = opts || {};
+    if (!isAudioClipSupported() || !url) return false;
+    if (o.respectMute && isAudioMuted()) return false;
+
+    const token = o._token != null ? o._token : ++playToken;
+    stopAudioClipOnly();
+    if (isSupported()) {
+      try {
+        window.speechSynthesis.cancel();
+      } catch (_) {}
+    }
+
+    const audio = getCachedAudio(url);
+    if (!audio) return false;
+    activeAudio = audio;
+    let settled = false;
+
+    const triggerFallback = () => {
+      if (settled || token !== playToken) return;
+      settled = true;
+      clearAudioTimers();
+      if (activeAudio === audio) {
+        try {
+          audio.onended = null;
+          audio.onerror = null;
+          audio.onplaying = null;
+          audio.pause();
+        } catch (_) {}
+        activeAudio = null;
+      }
+      if (typeof o.onFallback === 'function') {
+        o.onFallback(token);
+      } else {
+        setBgmDucking(false);
+      }
+    };
+
+    try {
+      audio.currentTime = 0;
+    } catch (_) {}
+    audio.volume = typeof o.volume === 'number' ? o.volume : 1.0;
+
+    setBgmDucking(true);
+
+    audio.onplaying = () => {
+      if (activeFallbackTimer) {
+        clearTimeout(activeFallbackTimer);
+        activeFallbackTimer = null;
+      }
+    };
+    audio.onended = () => {
+      if (settled || token !== playToken) return;
+      settled = true;
+      clearAudioTimers();
+      if (activeAudio === audio) activeAudio = null;
+      if (typeof o.onEnded === 'function') {
+        o.onEnded(token);
+      } else {
+        setBgmDucking(false);
+      }
+    };
+    audio.onerror = () => {
+      triggerFallback();
+    };
+
+    // If clip takes too long to begin loading (e.g. offline & uncached), fall back smoothly
+    if ((audio.readyState || 0) < 2 && typeof o.onFallback === 'function') {
+      activeFallbackTimer = setTimeout(() => {
+        if (!settled && token === playToken && audio.paused) {
+          triggerFallback();
+        }
+      }, 1500);
+    }
+
+    try {
+      const playRes = audio.play();
+      if (playRes && typeof playRes.catch === 'function') {
+        playRes.catch(() => {
+          triggerFallback();
+        });
+      }
+      return true;
+    } catch (_) {
+      triggerFallback();
+      return false;
     }
   }
 
   function speakSpelling(problem, opts) {
     if (!problem) return { spoken: false, reason: 'empty' };
-    const phrase = stripEmojis(problem.speechText || problem.word || '');
-    return speak(
-      phrase,
-      Object.assign(
-        { force: true, lang: 'en-GB', preferBritish: true, respectMute: true, rate: 0.88, pitch: 1.05 },
-        opts || {}
-      )
+    const options = Object.assign(
+      { force: true, lang: 'en-GB', preferBritish: true, respectMute: true, rate: 0.88, pitch: 1.05 },
+      opts || {}
     );
+    if (options.respectMute && isAudioMuted()) {
+      return { spoken: false, reason: 'muted' };
+    }
+    const phrase = stripEmojis(problem.speechText || problem.word || '');
+    const wordUrl = getSpellingAudioUrl(problem.word);
+
+    if (wordUrl && isAudioClipSupported() && !options.forceTTS) {
+      const token = ++playToken;
+      const ok = playPreRecordedClip(wordUrl, {
+        _token: token,
+        respectMute: options.respectMute,
+        volume: options.volume,
+        onFallback: () => {
+          if (token !== playToken) return;
+          speak(phrase, Object.assign({}, options, { _keepToken: true }));
+        },
+      });
+      if (ok) {
+        return {
+          spoken: true,
+          source: 'audio',
+          url: wordUrl,
+          word: String(problem.word || '').toUpperCase(),
+          text: phrase,
+          lang: 'en-GB',
+        };
+      }
+    }
+
+    return speak(phrase, options);
   }
 
   function speakSpellingConfirm(problem, opts) {
     if (!problem) return { spoken: false, reason: 'empty' };
-    const phrase = stripEmojis(problem.confirmSpeech || problem.word || '');
-    return speak(
-      phrase,
-      Object.assign(
-        { force: true, lang: 'en-GB', preferBritish: true, respectMute: true, rate: 0.94, pitch: 1.08 },
-        opts || {}
-      )
+    const options = Object.assign(
+      { force: true, lang: 'en-GB', preferBritish: true, respectMute: true, rate: 0.94, pitch: 1.08 },
+      opts || {}
     );
+    if (options.respectMute && isAudioMuted()) {
+      return { spoken: false, reason: 'muted' };
+    }
+    const phrase = stripEmojis(problem.confirmSpeech || problem.word || '');
+    const wordUrl = getSpellingAudioUrl(problem.word);
+
+    if (wordUrl && isAudioClipSupported() && !options.forceTTS) {
+      const token = ++playToken;
+      const confirmUrl = getConfirmAudioUrl();
+      const ok = playPreRecordedClip(confirmUrl, {
+        _token: token,
+        respectMute: options.respectMute,
+        volume: options.volume,
+        onEnded: () => {
+          if (token !== playToken) return;
+          activeChainTimer = setTimeout(() => {
+            if (token !== playToken) return;
+            playPreRecordedClip(wordUrl, {
+              _token: token,
+              respectMute: options.respectMute,
+              volume: options.volume,
+              onFallback: () => {
+                if (token === playToken) setBgmDucking(false);
+              },
+            });
+          }, 90);
+        },
+        onFallback: () => {
+          if (token !== playToken) return;
+          speak(phrase, Object.assign({}, options, { _keepToken: true }));
+        },
+      });
+      if (ok) {
+        return {
+          spoken: true,
+          source: 'audio',
+          url: confirmUrl,
+          wordUrl,
+          text: phrase,
+          lang: 'en-GB',
+        };
+      }
+    }
+
+    return speak(phrase, options);
   }
 
   function speakSpellingClue(problem, opts) {
@@ -182,7 +468,7 @@ window.StarlightVoice = (function () {
     return speak(
       problem.clue,
       Object.assign(
-        { force: true, lang: 'en-GB', preferBritish: true, respectMute: true, rate: 0.9, pitch: 1.05 },
+        { force: true, lang: 'en-GB', preferBritish: true, respectMute: true, rate: 0.9, pitch: 1.05, duckBgm: true },
         opts || {}
       )
     );
@@ -207,13 +493,19 @@ window.StarlightVoice = (function () {
 
   return {
     STORAGE_KEY,
+    SPELLING_AUDIO_BASE,
+    CONFIRM_CLIPS,
     isSupported,
+    isAudioClipSupported,
+    isSpellingSupported,
     isEnabled,
     getPreference() {
       return enabled;
     },
     setEnabled,
     toggle,
+    getSpellingAudioUrl,
+    getConfirmAudioUrl,
     formatProblemForSpeech,
     stop,
     speak,

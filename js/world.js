@@ -128,13 +128,24 @@ window.StarlightWorld = (function () {
 
   let activeBiome = resolveBiomeDef('windmill_meadow');
 
-  // Ambient particles
+  // Ambient particles & 2.5D storybook atmosphere pools (pre-allocated, zero per-frame GC)
   const petals = [];
   const sparkles = [];
   const fireflies = [];
+  const groundAtmosphere = [];
+  const parallaxMotes = [];
   let ambientTime = 0;
 
-  // Camera state (balanced exploration zoom with HUD-safe framing)
+  // Warm storybook ground shadow tints per biome (never harsh black)
+  const SHADOW_PALETTE = {
+    meadow: { soft: '#3d3018', core: '#2e2210' },
+    arctic: { soft: '#384c6b', core: '#283854' },
+    mushroom: { soft: '#3a2742', core: '#2a1a33' },
+    crystal: { soft: '#32294d', core: '#231c3a' },
+    dragon: { soft: '#442618', core: '#30190e' },
+  };
+
+  // Camera state (balanced exploration zoom with HUD-safe framing + gentle cinematic zoom)
   const camera = {
     cx: activeBiome.landmarks.heroSpawn.x,
     cy: activeBiome.landmarks.heroSpawn.y,
@@ -149,12 +160,24 @@ window.StarlightWorld = (function () {
     mapH: 1138,
     canvasW: 1280,
     canvasH: 720,
+    cinematic: {
+      active: false,
+      kind: null,
+      holdTimer: 0,
+      targetMult: 1.0,
+      mult: 1.0,
+      focusX: null,
+      focusY: null,
+      focusWeight: 0,
+    },
   };
 
   function initAmbient() {
     petals.length = 0;
     sparkles.length = 0;
     fireflies.length = 0;
+    groundAtmosphere.length = 0;
+    parallaxMotes.length = 0;
 
     const aType = (activeBiome.palette && activeBiome.palette.ambientType) || 'meadow';
     const flakeCount = aType === 'arctic' ? 42 : 28;
@@ -190,12 +213,80 @@ window.StarlightWorld = (function () {
         speed: 0.8 + Math.random() * 1.2,
       });
     }
+
+    // Subtle drifting ground-level cloud shadows / dappled canopy light tuned per biome
+    const atmSpecs =
+      aType === 'arctic'
+        ? [
+            { kind: 'shadow', count: 4, color: '#385c8a', alpha: 0.058, vx: 0.0065, vy: 0.0032, rx: 0.13, ry: 0.065 },
+            { kind: 'light', count: 2, color: '#d8f6ff', alpha: 0.052, vx: 0.005, vy: 0.0022, rx: 0.10, ry: 0.05 },
+          ]
+        : aType === 'mushroom'
+        ? [
+            { kind: 'shadow', count: 3, color: '#1b2c32', alpha: 0.062, vx: 0.0042, vy: 0.002, rx: 0.12, ry: 0.068 },
+            { kind: 'light', count: 5, color: '#d4ffc4', alpha: 0.052, vx: 0.0032, vy: 0.0015, rx: 0.075, ry: 0.045 },
+          ]
+        : aType === 'crystal'
+        ? [
+            { kind: 'light', count: 3, color: '#a8c6ff', alpha: 0.046, vx: 0.0035, vy: 0.0018, rx: 0.095, ry: 0.052 },
+            { kind: 'light', count: 2, color: '#d6aeff', alpha: 0.042, vx: -0.0028, vy: 0.002, rx: 0.085, ry: 0.046 },
+          ]
+        : aType === 'dragon'
+        ? [
+            { kind: 'shadow', count: 3, color: '#1f1216', alpha: 0.06, vx: 0.0058, vy: 0.0026, rx: 0.125, ry: 0.062 },
+            { kind: 'light', count: 3, color: '#ffc47c', alpha: 0.048, vx: 0.0036, vy: -0.0022, rx: 0.082, ry: 0.048 },
+          ]
+        : [
+            { kind: 'shadow', count: 4, color: '#26421d', alpha: 0.068, vx: 0.0068, vy: 0.0028, rx: 0.135, ry: 0.066 },
+            { kind: 'light', count: 3, color: '#fff6c6', alpha: 0.062, vx: 0.0052, vy: 0.0022, rx: 0.092, ry: 0.05 },
+          ];
+
+    let atmIdx = 0;
+    for (let s = 0; s < atmSpecs.length; s++) {
+      const sp = atmSpecs[s];
+      for (let k = 0; k < sp.count; k++) {
+        groundAtmosphere.push({
+          x: ((atmIdx * 0.27 + 0.11 + Math.random() * 0.12) % 1.2) - 0.1,
+          y: ((atmIdx * 0.31 + 0.14 + Math.random() * 0.14) % 1.1) - 0.05,
+          vx: sp.vx * (0.82 + Math.random() * 0.36),
+          vy: sp.vy * (0.82 + Math.random() * 0.36),
+          rx: sp.rx * (0.85 + Math.random() * 0.32),
+          ry: sp.ry * (0.85 + Math.random() * 0.32),
+          rot: -0.18 + (Math.random() - 0.5) * 0.22,
+          phase: Math.random() * Math.PI * 2,
+          speed: 0.55 + Math.random() * 0.45,
+          color: sp.color,
+          baseAlpha: sp.alpha,
+          kind: sp.kind,
+        });
+        atmIdx += 1;
+      }
+    }
+
+    // Very sparse foreground parallax layer (9 gentle motes drifting faster than camera movement)
+    const moteCount = 9;
+    for (let i = 0; i < moteCount; i++) {
+      const rise = aType === 'dragon';
+      parallaxMotes.push({
+        x: (i + 0.25 + Math.random() * 0.5) / moteCount,
+        y: ((i * 0.37 + 0.12 + Math.random() * 0.2) % 1),
+        vx: aType === 'arctic' ? 0.008 + Math.random() * 0.009 : 0.011 + Math.random() * 0.012,
+        vy: rise ? -(0.010 + Math.random() * 0.011) : 0.009 + Math.random() * 0.012,
+        depth: 1.22 + (i % 4) * 0.05,
+        size: aType === 'arctic' ? 4.4 + Math.random() * 2.2 : 4.8 + Math.random() * 2.6,
+        rot: Math.random() * Math.PI * 2,
+        vrot: (Math.random() - 0.5) * 1.4,
+        phase: Math.random() * Math.PI * 2,
+        alpha: 0.36 + (i % 3) * 0.06,
+      });
+    }
   }
 
   initAmbient();
 
   function setBiome(biomeId) {
     activeBiome = resolveBiomeDef(biomeId);
+    clearCinematicZoom(true);
     initAmbient();
     return activeBiome;
   }
@@ -323,26 +414,97 @@ window.StarlightWorld = (function () {
     camera.shakeTime = Math.max(camera.shakeTime, duration);
   }
 
+  function triggerCinematicZoom(opts) {
+    const o = opts || {};
+    const c = camera.cinematic;
+    const compact = camera.canvasH < 460 || camera.canvasW < 920;
+    const desktopBoost = clampVal(
+      Number.isFinite(Number(o.zoomBoostDesktop)) ? Number(o.zoomBoostDesktop) : 0.10,
+      0.08,
+      0.12
+    );
+    const mobileBoost = clampVal(
+      Number.isFinite(Number(o.zoomBoostMobile)) ? Number(o.zoomBoostMobile) : 0.065,
+      0.05,
+      0.08
+    );
+    const boost = compact ? mobileBoost : desktopBoost;
+    c.active = true;
+    c.kind = o.kind || 'finisher';
+    c.holdTimer = Math.max(0.2, Math.min(2.2, Number(o.holdSec) || 0.72));
+    c.targetMult = 1 + boost;
+    c.focusX = Number.isFinite(Number(o.focusX)) ? clampVal(Number(o.focusX), 0.05, 0.95) : null;
+    c.focusY = Number.isFinite(Number(o.focusY)) ? clampVal(Number(o.focusY), 0.06, 0.94) : null;
+    c.focusWeight = Number.isFinite(Number(o.focusWeight)) ? clampVal(Number(o.focusWeight), 0, 0.35) : 0.26;
+    return getCinematicZoomState();
+  }
+
+  function clearCinematicZoom(immediate) {
+    const c = camera.cinematic;
+    c.active = false;
+    c.holdTimer = 0;
+    c.targetMult = 1.0;
+    c.focusWeight = 0;
+    if (immediate) {
+      c.mult = 1.0;
+      c.kind = null;
+      c.focusX = null;
+      c.focusY = null;
+    }
+  }
+
+  function getCinematicZoomState() {
+    const c = camera.cinematic;
+    return {
+      active: !!c.active,
+      kind: c.kind,
+      holdTimer: c.holdTimer,
+      targetMult: c.targetMult,
+      mult: c.mult,
+    };
+  }
+
   function snapCamera(targetX, targetY) {
     camera.cx = targetX;
     camera.cy = targetY;
     camera.lookOffX = 0;
     camera.lookOffY = 0;
+    clearCinematicZoom(true);
   }
 
   function updateCamera(canvasW, canvasH, targetX, targetY, rawDt, lookX = 0, lookY = 0) {
     camera.canvasW = canvasW;
     camera.canvasH = canvasH;
 
-    const screenAspect = canvasW / Math.max(1, canvasH);
-    let desiredZoom;
-    if (canvasH < 460) {
-      desiredZoom = screenAspect > 2.1 ? 1.30 : 1.38;
-    } else if (canvasW < 920 || canvasH < 560) {
-      desiredZoom = 1.42;
-    } else {
-      desiredZoom = 1.58;
+    const c = camera.cinematic;
+    if (c.active) {
+      c.holdTimer -= rawDt;
+      if (c.holdTimer <= 0) {
+        c.active = false;
+        c.holdTimer = 0;
+        c.targetMult = 1.0;
+        c.focusWeight = 0;
+      }
     }
+    const cinRate = c.targetMult > c.mult ? 4.8 : 4.2;
+    c.mult += (c.targetMult - c.mult) * Math.min(1, rawDt * cinRate);
+    if (!c.active && Math.abs(c.mult - 1.0) < 0.001) {
+      c.mult = 1.0;
+      c.kind = null;
+      c.focusX = null;
+      c.focusY = null;
+    }
+
+    const screenAspect = canvasW / Math.max(1, canvasH);
+    let baseDesiredZoom;
+    if (canvasH < 460) {
+      baseDesiredZoom = screenAspect > 2.1 ? 1.30 : 1.38;
+    } else if (canvasW < 920 || canvasH < 560) {
+      baseDesiredZoom = 1.42;
+    } else {
+      baseDesiredZoom = 1.58;
+    }
+    const desiredZoom = baseDesiredZoom * c.mult;
     camera.zoom += (desiredZoom - camera.zoom) * Math.min(1, rawDt * 7);
 
     let baseW, baseH;
@@ -364,9 +526,14 @@ window.StarlightWorld = (function () {
     camera.lookOffX += (lookX * 0.02 - camera.lookOffX) * lookLerp;
     camera.lookOffY += (lookY * 0.015 - camera.lookOffY) * lookLerp;
 
+    const zoomProgress = Math.max(0, Math.min(1, (c.mult - 1.0) / 0.055));
+    const focusBlend = c.focusX != null && c.focusY != null ? c.focusWeight * zoomProgress : 0;
+    const effTargetX = focusBlend > 0.001 ? targetX + (c.focusX - targetX) * focusBlend : targetX;
+    const effTargetY = focusBlend > 0.001 ? targetY + (c.focusY - targetY) * focusBlend : targetY;
+
     // Clamp target center directly so reversing away from map edges never has dead-zone lag
-    const rawGoalX = targetX + camera.lookOffX;
-    const rawGoalY = targetY + camera.lookOffY - 0.012;
+    const rawGoalX = effTargetX + camera.lookOffX;
+    const rawGoalY = effTargetY + camera.lookOffY - 0.012;
     const goalX = halfVisX >= 0.5 ? 0.5 : Math.max(halfVisX, Math.min(1 - halfVisX, rawGoalX));
     const goalY = halfVisY >= 0.5 ? 0.5 : Math.max(halfVisY, Math.min(1 - halfVisY, rawGoalY));
 
@@ -425,6 +592,46 @@ window.StarlightWorld = (function () {
     return isBoss ? 1.20 : 1.28;
   }
 
+  // Gentle 2.5D Y-depth perspective scale (~0.92x near top to 1.06x near bottom)
+  function getDepthScale(ny) {
+    if (!Number.isFinite(ny)) return 1.0;
+    const t = clampVal((ny - 0.08) / 0.84, 0, 1);
+    return 0.92 + t * 0.14;
+  }
+
+  // Warm-tinted directional storybook oval shadow (top-left sun angle, dynamic airborne response)
+  function drawEntityShadow(ctx, x, y, rx, ry, scale, zHeight, extraAlpha) {
+    const aType = (activeBiome.palette && activeBiome.palette.ambientType) || 'meadow';
+    const pal = SHADOW_PALETTE[aType] || SHADOW_PALETTE.meadow;
+    const sc = Number.isFinite(scale) && scale > 0 ? scale : getScale();
+    const z = Math.max(0, Number(zHeight) || 0);
+    const hNorm = Math.min(1, z / 0.22);
+    const shrink = Math.max(0.36, 1 - hNorm * 0.56);
+    const heightFade = Math.max(0.28, 1 - hNorm * 0.62);
+    const alphaMul = (extraAlpha != null ? extraAlpha : 1) * heightFade;
+    const offX = (3.2 + hNorm * 22) * sc;
+    const offY = (2.4 + hNorm * 9) * sc;
+    const tilt = 0.09;
+    const softRx = Math.max(2, rx * shrink * (1.14 + hNorm * 0.14));
+    const softRy = Math.max(1.2, ry * shrink * (1.14 + hNorm * 0.12));
+    const coreRx = Math.max(1.5, rx * shrink * 0.78);
+    const coreRy = Math.max(1.0, ry * shrink * 0.76);
+
+    ctx.save();
+    ctx.globalAlpha = 0.16 * alphaMul;
+    ctx.fillStyle = pal.soft;
+    ctx.beginPath();
+    ctx.ellipse(x + offX, y + offY, softRx, softRy, tilt, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.globalAlpha = 0.22 * alphaMul * (1 - hNorm * 0.35);
+    ctx.fillStyle = pal.core;
+    ctx.beginPath();
+    ctx.ellipse(x + offX * 0.85, y + offY * 0.85, coreRx, coreRy, tilt, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
   function updateAmbient(simDt) {
     ambientTime += simDt;
     for (let i = 0; i < petals.length; i++) {
@@ -438,6 +645,55 @@ window.StarlightWorld = (function () {
         p.x = Math.random();
       }
     }
+
+    for (let i = 0; i < groundAtmosphere.length; i++) {
+      const g = groundAtmosphere[i];
+      g.x += g.vx * simDt;
+      g.y += g.vy * simDt;
+      if (g.x > 1.18) g.x = -0.18;
+      else if (g.x < -0.18) g.x = 1.18;
+      if (g.y > 1.14) g.y = -0.14;
+      else if (g.y < -0.14) g.y = 1.14;
+    }
+
+    for (let i = 0; i < parallaxMotes.length; i++) {
+      const m = parallaxMotes[i];
+      m.x += m.vx * simDt + Math.sin(ambientTime * 1.1 + m.phase) * 0.006 * simDt;
+      m.y += m.vy * simDt;
+      m.rot += m.vrot * simDt;
+      if (m.x > 1) m.x -= 1;
+      else if (m.x < 0) m.x += 1;
+      if (m.y > 1) m.y -= 1;
+      else if (m.y < 0) m.y += 1;
+    }
+  }
+
+  function drawGroundAtmosphere(ctx) {
+    if (groundAtmosphere.length === 0) return;
+    ctx.save();
+    for (let i = 0; i < groundAtmosphere.length; i++) {
+      const g = groundAtmosphere[i];
+      const sway = Math.sin(ambientTime * g.speed + g.phase);
+      const sx = camera.viewX + (g.x + sway * 0.008) * camera.mapW;
+      const sy = camera.viewY + (g.y + sway * 0.004) * camera.mapH;
+      const rx = g.rx * camera.mapW;
+      const ry = g.ry * camera.mapH;
+      if (sx + rx < -40 || sx - rx > camera.canvasW + 40 || sy + ry < -40 || sy - ry > camera.canvasH + 40) {
+        continue;
+      }
+      const breathe = 0.84 + 0.16 * sway;
+      ctx.fillStyle = g.color;
+      ctx.globalAlpha = g.baseAlpha * breathe * 0.65;
+      ctx.beginPath();
+      ctx.ellipse(sx, sy, rx * 1.24, ry * 1.24, g.rot, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.globalAlpha = g.baseAlpha * breathe;
+      ctx.beginPath();
+      ctx.ellipse(sx, sy, rx * 0.78, ry * 0.78, g.rot, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
   }
 
   function drawBackground(ctx) {
@@ -475,6 +731,7 @@ window.StarlightWorld = (function () {
     }
     ctx.restore();
 
+    drawGroundAtmosphere(ctx);
     drawInteractivePads(ctx, scale);
   }
 
@@ -808,6 +1065,77 @@ window.StarlightWorld = (function () {
       ctx.beginPath();
       ctx.arc(pos.x, pos.y, (2.2 + glow * 2.2) * scale, 0, Math.PI * 2);
       ctx.fill();
+    }
+
+    // Sparse foreground parallax motes drifting slightly faster than camera pan (normal source-over, never cluttered)
+    const pad = 32;
+    const wrapW = Math.max(200, camera.canvasW + pad * 2);
+    const wrapH = Math.max(160, camera.canvasH + pad * 2);
+    const hudTopSafe = camera.canvasH < 460 ? 74 : 108;
+    for (let i = 0; i < parallaxMotes.length; i++) {
+      const m = parallaxMotes[i];
+      const rawX = m.x * wrapW + camera.viewX * m.depth;
+      const rawY = m.y * wrapH + camera.viewY * m.depth;
+      const px = ((rawX % wrapW) + wrapW) % wrapW - pad;
+      const py = ((rawY % wrapH) + wrapH) % wrapH - pad;
+      if (py < hudTopSafe * 0.55) continue;
+      const r = m.size * scale;
+      const pulse = 0.8 + 0.2 * Math.sin(ambientTime * 2.4 + m.phase);
+      ctx.save();
+      ctx.translate(px, py);
+      ctx.rotate(m.rot);
+      ctx.globalAlpha = m.alpha * pulse;
+      if (aType === 'arctic') {
+        ctx.fillStyle = '#eafaff';
+        ctx.beginPath();
+        ctx.arc(0, 0, r * 0.72, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#bceeff';
+        ctx.lineWidth = Math.max(1, 1.2 * scale);
+        ctx.beginPath();
+        ctx.moveTo(-r, 0);
+        ctx.lineTo(r, 0);
+        ctx.moveTo(0, -r);
+        ctx.lineTo(0, r);
+        ctx.stroke();
+      } else if (aType === 'mushroom') {
+        ctx.fillStyle = '#c8ffba';
+        ctx.beginPath();
+        ctx.arc(0, 0, r * 0.95, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#f2ffe8';
+        ctx.beginPath();
+        ctx.arc(0, 0, r * 0.42, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (aType === 'crystal') {
+        ctx.fillStyle = '#c8e4ff';
+        ctx.beginPath();
+        ctx.moveTo(0, -r * 1.15);
+        ctx.lineTo(r * 0.65, 0);
+        ctx.lineTo(0, r * 1.15);
+        ctx.lineTo(-r * 0.65, 0);
+        ctx.closePath();
+        ctx.fill();
+      } else if (aType === 'dragon') {
+        ctx.fillStyle = '#ff9c42';
+        ctx.beginPath();
+        ctx.ellipse(0, 0, r * 0.85, r * 0.52, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#ffe58a';
+        ctx.beginPath();
+        ctx.arc(0, 0, r * 0.34, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        ctx.fillStyle = '#ffd0e4';
+        ctx.beginPath();
+        ctx.ellipse(0, 0, r * 1.05, r * 0.56, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#fff3f8';
+        ctx.beginPath();
+        ctx.ellipse(-r * 0.18, -r * 0.08, r * 0.45, r * 0.24, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
     }
 
     ctx.restore();
@@ -1662,12 +1990,17 @@ window.StarlightWorld = (function () {
     drawAutoRoute,
     drawQuestArrow,
     triggerShake,
+    triggerCinematicZoom,
+    clearCinematicZoom,
+    getCinematicZoomState,
     snapCamera,
     updateCamera,
     worldToScreen,
     screenToWorld,
     getScale,
     getCharacterScaleMultiplier,
+    getDepthScale,
+    drawEntityShadow,
     updateAmbient,
     drawBackground,
     drawBiomeToy,

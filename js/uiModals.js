@@ -300,7 +300,12 @@
 
     function speakActiveSpelling() {
       if (!isSpellingChallengeActive()) return false;
-      if (!window.StarlightVoice || !window.StarlightVoice.isSupported()) {
+      if (Audio && Audio.unlock) Audio.unlock();
+      const canSpeak =
+        window.StarlightVoice &&
+        ((window.StarlightVoice.isSpellingSupported && window.StarlightVoice.isSpellingSupported()) ||
+          window.StarlightVoice.isSupported());
+      if (!canSpeak) {
         ctx.showToast('🗣️ Voice read-aloud is unavailable in this browser.');
         return false;
       }
