@@ -499,15 +499,15 @@
 
       if (els.replayTutorialBtn) {
         els.replayTutorialBtn.addEventListener('click', () => {
+          const gs = ctx.getGameState();
           if (ctx.resetAllGuides) {
-            ctx.resetAllGuides();
+            ctx.resetAllGuides(gs);
           } else if (window.StarlightStorage) {
             window.StarlightStorage.updateSection('profile', { tutorialDone: false, tutorialStep: 0, tutorialReplay: true });
           }
           ctx.closeProfileModal();
           ctx.showToast('🦉 Interactive Guide restarted!');
           // Show Step 1 immediately instead of waiting for the next HUD tick.
-          const gs = ctx.getGameState();
           if (gs) updateTutorialCoach(gs);
         });
       }

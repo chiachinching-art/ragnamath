@@ -491,7 +491,8 @@ window.StarlightUI = (function () {
     closeCoopModal: () => coopPart && coopPart.closeCoopModal(),
     updateSpotlightGuide: (st) => guidePart && guidePart.updateSpotlightGuide(st),
     notifyGuideEvent: (ev) => guidePart && guidePart.notifyGuideEvent(ev),
-    resetAllGuides: () => guidePart && guidePart.resetAllGuides(),
+    resetAllGuides: (st) => guidePart && guidePart.resetAllGuides(st),
+    isSpotlightBlockingWorld: () => !!(guidePart && guidePart.isSpotlightBlockingWorld && guidePart.isSpotlightBlockingWorld()),
   };
 
   const startPart = parts.createStart(uiCtx);
@@ -1793,7 +1794,7 @@ window.StarlightUI = (function () {
     els.toastBanner.classList.remove('hidden');
     if (toastTimer) clearTimeout(toastTimer);
     const battleFocus = !!(els.hudLayer && els.hudLayer.classList.contains('battle-focus'));
-    toastTimer = setTimeout(() => els.toastBanner.classList.add('hidden'), battleFocus ? 2000 : 3400);
+    toastTimer = setTimeout(() => els.toastBanner.classList.add('hidden'), battleFocus ? 2600 : 4200);
   }
 
   function setLoadingProgress(done, total, lastKey) {
@@ -2137,7 +2138,8 @@ window.StarlightUI = (function () {
     isModalOpen,
     updateSpotlightGuide: (st) => guidePart && guidePart.updateSpotlightGuide(st),
     notifyGuideEvent: (ev) => guidePart && guidePart.notifyGuideEvent(ev),
-    resetAllGuides: () => guidePart && guidePart.resetAllGuides(),
+    resetAllGuides: (st) => guidePart && guidePart.resetAllGuides(st),
+    isSpotlightBlockingWorld: () => !!(guidePart && guidePart.isSpotlightBlockingWorld && guidePart.isSpotlightBlockingWorld()),
     skipActiveGuide: () => guidePart && guidePart.skipActiveGuide(),
     getActiveGuideState: () => (guidePart && guidePart.getActiveGuideState ? guidePart.getActiveGuideState() : null),
   };

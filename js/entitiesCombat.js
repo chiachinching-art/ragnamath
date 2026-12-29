@@ -743,6 +743,10 @@
       else Audio.critFanfare();
       const petBonus = triggerPetBattleAssist(state, m, true) || 0;
 
+      // Clear lingering block banners so win/finisher popups never stack on top of them
+      if (Array.isArray(state.popups)) {
+        state.popups = state.popups.filter((p) => !(p && p.banner));
+      }
       addPopup(state, m.x, m.y - 0.085, `${finalCallout || `${currentCount}!`} ${style.title}`, style.color, m.isBoss ? 1.42 : 1.32);
 
       const swordBonus = getGearStats().swordPower || 0;
@@ -1806,9 +1810,9 @@
         const evictIdx = state.popups.findIndex((p) => !p.banner);
         state.popups.splice(evictIdx >= 0 ? evictIdx : 0, 1);
       }
-      // Stack simultaneous popups in lanes so coin breakdowns never overlap.
-      const near = state.popups.filter((p) => Math.abs(p.x - x) < 0.09 && p.life > 0.35).length;
-      const laneY = y - Math.min(near, 3) * 0.024;
+      // Stack simultaneous popups in distinct vertical lanes so win/coin breakdowns never overlap.
+      const near = state.popups.filter((p) => Math.abs(p.x - x) < 0.14 && p.life > 0.25).length;
+      const laneY = y - Math.min(near, 3) * 0.044;
       state.popups.push({
         x,
         y: laneY,

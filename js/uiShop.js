@@ -182,6 +182,7 @@
     function closeAlbumModal() {
       ctx.holdEncountersAfterModal();
       if (els.albumModal) els.albumModal.classList.add('hidden');
+      if (ctx.notifyGuideEvent) ctx.notifyGuideEvent('album_closed');
       ctx.reopenVictoryIfNeeded('album');
     }
 
@@ -600,6 +601,7 @@
       ctx.holdEncountersAfterModal();
       stopShopPreviewLoop();
       if (els.shopModal) els.shopModal.classList.add('hidden');
+      if (ctx.notifyGuideEvent) ctx.notifyGuideEvent('shop_closed');
       ctx.reopenVictoryIfNeeded('shop');
     }
 

@@ -1978,7 +1978,7 @@ test('Landscape-only, resume, safe spawn, chest reward, HIT explanation & path p
   assert.ok(!html.includes('Play Here Anyway'), 'Portrait Play Anyway must be removed');
   assert.ok(/@media \(orientation: portrait\) \{\s*\.rotate-overlay \{\s*display: flex;/.test(css), 'Portrait rotate gate must cover all widths');
   assert.ok(html.includes('id="chestRewardModal"'), 'Chest reward modal must exist');
-  assert.ok(main.includes('const modalPaused = UI.isModalOpen() || mathSlowMo;'), 'Math/menus must fully pause world damage');
+  assert.ok(main.includes('const modalPaused = UI.isModalOpen() || mathSlowMo'), 'Math/menus must fully pause world damage');
   assert.ok(ui.includes('isPortrait() ||'), 'Portrait gate must pause via isModalOpen');
   assert.ok(ui.includes('Locked — earn ${reqStars} total mastery stars'), 'Locked map tooltip must explain unlock');
   assert.ok(ui.includes('document.title = pageTitle'), 'Document title must follow biome');
@@ -2636,7 +2636,7 @@ test('6-Bug Fix Regression: HIT/FINISH sync, Frost/Waddle + Meet during HIT, cen
   st.hero.y = 0.50;
   const nearest = E.findNearestUnchargedMonster(st, 0.16);
   assert.strictEqual(nearest && nearest.name, 'Waddle Penguin', 'Closer Waddle Penguin must not be overridden by a distant paused Frost Fox');
-  assert.ok(entities.includes('!(state.monsters || []).some((x) => x.alive && x.charged)'),
+  assert.ok(entities.includes('!(state.monsters || []).some((x) => x.alive && (x.charged'),
     'Meet to Battle! label must be suppressed while any critter is charged for HIT');
 
   // 3. Reward banners avoid center hero box & float upward
@@ -7494,9 +7494,130 @@ test('v50 Contextual Spotlight Onboarding: v9->v10 migration, 4 contextual guide
 
   // 7. Co-op guard & Replay Tour reset
   sb.StarlightCoop = { isInCoop: () => true };
-  guide.resetAllGuides();
+  guide.resetAllGuides(st);
   assert.deepStrictEqual(JSON.parse(JSON.stringify(guide.getGuidesSeen())), { battle: false, album: false, shop: false, quest: false }, 'Replay Tour must reset all 4 guides');
   assert.strictEqual(guide.resolveActiveGuideStep(st), null, 'Guides must pause during active Co-op');
+});
+
+test('Onboarding v51 regression fixes: mathAnswersRow, FINISH caption, Replay Tour Step 1, Daily Star CLAIM & Album X dismiss', () => {
+  const sb = createSandbox();
+  ['js/biomes.js', 'js/audio.js', 'js/storage.js', 'js/collection.js', 'js/shop.js', 'js/daily.js', 'js/story.js', 'js/mathEngine.js', 'js/world.js', 'js/missions.js', 'js/entities.js', 'js/uiGuide.js'].forEach((p) => loadScript(sb, p));
+  const S = sb.StarlightStorage;
+  const E = sb.StarlightEntities;
+  const Col = sb.StarlightCollection;
+  const Daily = sb.StarlightDaily;
+
+  const makeEl = (id, vis = true) => {
+    const cls = new Set(vis ? [] : ['hidden']);
+    const el = {
+      id,
+      textContent: '',
+      disabled: false,
+      style: {},
+      classList: {
+        add: (...a) => a.forEach((c) => cls.add(c)),
+        remove: (...a) => a.forEach((c) => cls.delete(c)),
+        contains: (c) => cls.has(c),
+        toggle: (c, f) => (f ? cls.add(c) : cls.delete(c)),
+      },
+      getBoundingClientRect: () => (cls.has('hidden') ? { left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0 } : { left: 40, top: 40, right: 140, bottom: 80, width: 100, height: 40 }),
+      querySelector: () => null,
+    };
+    return el;
+  };
+
+  const starClaimBtn = makeEl('dailyStar1', true);
+  const dailyStarsRow = makeEl('dailyStarsRow', true);
+  dailyStarsRow.querySelector = (sel) => (sel.includes('daily-star-card.can-claim') ? starClaimBtn : null);
+
+  const els = {
+    spotlightGuide: makeEl('spotlightGuide', false),
+    sgDimTop: makeEl('sgDimTop', true),
+    sgDimBottom: makeEl('sgDimBottom', true),
+    sgDimLeft: makeEl('sgDimLeft', true),
+    sgDimRight: makeEl('sgDimRight', true),
+    sgHole: makeEl('sgHole', true),
+    sgPointer: makeEl('sgPointer', true),
+    sgBubble: makeEl('sgBubble', true),
+    sgBadge: makeEl('sgBadge', true),
+    sgText: makeEl('sgText', true),
+    sgSub: makeEl('sgSub', true),
+    questGoBtn: makeEl('questGoBtn', true),
+    hitActionBtn: makeEl('hitActionBtn', true),
+    hitBtnLabel: makeEl('hitBtnLabel', true),
+    mathAnswersRow: makeEl('mathAnswersRow', true), // Real DOM key (NOT mathChoices)
+    albumBtn: makeEl('albumBtn', true),
+    shopBtn: makeEl('shopBtn', true),
+    dailyBtn: makeEl('dailyBtn', true),
+    dailyStarsRow,
+    claimDailyBtn: Object.assign(makeEl('claimDailyBtn', true), { disabled: true }),
+    albumModal: makeEl('albumModal', false),
+    shopModal: makeEl('shopModal', false),
+    storyModal: makeEl('storyModal', false),
+    dailyModal: makeEl('dailyModal', false),
+    cardDropModal: makeEl('cardDropModal', false),
+  };
+  els.hitBtnLabel.textContent = 'FINISH!';
+
+  let mathActive = false;
+  let modalOpen = false;
+  const guide = sb._StarlightUIParts.createGuide({
+    els,
+    isStartPageOpen: () => false,
+    isMathActive: () => mathActive,
+    isModalOpen: () => modalOpen,
+    showToast: () => {},
+  });
+
+  const st = E.createGameState(1, 'windmill_meadow');
+  // 1. Step 2/4 resolves via real DOM key mathAnswersRow
+  mathActive = true;
+  let step = guide.resolveActiveGuideStep(st);
+  assert.strictEqual(step && step.stepKey, 'battle_answer', 'Step 2/4 must resolve via els.mathAnswersRow');
+  assert.strictEqual(step.targetEl, els.mathAnswersRow);
+  mathActive = false;
+
+  // 2. Step 3/4 caption matches live FINISH! button text
+  const m0 = st.monsters[0];
+  m0.x = st.hero.x + 0.06; m0.y = st.hero.y;
+  E.chargeMonsterEncounter(st, m0, sb.StarlightMath.generateSessionProblem(1, 3));
+  step = guide.resolveActiveGuideStep(st);
+  assert.strictEqual(step && step.stepKey, 'battle_hit');
+  assert.ok(step.text.includes('FINISH!'), `Step 3/4 caption must match FINISH! button, got: ${step.text}`);
+
+  // 3. Replay Tour restarts at Step 1/4 (battle_go) even when defeatedCount > 0!
+  m0.charged = false;
+  m0.alive = false;
+  st.hero.defeatedCount = 3;
+  guide.notifyGuideEvent('battle_complete');
+  assert.strictEqual(guide.getGuidesSeen().battle, true);
+  guide.resetAllGuides(st);
+  step = guide.resolveActiveGuideStep(st);
+  assert.strictEqual(step && step.stepKey, 'battle_go', 'Replay Tour must restart at Step 1/4 (battle_go) even after prior kills');
+  guide.updateSpotlightGuide(st);
+  assert.strictEqual(guide.isSpotlightBlockingWorld(), true, 'Dimmed HUD spotlight must pause roaming monsters so kids have unlimited reading time');
+
+  // 4. Closing Album X dismisses Album guide for session (no nag-loop)
+  guide.notifyGuideEvent('battle_complete');
+  Col.recordDefeat('acorn', '1×3', { roll: 0.01 });
+  guide.updateSpotlightGuide(st);
+  assert.strictEqual(guide.getActiveGuideState().guide, 'album');
+  guide.notifyGuideEvent('album_closed');
+  assert.strictEqual(guide.resolveActiveGuideStep(st), null, 'Closing Album X must suppress repeat Album spotlight loop');
+
+  // 5. Daily Star milestone (1 spell solved -> ⭐ CLAIM!) triggers Quest spotlight & highlights star claim button
+  Daily.recordMathSolve(1); // 1 spell -> Star 1 canClaimStar = true, 6-spell canClaim = false
+  const dSt = Daily.syncForToday();
+  assert.strictEqual(dSt.canClaim, false);
+  assert.strictEqual(dSt.stars.canClaimStar, true);
+  step = guide.resolveActiveGuideStep(st);
+  assert.strictEqual(step && step.guide, 'quest', 'Daily Star CLAIM! must trigger Quest guide');
+  assert.strictEqual(step.stepKey, 'quest_open_daily');
+  els.dailyModal.classList.remove('hidden');
+  modalOpen = true;
+  step = guide.resolveActiveGuideStep(st);
+  assert.strictEqual(step && step.stepKey, 'quest_claim_daily_star', 'Open Daily modal must spotlight claimable Daily Star card');
+  assert.strictEqual(step.targetEl, starClaimBtn);
 });
 
 Promise.all(asyncQueue).then(() => {

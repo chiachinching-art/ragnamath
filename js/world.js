@@ -599,7 +599,7 @@ window.StarlightWorld = (function () {
     const zoomProgress = Math.max(0, Math.min(1, (c.mult - 1.0) / 0.055));
     const focusBlend = c.focusX != null && c.focusY != null ? c.focusWeight * zoomProgress : 0;
     const cbProgress = Math.max(0, Math.min(1, (cb.mult - 1.0) / 0.14));
-    const cbBlend = cb.focusX != null && cb.focusY != null ? (cb.easeOut ? 0.25 : 0.72) * cbProgress : 0;
+    const cbBlend = cb.focusX != null && cb.focusY != null ? (cb.easeOut ? 0.30 : 1.0) * cbProgress : 0;
     let effTargetX = targetX;
     let effTargetY = targetY;
     if (cbBlend > 0.001) {
@@ -849,6 +849,14 @@ window.StarlightWorld = (function () {
       maxX = Math.max(minX, camera.canvasW - rightHudW - 8 - boxW * 0.5);
     }
     let cx = clampVal(x, minX, maxX);
+    // Keep top-left pad labels (e.g., BOUNCE!) clear of Hero/Album/Daily CLAIM! HUD.
+    const leftHudW = compact ? 236 : 292;
+    const leftHudH = compact ? 106 : 186;
+    if (cy - boxH * 0.5 < leftHudH && cx - boxW * 0.5 < leftHudW) {
+      const belowLeftHudY = leftHudH + 6 + boxH * 0.5;
+      if (belowLeftHudY <= maxY) cy = belowLeftHudY;
+      else cx = clampVal(leftHudW + 8 + boxW * 0.5, minX, maxX);
+    }
     // Keep bottom-left pad labels (e.g., BOUNCE! / ICE SLIDE!) clear of the joystick zone.
     if (cy + boxH * 0.5 > camera.canvasH - joyH && cx - boxW * 0.5 < joyW) {
       const aboveJoyY = camera.canvasH - joyH - 6 - boxH * 0.5;
