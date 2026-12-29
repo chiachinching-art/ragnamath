@@ -6713,7 +6713,7 @@ test('v45 Storybook 2.5D Depth Scale, Directional Airborne Shadows & Cinematic C
   E.update(caveSt, 0.1, { moveX: 0, moveY: 0 }, {});
   assert.ok(bat.zHeight > 0.014, `Flying bat must hover above ground for dynamic shadow (zHeight=${bat.zHeight})`);
 
-  // Hero finisher (Big Strike + Nice Counter) triggers finisherHopTimer + cinematic zoom
+  // Hero finisher (Big Strike + Nice Counter) triggers celebratory hop; regular monsters stay crisp (no extra zoom)
   const m1 = caveSt.monsters[0];
   m1.x = caveSt.hero.x + 0.04;
   m1.y = caveSt.hero.y;
@@ -6723,8 +6723,8 @@ test('v45 Storybook 2.5D Depth Scale, Directional Airborne Shadows & Cinematic C
   const finRes = resolveNiceCounter(E, caveSt);
   assert.strictEqual(finRes.outcome, 'nice');
   assert.ok(caveSt.hero.finisherHopTimer > 0.2, 'Hero finisher must trigger celebratory airborne hop');
-  assert.strictEqual(W.getCinematicZoomState().active, true, 'Hero finisher must trigger gentle cinematic zoom');
-  assert.strictEqual(W.getCinematicZoomState().kind, 'finisher');
+  assert.strictEqual(W.getCinematicZoomState().active, false, 'Regular monster KO must NOT trigger extra cinematic zoom');
+  assert.strictEqual(caveSt.beams.length, 0, 'Regular monster KO must NOT spawn sky-beam pillars');
 
   // Clarity guard: zero additive 'lighter' blending anywhere in js/
   const jsFiles = fs.readdirSync(path.join(root, 'js')).filter((f) => f.endsWith('.js'));
@@ -7618,6 +7618,127 @@ test('Onboarding v51 regression fixes: mathAnswersRow, FINISH caption, Replay To
   step = guide.resolveActiveGuideStep(st);
   assert.strictEqual(step && step.stepKey, 'quest_claim_daily_star', 'Open Daily modal must spotlight claimable Daily Star card');
   assert.strictEqual(step.targetEl, starClaimBtn);
+});
+
+test('v52 Tiered Finishers (Regular / Medium / Boss) & Dramatic Boss Slow-Motion KO', () => {
+  const sb = createSandbox();
+  sb.StarlightAudio = {
+    swordSwing(){}, hitPop(){}, boing(){}, bounceLaunch(){}, coin(){}, apple(){}, starCard(){}, skillOpen(){},
+    skillBlast(){}, critFanfare(){}, finisherFanfare(){}, wrongBonk(){}, hintChime(){}, chestOpen(){},
+    bossWarning(){}, bossRoar(){}, levelUp(){}, petAttack(){}, petChirp(){}, frostDash(){}, whirlwind(){},
+    prismBeam(){}, meteorCrash(){}, setBossMode(){}, setVoiceDucking(){}, shieldBlock(){},
+  };
+  loadScript(sb, 'js/biomes.js');
+  loadScript(sb, 'js/storage.js');
+  loadScript(sb, 'js/collection.js');
+  loadScript(sb, 'js/shop.js');
+  loadScript(sb, 'js/mathEngine.js');
+  loadScript(sb, 'js/world.js');
+  loadScript(sb, 'js/missions.js');
+  loadScript(sb, 'js/entities.js');
+  const E = sb.StarlightEntities;
+  const W = sb.StarlightWorld;
+  const M = sb.StarlightMissions;
+  W.updateCamera(1280, 720, 0.5, 0.5, 0.016, 0, 0);
+
+  // 1. Tier 1 (Regular monster): crisp KO — no sky-beams, no extra zoom, no bossSlowMo, short popup
+  const st1 = E.createGameState(1, 'windmill_meadow');
+  const reg = st1.monsters[0];
+  reg.x = st1.hero.x + 0.04; reg.y = st1.hero.y;
+  E.chargeMonsterEncounter(st1, reg, { a: 1, b: 3, answer: 3, prompt: '1 × 3 = ?' });
+  st1.hero.hitCooldown = 0;
+  E.performManualHit(st1);
+  resolveNiceCounter(E, st1);
+  assert.strictEqual(reg.alive, false, 'Regular monster defeated');
+  assert.strictEqual(st1.beams.length, 0, 'Regular KO must not spawn sky beams');
+  assert.strictEqual(st1.bossSlowMo, null, 'Regular KO must not trigger Boss slow-motion');
+  assert.strictEqual(W.getCinematicZoomState().active, false, 'Regular KO must not stack extra cinematic zoom');
+  assert.ok(
+    !st1.popups.some((p) => /FINISHER!/i.test(p.text || '')),
+    'Regular KO must use short crisp popup without giant FINISHER! banner'
+  );
+
+  // 2. Tier 2 (Mini-Boss / Heavy): medium celebration — no sky-beams, no bossSlowMo, short finish label
+  const st2 = E.createGameState(1, 'windmill_meadow');
+  const med = st2.monsters[0];
+  med.isMiniBoss = true;
+  med.tier = 3;
+  med.x = st2.hero.x + 0.04; med.y = st2.hero.y;
+  E.chargeMonsterEncounter(st2, med, { a: 1, b: 4, answer: 4, prompt: '1 × 4 = ?' });
+  med.monsterMaxRounds = 1;
+  med.monsterRound = 1;
+  med.hitsDone = 0;
+  med.hitsTotal = 1;
+  st2.hero.hitCooldown = 0;
+  E.performManualHit(st2);
+  resolveNiceCounter(E, st2);
+  assert.strictEqual(med.alive, false, 'Mini-Boss defeated');
+  assert.strictEqual(st2.beams.length, 0, 'Mini-Boss KO must not spawn sky beams');
+  assert.strictEqual(st2.bossSlowMo, null, 'Mini-Boss KO must not trigger Boss slow-motion');
+  assert.ok(
+    st2.popups.some((p) => /FINISH!/i.test(p.text || '')),
+    'Mini-Boss KO must show medium celebratory FINISH! popup'
+  );
+
+  // 3. Tier 3 (Final Boss): full grand finale + dramatic slow-motion + held Victory modal
+  const st3 = E.createGameState(1, 'windmill_meadow');
+  st3.mission.stageIndex = (st3.mission.totalStages || 10) - 1;
+  st3.mission.half = 2;
+  st3.mission.phase = 'battle';
+  E.spawnStageSquad(st3, st3.mission.zones[0], M.getWaveTemplate(9));
+  const activeBoss = st3.boss;
+  assert.ok(activeBoss && activeBoss.isBoss, 'Stage 10 Boss must be active');
+  // Clear any non-boss monsters so Boss is last alive
+  st3.monsters = [activeBoss];
+  activeBoss.x = st3.hero.x + 0.05;
+  activeBoss.y = st3.hero.y;
+  E.chargeMonsterEncounter(st3, activeBoss, { a: 1, b: 9, answer: 9, prompt: '1 × 9 = ?' });
+  activeBoss.bossMaxPhases = 1;
+  activeBoss.bossPhase = 1;
+  activeBoss.hitsDone = 0;
+  activeBoss.hitsTotal = 1;
+  st3.hero.hitCooldown = 0;
+  const ko = E.performManualHit(st3);
+  assert.strictEqual(ko.bossDefeated, true, 'Final Boss hit defeats Boss');
+  assert.strictEqual(ko.finisherTier, 'boss', 'Final Boss KO reports boss finisherTier');
+  assert.strictEqual(st3.beams.length, 3, 'Boss KO must spawn triple rainbow sky beams');
+  assert.strictEqual(W.getCinematicZoomState().active, true, 'Boss KO must trigger dramatic cinematic zoom');
+  assert.ok(st3.bossSlowMo && st3.bossSlowMo.timer >= 1.0, 'Boss KO must activate bossSlowMo timer');
+
+  // Verify slow-motion scales simulation time down AND holds Victory modal until slow-mo completes
+  let victoryCalls = 0;
+  const t0 = st3.time;
+  // Clear hitStopTimer (0.13s) + step 0.30s real time into slow-motion
+  E.update(st3, 0.13, { moveX: 0, moveY: 0 }, { onMissionVictory: () => { victoryCalls++; } });
+  E.update(st3, 0.30, { moveX: 0, moveY: 0 }, { onMissionVictory: () => { victoryCalls++; } });
+  const simElapsed = st3.time - t0;
+  assert.ok(simElapsed > 0.04 && simElapsed < 0.14, `Boss slow-mo must slow sim time (~0.24x), got ${simElapsed.toFixed(3)}s for 0.30s real`);
+  assert.strictEqual(victoryCalls, 0, 'Victory modal must wait while Boss slow-motion is playing');
+
+  // Advance remaining slow-mo duration (~1.0s real in 0.1s steps) -> Victory fires cleanly once finished!
+  for (let i = 0; i < 12; i++) {
+    E.update(st3, 0.10, { moveX: 0, moveY: 0 }, { onMissionVictory: () => { victoryCalls++; } });
+  }
+  assert.strictEqual(st3.bossSlowMo, null, 'bossSlowMo must clear cleanly after finishing');
+  assert.strictEqual(victoryCalls, 1, 'Victory modal must fire once Boss slow-motion finishes');
+
+  // 4. Parent Report includes isolated British English Spelling progress
+  loadScript(sb, 'js/parentReport.js');
+  sb.StarlightStorage.updateSection('spelling', {
+    subjectMode: 'mix',
+    totalAnswered: 5,
+    wordStats: {
+      colour: { correct: 3, misses: 0, streak: 3 },
+      biscuit: { correct: 1, misses: 2, streak: 0 },
+    },
+  });
+  const rep = sb.StarlightParent.buildReport();
+  assert.ok(rep.spelling, 'Parent report must include spelling summary');
+  assert.strictEqual(rep.spelling.correct, 4);
+  assert.strictEqual(rep.spelling.misses, 2);
+  assert.strictEqual(rep.spelling.accuracyPct, 67);
+  assert.strictEqual(rep.spelling.masteredCount, 1);
+  assert.strictEqual(rep.spelling.trickyWords[0].word, 'BISCUIT');
 });
 
 Promise.all(asyncQueue).then(() => {

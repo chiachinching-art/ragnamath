@@ -693,7 +693,10 @@
       const ang = opts.ang != null ? opts.ang : Math.atan2(m.y - h.y, m.x - h.x);
       const currentCount = opts.currentCount != null ? opts.currentCount : (m.targetValue || 1);
       const finalCallout = opts.finalCallout || (m.isSpellingCharge && Array.isArray(m.hitCallouts) && m.hitCallouts.length > 0 ? m.hitCallouts[m.hitCallouts.length - 1] : null);
-      const style = m.isBoss
+      const isBoss = !!m.isBoss;
+      const isMediumFinisher = !isBoss && !!(m.isMiniBoss || m.isGoldenWanted || (m.tier || 1) >= 3 || opts.finisherStyle);
+      const finisherTier = isBoss ? 'boss' : isMediumFinisher ? 'medium' : 'regular';
+      const style = isBoss
         ? { key: 'rainbow', title: '👑 MEGA RAINBOW CROWN FINISHER!', color: '#ffe45c', beam: '#ff8ef0' }
         : opts.finisherStyle
         ? opts.finisherStyle
@@ -703,51 +706,78 @@
       m.hp = 0;
       m.charged = false;
       m.sliverFinish = false;
-      m.hitFlash = 0.25;
-      m.recoilHop = Math.max(m.recoilHop || 0, 0.036);
+      m.hitFlash = isBoss ? 0.28 : 0.22;
+      m.recoilHop = Math.max(m.recoilHop || 0, isBoss ? 0.04 : 0.028);
       m.taunt = null;
-      h.finisherHopTimer = 0.42;
+      h.finisherHopTimer = isBoss ? 0.52 : isMediumFinisher ? 0.36 : 0.28;
       state.engagedMonsterId = null;
       state.round2DuelMobId = null;
       state.counterTiming = null;
-      state.hitStopTimer = 0.08;
+      state.hitStopTimer = isBoss ? 0.13 : isMediumFinisher ? 0.07 : 0.05;
 
-      if (World && World.triggerCinematicZoom) {
-        World.triggerCinematicZoom({
-          kind: 'finisher',
-          focusX: (h.x + m.x) * 0.5,
-          focusY: (h.y + m.y) * 0.5,
-          holdSec: m.isBoss ? 0.95 : 0.68,
-          zoomBoostDesktop: m.isBoss ? 0.115 : 0.10,
-          zoomBoostMobile: m.isBoss ? 0.075 : 0.065,
-        });
-      }
-
-      state.beams.push({ x: m.x, y: m.y, color: style.beam, life: 0.78, maxLife: 0.78 });
-      if (m.isBoss) {
-        state.beams.push({ x: m.x - 0.025, y: m.y, color: '#6ee8ff', life: 0.68, maxLife: 0.68 });
-        state.beams.push({ x: m.x + 0.025, y: m.y, color: '#ffe85c', life: 0.68, maxLife: 0.68 });
-      }
       const finHeroCls = getActiveHeroClass();
-      addBurst(state, m.x, m.y, style.key === 'rainbow' ? 'strike' : style.key, m.isBoss ? 0.2 : 0.16);
-      addBurst(state, m.x, m.y, 'bounce', 0.12);
-      addBurst(state, h.x, h.y, 'shieldBreak', 0.09);
-      addClassHitVfx(state, finHeroCls.id, h.x, h.y, m.x, m.y, ang, true);
-      spawnAfterimage(state, h.x, h.y, h.facing, h.zHeight, true);
-      spawnSparkles(state, m.x, m.y, style.color, m.isBoss ? 34 : 26, 0.14);
-      spawnSparkles(state, m.x, m.y, '#ffe85c', m.isBoss ? 24 : 18, 0.11);
-      World.triggerShake((m.isBoss ? 12 : 10) + (finHeroCls.extraShake || 0), 0.42);
-
-      Audio.skillBlast(style.key === 'bash' ? 'bash' : 'strike');
-      if (Audio.finisherFanfare) Audio.finisherFanfare(!!m.isBoss);
-      else Audio.critFanfare();
-      const petBonus = triggerPetBattleAssist(state, m, true) || 0;
+      if (isBoss) {
+        state.bossSlowMo = { timer: 1.15, maxTimer: 1.15, minScale: 0.24 };
+        if (World && World.triggerCinematicZoom) {
+          World.triggerCinematicZoom({
+            kind: 'finisher',
+            focusX: (h.x + m.x) * 0.5,
+            focusY: (h.y + m.y) * 0.5,
+            holdSec: 1.25,
+            zoomBoostDesktop: 0.12,
+            zoomBoostMobile: 0.08,
+          });
+        }
+        state.beams.push({ x: m.x, y: m.y, color: style.beam, life: 0.82, maxLife: 0.82 });
+        state.beams.push({ x: m.x - 0.025, y: m.y, color: '#6ee8ff', life: 0.72, maxLife: 0.72 });
+        state.beams.push({ x: m.x + 0.025, y: m.y, color: '#ffe85c', life: 0.72, maxLife: 0.72 });
+        addBurst(state, m.x, m.y, 'strike', 0.2);
+        addBurst(state, m.x, m.y, 'bounce', 0.12);
+        addClassHitVfx(state, finHeroCls.id, h.x, h.y, m.x, m.y, ang, true);
+        spawnAfterimage(state, h.x, h.y, h.facing, h.zHeight, true);
+        spawnSparkles(state, m.x, m.y, style.color, 32, 0.14);
+        spawnSparkles(state, m.x, m.y, '#ffe85c', 22, 0.11);
+        World.triggerShake(11 + (finHeroCls.extraShake || 0), 0.42);
+        Audio.skillBlast('strike');
+        if (Audio.finisherFanfare) Audio.finisherFanfare(true);
+        else Audio.critFanfare();
+      } else if (isMediumFinisher) {
+        addBurst(state, m.x, m.y, style.key === 'rainbow' ? 'strike' : style.key, 0.14);
+        addClassHitVfx(state, finHeroCls.id, h.x, h.y, m.x, m.y, ang, true);
+        spawnAfterimage(state, h.x, h.y, h.facing, h.zHeight, true);
+        spawnSparkles(state, m.x, m.y, style.color, 16, 0.12);
+        spawnSparkles(state, m.x, m.y, '#ffe85c', 10, 0.09);
+        World.triggerShake(6 + (finHeroCls.extraShake || 0) * 0.5, 0.26);
+        if (Audio.finisherFanfare) Audio.finisherFanfare(false);
+        else Audio.critFanfare();
+      } else {
+        // Tier 1 (regular monsters): crisp, clean KO without sky-beams, extra zoom, or visual clutter
+        addBurst(state, m.x, m.y, style.key === 'rainbow' ? 'strike' : style.key, 0.10);
+        addClassHitVfx(state, finHeroCls.id, h.x, h.y, m.x, m.y, ang, false);
+        spawnSparkles(state, m.x, m.y, style.color, 10, 0.10);
+        spawnSparkles(state, m.x, m.y, '#ffe85c', 6, 0.08);
+        World.triggerShake(3.5, 0.16);
+        Audio.skillBlast(style.key === 'bash' ? 'bash' : 'strike');
+      }
+      const petBonus = triggerPetBattleAssist(state, m, isBoss || isMediumFinisher) || 0;
 
       // Clear lingering block banners so win/finisher popups never stack on top of them
       if (Array.isArray(state.popups)) {
         state.popups = state.popups.filter((p) => !(p && p.banner));
       }
-      addPopup(state, m.x, m.y - 0.085, `${finalCallout || `${currentCount}!`} ${style.title}`, style.color, m.isBoss ? 1.42 : 1.32);
+      const shortMedTitle = opts.finisherStyle
+        ? style.title
+        : style.key === 'bash'
+        ? '🔥 PHOENIX FINISH!'
+        : style.key === 'rainbow'
+        ? '🌈 NOVA FINISH!'
+        : '⚡ STAR FINISH!';
+      const popLabel = isBoss
+        ? `${finalCallout || `${currentCount}!`} ${style.title}`
+        : isMediumFinisher
+        ? `${finalCallout || `${currentCount}!`} ${shortMedTitle}`
+        : `${finalCallout || `${currentCount}!`} ✨`;
+      addPopup(state, m.x, m.y - 0.085, popLabel, style.color, isBoss ? 1.38 : isMediumFinisher ? 1.18 : 1.12);
 
       const swordBonus = getGearStats().swordPower || 0;
       const cardPerk = getEquippedCardPerk();
@@ -772,6 +802,7 @@
         isFinisher: true,
         clashed: !!opts.wasClashed,
         bossDefeated: wasBoss,
+        finisherTier,
         finisherStyle: style.key,
         callout: finalCallout || `${currentCount}!`,
         currentCount,
@@ -967,7 +998,7 @@
       if ((ct.graceTimer || 0) > 0 || ((ct.leadInTimer || 0) > 0 && ct.progress <= 0)) {
         return { handled: true, outcome: 'grace', bonusCoins: 0 };
       }
-      const pad = 0.025;
+      const pad = 0.045;
       const inSweet = ct.progress >= (ct.sweetStart - pad) && ct.progress <= (ct.sweetEnd + pad);
       return resolveCounterTiming(state, inSweet ? 'nice' : 'miss');
     }
@@ -1980,7 +2011,7 @@
       if (Math.random() < (m.isBoss ? 1.0 : 0.4)) spawnLoot(state, m.x, m.y, 'star', m.isBoss ? 3 : 1);
 
       awardXp(state, m.xp);
-      spawnSparkles(state, m.x, m.y, '#ffe866', m.isBoss ? 30 : (m.isGoldenWanted || m.isMiniBoss) ? 26 : 14, 0.1);
+      spawnSparkles(state, m.x, m.y, '#ffe866', m.isBoss ? 30 : (m.isGoldenWanted || m.isMiniBoss) ? 20 : 8, 0.1);
       Audio.boing();
 
       if (typeof window !== 'undefined' && window.StarlightCollection) {
@@ -2379,6 +2410,28 @@
     }
 
     function drawCombatVfx(ctx, state, scale) {
+      // Subtle warm golden storybook rim glow during Boss KO Slow-Motion (zero 'lighter' blending)
+      if (state.bossSlowMo && state.bossSlowMo.timer > 0) {
+        const sm = state.bossSlowMo;
+        const maxT = sm.maxTimer || 1.15;
+        const u = 1 - sm.timer / maxT;
+        const fade = u < 0.12 ? u / 0.12 : u > 0.65 ? Math.max(0, 1 - (u - 0.65) / 0.35) : 1;
+        const vw = World.camera.viewW || (ctx.canvas ? ctx.canvas.width : 1280);
+        const vh = World.camera.viewH || (ctx.canvas ? ctx.canvas.height : 720);
+        const cx = vw * 0.5;
+        const cy = vh * 0.5;
+        const rInner = Math.min(vw, vh) * 0.34;
+        const rOuter = Math.max(vw, vh) * 0.72;
+        ctx.save();
+        const vg = ctx.createRadialGradient(cx, cy, rInner, cx, cy, rOuter);
+        vg.addColorStop(0, 'rgba(255, 224, 120, 0)');
+        vg.addColorStop(0.7, `rgba(255, 206, 92, ${(0.06 * fade).toFixed(3)})`);
+        vg.addColorStop(1, `rgba(110, 56, 150, ${(0.22 * fade).toFixed(3)})`);
+        ctx.fillStyle = vg;
+        ctx.fillRect(0, 0, vw, vh);
+        ctx.restore();
+      }
+
       // Fancy Skill Finisher Sky-to-Ground Star Beams!
       state.beams.forEach((bm) => {
         const p = World.worldToScreen(bm.x, bm.y);
@@ -2642,18 +2695,18 @@
             ctx.stroke();
           }
         } else if (ef.kind === 'star_guard') {
-          const r = (32 + u * 54) * scale;
+          const r = (24 + u * 34) * scale;
           ctx.strokeStyle = '#ffe45c';
-          ctx.lineWidth = 5 * scale * (1 - u * 0.5);
+          ctx.lineWidth = 4 * scale * (1 - u * 0.5);
           ctx.beginPath();
           ctx.arc(p2.x, p2.y, r, 0, Math.PI * 2);
           ctx.stroke();
-          ctx.fillStyle = 'rgba(255, 234, 118, 0.22)';
+          ctx.fillStyle = 'rgba(255, 234, 118, 0.14)';
           ctx.fill();
         } else if (ef.kind === 'silk_trap') {
-          const r = (24 + u * 66) * scale;
+          const r = (20 + u * 42) * scale;
           ctx.strokeStyle = '#ff8ac4';
-          ctx.lineWidth = 2.6 * scale;
+          ctx.lineWidth = 2.2 * scale;
           for (let ring = 1; ring <= 3; ring++) {
             ctx.beginPath();
             ctx.ellipse(p2.x, p2.y + 4 * scale, r * (ring / 3), r * 0.52 * (ring / 3), 0, 0, Math.PI * 2);
@@ -2667,14 +2720,14 @@
             ctx.stroke();
           }
         } else if (ef.kind === 'portal_nova') {
-          const r = (20 + u * 96) * scale;
+          const r = (18 + u * 56) * scale;
           ctx.strokeStyle = '#ffe066';
-          ctx.lineWidth = 4.5 * scale * (1 - u * 0.4);
+          ctx.lineWidth = 3.6 * scale * (1 - u * 0.4);
           ctx.beginPath();
           ctx.ellipse(p2.x, p2.y, r, r * 0.58, 0, 0, Math.PI * 2);
           ctx.stroke();
           ctx.strokeStyle = '#c48aff';
-          ctx.lineWidth = 2.6 * scale;
+          ctx.lineWidth = 2.2 * scale;
           ctx.beginPath();
           for (let k = 0; k < 6; k++) {
             const a = (k / 6) * Math.PI * 2 + u * 3.0;
@@ -2707,9 +2760,9 @@
           ctx.fill();
           ctx.stroke();
         } else if (ef.kind === 'titan_smash') {
-          const r = (24 + u * 92) * scale;
+          const r = (20 + u * 54) * scale;
           ctx.strokeStyle = '#40e882';
-          ctx.lineWidth = 7 * scale * (1 - u * 0.5);
+          ctx.lineWidth = 5.2 * scale * (1 - u * 0.5);
           ctx.beginPath();
           ctx.ellipse(p2.x, p2.y + 6 * scale, r, r * 0.54, 0, 0, Math.PI * 2);
           ctx.stroke();
