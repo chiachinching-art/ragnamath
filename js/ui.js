@@ -91,6 +91,7 @@ window.StarlightUI = (function () {
       sgBubble: document.getElementById('sgBubble'),
       sgBadge: document.getElementById('sgBadge'),
       sgSkipBtn: document.getElementById('sgSkipBtn'),
+      sgCloseBtn: document.getElementById('sgCloseBtn'),
       sgText: document.getElementById('sgText'),
       sgSub: document.getElementById('sgSub'),
       profileModal: document.getElementById('profileModal'),
@@ -567,6 +568,20 @@ window.StarlightUI = (function () {
     return segments[segments.length - 1] || name;
   }
 
+  function willNextHitFinish(m) {
+    if (!m) return false;
+    if (m.sliverFinish) return true;
+    const maxP = m.bossMaxPhases || 3;
+    if (m.isBoss && (m.bossPhase || 1) >= maxP) return true;
+    const Coop = typeof window !== 'undefined' ? window.StarlightCoop : null;
+    if (Coop && Coop.isInCoop && Coop.isInCoop()) return true;
+    return false;
+  }
+
+  function isHintOpen() {
+    return !!(els.hintCard && !els.hintCard.classList.contains('hidden'));
+  }
+
   function questObjective(state) {
     if (!state || !state.mission || !state.hero) return null;
     const mission = state.mission;
@@ -588,10 +603,11 @@ window.StarlightUI = (function () {
         const maxP = charged.bossMaxPhases || 3;
         const isShieldBreak = charged.isBoss && charged.bossPhase === 1;
         const isArmorBreak = charged.isBoss && charged.bossPhase > 1 && charged.bossPhase < maxP;
+        const willFinish = willNextHitFinish(charged);
         const verb = remain <= 1
-          ? (isShieldBreak ? 'SHATTER!' : isArmorBreak ? 'SMASH!' : 'FINISH!')
+          ? (isShieldBreak ? 'SHATTER!' : isArmorBreak ? 'SMASH!' : willFinish ? 'FINISH!' : 'STRIKE!')
           : 'HIT!';
-        const icon = remain <= 1 ? (isShieldBreak ? '🛡️' : isArmorBreak ? '⚡' : '✨') : '⚔️';
+        const icon = remain <= 1 ? (isShieldBreak ? '🛡️' : isArmorBreak ? '⚡' : willFinish ? '✨' : '⚔️') : '⚔️';
         return {
           x: charged.x, y: charged.y, kind: 'hit',
           actionVerb: verb,
@@ -846,8 +862,7 @@ window.StarlightUI = (function () {
       const Ent = window.StarlightEntities;
       const cls = Ent && Ent.getHeroClass ? Ent.getHeroClass((sv.profile && sv.profile.heroClass) || 'knight') : null;
       const av = (sv.profile && sv.profile.avatar) || (cls && cls.icon) || '⚔️';
-      const rawNm = (sv.hero && sv.hero.name) || (cls && cls.name) || 'Star Knight';
-      const nm = cls && Ent && Array.isArray(Ent.HERO_CLASSES) && Ent.HERO_CLASSES.some((c) => c.name === rawNm) && rawNm !== cls.name ? cls.name : rawNm;
+      const nm = (sv.hero && sv.hero.name) || (cls && cls.name) || 'Star Knight';
       const label = `${av} ${nm}`;
       if (els.hudProfileBtn.textContent !== label) els.hudProfileBtn.textContent = label;
     }
@@ -1077,11 +1092,13 @@ window.StarlightUI = (function () {
       let battleText;
       if (charged) {
         const left = charged.hitsTotal - charged.hitsDone;
+        const willFinish = willNextHitFinish(charged);
+        const verb = willFinish ? 'FINISH!' : 'STRIKE!';
         battleText =
           left === 1
             ? charged.hitsTotal > 1
-              ? `✨ Hit ${charged.hitsDone} of ${charged.hitsTotal} · Tap FINISH! → ${charged.targetValue}${charged.hitExplanation ? ` (${charged.hitExplanation})` : ''}`
-              : `✨ Tap FINISH! → ${charged.targetValue}${charged.hitExplanation ? ` (${charged.hitExplanation})` : ''}`
+              ? `✨ Hit ${charged.hitsDone} of ${charged.hitsTotal} · Tap ${verb} → ${charged.targetValue}${charged.hitExplanation ? ` (${charged.hitExplanation})` : ''}`
+              : `${willFinish ? '✨' : '⚔️'} Tap ${verb} → ${charged.targetValue}${charged.hitExplanation ? ` (${charged.hitExplanation})` : ''}`
             : `⚔️ Hit ${charged.hitsDone} of ${charged.hitsTotal} → ${charged.targetValue}${charged.hitExplanation ? ` · ${charged.hitExplanation}` : ''}`;
       } else if (state.boss && state.boss.alive) {
         const ph = state.boss.bossPhase || 1;
@@ -1228,11 +1245,32 @@ window.StarlightUI = (function () {
     els.hitActionBtn.classList.remove('mode-charged', 'mode-finisher', 'mode-block');
 
     if (activeCounter) {
+      const inLeadIn = (activeCounter.leadInTimer || 0) > 0;
+      const inSweet = !inLeadIn && activeCounter.progress >= (activeCounter.sweetStart - 0.045) && activeCounter.progress <= (activeCounter.sweetEnd + 0.045);
       els.hitActionBtn.classList.add('mode-block');
-      els.hitBtnBadge.textContent = activeCounter.autoBlock ? 'AUTO' : 'COUNTER!';
-      els.hitBtnEmoji.textContent = '🛡️';
-      els.hitBtnLabel.textContent = 'BLOCK!';
-      els.hitBtnSub.textContent = activeCounter.autoBlock ? 'Star Guard' : 'TAP GOLD!';
+      els.hitBtnBadge.textContent = activeCounter.autoBlock ? 'AUTO' : inLeadIn ? 'READY' : 'COUNTER!';
+      els.hitBtnEmoji.textContent = inLeadIn && !activeCounter.autoBlock ? '👀' : '🛡️';
+      if (inLeadIn && !activeCounter.autoBlock) {
+        els.hitBtnLabel.textContent = 'READY...';
+      } else {
+        els.hitBtnLabel.textContent = 'BLOCK!';
+      }
+      els.hitBtnSub.textContent = activeCounter.autoBlock
+        ? 'Star Guard'
+        : inLeadIn
+        ? 'Wait...'
+        : inSweet
+        ? '✨ NOW! ✨'
+        : 'TAP GOLD!';
+      return;
+    }
+
+    if (state && state.pendingBlockFinisher) {
+      els.hitActionBtn.classList.add('mode-finisher');
+      els.hitBtnBadge.textContent = 'BLOCKED!';
+      els.hitBtnEmoji.textContent = '✨';
+      els.hitBtnLabel.textContent = 'NICE!';
+      els.hitBtnSub.textContent = 'Finishing...';
       return;
     }
 
@@ -1252,18 +1290,24 @@ window.StarlightUI = (function () {
         const maxP = charged.bossMaxPhases || 3;
         const isShieldBreak = charged.isBoss && charged.bossPhase === 1;
         const isArmorBreak = charged.isBoss && charged.bossPhase > 1 && charged.bossPhase < maxP;
-        els.hitActionBtn.classList.add('mode-finisher');
+        const willFinish = willNextHitFinish(charged);
+        const mobMaxRounds = charged.monsterMaxRounds || 1;
+        els.hitActionBtn.classList.add(willFinish || isShieldBreak || isArmorBreak ? 'mode-finisher' : 'mode-charged');
         els.hitBtnBadge.textContent = isShieldBreak
           ? `ROUND 1/${maxP}`
           : isArmorBreak
           ? `ROUND ${charged.bossPhase}/${maxP}`
+          : !charged.isBoss && mobMaxRounds > 1 && !willFinish
+          ? `ROUND ${charged.monsterRound || 1}/${mobMaxRounds}`
           : charged.hitsTotal > 1
           ? `TAP ${charged.hitsDone + 1}/${charged.hitsTotal}`
-          : '1 TAP';
-        els.hitBtnEmoji.textContent = isShieldBreak ? '🛡️' : isArmorBreak ? '⚡' : '✨';
-        els.hitBtnLabel.textContent = isShieldBreak ? 'SHATTER!' : isArmorBreak ? 'SMASH!' : 'FINISH!';
+          : willFinish
+          ? 'FINISH'
+          : '1 HIT';
+        els.hitBtnEmoji.textContent = isShieldBreak ? '🛡️' : isArmorBreak ? '⚡' : willFinish ? '✨' : '⚔️';
+        els.hitBtnLabel.textContent = isShieldBreak ? 'SHATTER!' : isArmorBreak ? 'SMASH!' : willFinish ? 'FINISH!' : 'STRIKE!';
         if (isLongTarget) {
-          els.hitBtnSub.textContent = pickShortSpellSub(true);
+          els.hitBtnSub.textContent = pickShortSpellSub(willFinish);
         } else {
           els.hitBtnSub.textContent = `→ ${charged.targetValue}!`;
         }
@@ -2147,6 +2191,7 @@ window.StarlightUI = (function () {
     closeSkillUnlockPopup,
     closeAllOverlays,
     isMathActive,
+    isHintOpen,
     isSpellingChallengeActive: () => (modalsPart && modalsPart.isSpellingChallengeActive ? modalsPart.isSpellingChallengeActive() : false),
     speakActiveSpelling: () => (modalsPart && modalsPart.speakActiveSpelling ? modalsPart.speakActiveSpelling() : false),
     isModalOpen,

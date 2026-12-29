@@ -4707,23 +4707,23 @@ test('Co-op Presence Hardening — Hero class names, PeerJS open/retry/timeout r
   sbHero.StarlightStorage.updateHero({ coins: 42 });
   assert.strictEqual(sbHero.StarlightStorage.getSave().hero.name, 'Star Knight');
   sbHero.StarlightEntities.setHeroClass('silk_ranger');
-  assert.strictEqual(sbHero.StarlightStorage.getSave().hero.name, 'Silk Ranger', 'Picking Silk Ranger updates default hero name');
+  assert.strictEqual(sbHero.StarlightStorage.getSave().hero.name, 'Star Knight', 'Switching to Silk Ranger must NOT overwrite hero name');
   assert.strictEqual(sbHero.StarlightStorage.getSave().profile.avatar, '🎀', 'Picking Silk Ranger updates default class icon');
   assert.strictEqual(sbHero.StarlightStorage.getSave().hero.coins, 42, 'Switching hero class preserves coins');
   sbHero.StarlightEntities.setHeroClass('astral_mystic');
-  assert.strictEqual(sbHero.StarlightStorage.getSave().hero.name, 'Astral Mystic', 'Switching to Astral Mystic updates default hero name');
+  assert.strictEqual(sbHero.StarlightStorage.getSave().hero.name, 'Star Knight', 'Switching to Astral Mystic must NOT overwrite hero name');
   sbHero.StarlightEntities.setHeroClass('sunstone_artificer');
-  assert.strictEqual(sbHero.StarlightStorage.getSave().hero.name, 'Sunstone Artificer', 'Switching to Sunstone Artificer updates default hero name');
+  assert.strictEqual(sbHero.StarlightStorage.getSave().hero.name, 'Star Knight', 'Switching to Sunstone Artificer must NOT overwrite hero name');
   sbHero.StarlightEntities.setHeroClass('knight');
-  assert.strictEqual(sbHero.StarlightStorage.getSave().hero.name, 'Star Knight', 'Switching back to knight restores Star Knight');
+  assert.strictEqual(sbHero.StarlightStorage.getSave().hero.name, 'Star Knight', 'Switching back to knight preserves hero name');
   // Custom child name must NEVER be overwritten when changing hero class
   sbHero.StarlightStorage.updateHero({ name: 'Maya' });
   sbHero.StarlightEntities.setHeroClass('silk_ranger');
   assert.strictEqual(sbHero.StarlightStorage.getSave().hero.name, 'Maya', 'Custom hero name is preserved across class switches');
   assert.strictEqual(sbHero.StarlightCoop.buildLocalPlayerSnapshot().name, 'Maya');
-  // Legacy save with mismatched default class name ('Star Knight' on silk_ranger) resolves to 'Silk Ranger' in Co-op snapshot
+  // Saved hero name is always honored in Co-op snapshot too (never silently overwritten by class name)
   sbHero.StarlightStorage.updateHero({ name: 'Star Knight' });
-  assert.strictEqual(sbHero.StarlightCoop.buildLocalPlayerSnapshot().name, 'Silk Ranger', 'Legacy default Star Knight name on Silk Ranger resolves to Silk Ranger');
+  assert.strictEqual(sbHero.StarlightCoop.buildLocalPlayerSnapshot().name, 'Star Knight', 'Co-op snapshot preserves saved hero name across class switches');
 
   // 2. PeerJS DataConnection race: host conn.open starts false (PeerJS ondatachannel race) + json serialization + clean ICE servers
   const sbNet = createSandbox();
@@ -7739,6 +7739,117 @@ test('v52 Tiered Finishers (Regular / Medium / Boss) & Dramatic Boss Slow-Motion
   assert.strictEqual(rep.spelling.accuracyPct, 67);
   assert.strictEqual(rep.spelling.masteredCount, 1);
   assert.strictEqual(rep.spelling.trickyWords[0].word, 'BISCUIT');
+});
+
+test('v53 Retest QA Fixes: BLOCK world-damage immunity + GET READY, single-tap FINISH, name lock, Dev Boss isolation, Q crate guard & Replay Tour', () => {
+  const sb = createSandbox();
+  ['js/biomes.js', 'js/assets.js', 'js/audio.js', 'js/storage.js', 'js/collection.js', 'js/shop.js', 'js/mathEngine.js', 'js/world.js', 'js/missions.js', 'js/entities.js'].forEach((p) => loadScript(sb, p));
+  const E = sb.StarlightEntities;
+  const M = sb.StarlightMath;
+
+  // 1. BLOCK: 0.65s GET READY lead-in, ZERO world bump/attack damage before tap, monster stays poised in windup
+  const st1 = E.createGameState(1, 'windmill_meadow');
+  const mob1 = st1.monsters[0];
+  mob1.x = st1.hero.x + 0.03; // Right in melee range where world attack would previously trigger!
+  mob1.y = st1.hero.y;
+  mob1.atkCooldown = 0;
+  // Also place a sibling monster right next to hero
+  const sib = E.createMonster('acorn', st1.hero.x - 0.03, st1.hero.y, false);
+  sib.atkCooldown = 0;
+  st1.monsters = [mob1, sib];
+  const hpBefore = st1.hero.hp;
+  E.chargeMonsterEncounter(st1, mob1, M.generateSessionProblem(1, 3));
+  st1.hero.hitCooldown = 0;
+  E.performManualHit(st1);
+  assert.ok(st1.counterTiming && !st1.counterTiming.resolved, 'Strike must start Timing Bar Counter');
+  assert.ok(st1.counterTiming.leadInTimer >= 0.6, `GET READY leadInTimer must be >= 0.6s, got ${st1.counterTiming.leadInTimer}`);
+  // Tap during GET READY -> must return grace (NOT early miss!)
+  const earlyTap = E.attemptCounterTiming(st1);
+  assert.strictEqual(earlyTap.outcome, 'grace', 'Tapping during GET READY must return grace, never auto-miss');
+  // Simulate 1.2s of live world frames (crossing GET READY + into sweep) -> hero MUST take ZERO damage before tap!
+  for (let i = 0; i < 24; i++) {
+    E.update(st1, 0.05, { moveX: 0, moveY: 0 }, {});
+  }
+  assert.strictEqual(st1.hero.hp, hpBefore, 'Hero must NOT take world attack or sibling bump damage before tapping BLOCK');
+  assert.ok(st1.counterTiming && !st1.counterTiming.resolved, 'Timing Bar must remain active after 1.2s (no ~1s auto-miss)');
+  assert.strictEqual(mob1.atkState, 'windup', 'Dueling monster must stay poised in windup during Timing Bar');
+  assert.strictEqual(sib.atkState, 'idle', 'Sibling monster must stay calm during Timing Bar');
+
+  // 2. FINISH single-tap after missed BLOCK (hitCooldown reset) & pendingBlockFinisher guard
+  const missRes = E.attemptCounterTiming(st1); // progress ~0.22 -> early miss
+  assert.strictEqual(missRes.outcome, 'miss');
+  assert.strictEqual(mob1.sliverFinish, true, 'Missed block sets sliverFinish for 1-tap FINISH');
+  assert.strictEqual(st1.hero.hitCooldown, 0, 'resolveCounterTiming must clear hitCooldown so FINISH lands on 1st tap');
+  const finRes = E.performManualHit(st1);
+  assert.strictEqual(finRes.isFinisher, true, 'Sliver FINISH must KO on first tap with no double-tap loop');
+  assert.strictEqual(mob1.alive, false);
+
+  // Nice block sets pendingBlockFinisher; findNearestUnchargedMonster skips finishingFromBlock and performManualHit returns finishing
+  const st2 = E.createGameState(1, 'windmill_meadow');
+  const mob2 = st2.monsters[0];
+  mob2.x = st2.hero.x + 0.04; mob2.y = st2.hero.y;
+  st2.monsters = [mob2];
+  E.chargeMonsterEncounter(st2, mob2, M.generateSessionProblem(1, 4));
+  st2.hero.hitCooldown = 0;
+  E.performManualHit(st2);
+  st2.counterTiming.leadInTimer = 0;
+  st2.counterTiming.graceTimer = 0;
+  st2.counterTiming.progress = (st2.counterTiming.sweetStart + st2.counterTiming.sweetEnd) * 0.5;
+  const niceRes = E.attemptCounterTiming(st2);
+  assert.strictEqual(niceRes.outcome, 'nice');
+  assert.ok(st2.pendingBlockFinisher, 'Nice block starts pendingBlockFinisher showcase');
+  assert.strictEqual(E.findNearestUnchargedMonster(st2, 0.2), null, 'findNearestUnchargedMonster must skip monster finishingFromBlock');
+  assert.strictEqual(E.performManualHit(st2).reason, 'finishing', 'Manual tap during pendingBlockFinisher must not loop or re-engage');
+
+  // 3. Switching hero class NEVER overwrites hero name (default OR custom)
+  sb.StarlightStorage.updateHero({ name: 'Jade' });
+  ['knight', 'silk_ranger', 'astral_mystic', 'sunstone_artificer', 'jade_brawler'].forEach((cid) => {
+    E.setHeroClass(cid, st2);
+    assert.strictEqual(sb.StarlightStorage.getSave().hero.name, 'Jade', `Switching to ${cid} must keep hero name Jade`);
+  });
+
+  // 4. Q Class Skill must NOT smash world crates / pull coins during active battle duel or paused question or active math
+  const stQ = E.createGameState(1, 'windmill_meadow');
+  E.setHeroClass('jade_brawler', stQ);
+  const qMob = stQ.monsters[0];
+  qMob.x = stQ.hero.x + 0.06; qMob.y = stQ.hero.y;
+  stQ.crates = [{ id: 888, alive: true, x: stQ.hero.x + 0.04, y: stQ.hero.y, hp: 50, maxHp: 50, hitFlash: 0 }];
+  E.chargeMonsterEncounter(stQ, qMob, M.generateSessionProblem(1, 5));
+  stQ.hero.cooldowns.class_skill = 0;
+  const qBattleRes = E.performClassSkill(stQ);
+  assert.strictEqual(qBattleRes.ok, true);
+  assert.strictEqual(stQ.crates[0].alive, true, 'Q battle strike on charged monster must NOT smash world crates');
+  // During active counterTiming, Q must be blocked cleanly
+  stQ.hero.cooldowns.class_skill = 0;
+  const qCounterRes = E.performClassSkill(stQ);
+  assert.strictEqual(qCounterRes.ok, false);
+  assert.strictEqual(qCounterRes.reason, 'counter', 'Q must be blocked during active BLOCK counter timing');
+  // While a question is active (StarlightUI.isMathActive() === true), Q must be blocked
+  stQ.counterTiming = null;
+  sb.StarlightUI = { isMathActive: () => true, isHintOpen: () => false };
+  const qMathRes = E.performClassSkill(stQ);
+  assert.strictEqual(qMathRes.ok, false);
+  assert.strictEqual(qMathRes.reason, 'math_active', 'Q must be blocked while math/spelling question is open');
+  sb.StarlightUI = null;
+
+  // 5. Dev Lab Boss Spawn does NOT overwrite saved Mission progression
+  const stDev = E.createGameState(1, 'windmill_meadow');
+  stDev.mission.stageIndex = 1; // Real progress: Mission 2/10
+  sb.StarlightStorage.updateSection('resume', E.serializeResume(stDev));
+  stDev.devSandboxBoss = true;
+  stDev.mission.stageIndex = 9;
+  stDev.mission.half = 2;
+  const mainSrc = fs.readFileSync(path.join(root, 'js', 'main.js'), 'utf8');
+  const modalsSrc = fs.readFileSync(path.join(root, 'js', 'uiModals.js'), 'utf8');
+  assert.ok(mainSrc.includes('gameState.devSandboxBoss'), 'saveResumeNow must guard devSandboxBoss');
+  assert.ok(modalsSrc.includes('gs.devSandboxBoss = true'), 'Dev Lab Boss spawn must tag devSandboxBoss');
+  assert.strictEqual(sb.StarlightStorage.getSave().resume.stageIndex, 1, 'Saved resume stays at real Mission 2/10');
+
+  // 6. Replay Guided Tour includes #sgCloseBtn (X) and stays visible even during Boss fight when tutorialReplay is active
+  const htmlSrc = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+  const guideSrc = fs.readFileSync(path.join(root, 'js', 'uiGuide.js'), 'utf8');
+  assert.ok(htmlSrc.includes('id="sgCloseBtn"'), 'Spotlight guide must include X close button alongside Skip');
+  assert.ok(guideSrc.includes('bossAlive && (!isReplay'), 'Replay Guided Tour must remain visible during Boss fights');
 });
 
 Promise.all(asyncQueue).then(() => {

@@ -576,7 +576,6 @@ window.StarlightEntities = (function () {
   function setHeroClass(classId, state) {
     const cls = getHeroClass(classId);
     const store = typeof window !== 'undefined' && window.StarlightStorage ? window.StarlightStorage : null;
-    const defaultNames = new Set((HERO_CLASSES || []).map((c) => c.name));
     const defaultIcons = new Set((HERO_CLASSES || []).map((c) => c.icon).filter(Boolean));
     if (store) {
       const curSave = store.getSave ? store.getSave() : null;
@@ -585,7 +584,7 @@ window.StarlightEntities = (function () {
       if (!curAvatar || defaultIcons.has(curAvatar)) profilePatch.avatar = cls.icon || '⚔️';
       store.updateSection('profile', profilePatch);
       const curName = (curSave && curSave.hero && typeof curSave.hero.name === 'string') ? curSave.hero.name.trim() : '';
-      if (!curName || defaultNames.has(curName)) {
+      if (!curName) {
         if (store.updateHero) store.updateHero({ name: cls.name });
         else store.updateSection('hero', { name: cls.name });
         if (state && state.hero) state.hero.name = cls.name;
@@ -918,7 +917,7 @@ window.StarlightEntities = (function () {
     let bestD = maxRange;
     for (let i = 0; i < state.monsters.length; i++) {
       const m = state.monsters[i];
-      if (!m.alive || m.charged) continue;
+      if (!m.alive || m.charged || m.finishingFromBlock) continue;
       if (m.isBoss && ((m.counterTurnTimer || 0) > 0 || m.minionShieldActive)) continue;
       const d = dist(h.x, h.y, m.x, m.y);
       const cap = m.isBoss ? Math.max(bestD, 0.16) : bestD;
@@ -935,7 +934,7 @@ window.StarlightEntities = (function () {
     let pausedD = Math.max(maxRange, 0.22);
     for (let i = 0; i < state.monsters.length; i++) {
       const m = state.monsters[i];
-      if (!m.alive || m.charged || !m.pausedProblem) continue;
+      if (!m.alive || m.charged || m.finishingFromBlock || !m.pausedProblem) continue;
       if (m.isBoss && ((m.counterTurnTimer || 0) > 0 || m.minionShieldActive)) continue;
       const d = dist(h.x, h.y, m.x, m.y);
       const cap = m.isBoss ? Math.max(pausedD, 0.24) : pausedD;
@@ -1787,6 +1786,7 @@ window.StarlightEntities = (function () {
     if (isEncounterHeld(state)) return true;
     if (state.autoRoute || (state.time || 0) < (state.goShieldUntil || 0)) return true;
     if (state.pendingCardDrops && state.pendingCardDrops.length > 0) return true;
+    if ((state.counterTiming && !state.counterTiming.resolved) || state.pendingBlockFinisher) return true;
     if ((h.idleSafeTimer || 0) >= 1.8) return true;
     if ((state.monsters || []).some((m) => m.alive && m.pausedProblem)) return true;
     return false;
@@ -1795,6 +1795,8 @@ window.StarlightEntities = (function () {
   function updateMonsters(state, simDt) {
     const h = state.hero;
     const activeCharged = getChargedMonster(state);
+    const activeCounter = state.counterTiming && !state.counterTiming.resolved ? state.counterTiming : null;
+    const activeBlockFinish = !!state.pendingBlockFinisher;
     const bumpSafe = isPlayerSafeFromBump(state);
 
     for (let i = 0; i < state.monsters.length; i++) {
@@ -1853,6 +1855,40 @@ window.StarlightEntities = (function () {
       const hoverZ = isFlyingMob ? 0.026 + Math.sin((state.time || 0) * 4.2 + m.id) * 0.009 : 0;
 
       if (m.finishingFromBlock) {
+        m.animPhase += simDt * 3.0;
+        continue;
+      }
+
+      // While the Timing Bar Counter (BLOCK!) is active, keep the dueling monster poised in its
+      // _atk wind-up synced to the timing needle and keep all sibling monsters calm — never deal world damage!
+      if (activeCounter) {
+        if (isFlyingMob) m.zHeight = hoverZ;
+        if (m.id === activeCounter.monsterId) {
+          m.facing = h.x >= m.x ? 1 : -1;
+          m.atkState = 'windup';
+          m.atkMode = 'clash';
+          const u = Math.max(0, Math.min(1, activeCounter.progress || 0));
+          const ease = 1 - Math.pow(1 - u, 2);
+          m.lungeX = -m.facing * 0.012 * ease;
+          m.lungeY = 0;
+          m.atkScaleX = 1 + 0.14 * ease;
+          m.atkScaleY = 1 - 0.12 * ease;
+          m.atkRot = -0.14 * m.facing * ease;
+          m.animPhase += simDt * 5.0;
+        } else {
+          if ((m.atkState && m.atkState !== 'idle') || (m.pendingClashTimer || 0) > 0) {
+            cancelMonsterAttack(m);
+          }
+          m.animPhase += simDt * 3.0;
+        }
+        continue;
+      }
+
+      if (activeBlockFinish) {
+        if (isFlyingMob) m.zHeight = hoverZ;
+        if ((m.atkState && m.atkState !== 'idle') || (m.pendingClashTimer || 0) > 0) {
+          cancelMonsterAttack(m);
+        }
         m.animPhase += simDt * 3.0;
         continue;
       }
@@ -2066,6 +2102,7 @@ window.StarlightEntities = (function () {
     if (
       (!o.bypassEncounterHold && isEncounterHeld(state)) ||
       (!o.bypassEncounterHold && (h.idleSafeTimer || 0) >= 1.8) ||
+      (!o.fromDuelCounter && ((state.counterTiming && !state.counterTiming.resolved) || state.pendingBlockFinisher)) ||
       (!o.fromDuelCounter && state.pendingCardDrops && state.pendingCardDrops.length > 0) ||
       (state.monsters || []).some((m) => m.alive && m.pausedProblem)
     ) {
@@ -3049,9 +3086,19 @@ window.StarlightEntities = (function () {
             state.counterTiming.monsterId === m.id
           ) {
             const topY = basePos.y - info.size * 0.94 - info.zPx + Math.sin(state.time * 3 + m.id) * 2.5 * scale;
+            const ctNow = state.counterTiming;
+            const ctLeadIn = (ctNow.leadInTimer || 0) > 0;
+            const ctSweet = !ctLeadIn && ctNow.progress >= (ctNow.sweetStart - 0.045) && ctNow.progress <= (ctNow.sweetEnd + 0.045);
+            const ctPillText = ctNow.autoBlock
+              ? '🛡️ AUTO-BLOCK!'
+              : ctLeadIn
+              ? '👀 GET READY...'
+              : ctSweet
+              ? '✨ BLOCK NOW! ✨'
+              : '🛡️ WATCH GOLD!';
             drawClampedPillLabel(
               ctx,
-              '🛡️ BLOCK NOW!',
+              ctPillText,
               basePos.x,
               topY,
               {
