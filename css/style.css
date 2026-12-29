@@ -138,7 +138,7 @@ html,body {margin: 0;padding: 0;width: 100%;height: 100%;overflow: hidden;backgr
 .skill-key {position: absolute;top: 4px;left: 50%;transform: translateX(-50%);font-size: 9px;font-weight: 900;background: rgba(35,16,6,0.55);padding: 0 5px;border-radius: 999px;}
 .skill-emoji {font-size: 22px;line-height: 1;margin-top: 8px;text-shadow: 0 2px 0 rgba(0,0,0,0.45);}
 .skill-name {font-size: 11px;line-height: 1.05;font-weight: 900;letter-spacing: 0.3px;text-shadow: 0 2px 0 rgba(0,0,0,0.75);}
-.skill-sub {font-size: 9.5px;line-height: 1.05;font-weight: 800;opacity: 0.94;max-width: 86%;white-space: nowrap;}
+.skill-sub {font-size: 9.5px;line-height: 1.05;font-weight: 800;opacity: 0.94;max-width: 86%;white-space: nowrap;overflow: hidden;text-overflow: ellipsis;}
 .skill-cd-mask {position: absolute;inset: 0;background: rgba(20,12,6,0.65);display: none;align-items: center;justify-content: center;font-size: 22px;font-weight: 900;color: #fff;text-shadow: 0 2px 4px #000;}
 .skill-orb.on-cooldown {filter: grayscale(0.45) brightness(0.85);}
 .skill-orb.on-cooldown .skill-cd-mask {display: flex;}

@@ -1050,7 +1050,8 @@ window.StarlightUI = (function () {
       const phase = state.boss.bossPhase || 1;
       const maxP = state.boss.bossMaxPhases || 3;
       const bName = state.boss.name || 'Elder Pebble-Shell';
-      els.bossName.textContent = `${bName} · Round ${phase}/${maxP}`;
+      const compactHud = typeof window !== 'undefined' && (window.innerWidth < 960 || window.innerHeight < 500);
+      els.bossName.textContent = compactHud ? bName : `${bName} · Round ${phase}/${maxP}`;
       els.bossHpFill.style.width = `${Math.max(4, (state.boss.hp / state.boss.maxHp) * 100)}%`;
       els.bossHpText.textContent = `Spell Round ${phase} of ${maxP}`;
       els.bossShieldTag.classList.remove('hidden');
@@ -1131,6 +1132,16 @@ window.StarlightUI = (function () {
 
     if (charged) {
       const remain = charged.hitsTotal - charged.hitsDone;
+      const targetStr = String(charged.targetValue != null ? charged.targetValue : '');
+      const isLongTarget = targetStr.length > 4;
+      const pickShortSpellSub = (isFin) => {
+        if (charged.isSpellingCharge && Array.isArray(charged.hitCallouts) && charged.hitCallouts.length > 0) {
+          const idx = Math.min(charged.hitCallouts.length - 1, Math.max(0, charged.hitsDone || 0));
+          const chunk = String(charged.hitCallouts[idx] || '').replace(/✨/g, '').trim();
+          if (chunk && chunk.length <= 5) return chunk;
+        }
+        return isFin ? 'WORD!' : 'SPELL!';
+      };
       if (remain <= 1) {
         const maxP = charged.bossMaxPhases || 3;
         const isShieldBreak = charged.isBoss && charged.bossPhase === 1;
@@ -1145,13 +1156,21 @@ window.StarlightUI = (function () {
           : '1 TAP';
         els.hitBtnEmoji.textContent = isShieldBreak ? '🛡️' : isArmorBreak ? '⚡' : '✨';
         els.hitBtnLabel.textContent = isShieldBreak ? 'SHATTER!' : isArmorBreak ? 'SMASH!' : 'FINISH!';
-        els.hitBtnSub.textContent = `→ ${charged.targetValue}!`;
+        if (isLongTarget) {
+          els.hitBtnSub.textContent = pickShortSpellSub(true);
+        } else {
+          els.hitBtnSub.textContent = `→ ${charged.targetValue}!`;
+        }
       } else {
         els.hitActionBtn.classList.add('mode-charged');
         els.hitBtnBadge.textContent = `TAP ${charged.hitsDone + 1}/${charged.hitsTotal}`;
         els.hitBtnEmoji.textContent = '⚔️';
         els.hitBtnLabel.textContent = 'HIT!';
-        els.hitBtnSub.textContent = `→ ${charged.targetValue}`;
+        if (isLongTarget) {
+          els.hitBtnSub.textContent = pickShortSpellSub(false);
+        } else {
+          els.hitBtnSub.textContent = `→ ${charged.targetValue}`;
+        }
       }
     } else {
       const near = window.StarlightEntities && window.StarlightEntities.findNearestUnchargedMonster(state, 0.16);
