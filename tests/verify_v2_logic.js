@@ -6206,6 +6206,80 @@ test('Responsive character scale multiplier & phone landscape camera zoom boost 
   assert.ok(W.camera.zoom >= 1.29, `Phone landscape camera zoom must settle >= 1.29, got ${W.camera.zoom}`);
 });
 
+test('Final-review fix: walking hero & Co-op teammate boots scale with cosmeticScale (v41)', () => {
+  const s = createSandbox();
+  const fakeImg = { width: 512, height: 512, naturalWidth: 512, naturalHeight: 512, complete: true };
+  s.StarlightAssets = {
+    get: () => fakeImg,
+    getAnchor: () => ({ cx: 0.5, footY: 0.9 }),
+    getWhiteFlash: () => null,
+    loadKeys: () => Promise.resolve([]),
+  };
+  s.StarlightAudio = {
+    swordSwing(){}, hitPop(){}, boing(){}, coin(){}, apple(){}, starCard(){}, skillOpen(){},
+    skillBlast(){}, critFanfare(){}, wrongBonk(){}, hintChime(){}, chestOpen(){}, bossWarning(){},
+    levelUp(){}, petAttack(){}, petChirp(){}, frostDash(){}, whirlwind(){}, prismBeam(){}, meteorCrash(){},
+  };
+  loadScript(s, 'js/biomes.js');
+  loadScript(s, 'js/storage.js');
+  loadScript(s, 'js/collection.js');
+  loadScript(s, 'js/shop.js');
+  loadScript(s, 'js/mathEngine.js');
+  loadScript(s, 'js/world.js');
+  loadScript(s, 'js/missions.js');
+  loadScript(s, 'js/entities.js');
+
+  s.StarlightWorld.updateCamera(844, 390, 0.5, 0.5, 1);
+  const scale = s.StarlightWorld.getScale();
+  const charScale = s.StarlightWorld.getCharacterScaleMultiplier(false);
+  const cosmeticScale = scale * charScale;
+
+  function makeMockCtx() {
+    const widths = [];
+    const ctx = {
+      save(){}, restore(){}, translate(){}, rotate(){}, scale(){},
+      beginPath(){}, closePath(){}, moveTo(){}, lineTo(){}, quadraticCurveTo(){},
+      bezierCurveTo(){}, arc(){}, ellipse(){}, rect(){},
+      roundRect(x, y, w){ widths.push(Math.abs(w)); },
+      fill(){}, stroke(){}, clip(){}, drawImage(){},
+      createLinearGradient(){ return { addColorStop(){} }; },
+      createRadialGradient(){ return { addColorStop(){} }; },
+      _widths: widths,
+    };
+    return ctx;
+  }
+
+  const bootsVis = { id: 'boots_star', color: '#ffd54f', accent: '#ffffff', tier: 4, wings: true };
+  const ctxPlain = makeMockCtx();
+  const ctxScaled = makeMockCtx();
+  const drawWalk = s._StarlightEntitiesParts.cosmetics.drawWalkingHeroSprite;
+
+  drawWalk(ctxPlain, 0.5, 0.5, 78, 0.4, {
+    spriteKey: 'hero_swordsman', facing: 1, zHeight: 0, rotation: 0,
+    scaleX: 1, scaleY: 1, bootsVis, time: 1.0, cosmeticScale: scale,
+  });
+  drawWalk(ctxScaled, 0.5, 0.5, 78, 0.4, {
+    spriteKey: 'hero_swordsman', facing: 1, zHeight: 0, rotation: 0,
+    scaleX: 1, scaleY: 1, bootsVis, time: 1.0, cosmeticScale,
+  });
+
+  const maxPlain = Math.max(0, ...ctxPlain._widths);
+  const maxScaled = Math.max(0, ...ctxScaled._widths);
+  assert.ok(maxPlain > 0, 'Expected boot draw calls to record positive geometry width');
+  assert.ok(
+    maxScaled > maxPlain * 1.25,
+    `Walking boot geometry must scale with cosmeticScale (plain max=${maxPlain.toFixed(2)}, scaled max=${maxScaled.toFixed(2)})`
+  );
+
+  // Also verify both drawHeroWorld and drawRemotePlayerWorld pass cosmeticScale into drawWalkingHeroSprite
+  const cosSrc = fs.readFileSync(path.join(__dirname, '..', 'js/entitiesCosmetics.js'), 'utf8');
+  const walkCalls = cosSrc.match(/\?\s*drawWalkingHeroSprite\([\s\S]*?\}\)/g) || [];
+  assert.strictEqual(walkCalls.length, 2, 'Expected 2 drawWalkingHeroSprite call sites (drawHeroWorld + drawRemotePlayerWorld)');
+  walkCalls.forEach((snippet, idx) => {
+    assert.ok(snippet.includes('cosmeticScale'), `drawWalkingHeroSprite call #${idx + 1} must pass cosmeticScale`);
+  });
+});
+
 Promise.all(asyncQueue).then(() => {
   console.log(`SUMMARY: ${passed} passed, ${failed} failed`);
   if (failed > 0) process.exit(1);

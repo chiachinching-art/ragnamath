@@ -1844,11 +1844,12 @@
 
       // Persistent equipped boot cuff + speed winglet locked directly to this striding ankle!
       if (ankle && opts.bootsVis && opts.bootsVis.id && opts.bootsVis.id !== 'default') {
+        const bootScale = opts.cosmeticScale || scale;
         drawBootAnkleVisual(
           ctx,
           drawX + ankle[0] * size,
           drawY + ankle[1] * size,
-          scale,
+          bootScale,
           opts.time || 0,
           opts.bootsVis
         );
@@ -2037,6 +2038,7 @@
           scaleY: sy,
           hitFlash: h.hitFlash,
           bootsVis: shopVis && shopVis.boots,
+          cosmeticScale,
           time: state.time,
         })
       : drawAnimatedSprite(ctx, heroSpriteKey, h.x + lungeX, h.y, heroBaseSize, {
@@ -2254,7 +2256,7 @@
     const info = isRemoteArticulated
       ? drawWalkingHeroSprite(ctx, rp.x + lungeX, rp.y, remoteBaseSize, rp.walkPhase || 0, {
           spriteKey, facing, zHeight: 0, rotation: rot, scaleX: 1, scaleY: 1,
-          bootsVis: shopVis && shopVis.boots, time: state.time,
+          bootsVis: shopVis && shopVis.boots, cosmeticScale, time: state.time,
         })
       : drawAnimatedSprite(ctx, spriteKey, rp.x + lungeX, rp.y, remoteBaseSize, {
           facing, zHeight: walkBob, rotation: rot, scaleX: remoteMotion.active ? remoteMotion.scaleX : 1, scaleY: remoteMotion.active ? remoteMotion.scaleY : 1,
