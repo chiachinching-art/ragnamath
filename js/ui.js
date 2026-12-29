@@ -81,6 +81,18 @@ window.StarlightUI = (function () {
       tutorialCoachText: document.getElementById('tutorialCoachText'),
       tutorialCoachDismissBtn: document.getElementById('tutorialCoachDismissBtn'),
       tutorialCoachNextBtn: document.getElementById('tutorialCoachNextBtn'),
+      spotlightGuide: document.getElementById('spotlightGuide'),
+      sgDimTop: document.getElementById('sgDimTop'),
+      sgDimBottom: document.getElementById('sgDimBottom'),
+      sgDimLeft: document.getElementById('sgDimLeft'),
+      sgDimRight: document.getElementById('sgDimRight'),
+      sgHole: document.getElementById('sgHole'),
+      sgPointer: document.getElementById('sgPointer'),
+      sgBubble: document.getElementById('sgBubble'),
+      sgBadge: document.getElementById('sgBadge'),
+      sgSkipBtn: document.getElementById('sgSkipBtn'),
+      sgText: document.getElementById('sgText'),
+      sgSub: document.getElementById('sgSub'),
       profileModal: document.getElementById('profileModal'),
       closeProfileBtn: document.getElementById('closeProfileBtn'),
       profileNameInput: document.getElementById('profileNameInput'),
@@ -477,9 +489,13 @@ window.StarlightUI = (function () {
     closeProfileModal: () => modalsPart.closeProfileModal(),
     openCoopModal: (opts) => coopPart && coopPart.openCoopModal(opts),
     closeCoopModal: () => coopPart && coopPart.closeCoopModal(),
+    updateSpotlightGuide: (st) => guidePart && guidePart.updateSpotlightGuide(st),
+    notifyGuideEvent: (ev) => guidePart && guidePart.notifyGuideEvent(ev),
+    resetAllGuides: () => guidePart && guidePart.resetAllGuides(),
   };
 
   const startPart = parts.createStart(uiCtx);
+  const guidePart = parts.createGuide ? parts.createGuide(uiCtx) : null;
   const shopPart = parts.createShop(uiCtx);
   const modalsPart = parts.createModals(uiCtx);
   const coopPart = parts.createCoop ? parts.createCoop(uiCtx) : null;
@@ -865,6 +881,10 @@ window.StarlightUI = (function () {
       const ct = state.counterTiming && !state.counterTiming.resolved ? state.counterTiming : null;
       els.counterTimingHud.classList.toggle('hidden', !ct);
       if (ct) {
+        const inLeadIn = (ct.leadInTimer || 0) > 0;
+        const inSweet = !inLeadIn && ct.progress >= (ct.sweetStart - 0.025) && ct.progress <= (ct.sweetEnd + 0.025);
+        els.counterTimingHud.classList.toggle('in-sweet', inSweet);
+        els.counterTimingHud.classList.toggle('lead-in', inLeadIn);
         if (els.counterTimingSweet) {
           els.counterTimingSweet.style.left = `${(ct.sweetStart * 100).toFixed(1)}%`;
           els.counterTimingSweet.style.width = `${Math.max(8, (ct.sweetEnd - ct.sweetStart) * 100).toFixed(1)}%`;
@@ -875,10 +895,16 @@ window.StarlightUI = (function () {
         if (els.counterTimingLabel) {
           els.counterTimingLabel.textContent = ct.autoBlock
             ? '🛡️ STAR GUARD AUTO-BLOCK!'
+            : inLeadIn
+            ? '👀 GET READY TO BLOCK...'
+            : inSweet
+            ? '✨ TAP BLOCK NOW! ✨'
             : ct.slowMult < 0.9
-            ? '❄️ SLOWED — TAP BLOCK IN GOLD!'
+            ? '❄️ SLOWED — TAP IN GOLD!'
             : '🛡️ TAP BLOCK IN GOLD!';
         }
+      } else {
+        els.counterTimingHud.classList.remove('in-sweet', 'lead-in');
       }
     }
     els.mpBarFill.style.width = `${Math.max(0, Math.min(100, (h.mp / h.maxMp) * 100))}%`;
@@ -1792,8 +1818,9 @@ window.StarlightUI = (function () {
     devModeEnabled = loadDevModeFlag();
     saveDevModeFlag(devModeEnabled);
 
-    // Delegate modal/start/shop/coop event binding to split parts
+    // Delegate modal/start/guide/shop/coop event binding to split parts
     startPart.bindEvents();
+    if (guidePart) guidePart.bindEvents();
     shopPart.bindEvents();
     modalsPart.bindEvents(callbacks);
     if (coopPart) coopPart.bindEvents(callbacks);
@@ -2108,5 +2135,10 @@ window.StarlightUI = (function () {
     isSpellingChallengeActive: () => (modalsPart && modalsPart.isSpellingChallengeActive ? modalsPart.isSpellingChallengeActive() : false),
     speakActiveSpelling: () => (modalsPart && modalsPart.speakActiveSpelling ? modalsPart.speakActiveSpelling() : false),
     isModalOpen,
+    updateSpotlightGuide: (st) => guidePart && guidePart.updateSpotlightGuide(st),
+    notifyGuideEvent: (ev) => guidePart && guidePart.notifyGuideEvent(ev),
+    resetAllGuides: () => guidePart && guidePart.resetAllGuides(),
+    skipActiveGuide: () => guidePart && guidePart.skipActiveGuide(),
+    getActiveGuideState: () => (guidePart && guidePart.getActiveGuideState ? guidePart.getActiveGuideState() : null),
   };
 })();

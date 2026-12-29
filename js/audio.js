@@ -790,6 +790,15 @@ window.StarlightAudio = (function () {
       });
     },
 
+    shieldBlock() {
+      // Chunky, satisfying storybook shield CLANG + bright magical parry ring
+      tone(165, 68, 0.19, 'triangle', 0.26, 0);
+      noiseBurst(0.11, 0.20, 1450, 0, 'bandpass');
+      tone(660, 990, 0.22, 'triangle', 0.20, 0.015);
+      tone(1320, 1568, 0.28, 'sine', 0.14, 0.03);
+      tone(1975, 1975, 0.24, 'sine', 0.08, 0.05);
+    },
+
     finisherFanfare(isBoss) {
       // Dramatic, joyful Hero Finisher fanfare (extra grand chord for Boss KOs!)
       const notes = isBoss

@@ -784,20 +784,20 @@
       const wideActive = (h.timingWideTimer || 0) > 0 || (m.dizzyTimer || 0) > 0;
       const slowMult = slowActive ? 0.55 : 1.0;
       const wideMult = wideActive ? 1.40 : 1.0;
-      const baseDur = m.isBoss ? 1.18 : 1.22;
+      const baseDur = m.isBoss ? 2.20 : 2.45;
       const duration = Number((baseDur / slowMult).toFixed(3));
-      const baseWidth = m.isBoss ? 0.30 : 0.32;
-      const width = Math.min(0.52, baseWidth * wideMult);
-      const center = 0.70;
-      const sweetStart = Number(Math.max(0.24, center - width * 0.5).toFixed(3));
-      const sweetEnd = Number(Math.min(0.94, center + width * 0.5).toFixed(3));
+      const baseWidth = m.isBoss ? 0.35 : 0.38;
+      const width = Math.min(0.58, baseWidth * wideMult);
+      const center = 0.66;
+      const sweetStart = Number(Math.max(0.22, center - width * 0.5).toFixed(3));
+      const sweetEnd = Number(Math.min(0.92, center + width * 0.5).toFixed(3));
       const autoBlock = (h.autoBlockCharges || 0) > 0;
 
       m.atkState = 'windup';
       m.atkMode = 'clash';
-      m.atkTimer = duration;
-      m.atkDuration = duration;
-      if (m.isBoss && setBossPose) setBossPose(m, 'atk', duration + 0.3, true);
+      m.atkTimer = duration + 0.34;
+      m.atkDuration = duration + 0.34;
+      if (m.isBoss && setBossPose) setBossPose(m, 'atk', duration + 0.65, true);
 
       state.counterTiming = {
         monsterId: m.id,
@@ -807,7 +807,8 @@
         duration,
         sweetStart,
         sweetEnd,
-        graceTimer: 0.16,
+        leadInTimer: 0.34,
+        graceTimer: 0.22,
         resolved: false,
         outcome: null,
         slowMult,
@@ -857,15 +858,20 @@
       const midY = (h.y + m.y) * 0.5;
 
       if (outcome === 'nice') {
-        h.blockTimer = 0.65;
-        h.guardFlash = 0.55;
+        h.attackPoseTimer = 0;
+        h.attackWindup = 0;
+        h.attackLunge = 0;
+        h.blockDuration = 1.05;
+        h.blockTimer = 1.05;
+        h.guardFlash = 0.85;
         h.facing = m.x >= h.x ? 1 : -1;
-        m.tumbleTimer = 0.68;
-        m.hitFlash = 0.24;
-        m.hitSquash = 0.30;
-        m.hitTilt = -0.34 * (m.x >= h.x ? -1 : 1);
-        m.recoilHop = 0.042;
-        const push = m.isBoss ? 0.022 : 0.045;
+        m.tumbleDuration = 0.80;
+        m.tumbleTimer = 0.80;
+        m.hitFlash = 0.28;
+        m.hitSquash = 0.36;
+        m.hitTilt = -0.38 * (m.x >= h.x ? -1 : 1);
+        m.recoilHop = 0.048;
+        const push = m.isBoss ? 0.028 : 0.056;
         const pushed = World && World.resolveMovement
           ? World.resolveMovement(m.x, m.y, m.x + Math.cos(ang) * push, m.y + Math.sin(ang) * push)
           : { x: m.x + Math.cos(ang) * push, y: m.y + Math.sin(ang) * push };
@@ -873,12 +879,14 @@
         m.y = pushed.y;
 
         spawnMonsterAttackVfx(state, m, midX, midY, 'clash_parry');
-        addBurst(state, midX, midY, 'shieldBreak', 0.14);
-        spawnSparkles(state, midX, midY, '#ffe85c', 22, 0.13);
-        spawnSparkles(state, midX, midY, '#ffffff', 12, 0.09);
-        state.hitStopTimer = Math.max(state.hitStopTimer || 0, 0.065);
-        World.triggerShake(7.5, 0.22);
-        if (Audio && Audio.critFanfare) Audio.critFanfare();
+        addBurst(state, midX, midY, 'shieldBreak', 0.17);
+        addBurst(state, h.x + h.facing * 0.02, h.y - 0.01, 'bounce', 0.11);
+        spawnSparkles(state, midX, midY, '#ffe85c', 26, 0.15);
+        spawnSparkles(state, midX, midY, '#ffffff', 16, 0.10);
+        state.hitStopTimer = Math.max(state.hitStopTimer || 0, 0.13);
+        World.triggerShake(9.5, 0.28);
+        if (Audio && Audio.shieldBlock) Audio.shieldBlock();
+        else if (Audio && Audio.critFanfare) Audio.critFanfare();
 
         const bonusCoins = 2 + (ct.dizzyBonus || 0);
         awardCoins(state, bonusCoins, 'clash');
@@ -889,8 +897,12 @@
           const round = m.monsterRound || 1;
           const maxRounds = m.monsterMaxRounds || 1;
           if (round >= maxRounds) {
-            addPopup(state, midX, midY - 0.085, `🛡️ NICE COUNTER! +${bonusCoins}🪙`, '#ffe85c', 1.38, { banner: true });
-            finishMonsterWithFinisher(state, m, { wasClashed: true, ang });
+            m.finishingFromBlock = true;
+            m.charged = false;
+            m.hp = Math.max(1, Math.round(m.maxHp * 0.08));
+            state.engagedMonsterId = null;
+            state.pendingBlockFinisher = { monsterId: m.id, timer: 0.60, ang };
+            addPopup(state, midX, midY - 0.085, `🛡️ NICE BLOCK! +${bonusCoins}🪙`, '#ffe85c', 1.42, { banner: true });
           } else {
             m.monsterRound = round + 1;
             m.hp = Math.max(1, Math.round(m.maxHp * 0.5));
@@ -898,12 +910,12 @@
             state.engagedMonsterId = null;
             state.round2DuelMobId = m.id;
             setEncounterHold(state);
-            addPopup(state, midX, midY - 0.085, `🛡️ NICE COUNTER! +${bonusCoins}🪙 · ROUND ${m.monsterRound}!`, '#ffe85c', 1.35, { banner: true });
+            addPopup(state, midX, midY - 0.085, `🛡️ NICE BLOCK! +${bonusCoins}🪙 · ROUND ${m.monsterRound}!`, '#ffe85c', 1.38, { banner: true });
           }
         } else {
           // Boss strike countered! Advance Boss round cleanly (with Round 2 minions & heal apple!)
           finalizeBossStrikeRound(state, m);
-          addPopup(state, midX, midY - 0.085, `🛡️ BOSS COUNTERED! +${bonusCoins}🪙`, '#ffe85c', 1.38, { banner: true });
+          addPopup(state, midX, midY - 0.085, `🛡️ BOSS BLOCKED! +${bonusCoins}🪙`, '#ffe85c', 1.42, { banner: true });
         }
         return { handled: true, outcome: 'nice', bonusCoins };
       }
@@ -948,17 +960,34 @@
     function attemptCounterTiming(state) {
       const ct = state && state.counterTiming;
       if (!ct || ct.resolved) return { handled: false, outcome: null, bonusCoins: 0 };
-      if ((ct.graceTimer || 0) > 0) {
+      if ((ct.graceTimer || 0) > 0 || ((ct.leadInTimer || 0) > 0 && ct.progress <= 0)) {
         return { handled: true, outcome: 'grace', bonusCoins: 0 };
       }
-      const inSweet = ct.progress >= ct.sweetStart && ct.progress <= ct.sweetEnd;
+      const pad = 0.025;
+      const inSweet = ct.progress >= (ct.sweetStart - pad) && ct.progress <= (ct.sweetEnd + pad);
       return resolveCounterTiming(state, inSweet ? 'nice' : 'miss');
     }
 
     function updateCounterTiming(state, simDt) {
+      if (state && state.pendingBlockFinisher) {
+        state.pendingBlockFinisher.timer -= simDt;
+        if (state.pendingBlockFinisher.timer <= 0) {
+          const pf = state.pendingBlockFinisher;
+          state.pendingBlockFinisher = null;
+          const fm = (state.monsters || []).find((x) => x.alive && x.id === pf.monsterId) || null;
+          if (fm) {
+            fm.finishingFromBlock = false;
+            finishMonsterWithFinisher(state, fm, { wasClashed: true, ang: pf.ang });
+          }
+        }
+      }
       const ct = state && state.counterTiming;
       if (!ct || ct.resolved) return;
       if (ct.graceTimer > 0) ct.graceTimer = Math.max(0, ct.graceTimer - simDt);
+      if ((ct.leadInTimer || 0) > 0) {
+        ct.leadInTimer = Math.max(0, ct.leadInTimer - simDt);
+        return;
+      }
       ct.progress = Math.min(1, ct.progress + simDt / Math.max(0.25, ct.duration));
       if (ct.autoBlock && ct.progress >= (ct.sweetStart + ct.sweetEnd) * 0.5) {
         if (state.hero && (state.hero.autoBlockCharges || 0) > 0) {

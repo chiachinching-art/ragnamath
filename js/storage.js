@@ -9,7 +9,7 @@ window.StarlightStorage = (function () {
   const ACTIVE_PROFILE_KEY = 'starlight_active_profile_v1';
   const LEGACY_MASTERY_KEY = 'starlight_math_mastery_v1';
   const LEGACY_SESSION_KEY = 'starlight_session_progress_v2';
-  const SCHEMA_VERSION = 9;
+  const SCHEMA_VERSION = 10;
   const PROFILE_IDS = [1, 2, 3];
   const HERO_CLASSES = ['knight', 'silk_ranger', 'astral_mystic', 'sunstone_artificer', 'jade_brawler'];
 
@@ -127,6 +127,12 @@ window.StarlightStorage = (function () {
         tutorialReplay: false,
         tutorialStep: 0,
         gearReminderItemId: null,
+        guidesSeen: {
+          battle: false,
+          album: false,
+          shop: false,
+          quest: false,
+        },
       },
       resume: null,
     };
@@ -475,6 +481,14 @@ window.StarlightStorage = (function () {
         typeof raw.profile.gearReminderItemId === 'string' && raw.profile.gearReminderItemId.trim()
           ? raw.profile.gearReminderItemId.trim().slice(0, 64)
           : null;
+      if (isPlainObject(raw.profile.guidesSeen)) {
+        base.profile.guidesSeen = {
+          battle: !!raw.profile.guidesSeen.battle,
+          album: !!raw.profile.guidesSeen.album,
+          shop: !!raw.profile.guidesSeen.shop,
+          quest: !!raw.profile.guidesSeen.quest,
+        };
+      }
     }
 
     if (isPlainObject(raw.spelling)) {
@@ -607,6 +621,24 @@ window.StarlightStorage = (function () {
       if (!isPlainObject(next.spelling.wordStats)) next.spelling.wordStats = {};
       if (!Number.isFinite(Number(next.spelling.totalAnswered))) next.spelling.totalAnswered = 0;
       next.schemaVersion = 9;
+      return next;
+    },
+    9: function migrateV9ToV10(raw) {
+      const next = JSON.parse(JSON.stringify(raw));
+      if (!isPlainObject(next.profile)) next.profile = {};
+      if (!isPlainObject(next.profile.guidesSeen)) {
+        const hasProgress =
+          !!next.profile.tutorialDone ||
+          (isPlainObject(next.hero) && ((Number(next.hero.coins) || 0) > 0 || (Number(next.hero.level) || 1) > 1)) ||
+          (isPlainObject(next.math) && isPlainObject(next.math.sessions) && (Number(next.math.sessions.unlockedMax) || 1) > 1);
+        next.profile.guidesSeen = {
+          battle: hasProgress,
+          album: hasProgress,
+          shop: hasProgress,
+          quest: hasProgress,
+        };
+      }
+      next.schemaVersion = 10;
       return next;
     },
   };
