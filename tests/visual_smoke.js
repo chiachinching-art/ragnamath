@@ -388,7 +388,21 @@ async function inspectScreenHealth(cdp, screen) {
             if (!(clueEl.textContent || '').includes('10 × 9 = ?')) {
               issues.push('#missionClueText missing full clue equation');
             }
-            if (!rectOf(document.getElementById('clueHintBtn'))) {
+            const isMobileHud = vw <= 960 || vh <= 520;
+            if (isMobileHud) {
+              if (!rectOf(document.getElementById('missionExpandBtn'))) {
+                issues.push('#missionExpandBtn must be visible on mobile landscape');
+              }
+              if (!rectOf(document.getElementById('hudBagToggleBtn'))) {
+                issues.push('#hudBagToggleBtn must be visible on mobile landscape');
+              }
+              if (!rectOf(document.getElementById('hudMenuToggleBtn'))) {
+                issues.push('#hudMenuToggleBtn must be visible on mobile landscape');
+              }
+              if (plaqueRect && plaqueRect.height > 48) {
+                issues.push('Collapsed mobile #missionPlaque too tall (' + Math.round(plaqueRect.height) + 'px > 48px)');
+              }
+            } else if (!rectOf(document.getElementById('clueHintBtn'))) {
               issues.push('#clueHintBtn must be visible during clue phase');
             }
           }
