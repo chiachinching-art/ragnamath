@@ -1,6 +1,6 @@
-# Handoff — Starlight Meadows (`fix/hero-sync-hud-polish`)
+# Handoff — Starlight Meadows (`main`)
 
-- **Current Branch:** `fix/hero-sync-hud-polish` (branched from `art/boss-idle-and-cleanup` `6fb4398`; **v39 Unified Hand-Painted Hero Sprite Overhaul** for all 5 hero classes + `HERO_WALK_RIGS`/anchor sync + **v38** Hero VFX/shield/anchor sync, Boss Elder Tortoise idle WebP + crown cleanup, offline Picture Guide + dead placeholder removal + storybook manifest copy, battle-HUD declutter + `#storyQuestBtn` badge + `1029px` plaque fit + canvas pill collision safety)
+- **Current Branch:** `main` (merged `fix/hero-sync-hud-polish` `v38–v39`: **v39 Unified Hand-Painted Hero Sprite Overhaul** for all 5 hero classes + `HERO_WALK_RIGS`/anchor sync + **v38** Hero VFX/shield/anchor sync, Boss Elder Tortoise idle WebP + crown cleanup, offline Picture Guide + dead placeholder removal + storybook manifest copy, battle-HUD declutter + `#storyQuestBtn` badge + `1029px` plaque fit + canvas pill collision safety)
 - **PWA Cache (`sw.js`):** `starlight-meadows-v39` (`CORE_PRECACHE`: `42 files, < 3 MB`; Maps 2–5, extra heroes/pets, all hero `_atk` poses, and all 5 Boss idle/`_atk`/`_skill` sprites strictly lazy-loaded via `EXTRA_MANIFEST`; PeerJS strictly lazy-loaded on demand)
 - **Save Schema (`js/storage.js`):** `schemaVersion: 8` (`starlight_save_v1`, 3 local player slots, forward migrations `v1 → v8`, per-profile `math.sessions.mixAddSub: true`; all existing v1–v7 saves & progress preserved)
 - **Live Public URL:** `https://chiachinching-art.github.io/ragnamath/` (GitHub Pages from `main`)
@@ -22,4 +22,4 @@
 
 ## Known Issues & Next Steps
 - **Restrictive NAT / UDP-blocked networks (environmental limit of zero-backend P2P):** Co-op uses direct WebRTC DataChannels with Google + Cloudflare STUN; guests time out cleanly after `15s` when UDP/mDNS is blocked.
-- **Next:** Ready to review & merge `fix/hero-sync-hud-polish` (`v39`) into `main`.
+- **Next:** Deployed on `main` (`starlight-meadows-v39`); ready for next feature branch.
