@@ -34,6 +34,8 @@
       ensureSessionStats,
       ensureStageStats,
       recordSessionAnswer,
+      getMonsterStrengthTier,
+      getMonsterHitCap,
       buildHitMilestones,
       getActiveHeroClass,
       getClassSkill,
@@ -121,6 +123,7 @@
       if (!isDivide && !isAddSub && problem.answer % step !== 0 && Number(problem.a) > 0 && problem.answer % Number(problem.a) === 0) {
         step = Number(problem.a);
       }
+      const maxTaps = getMonsterHitCap(monster, monster.isBoss);
       let milestones;
       let totalGroups;
       if (isAddSub) {
@@ -128,21 +131,26 @@
         if (ans <= 1) {
           milestones = [ans];
           totalGroups = 1;
-        } else if (ans <= 3) {
+        } else if (ans <= maxTaps) {
           milestones = [];
           for (let i = 1; i <= ans; i++) milestones.push(i);
           totalGroups = ans;
         } else {
-          const m1 = Math.max(1, Math.floor(ans / 3));
-          const m2 = Math.max(m1 + 1, Math.floor((ans * 2) / 3));
-          milestones = [m1, m2, ans];
-          totalGroups = 3;
+          milestones = [];
+          let prev = 0;
+          for (let i = 1; i < maxTaps; i++) {
+            const cut = Math.max(prev + 1, Math.min(ans - (maxTaps - i), Math.floor((ans * i) / maxTaps)));
+            milestones.push(cut);
+            prev = cut;
+          }
+          milestones.push(ans);
+          totalGroups = maxTaps;
         }
       } else {
         totalGroups = isDivide
           ? Math.max(1, Math.round(problem.answer))
           : Math.max(1, Math.round(problem.answer / step));
-        milestones = buildHitMilestones(step, totalGroups, problem.answer);
+        milestones = buildHitMilestones(step, totalGroups, problem.answer, maxTaps);
       }
       const totalTaps = milestones.length;
 
@@ -423,8 +431,10 @@
         }
         m.hitFlash = 0.18;
         m.hitSquash = 0.24;
+        m.hitTilt = -0.22 * (m.x >= h.x ? -1 : 1);
+        m.recoilHop = 0.016;
         const swordPower = getGearStats().swordPower || 0;
-        const knock = opts.knockScale || 0.032 + swordPower * 0.01;
+        const knock = opts.knockScale != null ? opts.knockScale : (m.isBoss ? 0.006 : 0.009);
         m.knockX = Math.cos(ang) * knock;
         m.knockY = Math.sin(ang) * knock;
         m.stunTimer = Math.max(m.stunTimer || 0, opts.stunSec || swordPower * 0.18);
@@ -603,6 +613,8 @@
       m.hp = Math.max(1, Math.round(m.maxHp * ((bossMaxP - nextPhase + 1) / bossMaxP)));
       m.hitFlash = 0.25;
       m.hitSquash = 0.3;
+      m.hitTilt = -0.24 * (m.x >= h.x ? -1 : 1);
+      m.recoilHop = 0.018;
       m.engageCooldown = 2.8;
       const tSet = m.taunts || BOSS_TAUNTS;
       m.taunt = {
@@ -750,8 +762,8 @@
           if (!mob.alive || (m && mob.id === m.id)) return;
           const d = dist(h.x, h.y, mob.x, mob.y);
           if (d < 0.16 && d > 0.001) {
-            mob.knockX = ((mob.x - h.x) / d) * 0.05;
-            mob.knockY = ((mob.y - h.y) / d) * 0.05;
+            mob.knockX = ((mob.x - h.x) / d) * 0.022;
+            mob.knockY = ((mob.y - h.y) / d) * 0.022;
             mob.stunTimer = Math.max(mob.stunTimer || 0, 0.9);
           }
         });
@@ -878,7 +890,7 @@
             label: '🌟 STAR VOLLEY!',
             color: '#ffb838',
             emote: '🌟',
-            knockScale: 0.045,
+            knockScale: 0.014,
             skipDefaultSlash: true,
           });
           return Object.assign({ ok: true, classSkill: sk.id }, res);
@@ -901,8 +913,8 @@
         if (!mob.alive || (m && mob.id === m.id)) return;
         const d = dist(h.x, h.y, mob.x, mob.y);
         if (d < 0.23 && d > 0.001) {
-          mob.knockX = ((mob.x - h.x) / d) * 0.08;
-          mob.knockY = ((mob.y - h.y) / d) * 0.08;
+          mob.knockX = ((mob.x - h.x) / d) * 0.032;
+          mob.knockY = ((mob.y - h.y) / d) * 0.032;
           mob.stunTimer = Math.max(mob.stunTimer || 0, 1.4);
         }
       });
@@ -912,7 +924,7 @@
           color: '#56e88d',
           emote: '💥',
           stunSec: 1.5,
-          knockScale: 0.065,
+          knockScale: 0.018,
           skipDefaultSlash: true,
         });
         return Object.assign({ ok: true, classSkill: sk.id }, res);
@@ -996,7 +1008,7 @@
             color: '#78f0ff',
             emote: '❄️',
             stunSec: 1.4,
-            knockScale: 0.042,
+            knockScale: 0.012,
             finisherStyle: { key: 'strike', title: '❄️ GLACIAL FROST FINISHER!', color: '#78f0ff', beam: '#78f0ff' },
           });
           return Object.assign({ ok: true, skillId, bonusCoins: m.isBoss ? 2 : 0 }, res);
@@ -1028,8 +1040,8 @@
           if (!mob.alive || (m && mob.id === m.id)) return;
           const d = dist(h.x, h.y, mob.x, mob.y);
           if (d < 0.20 && d > 0.001) {
-            mob.knockX = ((mob.x - h.x) / d) * 0.065;
-            mob.knockY = ((mob.y - h.y) / d) * 0.065;
+            mob.knockX = ((mob.x - h.x) / d) * 0.026;
+            mob.knockY = ((mob.y - h.y) / d) * 0.026;
             mob.stunTimer = Math.max(mob.stunTimer || 0, 1.1);
           }
         });
@@ -1042,7 +1054,7 @@
             color: '#7cff9b',
             emote: '💫',
             stunSec: 1.0,
-            knockScale: 0.05,
+            knockScale: 0.015,
             skipDefaultSlash: true,
             finisherStyle: { key: 'rainbow', title: '🌪️ STARLIGHT TORNADO FINISHER!', color: '#7cff9b', beam: '#7cff9b' },
           });
@@ -1095,7 +1107,7 @@
             label: '💎 BEAM ×2!',
             color: '#e29eff',
             emote: '✨',
-            knockScale: 0.045,
+            knockScale: 0.014,
             skipDefaultSlash: true,
             finisherStyle: { key: 'strike', title: '💎 PRISM SNIPER FINISHER!', color: '#e29eff', beam: '#d48aff' },
           });
@@ -1150,7 +1162,7 @@
             color: '#ffae38',
             emote: '🔥',
             stunSec: 1.8,
-            knockScale: 0.07,
+            knockScale: 0.018,
             skipDefaultSlash: true,
             finisherStyle: { key: 'bash', title: '☄️ DRAGON METEOR FINISHER!', color: '#ffae38', beam: '#ff8c38' },
           });

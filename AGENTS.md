@@ -6,6 +6,9 @@ description: Game development rules and mandatory session handoff workflow for S
 
 These rules apply to **every session** working in this repository.
 
+## 0. Communication Style (User Preference)
+- **Plain, layman-friendly language:** The project owner is not a coder. When reporting findings, issues, design options, or progress in chat, explain everything in terms of **what players actually see, feel, and experience in the game**. Skip deep coding jargon, raw filenames (`.js`, `.css`, `.webp`), function/variable names, and internal technical terms unless explicitly asked.
+
 ## 1. Mandatory Session Continuity (`HANDOFF.md`)
 - **At session start:** Read `HANDOFF.md` first for current branch, latest `sw.js` cache version, test counts, and next steps.
 - **Before every commit:** Update `HANDOFF.md` with:
@@ -31,9 +34,10 @@ These rules apply to **every session** working in this repository.
 - **Map & collision parity:** Verify via tests that spawns, all 6 mission zones, crates, toys, island return pads, and bridge paths are walkable and aligned with painted artwork.
 
 ## 4. Verification, Responsive Layout & Git Safety
-- Run `node --check` on every modified JS file + `sw.js` and `node tests/verify_v2_logic.js` before committing, adding regression tests for new features or bug fixes.
-- Run `node tests/visual_smoke.js` before committing any milestone or UI/HUD/shop/canvas/map change, confirming `0 issue(s)` across **desktop (`1280×720`)**, **mobile landscape (`844×390`)**, and **portrait rotate gate (`390×844`)**. If a workspace lacks Chrome/Edge, explicitly note it as **unverified/blocked** in `HANDOFF.md`.
-- Perform a **live browser walkthrough** of every new feature and UI/HUD/movement/collision/modal/battle-flow fix at `1280×720` and `844×390` (zero console errors, unobstructed layout, comfortable touch targets).
+- **Risk-based test tiers** (run the tier matching what changed; each tier includes the ones above it):
+  - **Math / data / save / pure logic:** Run `node --check` on every modified JS file + `sw.js` and `node tests/verify_v2_logic.js` (adding regression tests for new features or bug fixes).
+  - **CSS / layout / sprite / copy / UI tweaks:** Also run `node tests/visual_smoke.js` before committing, confirming `0 issue(s)` across **desktop (`1280×720`)**, **mobile landscape (`844×390`)**, and **portrait rotate gate (`390×844`)**. If a workspace lacks Chrome/Edge, explicitly note it as **unverified/blocked** in `HANDOFF.md`.
+  - **New features, click/interaction flows, modals, movement, combat, or animations:** Also run an **interactive E2E test or live browser walkthrough** at `1280×720` and `844×390` exercising the actual clicks, transitions, and states (zero console errors, unobstructed layout, comfortable touch targets). For animations, verify trigger → transition → clean completion and capture/eyeball a mid-action screenshot to confirm timing and feel.
 - **Git & diff hygiene:** Develop features/refactors on a feature branch (never commit unverified work directly to `main`), preserve existing line endings (`.gitattributes`), and never force-push `main`.
 
 ## 5. Locked Gameplay & UX Decisions

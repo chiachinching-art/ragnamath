@@ -311,7 +311,8 @@ test('v3: Charging a monster caps hits at 1–3 snappy skip-count strikes and fi
   assert.ok(pCheck.choices.includes(24), 'Exact answer must be present in choices');
   assert.ok(pCheck.hint.scaffoldFooter && !pCheck.hint.scaffoldFooter.includes('24'), 'Step-1 scaffold hint must not reveal final answer');
 
-  // Charge monster with 2 × 4 = 8 -> capped at 3 snappy hits ([2, 4, 8])!
+  // Charge medium monster with 2 × 4 = 8 -> capped at 3 snappy hits ([2, 4, 8])!
+  m.monsterId = 'turnip'; m.type = 'turnip';
   const prob = M.generateSessionProblem(2, 4);
   E.chargeMonsterEncounter(state, m, prob, { speedCrit: true });
   assert.strictEqual(m.charged, true, 'Monster must be marked charged');
@@ -1343,9 +1344,10 @@ test('Division Reverse Quests: Mastery-gated unlock, ÷M problem/hint generation
   assert.strictEqual(clueRes.clue.op, '÷');
   assert.strictEqual(clueRes.clue.answer, clueRes.targetZone.number);
 
-  // 4. Division combat charges capped 1–3 snappy hits (12 ÷ 3 = 4 -> 3 hits ending at 4)
+  // 4. Division combat charges capped 1–3 snappy hits on Medium monster (12 ÷ 3 = 4 -> 3 hits ending at 4)
   const st = E.createGameState(3, 'windmill_meadow', 'divide');
   const mon = st.monsters[0];
+  mon.monsterId = 'turnip'; mon.type = 'turnip';
   E.chargeMonsterEncounter(st, mon, dp, { speedCrit: false });
   assert.strictEqual(mon.stepValue, 1);
   assert.strictEqual(mon.hitsTotal, 3);
@@ -1649,9 +1651,10 @@ test('Map-Unlocked Action Skills (Option A): Progressive map unlocks, Dev overri
     assert.strictEqual(E.isSkillUnlocked(sk.id, st1), true, `Dev unlock must unlock ${sk.id}`);
   });
 
-  // Charge monster in Session ×2 with 2 × 5 = 10 -> capped at 3 snappy hits
+  // Charge Medium monster in Session ×2 with 2 × 5 = 10 -> capped at 3 snappy hits
   const st2 = E.createGameState(2, 'arctic_pairs');
   const mob = st2.monsters[0];
+  mob.monsterId = 'seal'; mob.type = 'seal';
   const prob = M.generateSessionProblem(2, 5);
   E.chargeMonsterEncounter(st2, mob, prob, { speedCrit: false });
   assert.strictEqual(mob.hitsTotal, 3);
@@ -1674,6 +1677,7 @@ test('Map-Unlocked Action Skills (Option A): Progressive map unlocks, Dev overri
 
   // Star Whirlwind (+2 bonus coins!) & Prism Beam (+2 HIT taps -> finishes 1/3 -> 3/3!)
   const mob2 = st2.monsters[1];
+  mob2.monsterId = 'seal'; mob2.type = 'seal';
   E.chargeMonsterEncounter(st2, mob2, M.generateSessionProblem(2, 3), { speedCrit: false });
   const coinsBeforeSpin = st2.hero.coins;
   const rSpin = E.performActionSkill(st2, 'star_whirlwind');
@@ -1988,8 +1992,9 @@ test('Landscape-only, resume, safe spawn, chest reward, HIT explanation & path p
   E.hitHero(st, 10);
   assert.ok(st.hero.hp < hp0, 'Damage resumes after safe spawn');
 
-  // HIT grouping explanation: 2x7 grouped into 3 taps, never unexplained.
+  // HIT grouping explanation: 2x7 grouped into 3 taps on Medium monster, never unexplained.
   const mob = st.monsters[0];
+  mob.monsterId = 'turnip'; mob.type = 'turnip';
   E.chargeMonsterEncounter(st, mob, M.generateSessionProblem(2, 7), {});
   assert.strictEqual(mob.hitsTotal, 3);
   assert.ok(/Grouped .* = 14 in 3 taps/.test(mob.hitExplanation), mob.hitExplanation);
@@ -2473,6 +2478,7 @@ test('Live-verified fixes: Arctic island escape, tutorial replay persistence, ba
   // 4. Grouped HIT counter: Hit 0 of 3 -> Hit 1 of 3 -> Hit 2 of 3 -> FINISH (never bare FINAL!)
   const hitState = E.createGameState(2, 'arctic_pairs', 'multiply');
   const hitMob = hitState.monsters.find((m) => m.alive);
+  hitMob.monsterId = 'seal'; hitMob.type = 'seal';
   hitState.hero.x = hitMob.x - 0.04;
   hitState.hero.y = hitMob.y;
   E.chargeMonsterEncounter(hitState, hitMob, { a: 2, b: 7, op: '×', answer: 14 });
@@ -2901,11 +2907,12 @@ test('Milestone 2: 5 Hero Classes (WebP sprites, passives, balance guard, render
   const B = sb.StarlightBiomes;
   assert.strictEqual(E.HERO_CLASSES.length, 5, 'Must define all 5 hero classes');
 
-  // Balance guard: none of the 5 classes may skip the 1-3 tap math cadence
+  // Balance guard: none of the 5 classes may skip the strength-tier math cadence
   E.HERO_CLASSES.forEach((cls) => {
     const st = E.createGameState(2, 'windmill_meadow');
     E.setHeroClass(cls.id, st);
     const mob = st.monsters[0];
+    mob.monsterId = 'turnip'; mob.type = 'turnip';
     E.chargeMonsterEncounter(st, mob, M.generateSessionProblem(2, 7), { coinBonus: 0 });
     assert.strictEqual(mob.hitsTotal, 3, `${cls.id} must preserve 3-tap math cadence for 2x7`);
   });
@@ -3400,10 +3407,11 @@ test('Checkpoint A: 5 Attack-Pose WebPs, Unique Class Skills (Q), Upgraded Biome
     if (cls === 'silk_ranger') assert.strictEqual(testCoin.magnetized, true, 'Silk Trap must magnetize nearby coins');
   });
 
-  // 4. Dragon Meteor finishes a fresh 3-hit critter in 1 cast (hitSteps: 3)
+  // 4. Dragon Meteor finishes a fresh 3-hit Medium critter in 1 cast (hitSteps: 3)
   E.setDevUnlockAllSkills(true);
   const st5 = E.createGameState(5, 'dragon_castle');
   const mob5 = st5.monsters[0];
+  mob5.monsterId = 'baby_wyvern'; mob5.type = 'baby_wyvern';
   E.chargeMonsterEncounter(st5, mob5, M.generateSessionProblem(5, 6), { speedCrit: false });
   assert.strictEqual(mob5.hitsTotal, 3);
   const rMet = E.performActionSkill(st5, 'dragon_meteor');
@@ -5491,6 +5499,86 @@ test('Hero VFX/anchor sync, Boss Elder Tortoise idle WebP, offline Picture Guide
       assert.ok(!swSrc.includes(`./assets/${hk}.webp`), `${hk}.webp must remain lazy-loaded, not in CORE_PRECACHE`);
     }
   });
+});
+
+test('Strength-scaled hit caps (Light 2 / Medium 3 / Heavy 4 / Boss 3) & close-up flinch knockback (v40)', () => {
+  const sb = createSandbox();
+  sb.StarlightAssets = { get: () => null, getAnchor: () => ({ cx: 0.5, footY: 0.9 }), getWhiteFlash: () => null, loadKeys: () => Promise.resolve([]) };
+  sb.StarlightAudio = {
+    swordSwing(){}, hitPop(){}, boing(){}, coin(){}, apple(){}, starCard(){}, skillOpen(){},
+    skillBlast(){}, critFanfare(){}, wrongBonk(){}, hintChime(){}, chestOpen(){}, bossWarning(){},
+    levelUp(){}, petAttack(){}, petChirp(){}, frostDash(){}, whirlwind(){}, prismBeam(){}, meteorCrash(){},
+  };
+  loadScript(sb, 'js/biomes.js');
+  loadScript(sb, 'js/storage.js');
+  loadScript(sb, 'js/shop.js');
+  loadScript(sb, 'js/mathEngine.js');
+  loadScript(sb, 'js/world.js');
+  loadScript(sb, 'js/missions.js');
+  loadScript(sb, 'js/entities.js');
+
+  const E = sb.StarlightEntities;
+  const B = sb.StarlightBiomes;
+  const M = sb.StarlightMath;
+  const Shop = sb.StarlightShop;
+
+  assert.strictEqual(typeof E.getMonsterHitCap, 'function', 'StarlightEntities.getMonsterHitCap must be exported');
+  assert.strictEqual(E.getMonsterHitCap('acorn'), 2, 'Light monster acorn must cap at 2 hits');
+  assert.strictEqual(E.getMonsterHitCap('turnip'), 3, 'Medium monster turnip must cap at 3 hits');
+  assert.strictEqual(E.getMonsterHitCap('tortoise'), 4, 'Heavy monster tortoise must cap at 4 hits');
+  assert.strictEqual(E.getMonsterHitCap('elder_tortoise', true), 3, 'Boss must cap at 3 hits per round');
+
+  const allMonsters = B.getAllMonsters();
+  assert.strictEqual(allMonsters.length, 20);
+  allMonsters.forEach((monCfg) => {
+    const cap = E.getMonsterHitCap(monCfg, !!monCfg.isBoss);
+    assert.ok([2, 3, 4].includes(cap), `${monCfg.id} must resolve to hit cap 2, 3, or 4 (got ${cap})`);
+  });
+
+  const st = E.createGameState(2, 'windmill_meadow');
+  const prob2x7 = M.generateSessionProblem(2, 7);
+  const light = Object.assign({}, st.monsters[0], { id: 901, monsterId: 'acorn', type: 'acorn', isBoss: false, alive: true });
+  const medium = Object.assign({}, st.monsters[0], { id: 902, monsterId: 'turnip', type: 'turnip', isBoss: false, alive: true });
+  const heavy = Object.assign({}, st.monsters[0], { id: 903, monsterId: 'tortoise', type: 'tortoise', isBoss: false, alive: true });
+  st.monsters = [light, medium, heavy];
+
+  E.chargeMonsterEncounter(st, light, prob2x7, { speedCrit: false });
+  assert.strictEqual(light.hitsTotal, 2, 'Light monster 2x7 must cap at 2 hits');
+  assert.strictEqual(light.hitMilestones[light.hitMilestones.length - 1], 14);
+  assert.ok(light.hitMilestones[0] < light.hitMilestones[1]);
+
+  E.chargeMonsterEncounter(st, medium, prob2x7, { speedCrit: false });
+  assert.strictEqual(medium.hitsTotal, 3, 'Medium monster 2x7 must cap at 3 hits');
+  assert.strictEqual(medium.hitMilestones[medium.hitMilestones.length - 1], 14);
+  assert.ok(medium.hitMilestones[0] < medium.hitMilestones[1] && medium.hitMilestones[1] < medium.hitMilestones[2]);
+
+  E.chargeMonsterEncounter(st, heavy, prob2x7, { speedCrit: false });
+  assert.strictEqual(heavy.hitsTotal, 4, 'Heavy monster 2x7 must cap at 4 hits');
+  assert.strictEqual(heavy.hitMilestones[heavy.hitMilestones.length - 1], 14);
+  for (let i = 1; i < heavy.hitMilestones.length; i++) {
+    assert.ok(heavy.hitMilestones[i] > heavy.hitMilestones[i - 1], 'Heavy milestones must be strictly ascending');
+  }
+
+  // Exact small problem on Heavy monster must NOT invent artificial taps
+  const prob2x2 = M.generateSessionProblem(2, 2);
+  E.chargeMonsterEncounter(st, heavy, prob2x2, { speedCrit: false });
+  assert.deepStrictEqual(Array.from(heavy.hitMilestones), [2, 4], '2x2 on heavy monster must remain exact 2 taps [2, 4]');
+
+  // Close-up flinch knockback with Tier 5 sword (swordPower === 5)
+  Shop.unlockAllItems();
+  Shop.equipItem('sword', 'sword_rainbow');
+  E.applyEquipment(st);
+  assert.strictEqual(Shop.getGearStats().swordPower, 5);
+  medium.x = st.hero.x + 0.05;
+  medium.y = st.hero.y;
+  E.chargeMonsterEncounter(st, medium, prob2x7, { speedCrit: false });
+  st.hero.hitCooldown = 0;
+  const hitRes = E.performManualHit(st);
+  assert.strictEqual(hitRes.hit, true);
+  assert.strictEqual(hitRes.isFinisher, false);
+  assert.ok(Math.hypot(medium.knockX, medium.knockY) <= 0.015, `Tier 5 knockback too large: ${Math.hypot(medium.knockX, medium.knockY)}`);
+  assert.ok(Math.abs(medium.hitTilt) > 0, 'Non-finisher hit must apply recoil hitTilt');
+  assert.ok(medium.recoilHop > 0, 'Non-finisher hit must apply recoilHop');
 });
 
 Promise.all(asyncQueue).then(() => {

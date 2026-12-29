@@ -346,18 +346,79 @@
     return state.stageStats;
   }
 
-  // Option A snappy hit curve: 1..3 groups = exact 1-to-1 skip-count taps;
-  // 4..9 groups = cleanly grouped into 3 escalating skip-count strikes so combat stays punchy!
-  function buildHitMilestones(step, totalGroups, targetValue) {
+  const MONSTER_STRENGTH_TIERS = {
+    acorn: 1,
+    turnip: 2,
+    tortoise: 3,
+    elder_tortoise: 3,
+    penguin: 1,
+    seal: 2,
+    fox: 3,
+    polar_bear: 3,
+    firefly: 1,
+    frog: 2,
+    snail: 3,
+    boss_mushroom_king: 3,
+    cave_bat: 1,
+    crystal_mole: 2,
+    crystal_golem: 3,
+    boss_crystal_wyrm: 3,
+    knight_slime: 1,
+    baby_wyvern: 2,
+    stone_guardian: 3,
+    boss_dragon_lord: 3,
+  };
+
+  function getMonsterStrengthTier(monsterOrId, isBoss) {
+    const bossFlag = !!(isBoss || (monsterOrId && typeof monsterOrId === 'object' && monsterOrId.isBoss));
+    if (bossFlag) return 3;
+    const id = typeof monsterOrId === 'string'
+      ? monsterOrId
+      : (monsterOrId && (monsterOrId.monsterId || monsterOrId.id || monsterOrId.type)) || 'acorn';
+    if (Object.prototype.hasOwnProperty.call(MONSTER_STRENGTH_TIERS, id)) {
+      return MONSTER_STRENGTH_TIERS[id];
+    }
+    const beh = monsterOrId && typeof monsterOrId === 'object' ? monsterOrId.behavior : null;
+    if (beh === 'charge') return 3;
+    if (beh === 'wobble') return 2;
+    return 1;
+  }
+
+  function getMonsterHitCap(monsterOrId, isBoss) {
+    const bossFlag = !!(isBoss || (monsterOrId && typeof monsterOrId === 'object' && monsterOrId.isBoss));
+    if (bossFlag) return 3;
+    const tier = getMonsterStrengthTier(monsterOrId, false);
+    if (tier >= 3) return 4;
+    if (tier === 2) return 3;
+    return 2;
+  }
+
+  // Strength-scaled hit curve: exact 1-to-1 skip-count taps up to maxTaps (Light 2 / Medium 3 / Heavy 4 / Boss 3);
+  // larger answers cleanly group into maxTaps escalating skip-count strikes!
+  function buildHitMilestones(step, totalGroups, targetValue, maxTaps = 3) {
+    const cap = Math.max(1, Math.min(4, Math.round(Number(maxTaps) || 3)));
     const groups = Math.max(1, Math.round(totalGroups));
-    if (groups <= 3) {
+    if (groups <= cap) {
       const list = [];
       for (let i = 1; i <= groups; i++) list.push(i === groups ? targetValue : i * step);
       return list;
     }
-    const g1 = Math.floor(groups / 3);
-    const g2 = Math.floor((groups - g1) / 2);
-    return [g1 * step, (g1 + g2) * step, targetValue];
+    if (cap === 3) {
+      const g1 = Math.floor(groups / 3);
+      const g2 = Math.floor((groups - g1) / 2);
+      return [g1 * step, (g1 + g2) * step, targetValue];
+    }
+    const list = [];
+    let prev = 0;
+    for (let i = 1; i < cap; i++) {
+      const remainingSlots = cap - i;
+      const ideal = Math.floor((groups * i) / cap);
+      const cut = Math.max(prev + 1, Math.min(groups - remainingSlots, ideal));
+      list.push(cut * step);
+      prev = cut;
+    }
+    list.push(targetValue);
+    return list;
   }
 
   function getGearStats() {
@@ -462,6 +523,9 @@
     ensureStageStats,
     calculateAnswerCoinBonus,
     recordSessionAnswer,
+    MONSTER_STRENGTH_TIERS,
+    getMonsterStrengthTier,
+    getMonsterHitCap,
     buildHitMilestones,
     getGearStats,
     getEquippedCardInfo,
