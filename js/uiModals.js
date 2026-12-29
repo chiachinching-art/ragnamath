@@ -849,7 +849,8 @@
       );
       if (midRunModeChange && els.sessionsConfirmBar && els.sessionsConfirmText) {
         pendingSessionSwitch = { multiplier, biomeId: biomeId || null, questMode: targetMode };
-        els.sessionsConfirmText.textContent = `⚠️ You're on Stage ${gs.mission.stageIndex + 1}/5 of ${formatQuestModeLabel(gs.mission.questMode)}. Switching to ${formatQuestModeLabel(targetMode)} starts a fresh quest!`;
+        const totalSt = gs.mission.totalStages || 10;
+        els.sessionsConfirmText.textContent = `⚠️ You're on Mission ${gs.mission.stageIndex + 1}/${totalSt} of ${formatQuestModeLabel(gs.mission.questMode)}. Switching to ${formatQuestModeLabel(targetMode)} starts a fresh quest!`;
         els.sessionsConfirmBar.classList.remove('hidden');
         Audio.hintChime();
         return;
@@ -2282,17 +2283,23 @@
           if (gs && window.StarlightEntities && window.StarlightMissions) {
             gs.monsters = [];
             gs.engagedMonsterId = null;
-            gs.mission.stageIndex = 4;
+            const bossStage = (gs.mission.totalStages || 10) - 1;
+            if (bossStage >= 5 && (gs.mission.half || 1) < 2 && window.StarlightMissions.refreshZonesForHalfTwo) {
+              window.StarlightMissions.refreshZonesForHalfTwo(gs.mission);
+            }
+            gs.mission.stageIndex = bossStage;
             gs.mission.phase = 'battle';
-            const z = window.StarlightMissions.getActiveZone(gs.mission) || gs.mission.zones[0];
-            const wave = window.StarlightMissions.getWaveTemplate(4, gs.biomeId);
+            const z = gs.mission.zones.find((zn) => zn.stageIndex === bossStage) || window.StarlightMissions.getActiveZone(gs.mission) || gs.mission.zones[0];
+            z.state = 'active';
+            gs.mission.activeZoneId = z.id;
+            const wave = window.StarlightMissions.getWaveTemplate(bossStage, gs.biomeId);
             window.StarlightEntities.spawnStageSquad(gs, z, wave);
             gs.hero.x = Math.max(0.12, Math.min(0.88, z.x - 0.08));
             gs.hero.y = z.y;
           }
           Audio.bossWarning();
           closeDevModal();
-          ctx.showToast('👑 Stage 5 Boss spawned right ahead!');
+          ctx.showToast('👑 Mission 10 Boss spawned right ahead!');
         });
       }
       if (els.devClearStageBtn) {

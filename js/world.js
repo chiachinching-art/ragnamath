@@ -170,6 +170,14 @@ window.StarlightWorld = (function () {
       focusY: null,
       focusWeight: 0,
     },
+    combat: {
+      active: false,
+      easeOut: false,
+      targetMult: 1.0,
+      mult: 1.0,
+      focusX: null,
+      focusY: null,
+    },
   };
 
   function initAmbient() {
@@ -464,12 +472,58 @@ window.StarlightWorld = (function () {
     };
   }
 
+  function setCombatCamera(opts) {
+    const o = opts || {};
+    const cb = camera.combat;
+    const compact = camera.canvasH < 460 || camera.canvasW < 920;
+    const easeOut = !!o.easeOut;
+    cb.active = true;
+    cb.easeOut = easeOut;
+    cb.targetMult = easeOut
+      ? (compact ? 1.02 : 1.04)
+      : (compact ? 1.16 : 1.24);
+    const hx = Number(o.heroX);
+    const hy = Number(o.heroY);
+    const tx = Number(o.targetX);
+    const ty = Number(o.targetY);
+    if (Number.isFinite(hx) && Number.isFinite(hy) && Number.isFinite(tx) && Number.isFinite(ty)) {
+      cb.focusX = clampVal((hx + tx) * 0.5, 0.05, 0.95);
+      cb.focusY = clampVal((hy + ty) * 0.5, 0.06, 0.94);
+    }
+    return getCombatCameraState();
+  }
+
+  function clearCombatCamera(immediate) {
+    const cb = camera.combat;
+    cb.active = false;
+    cb.easeOut = false;
+    cb.targetMult = 1.0;
+    if (immediate) {
+      cb.mult = 1.0;
+      cb.focusX = null;
+      cb.focusY = null;
+    }
+  }
+
+  function getCombatCameraState() {
+    const cb = camera.combat;
+    return {
+      active: !!cb.active,
+      easeOut: !!cb.easeOut,
+      targetMult: cb.targetMult,
+      mult: cb.mult,
+      focusX: cb.focusX,
+      focusY: cb.focusY,
+    };
+  }
+
   function snapCamera(targetX, targetY) {
     camera.cx = targetX;
     camera.cy = targetY;
     camera.lookOffX = 0;
     camera.lookOffY = 0;
     clearCinematicZoom(true);
+    clearCombatCamera(true);
   }
 
   function updateCamera(canvasW, canvasH, targetX, targetY, rawDt, lookX = 0, lookY = 0) {
@@ -495,6 +549,21 @@ window.StarlightWorld = (function () {
       c.focusY = null;
     }
 
+    const cb = camera.combat;
+    if (cb.active) {
+      const compact = canvasH < 460 || canvasW < 920;
+      cb.targetMult = cb.easeOut
+        ? (compact ? 1.02 : 1.04)
+        : (compact ? 1.16 : 1.24);
+    }
+    const cbRate = cb.targetMult > cb.mult ? 5.2 : 4.6;
+    cb.mult += (cb.targetMult - cb.mult) * Math.min(1, rawDt * cbRate);
+    if (!cb.active && Math.abs(cb.mult - 1.0) < 0.001) {
+      cb.mult = 1.0;
+      cb.focusX = null;
+      cb.focusY = null;
+    }
+
     const screenAspect = canvasW / Math.max(1, canvasH);
     let baseDesiredZoom;
     if (canvasH < 460) {
@@ -504,7 +573,8 @@ window.StarlightWorld = (function () {
     } else {
       baseDesiredZoom = 1.58;
     }
-    const desiredZoom = baseDesiredZoom * c.mult;
+    const effectiveMult = Math.max(c.mult, cb.mult);
+    const desiredZoom = baseDesiredZoom * effectiveMult;
     camera.zoom += (desiredZoom - camera.zoom) * Math.min(1, rawDt * 7);
 
     let baseW, baseH;
@@ -528,8 +598,17 @@ window.StarlightWorld = (function () {
 
     const zoomProgress = Math.max(0, Math.min(1, (c.mult - 1.0) / 0.055));
     const focusBlend = c.focusX != null && c.focusY != null ? c.focusWeight * zoomProgress : 0;
-    const effTargetX = focusBlend > 0.001 ? targetX + (c.focusX - targetX) * focusBlend : targetX;
-    const effTargetY = focusBlend > 0.001 ? targetY + (c.focusY - targetY) * focusBlend : targetY;
+    const cbProgress = Math.max(0, Math.min(1, (cb.mult - 1.0) / 0.12));
+    const cbBlend = cb.focusX != null && cb.focusY != null ? (cb.easeOut ? 0.25 : 0.62) * cbProgress : 0;
+    let effTargetX = targetX;
+    let effTargetY = targetY;
+    if (cbBlend > 0.001) {
+      effTargetX = targetX + (cb.focusX - targetX) * cbBlend;
+      effTargetY = targetY + (cb.focusY - targetY) * cbBlend;
+    } else if (focusBlend > 0.001) {
+      effTargetX = targetX + (c.focusX - targetX) * focusBlend;
+      effTargetY = targetY + (c.focusY - targetY) * focusBlend;
+    }
 
     // Clamp target center directly so reversing away from map edges never has dead-zone lag
     const rawGoalX = effTargetX + camera.lookOffX;
@@ -1993,6 +2072,9 @@ window.StarlightWorld = (function () {
     triggerCinematicZoom,
     clearCinematicZoom,
     getCinematicZoomState,
+    setCombatCamera,
+    clearCombatCamera,
+    getCombatCameraState,
     snapCamera,
     updateCamera,
     worldToScreen,

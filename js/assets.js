@@ -279,6 +279,33 @@ window.StarlightAssets = (function () {
       anchor: { cx: 0.463, footY: 0.922 },
     },
 
+    // ---- Hero Block & Counter Pose Sprites (Lazy-loaded on hero selection; NEVER in CORE_PRECACHE) ----
+    hero_swordsman_block: {
+      key: 'hero_swordsman_block',
+      exts: ['webp', 'png'],
+      anchor: { cx: 0.50, footY: 0.94 },
+    },
+    hero_silk_ranger_block: {
+      key: 'hero_silk_ranger_block',
+      exts: ['webp', 'png'],
+      anchor: { cx: 0.50, footY: 0.94 },
+    },
+    hero_astral_mystic_block: {
+      key: 'hero_astral_mystic_block',
+      exts: ['webp', 'png'],
+      anchor: { cx: 0.50, footY: 0.94 },
+    },
+    hero_sunstone_artificer_block: {
+      key: 'hero_sunstone_artificer_block',
+      exts: ['webp', 'png'],
+      anchor: { cx: 0.50, footY: 0.94 },
+    },
+    hero_jade_brawler_block: {
+      key: 'hero_jade_brawler_block',
+      exts: ['webp', 'png'],
+      anchor: { cx: 0.50, footY: 0.94 },
+    },
+
     // ---- Boss Action & Signature Skill Pose Sprites (Lazy-loaded on biome/boss load; NEVER in CORE_PRECACHE) ----
     boss_elder_tortoise: {
       key: 'boss_elder_tortoise',
@@ -411,6 +438,58 @@ window.StarlightAssets = (function () {
       key: 'monster_stone_guardian_atk',
       exts: ['webp', 'png'],
       anchor: { cx: 0.482, footY: 0.908 },
+    },
+
+    // ---- Phase 2 New World Monsters (Idle + Attack, strictly lazy-loaded) ----
+    monster_bramble_boar: {
+      key: 'monster_bramble_boar',
+      exts: ['webp', 'png'],
+      anchor: { cx: 0.5, footY: 0.957 },
+    },
+    monster_bramble_boar_atk: {
+      key: 'monster_bramble_boar_atk',
+      exts: ['webp', 'png'],
+      anchor: { cx: 0.5, footY: 0.957 },
+    },
+    monster_yeti_cub: {
+      key: 'monster_yeti_cub',
+      exts: ['webp', 'png'],
+      anchor: { cx: 0.5, footY: 0.957 },
+    },
+    monster_yeti_cub_atk: {
+      key: 'monster_yeti_cub_atk',
+      exts: ['webp', 'png'],
+      anchor: { cx: 0.5, footY: 0.957 },
+    },
+    monster_moss_beetle: {
+      key: 'monster_moss_beetle',
+      exts: ['webp', 'png'],
+      anchor: { cx: 0.5, footY: 0.957 },
+    },
+    monster_moss_beetle_atk: {
+      key: 'monster_moss_beetle_atk',
+      exts: ['webp', 'png'],
+      anchor: { cx: 0.5, footY: 0.957 },
+    },
+    monster_quartz_crab: {
+      key: 'monster_quartz_crab',
+      exts: ['webp', 'png'],
+      anchor: { cx: 0.5, footY: 0.957 },
+    },
+    monster_quartz_crab_atk: {
+      key: 'monster_quartz_crab_atk',
+      exts: ['webp', 'png'],
+      anchor: { cx: 0.5, footY: 0.957 },
+    },
+    monster_ember_hound: {
+      key: 'monster_ember_hound',
+      exts: ['webp', 'png'],
+      anchor: { cx: 0.5, footY: 0.957 },
+    },
+    monster_ember_hound_atk: {
+      key: 'monster_ember_hound_atk',
+      exts: ['webp', 'png'],
+      anchor: { cx: 0.5, footY: 0.957 },
     },
   };
 

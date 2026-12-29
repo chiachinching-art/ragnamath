@@ -24,6 +24,9 @@
       startBossCounterTurn,
       spawnBossKoGhost,
       getBiomeHitColor,
+      hitHero,
+      pickBossFightBackKind,
+      summonBossMinions,
     } = deps;
 
     const {
@@ -63,22 +66,27 @@
     const MONSTER_VFX_MAP = {
       acorn: { kind: 'bonk_arc', color: '#c98a4b', accent: '#ffe699', icon: '🪵', label: 'Twig Bonk' },
       turnip: { kind: 'vine_stomp', color: '#7ed96c', accent: '#f0c4ff', icon: '🌿', label: 'Vine Stomp' },
+      bramble_boar: { kind: 'horn_ram', color: '#7ed96c', accent: '#ffe159', icon: '🌿', label: 'Bramble Charge' },
       tortoise: { kind: 'horn_ram', color: '#f5b841', accent: '#fff2b0', icon: '🪨', label: 'Amber Ram' },
       elder_tortoise: { kind: 'horn_ram', color: '#f5b841', accent: '#fff2b0', icon: '🪨', label: 'Crystal Shock' },
       penguin: { kind: 'icicle_swipe', color: '#76e8ff', accent: '#ffffff', icon: '❄️', label: 'Icicle Swipe' },
       seal: { kind: 'snowball_puff', color: '#c8f4ff', accent: '#7cd8ff', icon: '⛄', label: 'Snowball Toss' },
+      yeti_cub: { kind: 'paw_slam', color: '#76e8ff', accent: '#e6fbff', icon: '❄️', label: 'Snow Paw Swipe' },
       fox: { kind: 'claw_dash', color: '#64d8ff', accent: '#e8fcff', icon: '🐾', label: 'Frost Claw' },
       polar_bear: { kind: 'paw_slam', color: '#76e8ff', accent: '#e6fbff', icon: '❄️', label: 'Glacier Slam' },
       firefly: { kind: 'lantern_zap', color: '#ffe159', accent: '#fff7b8', icon: '✨', label: 'Lantern Zap' },
       frog: { kind: 'belly_ring', color: '#8be878', accent: '#ffe07a', icon: '🐸', label: 'Belly Bounce' },
+      moss_beetle: { kind: 'spore_ring', color: '#5ce6b8', accent: '#ffe87a', icon: '🍄', label: 'Moss Horn Rush' },
       snail: { kind: 'spore_ring', color: '#c782ff', accent: '#f2d8ff', icon: '🍄', label: 'Spore Puff' },
       boss_mushroom_king: { kind: 'cap_slam', color: '#d482ff', accent: '#ffe87a', icon: '🍄', label: 'Royal Cap Slam' },
       cave_bat: { kind: 'sonic_arc', color: '#c78cff', accent: '#8ef4ff', icon: '🦇', label: 'Sonic Echo' },
       crystal_mole: { kind: 'iron_scratch', color: '#ffd066', accent: '#b8d8ff', icon: '⛏️', label: 'Iron Scratch' },
+      quartz_crab: { kind: 'iron_scratch', color: '#c78cff', accent: '#72f0ff', icon: '💎', label: 'Quartz Snap' },
       crystal_golem: { kind: 'amethyst_crack', color: '#b86cff', accent: '#72f0ff', icon: '💎', label: 'Amethyst Slam' },
       boss_crystal_wyrm: { kind: 'amethyst_crack', color: '#b86cff', accent: '#72f0ff', icon: '💎', label: 'Prism Slam' },
       knight_slime: { kind: 'shield_bash', color: '#66b8ff', accent: '#e8f4ff', icon: '🛡️', label: 'Shield Bash' },
       baby_wyvern: { kind: 'flame_puff', color: '#ff9c38', accent: '#ffe866', icon: '🔥', label: 'Flame Puff' },
+      ember_hound: { kind: 'flame_puff', color: '#ff8c38', accent: '#ffe866', icon: '🔥', label: 'Ember Pounce' },
       stone_guardian: { kind: 'warhammer_wave', color: '#ffae42', accent: '#9aa7bd', icon: '🔨', label: 'Rune Hammer' },
       boss_dragon_lord: { kind: 'starfire_slash', color: '#ff8c38', accent: '#ffe45c', icon: '☄️', label: 'Starfire Slash' },
     };
@@ -397,47 +405,31 @@
       if (!isSpelling && !isDivide && !isAddSub && problem.answer % step !== 0 && Number(problem.a) > 0 && problem.answer % Number(problem.a) === 0) {
         step = Number(problem.a);
       }
-      const maxTaps = getMonsterHitCap(monster, monster.isBoss);
+      const CoopCharge = typeof window !== 'undefined' ? window.StarlightCoop : null;
+      const inCoopCharge = !!(CoopCharge && CoopCharge.isInCoop && CoopCharge.isInCoop());
+      const tier = getMonsterStrengthTier(monster, monster.isBoss);
+      const monsterMaxRounds = monster.isBoss
+        ? (monster.bossMaxPhases || 3)
+        : (tier >= 3 && !(inCoopCharge && (monster.sealsTotal || 1) > 1) ? 2 : 1);
+      monster.monsterMaxRounds = monsterMaxRounds;
+      monster.monsterRound = Math.max(1, Math.min(monsterMaxRounds, monster.monsterRound || 1));
+      monster.sliverFinish = false;
+      monster.tumbleTimer = 0;
+
       let milestones;
-      let totalGroups;
       let spellingCallouts = null;
       if (isSpelling) {
-        const Spelling = typeof window !== 'undefined' ? window.StarlightSpelling : null;
         const word = String(problem.word || problem.answer || 'STAR').toUpperCase();
-        spellingCallouts = Spelling && Spelling.buildSpellingHitCallouts
-          ? Spelling.buildSpellingHitCallouts(word, problem.syllables, maxTaps)
-          : [word + '!', word + '! ✨'];
-        milestones = spellingCallouts.map((_, idx) => idx + 1);
-        totalGroups = spellingCallouts.length;
-      } else if (isAddSub) {
-        const ans = Math.max(0, Math.round(Number(problem.answer) || 0));
-        if (ans <= 1) {
-          milestones = [ans];
-          totalGroups = 1;
-        } else if (ans <= maxTaps) {
-          milestones = [];
-          for (let i = 1; i <= ans; i++) milestones.push(i);
-          totalGroups = ans;
-        } else {
-          milestones = [];
-          let prev = 0;
-          for (let i = 1; i < maxTaps; i++) {
-            const cut = Math.max(prev + 1, Math.min(ans - (maxTaps - i), Math.floor((ans * i) / maxTaps)));
-            milestones.push(cut);
-            prev = cut;
-          }
-          milestones.push(ans);
-          totalGroups = maxTaps;
-        }
+        spellingCallouts = [`${word}! ✨`];
+        milestones = [1];
       } else {
-        totalGroups = isDivide
-          ? Math.max(1, Math.round(problem.answer))
-          : Math.max(1, Math.round(problem.answer / step));
-        milestones = buildHitMilestones(step, totalGroups, problem.answer, maxTaps);
+        milestones = [problem.answer];
       }
-      const totalTaps = milestones.length;
+      const totalTaps = 1;
 
-      // Clear any prior charge and any stale world attack / clash timers
+      // Clear any prior charge and any stale world attack / clash / timing bar states
+      state.counterTiming = null;
+      state.round2DuelMobId = null;
       state.monsters.forEach((other) => {
         if (other.id !== monster.id) other.charged = false;
         if (other.atkState && other.atkState !== 'idle') cancelMonsterAttack(other);
@@ -512,26 +504,19 @@
         addPopup(state, h.x, h.y - 0.08, label, '#ffe54d', 1.25);
       }
 
+      const totalGroups = 1;
       const groupSizes = milestones.map((v, i) => v - (i ? milestones[i - 1] : 0));
       if (isSpelling) {
         monster.hitExplanation = spellingCallouts.join(' → ');
       } else if (isAddSub) {
         monster.hitExplanation =
-          totalTaps === 1
-            ? problem.answer === 0
-              ? '1 instant star hit!'
-              : `1 star hit = ${problem.answer}`
-            : `Step up ${milestones.join(' → ')} (${totalTaps} hits)`;
+          problem.answer === 0 ? '1 instant star hit!' : `1 big strike = ${problem.answer}`;
       } else {
-        monster.hitExplanation = totalGroups === totalTaps
-          ? `${totalGroups} group${totalGroups === 1 ? '' : 's'} = ${totalTaps} tap${totalTaps === 1 ? '' : 's'}`
-          : `Grouped ${groupSizes.join(' + ')} = ${problem.answer} in ${totalTaps} taps`;
+        monster.hitExplanation = `1 big strike = ${problem.answer}`;
       }
       const tapMsg = isSpelling
-        ? `🔤 TAP HIT ${totalTaps}× → ${monster.targetValue}!`
-        : totalTaps === 1
-        ? `✨ 1 HIT FINISHER! (${monster.hitExplanation})`
-        : `⚔️ TAP HIT ${totalTaps}× → ${problem.answer}! ${monster.hitExplanation}`;
+        ? `🔤 TAP HIT! → ${monster.targetValue}!`
+        : `⚔️ TAP HIT! → ${problem.answer}!`;
       addPopup(state, monster.x, monster.y - 0.075, tapMsg, '#8ef5ff', 1.2);
       addBurst(state, monster.x, monster.y, 'strike', 0.065);
       spawnSparkles(state, monster.x, monster.y, '#ffe866', 14, 0.09);
@@ -691,216 +676,23 @@
       return 0;
     }
 
-    function applyChargedHit(state, m, opts = {}) {
+    function shaveSkillCooldowns(state, seconds) {
+      if (!state || !state.hero || !state.hero.cooldowns) return;
+      const amt = Math.max(0, Number(seconds) || 0);
+      if (amt <= 0) return;
+      Object.keys(state.hero.cooldowns).forEach((k) => {
+        if (state.hero.cooldowns[k] > 0) {
+          state.hero.cooldowns[k] = Math.max(0, Number((state.hero.cooldowns[k] - amt).toFixed(2)));
+        }
+      });
+      state.hero.skillRechargeFlash = 0.55;
+    }
+
+    function finishMonsterWithFinisher(state, m, opts = {}) {
       const h = state.hero;
-      // Player is actively swinging at a charged monster: clear spawn/post-modal grace shields so Clash triggers promptly!
-      if ((h.thinkingShieldTimer || 0) > 0) h.thinkingShieldTimer = 0;
-      if ((h.safeSpawnTimer || 0) > 0) h.safeSpawnTimer = 0;
-      const ang = Math.atan2(m.y - h.y, m.x - h.x);
-      const nf = m.x >= h.x ? 1 : -1;
-      if (nf !== h.facing) {
-        h.facing = nf;
-        h.turnSquish = 0.7;
-      }
-
-      // Check interactive Back-and-Forth Clash parry BEFORE clearing monster attack state!
-      let wasClashed = false;
-      if (m.atkState === 'windup') {
-        wasClashed = true;
-        cancelMonsterAttack(m);
-        clearClashPopups(state);
-        const midX = (h.x + m.x) * 0.5;
-        const midY = (h.y + m.y) * 0.5;
-        spawnMonsterAttackVfx(state, m, midX, midY, 'clash_parry');
-        addBurst(state, midX, midY, 'bounce', 0.11);
-        spawnSparkles(state, midX, midY, '#ffe85c', 20, 0.12);
-        spawnSparkles(state, midX, midY, '#ffffff', 12, 0.08);
-        state.hitStopTimer = Math.max(state.hitStopTimer || 0, 0.06);
-        World.triggerShake(6.5, 0.20);
-        if (Audio && Audio.critFanfare) Audio.critFanfare();
-        const CoopClash = typeof window !== 'undefined' ? window.StarlightCoop : null;
-        const inCoopParty = !!(
-          CoopClash &&
-          CoopClash.isInCoop &&
-          CoopClash.isInCoop() &&
-          (!CoopClash.getPlayerCount || CoopClash.getPlayerCount() > 1)
-        );
-        const sentTeamClash = !!(
-          inCoopParty &&
-          CoopClash.sendTeamClash &&
-          CoopClash.sendTeamClash({
-            monsterUid: m.coopUid || String(m.id),
-            monsterId: m.monsterId || m.type,
-            x: m.x,
-            y: m.y,
-            bonusCoins: 3,
-          })
-        );
-        if (sentTeamClash) {
-          awardCoins(state, 3, 'team_clash');
-          addPopup(state, midX, midY - 0.075, '⚔️ TEAM CLASH! +3🪙', '#ffe85c', 1.35, { banner: true });
-        } else {
-          awardCoins(state, 2, 'clash');
-          addPopup(state, midX, midY - 0.075, '⚔️ CLASH! +2🪙', '#ffe85c', 1.32, { banner: true });
-        }
-      } else if (m.atkState && m.atkState !== 'idle') {
-        cancelMonsterAttack(m);
-        clearClashPopups(state);
-      }
-      m.pendingClashTimer = 0;
-
-      const hitSteps = Math.max(1, opts.hitSteps || 1);
-      const milestones = Array.isArray(m.hitMilestones) && m.hitMilestones.length === m.hitsTotal
-        ? m.hitMilestones
-        : null;
-      const prevCount = m.hitsDone > 0
-        ? (milestones ? milestones[m.hitsDone - 1] : m.hitsDone * m.stepValue)
-        : 0;
-      m.hitsDone = Math.min(m.hitsTotal, m.hitsDone + hitSteps);
-      const currentCount = milestones ? milestones[m.hitsDone - 1] : m.hitsDone * m.stepValue;
-      const stepDelta = Math.max(1, currentCount - prevCount);
-      const isFinisher = m.hitsDone >= m.hitsTotal;
-
-      if (!isFinisher) {
-        const remainFrac = Math.max(0.08, (m.hitsTotal - m.hitsDone) / m.hitsTotal);
-        if (m.isBoss) {
-          const maxP = m.bossMaxPhases || 3;
-          const baseFrac = (maxP - (m.bossPhase || 1)) / maxP;
-          const hpFrac = baseFrac + (remainFrac / maxP);
-          m.hp = Math.max(1, Math.round(m.maxHp * hpFrac));
-          const tSet = m.taunts || BOSS_TAUNTS;
-          const pool = m.bossPhase === 1 ? tSet.phase1Hits : tSet.phase2Hits;
-          m.taunt = { text: pool[(m.hitsDone - 1) % pool.length], timer: 2.6 };
-        } else {
-          m.hp = Math.max(1, Math.round(m.maxHp * remainFrac));
-        }
-        m.hitFlash = 0.20;
-        m.hitSquash = 0.28;
-        m.hitTilt = -0.26 * (m.x >= h.x ? -1 : 1);
-        m.recoilHop = 0.02;
-        state.hitStopTimer = Math.max(state.hitStopTimer || 0, 0.018);
-        World.triggerShake(2.8, 0.09);
-        const swordPower = getGearStats().swordPower || 0;
-        const knock = opts.knockScale != null ? opts.knockScale : (m.isBoss ? 0.006 : 0.009);
-        m.knockX = Math.cos(ang) * knock;
-        m.knockY = Math.sin(ang) * knock;
-        m.stunTimer = Math.max(m.stunTimer || 0, opts.stunSec || swordPower * 0.18);
-        m.emote = {
-          text: opts.emote || (m.behavior === 'hop' ? '💧' : '!'),
-          timer: 0.75,
-          color: opts.color || (m.behavior === 'hop' ? '#61d0ff' : '#ff5252'),
-        };
-
-        const heroCls = getActiveHeroClass();
-        if (!opts.skipDefaultSlash) {
-          addClassHitVfx(state, heroCls.id, h.x, h.y, m.x, m.y, ang, false);
-        }
-        spawnDustPuff(state, h.x, h.y, 3, 0.012);
-        const swordSpk =
-          typeof window !== 'undefined' && window.StarlightShop
-            ? window.StarlightShop.getEquippedVisuals().sword
-            : null;
-        const biomeHitCol = getBiomeHitColor ? getBiomeHitColor(state.biomeId) : '#fff099';
-        const hitSpkColor =
-          opts.color ||
-          (swordSpk && swordSpk.sparkle) ||
-          (m.isBoss && m.shieldActive ? '#7be8ff' : biomeHitCol);
-        spawnSparkles(state, m.x, m.y, hitSpkColor, 16 + swordPower * 3, 0.1 + swordPower * 0.006);
-        if (biomeHitCol && biomeHitCol !== hitSpkColor) {
-          spawnSparkles(state, m.x, m.y - 0.015, biomeHitCol, 6, 0.08);
-        }
-        Audio.swordSwing();
-        Audio.hitPop(m.hitsDone);
-        triggerPetBattleAssist(state, m, false);
-
-        const prefix = opts.label ? `${opts.label} ` : '';
-        const spellCallout =
-          m.isSpellingCharge && Array.isArray(m.hitCallouts) && m.hitCallouts.length > 0
-            ? m.hitCallouts[Math.min(m.hitCallouts.length - 1, Math.max(0, m.hitsDone - 1))]
-            : null;
-        const stepLabel = spellCallout
-          ? `${prefix}${spellCallout}`
-          : stepDelta === 1 && currentCount === 1
-          ? `${prefix}${currentCount}!`
-          : `${prefix}+${stepDelta} → ${currentCount}!`;
-        addPopup(state, m.x, m.y - 0.055, stepLabel, opts.color || '#ffe85c', opts.label ? 1.32 : 1.25);
-
-        if (m.hitsTotal - m.hitsDone === 1) {
-          const hype = m.isBoss && m.bossPhase === 1
-            ? '🛡️ BREAK SHIELD READY!'
-            : m.isBoss && m.bossPhase === 2
-            ? '⚡ CRACK ARMOR READY!'
-            : '✨ FINISHER READY!';
-          addPopup(state, h.x, h.y - 0.085, hype, '#7cf5ff', 1.2);
-        }
-
-        // Schedule interactive Back-and-Forth Clash on ALL tiers (Light/Medium 1x, Heavy/Boss 2x) when hits remain
-        const tier = getMonsterStrengthTier(m, m.isBoss);
-        const maxClashes = m.isBoss ? 2 : tier >= 3 ? 2 : 1;
-        if (maxClashes > 0 && (m.hitsTotal - m.hitsDone) >= 1 && (m.clashesUsed || 0) < maxClashes) {
-          m.pendingClashTimer = MONSTER_ATK_TIMING.clashDelaySec;
-        }
-
-        return {
-          hit: true,
-          isFinisher: false,
-          clashed: wasClashed,
-          callout: spellCallout || stepLabel,
-          currentCount,
-          hitsDone: m.hitsDone,
-          hitsTotal: m.hitsTotal,
-          monster: m,
-        };
-      }
-
-      // ================= CO-OP AUTHORITATIVE SEAL HIT ROUTING =================
-      const Coop = typeof window !== 'undefined' ? window.StarlightCoop : null;
-      const inCoop = !!(Coop && Coop.isInCoop && Coop.isInCoop());
-      if (inCoop && !(opts && opts.fromCoopSeal)) {
-        m.charged = false;
-        m.pausedProblem = null;
-        m.pausedProblemKey = null;
-        m.pausedState = null;
-        m.hitsDone = 0;
-        state.engagedMonsterId = null;
-        addClassHitVfx(state, getActiveHeroClass().id, h.x, h.y, m.x, m.y, ang, true);
-        addBurst(state, m.x, m.y, 'strike', 0.14);
-        spawnSparkles(state, m.x, m.y, opts.color || '#ffe85c', 20, 0.12);
-        Audio.skillBlast('strike');
-        triggerPetBattleAssist(state, m, true);
-        Coop.sendMonsterHit({
-          monsterUid: m.coopUid || String(m.id),
-          monsterType: m.type,
-          isBoss: !!m.isBoss,
-          bossPhase: m.bossPhase || 0,
-          totalSeals: m.sealsTotal || 1,
-        });
-        return {
-          hit: true,
-          isFinisher: true,
-          clashed: wasClashed,
-          coopSent: true,
-          currentCount,
-          hitsDone: m.hitsTotal,
-          hitsTotal: m.hitsTotal,
-          monster: m,
-        };
-      }
-
-      const finalCallout =
-        m.isSpellingCharge && Array.isArray(m.hitCallouts) && m.hitCallouts.length > 0
-          ? m.hitCallouts[m.hitCallouts.length - 1]
-          : null;
-
-      // ================= BOSS PHASE TRANSITIONS (Map-Scaled 3/3/4/4/5 Boss Duel!) =================
-      const bossMaxP = m.bossMaxPhases || 3;
-      if (m.isBoss && m.bossPhase < bossMaxP) {
-        const roundRes = advanceBossRound(state, m, Object.assign({ currentCount, callout: finalCallout, ang }, opts));
-        if (roundRes && wasClashed) roundRes.clashed = true;
-        return roundRes;
-      }
-
-      // ================= FANCY SKILL FINISHER (Normal Mob OR Boss Phase 2 KO!) =================
+      const ang = opts.ang != null ? opts.ang : Math.atan2(m.y - h.y, m.x - h.x);
+      const currentCount = opts.currentCount != null ? opts.currentCount : (m.targetValue || 1);
+      const finalCallout = opts.finalCallout || (m.isSpellingCharge && Array.isArray(m.hitCallouts) && m.hitCallouts.length > 0 ? m.hitCallouts[m.hitCallouts.length - 1] : null);
       const style = m.isBoss
         ? { key: 'rainbow', title: '👑 MEGA RAINBOW CROWN FINISHER!', color: '#ffe45c', beam: '#ff8ef0' }
         : opts.finisherStyle
@@ -909,11 +701,15 @@
       state.finisherIndex += 1;
 
       m.hp = 0;
+      m.charged = false;
+      m.sliverFinish = false;
       m.hitFlash = 0.25;
       m.recoilHop = Math.max(m.recoilHop || 0, 0.036);
       m.taunt = null;
       h.finisherHopTimer = 0.42;
       state.engagedMonsterId = null;
+      state.round2DuelMobId = null;
+      state.counterTiming = null;
       state.hitStopTimer = 0.08;
 
       if (World && World.triggerCinematicZoom) {
@@ -970,13 +766,376 @@
       return {
         hit: true,
         isFinisher: true,
-        clashed: wasClashed,
+        clashed: !!opts.wasClashed,
         bossDefeated: wasBoss,
         finisherStyle: style.key,
         callout: finalCallout || `${currentCount}!`,
         currentCount,
-        hitsDone: m.hitsDone,
-        hitsTotal: m.hitsTotal,
+        hitsDone: m.hitsTotal || 1,
+        hitsTotal: m.hitsTotal || 1,
+        monster: m,
+      };
+    }
+
+    function startCounterTiming(state, m, opts = {}) {
+      if (!state || !state.hero || !m || !m.alive) return null;
+      const h = state.hero;
+      const slowActive = (m.slowTimer || 0) > 0 || (h.timingSlowTimer || 0) > 0;
+      const wideActive = (h.timingWideTimer || 0) > 0 || (m.dizzyTimer || 0) > 0;
+      const slowMult = slowActive ? 0.55 : 1.0;
+      const wideMult = wideActive ? 1.40 : 1.0;
+      const baseDur = m.isBoss ? 1.18 : 1.22;
+      const duration = Number((baseDur / slowMult).toFixed(3));
+      const baseWidth = m.isBoss ? 0.30 : 0.32;
+      const width = Math.min(0.52, baseWidth * wideMult);
+      const center = 0.70;
+      const sweetStart = Number(Math.max(0.24, center - width * 0.5).toFixed(3));
+      const sweetEnd = Number(Math.min(0.94, center + width * 0.5).toFixed(3));
+      const autoBlock = (h.autoBlockCharges || 0) > 0;
+
+      m.atkState = 'windup';
+      m.atkMode = 'clash';
+      m.atkTimer = duration;
+      m.atkDuration = duration;
+      if (m.isBoss && setBossPose) setBossPose(m, 'atk', duration + 0.3, true);
+
+      state.counterTiming = {
+        monsterId: m.id,
+        monsterName: m.name || 'Monster',
+        isBoss: !!m.isBoss,
+        progress: 0,
+        duration,
+        sweetStart,
+        sweetEnd,
+        graceTimer: 0.16,
+        resolved: false,
+        outcome: null,
+        slowMult,
+        wideMult,
+        autoBlock,
+        dizzyBonus: (m.dizzyTimer || 0) > 0 ? 1 : 0,
+      };
+      return state.counterTiming;
+    }
+
+    function finalizeBossStrikeRound(state, m) {
+      const bossMaxP = m.bossMaxPhases || 3;
+      const nextPhase = Math.min(bossMaxP, (m.bossPhase || 1) + 1);
+      m.bossPhase = nextPhase;
+      m.shieldActive = false;
+      m.charged = false;
+      m.hitsDone = 0;
+      m.hp = Math.max(1, Math.round(m.maxHp * ((bossMaxP - nextPhase + 1) / bossMaxP)));
+      state.engagedMonsterId = null;
+      setEncounterHold(state);
+      if (nextPhase === 3 && !m.midFightAppleDropped) {
+        m.midFightAppleDropped = true;
+        spawnLoot(state, m.x, m.y, 'apple', 30);
+      }
+      if (nextPhase === 2 && summonBossMinions) {
+        summonBossMinions(state, m);
+      }
+      if (typeof window !== 'undefined' && window.StarlightStorage && window.StarlightStorage.updateSection) {
+        window.StarlightStorage.updateSection('resume', serializeResume(state));
+      }
+    }
+
+    function resolveCounterTiming(state, outcome) {
+      const ct = state && state.counterTiming;
+      if (!ct || ct.resolved) return { handled: false, outcome: null, bonusCoins: 0 };
+      ct.resolved = true;
+      ct.outcome = outcome;
+      const h = state.hero;
+      const m = (state.monsters || []).find((x) => x.alive && x.id === ct.monsterId) || null;
+      state.counterTiming = null;
+      if (!m) return { handled: true, outcome, bonusCoins: 0 };
+
+      cancelMonsterAttack(m);
+      clearClashPopups(state);
+      const ang = Math.atan2(m.y - h.y, m.x - h.x);
+      const midX = (h.x + m.x) * 0.5;
+      const midY = (h.y + m.y) * 0.5;
+
+      if (outcome === 'nice') {
+        h.blockTimer = 0.65;
+        h.guardFlash = 0.55;
+        h.facing = m.x >= h.x ? 1 : -1;
+        m.tumbleTimer = 0.68;
+        m.hitFlash = 0.24;
+        m.hitSquash = 0.30;
+        m.hitTilt = -0.34 * (m.x >= h.x ? -1 : 1);
+        m.recoilHop = 0.042;
+        const push = m.isBoss ? 0.022 : 0.045;
+        const pushed = World && World.resolveMovement
+          ? World.resolveMovement(m.x, m.y, m.x + Math.cos(ang) * push, m.y + Math.sin(ang) * push)
+          : { x: m.x + Math.cos(ang) * push, y: m.y + Math.sin(ang) * push };
+        m.x = pushed.x;
+        m.y = pushed.y;
+
+        spawnMonsterAttackVfx(state, m, midX, midY, 'clash_parry');
+        addBurst(state, midX, midY, 'shieldBreak', 0.14);
+        spawnSparkles(state, midX, midY, '#ffe85c', 22, 0.13);
+        spawnSparkles(state, midX, midY, '#ffffff', 12, 0.09);
+        state.hitStopTimer = Math.max(state.hitStopTimer || 0, 0.065);
+        World.triggerShake(7.5, 0.22);
+        if (Audio && Audio.critFanfare) Audio.critFanfare();
+
+        const bonusCoins = 2 + (ct.dizzyBonus || 0);
+        awardCoins(state, bonusCoins, 'clash');
+        shaveSkillCooldowns(state, 2.0);
+        if (m.dizzyTimer > 0) m.dizzyTimer = 0;
+
+        if (!m.isBoss) {
+          const round = m.monsterRound || 1;
+          const maxRounds = m.monsterMaxRounds || 1;
+          if (round >= maxRounds) {
+            addPopup(state, midX, midY - 0.085, `🛡️ NICE COUNTER! +${bonusCoins}🪙`, '#ffe85c', 1.38, { banner: true });
+            finishMonsterWithFinisher(state, m, { wasClashed: true, ang });
+          } else {
+            m.monsterRound = round + 1;
+            m.hp = Math.max(1, Math.round(m.maxHp * 0.5));
+            m.charged = false;
+            state.engagedMonsterId = null;
+            state.round2DuelMobId = m.id;
+            setEncounterHold(state);
+            addPopup(state, midX, midY - 0.085, `🛡️ NICE COUNTER! +${bonusCoins}🪙 · ROUND ${m.monsterRound}!`, '#ffe85c', 1.35, { banner: true });
+          }
+        } else {
+          // Boss strike countered! Advance Boss round cleanly (with Round 2 minions & heal apple!)
+          finalizeBossStrikeRound(state, m);
+          addPopup(state, midX, midY - 0.085, `🛡️ BOSS COUNTERED! +${bonusCoins}🪙`, '#ffe85c', 1.38, { banner: true });
+        }
+        return { handled: true, outcome: 'nice', bonusCoins };
+      }
+
+      // Missed Timing: real HP drop via hitHero
+      const dmg = Math.max(8, Math.round((h.maxHp || 120) * (m.isBoss ? 0.26 : 0.22)));
+      if (hitHero) {
+        hitHero(state, dmg, m, { fromDuelCounter: true, bypassEncounterHold: true });
+      }
+      if ((state.catchBreathTimer || 0) > 0) {
+        return { handled: true, outcome: 'miss', bonusCoins: 0, catchBreath: true };
+      }
+
+      addPopup(state, h.x, h.y - 0.09, 'Oops! Tap in the gold zone!', '#ff9b70', 1.18);
+
+      if (!m.isBoss) {
+        const round = m.monsterRound || 1;
+        const maxRounds = m.monsterMaxRounds || 1;
+        if (round >= maxRounds) {
+          m.sliverFinish = true;
+          m.charged = true;
+          m.hitsDone = 0;
+          m.hitsTotal = 1;
+          m.hp = Math.max(1, Math.round(m.maxHp * 0.12));
+          state.engagedMonsterId = m.id;
+          addPopup(state, m.x, m.y - 0.06, '⚔️ Tap HIT! to finish!', '#ffe85c', 1.2);
+        } else {
+          m.monsterRound = round + 1;
+          m.hp = Math.max(1, Math.round(m.maxHp * 0.55));
+          m.charged = false;
+          state.engagedMonsterId = null;
+          state.round2DuelMobId = m.id;
+          setEncounterHold(state);
+          addPopup(state, m.x, m.y - 0.06, `⚔️ ROUND ${m.monsterRound}! Tap FIGHT!`, '#ffe85c', 1.22);
+        }
+      } else {
+        finalizeBossStrikeRound(state, m);
+      }
+      return { handled: true, outcome: 'miss', bonusCoins: 0 };
+    }
+
+    function attemptCounterTiming(state) {
+      const ct = state && state.counterTiming;
+      if (!ct || ct.resolved) return { handled: false, outcome: null, bonusCoins: 0 };
+      if ((ct.graceTimer || 0) > 0) {
+        return { handled: true, outcome: 'grace', bonusCoins: 0 };
+      }
+      const inSweet = ct.progress >= ct.sweetStart && ct.progress <= ct.sweetEnd;
+      return resolveCounterTiming(state, inSweet ? 'nice' : 'miss');
+    }
+
+    function updateCounterTiming(state, simDt) {
+      const ct = state && state.counterTiming;
+      if (!ct || ct.resolved) return;
+      if (ct.graceTimer > 0) ct.graceTimer = Math.max(0, ct.graceTimer - simDt);
+      ct.progress = Math.min(1, ct.progress + simDt / Math.max(0.25, ct.duration));
+      if (ct.autoBlock && ct.progress >= (ct.sweetStart + ct.sweetEnd) * 0.5) {
+        if (state.hero && (state.hero.autoBlockCharges || 0) > 0) {
+          state.hero.autoBlockCharges -= 1;
+        }
+        resolveCounterTiming(state, 'nice');
+        return;
+      }
+      if (ct.progress >= 1) {
+        resolveCounterTiming(state, 'miss');
+      }
+    }
+
+    function applyChargedHit(state, m, opts = {}) {
+      const h = state.hero;
+      // Player is actively swinging at a charged monster: clear spawn/post-modal grace shields!
+      if ((h.thinkingShieldTimer || 0) > 0) h.thinkingShieldTimer = 0;
+      if ((h.safeSpawnTimer || 0) > 0) h.safeSpawnTimer = 0;
+      const ang = Math.atan2(m.y - h.y, m.x - h.x);
+      const nf = m.x >= h.x ? 1 : -1;
+      if (nf !== h.facing) {
+        h.facing = nf;
+        h.turnSquish = 0.7;
+      }
+      if (m.atkState && m.atkState !== 'idle') {
+        cancelMonsterAttack(m);
+        clearClashPopups(state);
+      }
+      m.pendingClashTimer = 0;
+
+      const currentCount = m.targetValue || 1;
+      const finalCallout =
+        m.isSpellingCharge && Array.isArray(m.hitCallouts) && m.hitCallouts.length > 0
+          ? m.hitCallouts[m.hitCallouts.length - 1]
+          : null;
+
+      // Fast-path 1: Sliver Finish (1 quick follow-up HIT! after a missed counter)
+      if (m.sliverFinish) {
+        return finishMonsterWithFinisher(state, m, Object.assign({ ang, currentCount, finalCallout }, opts));
+      }
+
+      // ================= CO-OP AUTHORITATIVE SEAL HIT ROUTING =================
+      const Coop = typeof window !== 'undefined' ? window.StarlightCoop : null;
+      const inCoop = !!(Coop && Coop.isInCoop && Coop.isInCoop());
+      if (inCoop && !(opts && opts.fromCoopSeal)) {
+        m.charged = false;
+        m.pausedProblem = null;
+        m.pausedProblemKey = null;
+        m.pausedState = null;
+        m.hitsDone = 1;
+        state.engagedMonsterId = null;
+        addClassHitVfx(state, getActiveHeroClass().id, h.x, h.y, m.x, m.y, ang, true);
+        addBurst(state, m.x, m.y, 'strike', 0.14);
+        spawnSparkles(state, m.x, m.y, opts.color || '#ffe85c', 20, 0.12);
+        Audio.skillBlast('strike');
+        triggerPetBattleAssist(state, m, true);
+        Coop.sendMonsterHit({
+          monsterUid: m.coopUid || String(m.id),
+          monsterType: m.type,
+          isBoss: !!m.isBoss,
+          bossPhase: m.bossPhase || 0,
+          totalSeals: m.sealsTotal || 1,
+        });
+        return {
+          hit: true,
+          isFinisher: true,
+          clashed: false,
+          coopSent: true,
+          currentCount,
+          hitsDone: 1,
+          hitsTotal: 1,
+          monster: m,
+        };
+      }
+
+      // Fast-path 2: Dragon Meteor one-shots 2-round heavy monsters in 1 round!
+      if (!m.isBoss && opts.oneShotHeavy) {
+        m.monsterRound = m.monsterMaxRounds || 1;
+        return finishMonsterWithFinisher(state, m, Object.assign({ ang, currentCount, finalCallout }, opts));
+      }
+
+      // Fast-path 3: Final Boss KO blow (no fight-back on the final defeating hit!)
+      const bossMaxP = m.bossMaxPhases || 3;
+      if (m.isBoss && (m.bossPhase || 1) >= bossMaxP) {
+        return finishMonsterWithFinisher(state, m, Object.assign({ ang, currentCount, finalCallout }, opts));
+      }
+
+      // Fast-path 4: Prism Beam stun skips fight-back cleanly!
+      if (opts.skipFightBack) {
+        if (!m.isBoss) {
+          const round = m.monsterRound || 1;
+          const maxRounds = m.monsterMaxRounds || 1;
+          if (round >= maxRounds) {
+            return finishMonsterWithFinisher(state, m, Object.assign({ ang, currentCount, finalCallout }, opts));
+          }
+          m.monsterRound = round + 1;
+          m.hp = Math.max(1, Math.round(m.maxHp * 0.5));
+          m.charged = false;
+          m.stunTimer = Math.max(m.stunTimer || 0, 1.4);
+          state.engagedMonsterId = null;
+          state.round2DuelMobId = m.id;
+          setEncounterHold(state);
+          addPopup(state, m.x, m.y - 0.07, '💎 STUNNED! Safe Hit · ROUND 2!', '#d48aff', 1.3);
+          return { hit: true, isFinisher: false, skippedFightBack: true, currentCount, hitsDone: 1, hitsTotal: 1, monster: m };
+        }
+        const roundRes = advanceBossRound(state, m, Object.assign({ currentCount, callout: finalCallout, ang, skipFightBack: true }, opts));
+        return roundRes;
+      }
+
+      // ================= 1 BIG HERO STRIKE -> IMMEDIATE FIGHT-BACK =================
+      m.hitsDone = 1;
+      m.charged = false;
+      m.hitFlash = 0.22;
+      m.hitSquash = 0.28;
+      m.hitTilt = -0.26 * (m.x >= h.x ? -1 : 1);
+      m.recoilHop = 0.024;
+      state.hitStopTimer = Math.max(state.hitStopTimer || 0, 0.032);
+      World.triggerShake(4.2, 0.14);
+
+      const heroCls = getActiveHeroClass();
+      if (!opts.skipDefaultSlash) {
+        addClassHitVfx(state, heroCls.id, h.x, h.y, m.x, m.y, ang, false);
+      }
+      spawnDustPuff(state, h.x, h.y, 4, 0.014);
+      const swordSpk =
+        typeof window !== 'undefined' && window.StarlightShop
+          ? window.StarlightShop.getEquippedVisuals().sword
+          : null;
+      const biomeHitCol = getBiomeHitColor ? getBiomeHitColor(state.biomeId) : '#fff099';
+      const hitSpkColor = opts.color || (swordSpk && swordSpk.sparkle) || biomeHitCol;
+      spawnSparkles(state, m.x, m.y, hitSpkColor, 20, 0.11);
+      Audio.swordSwing();
+      Audio.hitPop(1);
+      triggerPetBattleAssist(state, m, false);
+
+      const prefix = opts.label ? `${opts.label} ` : '';
+      const strikePopup = finalCallout ? `${prefix}${finalCallout}` : `${prefix}${currentCount}! 💥`;
+      addPopup(state, m.x, m.y - 0.065, strikePopup, opts.color || '#ffe85c', 1.32);
+
+      // Boss non-final hit: Boss fights back immediately (Strike vs Skill alternation!)
+      if (m.isBoss) {
+        const fightBackKind = pickBossFightBackKind ? pickBossFightBackKind(m) : 'skill';
+        if (fightBackKind === 'strike') {
+          m.charged = false;
+          m.hitsDone = 1;
+          const curP = m.bossPhase || 1;
+          m.hp = Math.max(1, Math.round(m.maxHp * ((bossMaxP - curP + 0.5) / bossMaxP)));
+          startCounterTiming(state, m, { isBoss: true });
+          return {
+            hit: true,
+            isFinisher: false,
+            counterStarted: true,
+            bossFightBack: 'strike',
+            callout: finalCallout || strikePopup,
+            currentCount,
+            hitsDone: 1,
+            hitsTotal: 1,
+            monster: m,
+          };
+        }
+        return advanceBossRound(state, m, Object.assign({ currentCount, callout: finalCallout, ang }, opts));
+      }
+
+      // Regular monster: drop HP visibly and immediately open Timing Bar Counter!
+      const round = m.monsterRound || 1;
+      const maxRounds = m.monsterMaxRounds || 1;
+      m.hp = Math.max(1, Math.round(m.maxHp * (round >= maxRounds ? 0.25 : 0.55)));
+      startCounterTiming(state, m, { isBoss: false });
+
+      return {
+        hit: true,
+        isFinisher: false,
+        counterStarted: true,
+        callout: finalCallout || strikePopup,
+        currentCount,
+        hitsDone: 1,
+        hitsTotal: 1,
         monster: m,
       };
     }
@@ -1042,7 +1201,7 @@
         spawnLoot(state, m.x, m.y, 'apple', 30);
       }
 
-      if (startBossCounterTurn && !(opts && opts.skipCounterTurn)) {
+      if (startBossCounterTurn && !(opts && (opts.skipCounterTurn || opts.skipFightBack))) {
         startBossCounterTurn(state, m, { fromRoundBreak: true });
       }
       return { hit: true, isFinisher: true, phaseTransition: true, newPhase: nextPhase, callout: leadTag, currentCount, hitsDone: m.hitsTotal, hitsTotal: m.hitsTotal, monster: m };
@@ -1051,6 +1210,9 @@
     function performManualHit(state) {
       const h = state.hero;
       if (h.bounceArc) return { hit: false, reason: 'bouncing' };
+      if (state.counterTiming && !state.counterTiming.resolved) {
+        return attemptCounterTiming(state);
+      }
       if (h.hitCooldown > 0) return { hit: false, reason: 'cooldown' };
       const hc = getActiveHeroClass();
 
@@ -1132,8 +1294,9 @@
       const origin = getHeroVfxOrigin(hc.id, h);
 
       if (hc.id === 'knight') {
-        // Star Guard: brief golden shield + light counter-burst around hero
+        // Star Guard: golden shield that auto-blocks & counters the next strike!
         h.shieldTimer = Math.max(h.shieldTimer || 0, 4.5);
+        h.autoBlockCharges = Math.max(h.autoBlockCharges || 0, 1);
         h.guardFlash = 0.65;
         addBurst(state, h.x, h.y, 'shieldBreak', 0.15);
         addBurst(state, h.x, h.y, 'heal', 0.11);
@@ -1169,7 +1332,8 @@
       }
 
       if (hc.id === 'silk_ranger') {
-        // Silk Trap: glowing star-silk web net that slows nearby critters & pulls nearby coins
+        // Silk Trap: glowing star-silk web net that slows Timing Bar & pulls nearby coins
+        h.timingSlowTimer = Math.max(h.timingSlowTimer || 0, 4.5);
         const cx = m ? m.x : h.x + h.facing * 0.07;
         const cy = m ? m.y : h.y;
         state.classEffects.push({ kind: 'silk_trap', sx: origin.x, sy: origin.y, tx: cx, ty: cy, life: 0.72, maxLife: 0.72 });
@@ -1214,7 +1378,8 @@
       }
 
       if (hc.id === 'astral_mystic') {
-        // Portal Nova: expanding golden rune ring that hits charged target & damages nearby crates
+        // Portal Nova: expanding golden rune ring that widens the Timing Bar sweet spot & hits crates
+        h.timingWideTimer = Math.max(h.timingWideTimer || 0, 4.5);
         state.classEffects.push({ kind: 'portal_nova', sx: origin.x, sy: origin.y, tx: h.x, ty: h.y, life: 0.65, maxLife: 0.65 });
         addBurst(state, h.x, h.y, 'strike', 0.18);
         spawnSparkles(state, h.x, h.y, '#ffe066', 26, 0.14);
@@ -1239,7 +1404,13 @@
       }
 
       if (hc.id === 'sunstone_artificer') {
-        // Star Volley: homing golden gauntlet star-missiles at nearby target & crates
+        // Star Volley: homing golden gauntlet star-missiles + mini healing star (+15% HP)
+        const healAmt = Math.max(10, Math.round((h.maxHp || 120) * 0.15));
+        if (h.hp < h.maxHp) {
+          h.hp = Math.min(h.maxHp, h.hp + healAmt);
+          addBurst(state, h.x, h.y, 'heal', 0.10);
+          addPopup(state, h.x, h.y - 0.095, `🌟 +${healAmt} HP Star!`, '#7dff9e', 1.15);
+        }
         const targets = [];
         if (m) targets.push({ x: m.x, y: m.y, kind: 'monster', ref: m });
         state.crates.forEach((c) => {
@@ -1307,6 +1478,7 @@
         }
       });
       if (m && dist(h.x, h.y, m.x, m.y) <= 0.26) {
+        m.dizzyTimer = Math.max(m.dizzyTimer || 0, 4.5);
         const res = applyChargedHit(state, m, {
           label: '💥 TITAN SMASH!',
           color: '#56e88d',
@@ -1385,14 +1557,14 @@
         if (Audio.frostDash) Audio.frostDash();
         else Audio.skillBlast('strike');
         if (m) {
-          m.slowTimer = Math.max(m.slowTimer || 0, 3.5);
+          m.slowTimer = Math.max(m.slowTimer || 0, 4.0);
+          h.timingSlowTimer = Math.max(h.timingSlowTimer || 0, 4.0);
           if (m.isBoss) {
             awardCoins(state, 2, 'skill');
             World.triggerShake(7, 0.25);
           }
           const res = applyChargedHit(state, m, {
-            hitSteps: 2,
-            label: '❄️ FROST ×2!',
+            label: '❄️ FROST CHILL!',
             color: '#78f0ff',
             emote: '❄️',
             stunSec: 1.4,
@@ -1435,8 +1607,9 @@
         });
 
         if (m) {
-          awardCoins(state, 2, 'skill');
-          addPopup(state, h.x, h.y - 0.075, '🌪️ +2🪙 Spin Bonus!', '#ffe866', 1.18);
+          h.timingWideTimer = Math.max(h.timingWideTimer || 0, 4.5);
+          awardCoins(state, 3, 'skill');
+          addPopup(state, h.x, h.y - 0.075, '🌪️ +3🪙 Spin Bonus!', '#ffe866', 1.18);
           const res = applyChargedHit(state, m, {
             label: '🌪️ SPIN!',
             color: '#7cff9b',
@@ -1446,7 +1619,7 @@
             skipDefaultSlash: true,
             finisherStyle: { key: 'rainbow', title: '🌪️ STARLIGHT TORNADO FINISHER!', color: '#7cff9b', beam: '#7cff9b' },
           });
-          return Object.assign({ ok: true, skillId, bonusCoins: 2 }, res);
+          return Object.assign({ ok: true, skillId, bonusCoins: 3 }, res);
         }
         addPopup(state, h.x, h.y - 0.065, '🌪️ STAR WHIRLWIND!', '#8dff9b', 1.28);
         return { ok: true, skillId, hit: false };
@@ -1491,8 +1664,8 @@
             World.triggerShake(8, 0.28);
           }
           const res = applyChargedHit(state, m, {
-            hitSteps: 2,
-            label: '💎 BEAM ×2!',
+            skipFightBack: true,
+            label: '💎 STUN BEAM!',
             color: '#e29eff',
             emote: '✨',
             knockScale: 0.014,
@@ -1537,16 +1710,14 @@
         });
 
         if (m) {
-          // Cap Biome Skills on Bosses at max 2 HIT taps (+ bonus coins + heavy shake) so a single skill never skips a full 3-tap Boss round
-          const meteorSteps = m.isBoss ? 2 : 3;
           if (m.isBoss) {
             awardCoins(state, 3, 'skill');
             World.triggerShake(14, 0.46);
             addPopup(state, h.x, h.y - 0.08, '☄️ Boss Meteor +3🪙!', '#ffe45c', 1.2);
           }
           const res = applyChargedHit(state, m, {
-            hitSteps: meteorSteps,
-            label: m.isBoss ? '☄️ METEOR ×2!' : '☄️ METEOR ×3!',
+            oneShotHeavy: !m.isBoss,
+            label: m.isBoss ? '☄️ MEGA METEOR!' : '☄️ METEOR KO!',
             color: '#ffae38',
             emote: '🔥',
             stunSec: 1.8,
@@ -1776,7 +1947,7 @@
       if (Math.random() < (m.isBoss ? 1.0 : 0.4)) spawnLoot(state, m.x, m.y, 'star', m.isBoss ? 3 : 1);
 
       awardXp(state, m.xp);
-      spawnSparkles(state, m.x, m.y, '#ffe866', m.isBoss ? 30 : m.isGoldenWanted ? 26 : 14, 0.1);
+      spawnSparkles(state, m.x, m.y, '#ffe866', m.isBoss ? 30 : (m.isGoldenWanted || m.isMiniBoss) ? 26 : 14, 0.1);
       Audio.boing();
 
       if (typeof window !== 'undefined' && window.StarlightCollection) {
@@ -1786,7 +1957,7 @@
           {
             shiny: !!(m.isBoss && m.speedCritCharged),
             isBoss: !!m.isBoss,
-            dropRateBoost: m.isGoldenWanted ? 0.45 : 0,
+            dropRateBoost: m.isGoldenWanted ? 0.45 : m.isMiniBoss ? 0.35 : 0,
             roll: Number.isFinite(Number(m.cardRoll)) ? Number(m.cardRoll) : undefined,
           }
         );
@@ -2783,6 +2954,10 @@
       petTheCompanion,
       triggerPetBattleAssist,
       applyChargedHit,
+      startCounterTiming,
+      attemptCounterTiming,
+      updateCounterTiming,
+      shaveSkillCooldowns,
       performManualHit,
       performClassSkill,
       performActionSkill,

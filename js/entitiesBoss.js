@@ -151,6 +151,7 @@
 
     function canTriggerPeriodicBossSkill(state, boss) {
       if (!state || !state.hero || !boss || !boss.alive) return false;
+      if (state.counterTiming && !state.counterTiming.resolved) return false;
       if (boss.charged || boss.minionShieldActive || (boss.counterTurnTimer || 0) > 0 || (boss.stunTimer || 0) > 0) return false;
       if (isHeroProtectedFromHazards(state)) return false;
       if (deps.isEncounterHeld(state)) return false;
@@ -283,6 +284,23 @@
         summonedMinions: !!boss.minionsSummoned,
         hazards: (hazards || []).map((hz) => ({ x: hz.x, y: hz.y, r: hz.radius || 0.06, kind: hz.style || 'quake' })),
       });
+    }
+
+    function pickBossFightBackKind(boss) {
+      if (!boss) return 'skill';
+      const last = boss.lastFightBackKind || null;
+      const streak = boss.fightBackStreak || 0;
+      let kind;
+      if (last && streak >= 2) {
+        kind = last === 'strike' ? 'skill' : 'strike';
+      } else if (!last) {
+        kind = Math.random() < 0.5 ? 'strike' : 'skill';
+      } else {
+        kind = Math.random() < 0.65 ? (last === 'strike' ? 'skill' : 'strike') : last;
+      }
+      boss.fightBackStreak = kind === last ? streak + 1 : 1;
+      boss.lastFightBackKind = kind;
+      return kind;
     }
 
     function startBossCounterTurn(state, boss, opts) {
@@ -946,6 +964,7 @@
       isHeroProtectedFromHazards,
       canTriggerPeriodicBossSkill,
       launchBossSignatureAttack,
+      pickBossFightBackKind,
       startBossCounterTurn,
       summonBossMinions,
       applyCoopBossSync,

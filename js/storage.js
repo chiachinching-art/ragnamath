@@ -290,7 +290,7 @@ window.StarlightStorage = (function () {
       if (!isPlainObject(z) || !/^[A-F]$/.test(String(z.id || ''))) return null;
       return {
         id: String(z.id),
-        stageIndex: clampInt(z.stageIndex, -1, 4, -1),
+        stageIndex: clampInt(z.stageIndex, -1, 9, -1),
         name: typeof z.name === 'string' ? z.name.replace(/[<>]/g, '').slice(0, 40) : '',
         x: clampFloat(z.x, 0.03, 0.97, null),
         y: clampFloat(z.y, 0.04, 0.96, null),
@@ -305,7 +305,8 @@ window.StarlightStorage = (function () {
       biomeId: typeof raw.biomeId === 'string' && raw.biomeId.trim() ? raw.biomeId.trim() : 'windmill_meadow',
       multiplier: clampInt(raw.multiplier, 1, 10, 1),
       questMode: sanitizeQuestMode(raw.questMode),
-      stageIndex: clampInt(raw.stageIndex, 0, 4, 0),
+      stageIndex: clampInt(raw.stageIndex, 0, 9, 0),
+      half: clampInt(raw.half, 1, 2, 1),
       phase,
       zones,
       heroX: clampFloat(raw.heroX, 0.03, 0.97, 0.44),
@@ -320,7 +321,7 @@ window.StarlightStorage = (function () {
         : null,
       retries: clampInt(raw.retries, 0, 999, 0),
       stats: sanitizeSessionStats(raw.stats),
-      factsMastered: Array.isArray(raw.factsMastered) ? raw.factsMastered.map((f) => String(f)).slice(0, 5) : [],
+      factsMastered: Array.isArray(raw.factsMastered) ? raw.factsMastered.map((f) => String(f)).slice(0, 10) : [],
     };
   }
 

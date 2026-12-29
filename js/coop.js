@@ -213,7 +213,7 @@ window.StarlightCoop = (function () {
       }
       case 'player_update': return { type: t, player: sPlayer(r.player) };
       case 'ready_toggle': return { type: t, playerId: pid, ready: !!r.ready };
-      case 'start_game': { const c = sCfg(r); return { type: t, biomeId: c.biomeId, questMode: c.questMode, multiplier: c.multiplier, seed: Math.round(Number(r.seed) || 1), stageIndex: int(r.stageIndex, 0, 4, 0), targetZoneId: r.targetZoneId != null ? idStr(r.targetZoneId, 24) : null }; }
+      case 'start_game': { const c = sCfg(r); return { type: t, biomeId: c.biomeId, questMode: c.questMode, multiplier: c.multiplier, seed: Math.round(Number(r.seed) || 1), stageIndex: int(r.stageIndex, 0, 9, 0), targetZoneId: r.targetZoneId != null ? idStr(r.targetZoneId, 24) : null }; }
       case 'peer_left': return { type: t, playerId: pid, name: sName(r.name) };
       case 'party_ended': return { type: t, reason: idStr(r.reason || 'host_left', 24) };
       case 'error': { const reason = idStr(r.reason || 'unknown', 24); return { type: t, reason, message: SAFE_ERRS[reason] || 'Could not join party.' }; }
@@ -226,14 +226,14 @@ window.StarlightCoop = (function () {
       case 'team_combo': return { type: t, playerIds: Array.isArray(r.playerIds) ? r.playerIds.slice(0, MAX_PLAYERS).map((x) => idStr(x)) : [], bonusCoins: 5 };
       case 'team_clash': return { type: t, playerId: pid, monsterUid: idStr(r.monsterUid, 40), monsterId: idStr(r.monsterId, 32), x: clamp(r.x, 0, 1, 0.5), y: clamp(r.y, 0, 1, 0.5), bonusCoins: int(r.bonusCoins, 1, 5, 3) };
       case 'monster_windup': return { type: t, playerId: pid, monsterUid: idStr(r.monsterUid, 40), monsterId: idStr(r.monsterId, 32), duration: clamp(r.duration, 0.3, 2.0, 0.95) };
-      case 'zone_unlock': return { type: t, playerId: pid, zoneId: idStr(r.zoneId, 24), stageIndex: int(r.stageIndex, 0, 4, 0) };
+      case 'zone_unlock': return { type: t, playerId: pid, zoneId: idStr(r.zoneId, 24), stageIndex: int(r.stageIndex, 0, 9, 0) };
       case 'skill_ripple': return { type: t, playerId: pid, kind: ['heal', 'star_guard', 'silk_trap'].includes(r.kind) ? r.kind : 'heal', x: clamp(r.x, 0, 1, 0.5), y: clamp(r.y, 0, 1, 0.5) };
       case 'boss_sync': {
         const bs = { type: t, bossPhase: int(r.bossPhase, 1, 5, 1), poseState: ['idle', 'atk', 'skill'].includes(r.poseState) ? r.poseState : 'idle', summonedMinions: !!r.summonedMinions, hazards: Array.isArray(r.hazards) ? r.hazards.slice(0, 6).map((h) => ({ x: clamp(h.x, 0, 1, 0.5), y: clamp(h.y, 0, 1, 0.5), r: clamp(h.r, 0.03, 0.25, 0.08), kind: idStr(h.kind || 'quake', 20) })) : [] };
         if (r.poseDuration != null && Number.isFinite(Number(r.poseDuration))) bs.poseDuration = clamp(r.poseDuration, 0.3, 2.5, 0.9);
         return bs;
       }
-      case 'world_sync': return { type: t, stageIndex: int(r.stageIndex, 0, 4, 0), phase: ['battle', 'clue', 'victory'].includes(r.phase) ? r.phase : 'battle', targetZoneId: r.targetZoneId != null ? idStr(r.targetZoneId, 24) : null };
+      case 'world_sync': return { type: t, stageIndex: int(r.stageIndex, 0, 9, 0), phase: ['battle', 'clue', 'victory'].includes(r.phase) ? r.phase : 'battle', targetZoneId: r.targetZoneId != null ? idStr(r.targetZoneId, 24) : null };
       default: return null;
     }
   }

@@ -42,6 +42,7 @@ window.StarlightEntities = (function () {
     getEquippedCardPerk,
     getActiveHeroSpriteKey,
     getActiveHeroAttackSpriteKey,
+    getActiveHeroBlockSpriteKey,
   } = data;
 
   const {
@@ -67,6 +68,9 @@ window.StarlightEntities = (function () {
     startBossCounterTurn: (...a) => bossMod.startBossCounterTurn(...a),
     spawnBossKoGhost: (...a) => bossMod.spawnBossKoGhost(...a),
     getBiomeHitColor: (bid) => (bossMod.BIOME_HIT_PARTICLE_COLORS && bossMod.BIOME_HIT_PARTICLE_COLORS[bid]) || '#fff099',
+    hitHero: (...a) => hitHero(...a),
+    pickBossFightBackKind: (...a) => bossMod.pickBossFightBackKind && bossMod.pickBossFightBackKind(...a),
+    summonBossMinions: (st, b) => bossMod.summonBossMinions && bossMod.summonBossMinions(st, b, createMonster),
   });
 
   const bossMod = parts.createBoss({
@@ -97,6 +101,7 @@ window.StarlightEntities = (function () {
     setBossPose,
     getMonsterDrawSpriteKey,
     launchBossSignatureAttack,
+    pickBossFightBackKind,
     startBossCounterTurn,
     summonBossMinions,
     applyCoopBossSync: applyBossSyncInner,
@@ -129,6 +134,10 @@ window.StarlightEntities = (function () {
     spawnMonsterAttackVfx,
     updateMonsterAttack,
     applyChargedHit,
+    startCounterTiming,
+    attemptCounterTiming,
+    updateCounterTiming,
+    shaveSkillCooldowns,
     triggerHeroAttackPose,
     triggerEntityEmote,
     triggerHeroEmote,
@@ -237,20 +246,28 @@ window.StarlightEntities = (function () {
     );
     let spawn = defaultSpawn;
     if (canResume) {
+      const maxStage = (mission.totalStages || 10) - 1;
+      const resumedStage = Math.max(0, Math.min(maxStage, resume.stageIndex || 0));
+      if (resumedStage >= 5 || resume.half === 2) {
+        mission.half = 2;
+      }
       // Restore by stageIndex (not anchor id): anchors are re-shuffled on
       // every create, so id-keyed restore renumbered signposts on reload.
       const byStage = {};
       resume.zones.forEach((z) => { if (z.stageIndex != null) byStage[z.stageIndex] = z; });
       const byId = {};
       resume.zones.forEach((z) => { byId[z.id] = z; });
-      mission.zones.forEach((z) => {
-        const saved = byStage[z.stageIndex] || byId[z.id];
+      mission.zones.forEach((z, idx) => {
+        const saved = (resumedStage >= 5 || resume.half === 2)
+          ? (resume.zones[idx] || byId[z.id])
+          : (byStage[z.stageIndex] || byId[z.id] || resume.zones[idx]);
         if (!saved) return;
         if (saved.id) z.id = saved.id;
         if (saved.name) z.name = saved.name;
         if (Number.isFinite(saved.x)) z.x = saved.x;
         if (Number.isFinite(saved.y)) z.y = saved.y;
         if (Number.isFinite(saved.radius)) z.radius = saved.radius;
+        if (saved.stageIndex != null) z.stageIndex = saved.stageIndex;
         z.factor = saved.factor;
         z.number =
           saved.number != null
@@ -260,10 +277,10 @@ window.StarlightEntities = (function () {
             : mission.multiplier * saved.factor;
         z.state = saved.state;
       });
-      mission.stageIndex = Math.max(0, Math.min(4, resume.stageIndex || 0));
+      mission.stageIndex = resumedStage;
       mission.phase = resume.phase === 'clue' ? 'clue' : 'battle';
       mission.retries = Math.max(0, resume.retries || 0);
-      mission.factsMastered = Array.isArray(resume.factsMastered) ? resume.factsMastered.slice(0, 5) : [];
+      mission.factsMastered = Array.isArray(resume.factsMastered) ? resume.factsMastered.slice(0, 10) : [];
       const stageZone = mission.zones.find((z) => z.stageIndex === mission.stageIndex);
       if (mission.phase === 'battle') {
         if (stageZone) {
@@ -291,7 +308,11 @@ window.StarlightEntities = (function () {
       const safe = World.findNearestWalkable ? World.findNearestWalkable(resume.heroX, resume.heroY) : null;
       if (safe) spawn = safe;
     } else if (opts && opts.coopStageIndex > 0) {
-      const stIdx = Math.max(0, Math.min(4, Math.round(opts.coopStageIndex)));
+      const maxStage = (mission.totalStages || 10) - 1;
+      const stIdx = Math.max(0, Math.min(maxStage, Math.round(opts.coopStageIndex)));
+      if (stIdx >= 5 && Missions.refreshZonesForHalfTwo) {
+        Missions.refreshZonesForHalfTwo(mission);
+      }
       mission.stageIndex = stIdx;
       mission.phase = 'battle';
       mission.zones.forEach((z) => {
@@ -534,6 +555,7 @@ window.StarlightEntities = (function () {
       multiplier: mission.multiplier,
       questMode: mission.questMode,
       stageIndex: mission.stageIndex,
+      half: mission.half || 1,
       phase: mission.phase === 'clue' ? 'clue' : 'battle',
       zones: mission.zones.map((z) => ({ id: z.id, stageIndex: z.stageIndex, name: z.name, x: z.x, y: z.y, radius: z.radius, factor: z.factor, number: z.number, state: z.state })),
       heroX: state.hero.x,
@@ -546,7 +568,7 @@ window.StarlightEntities = (function () {
       aliveIndices: mission.phase === 'battle' && !state.boss ? aliveIndices : null,
       retries: mission.retries || 0,
       stats: createSessionStats(state.sessionStats),
-      factsMastered: (mission.factsMastered || []).slice(0, 5),
+      factsMastered: (mission.factsMastered || []).slice(0, 10),
     };
   }
 
@@ -815,6 +837,13 @@ window.StarlightEntities = (function () {
           sy = zone.y;
         }
         const m = createMonster(group.type, sx, sy, !!group.isBoss);
+        if (group.isMiniBoss && !m.isBoss) {
+          m.isMiniBoss = true;
+          m.size = Math.round((m.size || 70) * 1.15);
+          m.maxHp = Math.round((m.maxHp || 90) * 1.2);
+          m.hp = m.maxHp;
+          m.coins = (m.coins || 8) + 10;
+        }
         m.spawnIndex = idx;
         m.coopUid = m.isBoss ? `s${stIdx}_boss` : `s${stIdx}_i${idx}`;
         m.sealsTotal = Coop && Coop.getCoopSealCount ? Coop.getCoopSealCount(state.biomeId, m.type, m.isBoss, pSize) : 1;
@@ -853,6 +882,11 @@ window.StarlightEntities = (function () {
         maxTimer: 2.0,
       };
       state.pendingToast = `👑 Boss Duel at Signpost #${zone.number}! Solve ${state.boss.bossMaxPhases || 3} math spells to defeat ${state.boss.name}!`;
+    } else if (state.monsters.some((m) => m.isMiniBoss)) {
+      const mini = state.monsters.find((m) => m.isMiniBoss);
+      Audio.starCard();
+      spawnSparkles(state, mini.x, mini.y, '#ffe44d', 22, 0.11);
+      state.pendingToast = `⭐ Mid-Map Mini-Boss! Beat ${mini.name} at Signpost #${zone.number} for +10 bonus coins!`;
     } else if (!state.goldenWantedSpawned && MathEngine && MathEngine.getWeakFacts) {
       const mult = state.mission ? state.mission.multiplier : null;
       const localWeak = mult != null ? MathEngine.getWeakFacts(mult) : [];
@@ -1185,6 +1219,13 @@ window.StarlightEntities = (function () {
     if (h.attackWindup > 0) h.attackWindup = Math.max(0, h.attackWindup - simDt);
     if (h.attackLunge > 0) h.attackLunge = Math.max(0, h.attackLunge - simDt);
     if (h.attackPoseTimer > 0) h.attackPoseTimer = Math.max(0, h.attackPoseTimer - simDt);
+    if (h.blockTimer > 0) h.blockTimer = Math.max(0, h.blockTimer - simDt);
+    if (h.hpFlashTimer > 0) h.hpFlashTimer = Math.max(0, h.hpFlashTimer - simDt);
+    if (h.skillRechargeFlash > 0) h.skillRechargeFlash = Math.max(0, h.skillRechargeFlash - simDt);
+    if (h.timingSlowTimer > 0) h.timingSlowTimer = Math.max(0, h.timingSlowTimer - simDt);
+    if (h.timingWideTimer > 0) h.timingWideTimer = Math.max(0, h.timingWideTimer - simDt);
+    if ((state.catchBreathTimer || 0) > 0) state.catchBreathTimer = Math.max(0, state.catchBreathTimer - simDt);
+    updateCounterTiming(state, simDt);
     if (h.spinTimer > 0) h.spinTimer = Math.max(0, h.spinTimer - simDt);
     if (h.dashTimer > 0) h.dashTimer = Math.max(0, h.dashTimer - simDt);
     if (h.turnSquish > 0) h.turnSquish = Math.max(0, h.turnSquish - simDt * 5.0);
@@ -1542,7 +1583,13 @@ window.StarlightEntities = (function () {
           Audio.starCard();
           spawnSparkles(state, h.x, h.y, '#ffe857', 22, 0.1);
           const clearedStageNum = state.mission.stageIndex + 1;
-          const summaryMsg = `🎉 Stage ${clearedStageNum}/5 Clear! Next: Walk to Signpost for ${res.clue.prompt}`;
+          const totalSt = state.mission.totalStages || 10;
+          const summaryMsg = res.halfTransition
+            ? `⭐ Halfway Clear (${clearedStageNum}/${totalSt})! Fresh signposts unlocked — walk to Signpost for ${res.clue.prompt}`
+            : `🎉 Mission ${clearedStageNum}/${totalSt} Clear! Next: Walk to Signpost for ${res.clue.prompt}`;
+          if (res.halfTransition) {
+            spawnSparkles(state, h.x, h.y, '#7bf2ff', 28, 0.13);
+          }
           // Non-blocking toast + floating banner only (no Stage 1-4 pop-out modal!)
           state.pendingToast = summaryMsg;
           state.pendingStageSummaryToast = summaryMsg;
@@ -1586,6 +1633,28 @@ window.StarlightEntities = (function () {
     updateStarfall(state, simDt);
     updateBiomeToys(state, simDt);
     updateVfx(state, simDt);
+
+    // Phase 1 Close-Up Combat Camera: zoom in on active duel, ease out during Boss skill hazards
+    if (World && World.setCombatCamera && World.clearCombatCamera) {
+      const ct = state.counterTiming;
+      const duelMob =
+        (ct && state.monsters.find((m) => m.alive && m.id === ct.monsterId)) ||
+        getChargedMonster(state) ||
+        (state.boss && state.boss.alive && ((state.boss.counterTurnTimer || 0) > 0 || (state.hazards && state.hazards.length > 0)) ? state.boss : null) ||
+        (state.round2DuelMobId ? state.monsters.find((m) => m.alive && m.id === state.round2DuelMobId && dist(h.x, h.y, m.x, m.y) < 0.24) : null);
+      if (duelMob && !(state.catchBreathTimer > 0)) {
+        const easeOut = !ct && !!(duelMob.isBoss && ((state.hazards && state.hazards.length > 0) || (duelMob.counterTurnTimer || 0) > 0));
+        World.setCombatCamera({
+          heroX: h.x,
+          heroY: h.y,
+          targetX: duelMob.x,
+          targetY: duelMob.y,
+          easeOut,
+        });
+      } else {
+        World.clearCombatCamera(false);
+      }
+    }
   }
 
   function updatePet(state, simDt) {
@@ -1714,6 +1783,12 @@ window.StarlightEntities = (function () {
       if (Math.abs(m.hitTilt || 0) > 0.001) {
         m.hitTilt *= Math.pow(0.002, simDt);
         if (Math.abs(m.hitTilt) < 0.002) m.hitTilt = 0;
+      }
+      if ((m.tumbleTimer || 0) > 0) {
+        m.tumbleTimer = Math.max(0, m.tumbleTimer - simDt);
+      }
+      if ((m.dizzyTimer || 0) > 0) {
+        m.dizzyTimer = Math.max(0, m.dizzyTimer - simDt);
       }
       if ((m.recoilHop || 0) > 0.0005) {
         m.recoilHop *= Math.pow(0.001, simDt);
@@ -1962,7 +2037,7 @@ window.StarlightEntities = (function () {
     if (
       (!o.bypassEncounterHold && isEncounterHeld(state)) ||
       (!o.bypassEncounterHold && (h.idleSafeTimer || 0) >= 1.8) ||
-      (state.pendingCardDrops && state.pendingCardDrops.length > 0) ||
+      (!o.fromDuelCounter && state.pendingCardDrops && state.pendingCardDrops.length > 0) ||
       (state.monsters || []).some((m) => m.alive && m.pausedProblem)
     ) {
       return;
@@ -1988,25 +2063,64 @@ window.StarlightEntities = (function () {
       blocked = Math.max(0, rawDmg - finalDmg);
     }
     if (h.shieldTimer > 0) finalDmg = Math.max(1, Math.round(finalDmg * 0.35));
-    h.hp = Math.max(1, h.hp - finalDmg);
-    h.hitFlash = 0.16;
+    const canCatchBreath = !!(o.fromDuelCounter || o.isHazard);
+    h.hp = canCatchBreath ? Math.max(0, h.hp - finalDmg) : Math.max(1, h.hp - finalDmg);
+    h.hitFlash = 0.22;
+    h.hpFlashTimer = 0.50;
     if (blocked > 0) {
       h.guardFlash = 0.38;
       spawnSparkles(state, h.x, h.y - 0.02, '#8ef5ff', 8, 0.06);
     }
     Audio.hitPop();
-    const bumpName = o.label || (sourceMonster && sourceMonster.name ? `${sourceMonster.name} bump! ` : 'Critter bump! ');
+    const bumpName = o.label || (sourceMonster && sourceMonster.name ? `${sourceMonster.name} hit! ` : 'Critter bump! ');
     const dmgLabel = blocked > 0 ? `🛡️ ${bumpName}-${finalDmg} HP (-${blocked} Blocked)` : `💥 ${bumpName}-${finalDmg} HP`;
-    addPopup(state, h.x, h.y - 0.048, dmgLabel, blocked > 0 ? '#9be8ff' : '#ff7878', blocked > 0 ? 1.08 : 1.0);
+    addPopup(state, h.x, h.y - 0.048, dmgLabel, blocked > 0 ? '#9be8ff' : '#ff7878', blocked > 0 ? 1.08 : 1.05);
 
-    if (h.hp <= Math.round(h.maxHp * 0.18)) {
-      const rescue = Math.round(h.maxHp * 0.45);
-      h.hp = Math.min(h.maxHp, h.hp + rescue);
-      h.shieldTimer = 4.0;
-      addBurst(state, h.x, h.y, 'heal', 0.09);
-      addPopup(state, h.x, h.y - 0.072, `🐉 Sparky Saved You! +${rescue} HP`, '#7aff95', 1.2);
-      Audio.apple();
+    if (canCatchBreath && h.hp <= 0) {
+      triggerCatchYourBreath(state, sourceMonster);
     }
+  }
+
+  function triggerCatchYourBreath(state, sourceMonster) {
+    if (!state || !state.hero) return;
+    const h = state.hero;
+    h.hp = h.maxHp;
+    h.shieldTimer = 3.0;
+    h.hitFlash = 0.35;
+    state.catchBreathTimer = 1.6;
+    state.counterTiming = null;
+    state.hazards = [];
+    state.round2DuelMobId = null;
+    state.engagedMonsterId = null;
+    if (World && World.clearCombatCamera) World.clearCombatCamera(false);
+    if (World && World.clearCinematicZoom) World.clearCinematicZoom(false);
+
+    const Coop = typeof window !== 'undefined' ? window.StarlightCoop : null;
+    const inCoop = !!(Coop && Coop.isInCoop && Coop.isInCoop());
+    if (!inCoop && sourceMonster && sourceMonster.alive) {
+      sourceMonster.hp = sourceMonster.maxHp;
+      sourceMonster.charged = false;
+      sourceMonster.sliverFinish = false;
+      sourceMonster.monsterRound = 1;
+      sourceMonster.hitsDone = 0;
+      sourceMonster.tumbleTimer = 0;
+      cancelMonsterAttack(sourceMonster);
+      if (sourceMonster.isBoss) {
+        sourceMonster.bossPhase = 1;
+        sourceMonster.shieldActive = true;
+        sourceMonster.counterTurnTimer = 0;
+        sourceMonster.minionsSummoned = false;
+        sourceMonster.minionShieldActive = false;
+        state.monsters = (state.monsters || []).filter((x) => x.isBoss || x.id === sourceMonster.id);
+      }
+      setEncounterHold(state);
+    }
+
+    addBurst(state, h.x, h.y, 'heal', 0.14);
+    spawnSparkles(state, h.x, h.y, '#7aff95', 22, 0.12);
+    addPopup(state, h.x, h.y - 0.085, '💫 Catch Your Breath! Try this fight again!', '#7aff95', 1.32, { banner: true });
+    state.pendingToast = '💫 Catch Your Breath! Sparky refilled your HP — try this fight again!';
+    if (Audio && Audio.apple) Audio.apple();
   }
 
   function updateLoots(state, simDt) {
@@ -2716,13 +2830,18 @@ window.StarlightEntities = (function () {
           sx *= (m.atkScaleX || 1);
           sy *= (m.atkScaleY || 1);
           rot += (m.atkRot || 0) + (m.hitTilt || 0);
+          if ((m.tumbleTimer || 0) > 0) {
+            const tu = m.tumbleTimer / 0.68;
+            rot += (m.facing >= 0 ? -1 : 1) * Math.sin(tu * Math.PI) * 0.42;
+          }
           if (m.slowTimer > 0) rot += Math.sin(state.time * 26 + m.id) * 0.035;
           if (m.stunTimer > 0 && (!m.atkState || m.atkState === 'idle')) rot += Math.sin(state.time * 14) * 0.13;
 
           const drawKey = getMonsterDrawSpriteKey(m);
           const drawXPos = m.x + (m.lungeX || 0);
           const drawYPos = m.y + (m.lungeY || 0);
-          const drawZ = (m.zHeight || 0) + (m.recoilHop || 0);
+          const tumbleHop = (m.tumbleTimer || 0) > 0 ? Math.sin((m.tumbleTimer / 0.68) * Math.PI) * 0.032 : 0;
+          const drawZ = (m.zHeight || 0) + (m.recoilHop || 0) + tumbleHop;
           const mobCharScale = World.getCharacterScaleMultiplier ? World.getCharacterScaleMultiplier(!!m.isBoss) : 1;
           const drawDepth = World.getDepthScale ? World.getDepthScale(drawYPos) : 1;
           const info = drawAnimatedSprite(ctx, drawKey, drawXPos, drawYPos, m.size * mobCharScale * drawDepth, {
@@ -2735,17 +2854,29 @@ window.StarlightEntities = (function () {
           });
           if (!info) return;
 
-          if (m.isGoldenWanted && !m.isBoss) {
+          if ((m.tumbleTimer || 0) > 0) {
+            ctx.save();
+            const starY = basePos.y - info.size * 0.92 - info.zPx;
+            ctx.font = `700 ${Math.max(10, Math.round(13 * scale))}px Fredoka, sans-serif`;
+            ctx.textAlign = 'center';
+            for (let si = 0; si < 3; si++) {
+              const a = state.time * 9 + (si * Math.PI * 2) / 3;
+              ctx.fillText('⭐', basePos.x + Math.cos(a) * info.size * 0.32, starY + Math.sin(a) * 5 * scale);
+            }
+            ctx.restore();
+          }
+
+          if ((m.isGoldenWanted || m.isMiniBoss) && !m.isBoss) {
             drawClampedPillLabel(
               ctx,
-              '⭐ WANTED · 2×🪙',
+              m.isMiniBoss ? '⭐ MINI-BOSS · +10🪙' : '⭐ WANTED · 2×🪙',
               basePos.x,
               basePos.y - info.size * (m.charged ? 1.24 : 1.12) - info.zPx,
               {
                 fontSize: Math.max(9.5, Math.round(11 * scale)),
                 fill: '#4c2205',
                 strokeWidth: 0,
-                bg: '#ffe14d',
+                bg: m.isMiniBoss ? '#ffcf4d' : '#ffe14d',
                 border: '#5c2b0c',
                 borderWidth: 2 * scale,
                 padX: 7,
@@ -3155,8 +3286,10 @@ window.StarlightEntities = (function () {
     getActiveHeroClass,
     getActiveHeroSpriteKey,
     getActiveHeroAttackSpriteKey,
+    getActiveHeroBlockSpriteKey,
     setHeroClass,
     triggerHeroAttackPose,
+    triggerCatchYourBreath,
     performClassSkill,
     createGameState,
     serializeResume,
@@ -3173,6 +3306,11 @@ window.StarlightEntities = (function () {
     startMonsterAttack,
     cancelMonsterAttack,
     applyChargedHit,
+    startCounterTiming,
+    attemptCounterTiming,
+    updateCounterTiming,
+    shaveSkillCooldowns,
+    createMonster,
     syncHeroToStorage,
     spawnStageSquad,
     scaleWaveForCoop,
@@ -3227,6 +3365,7 @@ window.StarlightEntities = (function () {
     setBossPose,
     getMonsterDrawSpriteKey,
     launchBossSignatureAttack,
+    pickBossFightBackKind,
     startBossCounterTurn,
     summonBossMinions,
     spawnBossKoGhost,

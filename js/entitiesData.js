@@ -29,7 +29,7 @@
       unlockBiomeName: 'Arctic Pairs',
       cooldown: 3.5,
       color: '#6ce8ff',
-      desc: 'Fast icy dash + chill that counts as 2 HIT taps on charged critters!',
+      desc: 'Icy dash + chill that slows the Counter Timing Bar so blocking is super easy!',
     },
     {
       id: 'star_whirlwind',
@@ -41,7 +41,7 @@
       unlockBiomeName: 'Mushroom Forest',
       cooldown: 4.5,
       color: '#7cff8f',
-      desc: '360° whirlwind smashing all nearby crates, bouncing critters & +2 bonus coins!',
+      desc: '360° whirlwind smashing crates, +3 bonus coins & widens the BLOCK sweet spot!',
     },
     {
       id: 'prism_beam',
@@ -53,7 +53,7 @@
       unlockBiomeName: 'Crystal Cave',
       cooldown: 5.5,
       color: '#d48aff',
-      desc: 'Long-range sniper laser from afar that counts as 2 HIT taps!',
+      desc: 'Long-range laser that stuns the monster so it skips its fight-back!',
     },
     {
       id: 'dragon_meteor',
@@ -65,7 +65,7 @@
       unlockBiomeName: 'Dragon Castle',
       cooldown: 7.5,
       color: '#ff9c38',
-      desc: 'Dramatic meteor shower that finishes remaining taps (3 HITs) with heavy shake!',
+      desc: 'Double-power sky finisher that one-shots 2-hit heavy monsters & blasts Bosses!',
     },
   ];
 
@@ -77,7 +77,7 @@
       emoji: '🛡️',
       color: '#5ecbff',
       cooldown: 6.0,
-      desc: 'Brief golden shield + light counter-burst around hero!',
+      desc: 'Golden shield that automatically blocks & counters the next strike for you!',
     },
     silk_ranger: {
       id: 'silk_trap',
@@ -86,7 +86,7 @@
       emoji: '🕸️',
       color: '#f272ad',
       cooldown: 6.0,
-      desc: 'Glowing star-silk web net that slows nearby critters and pulls nearby coins!',
+      desc: 'Star-silk web net that slows the Counter Timing Bar and pulls nearby coins!',
     },
     astral_mystic: {
       id: 'portal_nova',
@@ -95,7 +95,7 @@
       emoji: '🌀',
       color: '#ffd966',
       cooldown: 6.0,
-      desc: 'Expanding golden rune ring that hits charged targets & damages nearby crates!',
+      desc: 'Golden rune ring that widens the BLOCK sweet spot & smashes nearby crates!',
     },
     sunstone_artificer: {
       id: 'star_volley',
@@ -104,7 +104,7 @@
       emoji: '🌟',
       color: '#ffad38',
       cooldown: 6.0,
-      desc: 'Fires homing golden gauntlet star-missiles at nearby targets & crates!',
+      desc: 'Homing star-missiles that also drop a mini healing star (+15% HP)!',
     },
     jade_brawler: {
       id: 'titan_smash',
@@ -113,7 +113,7 @@
       emoji: '💥',
       color: '#56e88d',
       cooldown: 6.0,
-      desc: 'Heavy emerald ground-pound shockwave that bounces critters & smashes nearby crates!',
+      desc: 'Heavy shockwave that dizzies monsters for an easy counter + bonus coins!',
     },
   };
 
@@ -349,28 +349,33 @@
   const MONSTER_STRENGTH_TIERS = {
     acorn: 1,
     turnip: 2,
+    bramble_boar: 2,
     tortoise: 3,
     elder_tortoise: 3,
     penguin: 1,
     seal: 2,
+    yeti_cub: 2,
     fox: 3,
     polar_bear: 3,
     firefly: 1,
     frog: 2,
+    moss_beetle: 2,
     snail: 3,
     boss_mushroom_king: 3,
     cave_bat: 1,
     crystal_mole: 2,
+    quartz_crab: 2,
     crystal_golem: 3,
     boss_crystal_wyrm: 3,
     knight_slime: 1,
     baby_wyvern: 2,
+    ember_hound: 2,
     stone_guardian: 3,
     boss_dragon_lord: 3,
   };
 
   function getMonsterStrengthTier(monsterOrId, isBoss) {
-    const bossFlag = !!(isBoss || (monsterOrId && typeof monsterOrId === 'object' && monsterOrId.isBoss));
+    const bossFlag = !!(isBoss || (monsterOrId && typeof monsterOrId === 'object' && (monsterOrId.isBoss || monsterOrId.isMiniBoss)));
     if (bossFlag) return 3;
     const id = typeof monsterOrId === 'string'
       ? monsterOrId
@@ -453,8 +458,10 @@
     const atkKey = `${cls.sprite}_atk`;
     if (Assets && Assets.loadKeys) {
       const toLoad = [];
+      const blockKey = `${cls.sprite}_block`;
       if (cls.sprite !== 'hero_swordsman' && !Assets.get(cls.sprite)) toLoad.push(cls.sprite);
       if (!Assets.get(atkKey)) toLoad.push(atkKey);
+      if (!Assets.get(blockKey)) toLoad.push(blockKey);
       if (toLoad.length > 0) Assets.loadKeys(toLoad);
     }
     return cls.sprite && Assets && Assets.get(cls.sprite) ? cls.sprite : 'hero_swordsman';
@@ -468,6 +475,16 @@
       Assets.loadKeys([atkKey]);
     }
     return Assets && Assets.get(atkKey) ? atkKey : getActiveHeroSpriteKey();
+  }
+
+  function getActiveHeroBlockSpriteKey() {
+    const Assets = typeof window !== 'undefined' ? window.StarlightAssets : null;
+    const cls = getActiveHeroClass();
+    const blockKey = `${cls.sprite}_block`;
+    if (Assets && !Assets.get(blockKey) && Assets.loadKeys) {
+      Assets.loadKeys([blockKey]);
+    }
+    return Assets && Assets.get(blockKey) ? blockKey : getActiveHeroSpriteKey();
   }
 
   function getHeroVfxOrigin(classId, hero) {
@@ -533,6 +550,7 @@
     getActivePetFriendship,
     getActiveHeroSpriteKey,
     getActiveHeroAttackSpriteKey,
+    getActiveHeroBlockSpriteKey,
     getHeroVfxOrigin,
     getEquippedWeaponTint,
   };

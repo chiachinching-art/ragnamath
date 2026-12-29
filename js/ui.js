@@ -120,6 +120,10 @@ window.StarlightUI = (function () {
       hudSessionPill: document.getElementById('hudSessionPill'),
       hpBarFill: document.getElementById('hpBarFill'),
       hpBarText: document.getElementById('hpBarText'),
+      counterTimingHud: document.getElementById('counterTimingHud'),
+      counterTimingSweet: document.getElementById('counterTimingSweet'),
+      counterTimingNeedle: document.getElementById('counterTimingNeedle'),
+      counterTimingLabel: document.getElementById('counterTimingLabel'),
       mpBarFill: document.getElementById('mpBarFill'),
       mpBarText: document.getElementById('mpBarText'),
       xpBarFill: document.getElementById('xpBarFill'),
@@ -846,6 +850,37 @@ window.StarlightUI = (function () {
     }
     els.hpBarFill.style.width = `${Math.max(0, Math.min(100, (h.hp / h.maxHp) * 100))}%`;
     els.hpBarText.textContent = `HP ${Math.round(h.hp)} / ${h.maxHp}`;
+    if (els.hpBarFill.parentElement) {
+      els.hpBarFill.parentElement.classList.toggle('hp-hit-flash', (h.hpFlashTimer || 0) > 0);
+    }
+    if (els.skillHealBtn) {
+      const lowHp = h.maxHp > 0 && (h.hp / h.maxHp) < 0.4;
+      els.skillHealBtn.classList.toggle('heal-low-pulse', lowHp);
+    }
+    const rechargePop = (h.skillRechargeFlash || 0) > 0;
+    [els.skillClassBtn, els.skillFrostBtn, els.skillSpinBtn, els.skillBeamBtn, els.skillMeteorBtn].forEach((btn) => {
+      if (btn) btn.classList.toggle('skill-recharge-pop', rechargePop);
+    });
+    if (els.counterTimingHud) {
+      const ct = state.counterTiming && !state.counterTiming.resolved ? state.counterTiming : null;
+      els.counterTimingHud.classList.toggle('hidden', !ct);
+      if (ct) {
+        if (els.counterTimingSweet) {
+          els.counterTimingSweet.style.left = `${(ct.sweetStart * 100).toFixed(1)}%`;
+          els.counterTimingSweet.style.width = `${Math.max(8, (ct.sweetEnd - ct.sweetStart) * 100).toFixed(1)}%`;
+        }
+        if (els.counterTimingNeedle) {
+          els.counterTimingNeedle.style.left = `${Math.max(0, Math.min(100, ct.progress * 100)).toFixed(1)}%`;
+        }
+        if (els.counterTimingLabel) {
+          els.counterTimingLabel.textContent = ct.autoBlock
+            ? '🛡️ STAR GUARD AUTO-BLOCK!'
+            : ct.slowMult < 0.9
+            ? '❄️ SLOWED — TAP BLOCK IN GOLD!'
+            : '🛡️ TAP BLOCK IN GOLD!';
+        }
+      }
+    }
     els.mpBarFill.style.width = `${Math.max(0, Math.min(100, (h.mp / h.maxMp) * 100))}%`;
     els.mpBarText.textContent = `MP ${Math.round(h.mp)} / ${h.maxMp}`;
     els.xpBarFill.style.width = `${Math.min(100, (h.xp / h.xpNext) * 100)}%`;
@@ -991,10 +1026,16 @@ window.StarlightUI = (function () {
     } else {
       els.missionSessionTitle.textContent = `${mission.sessionInfo.icon} ${mission.sessionInfo.title}`;
     }
+    const totalStages = mission.totalStages || 10;
+    const isHalf2 = totalStages > 5 && mission.stageIndex >= 5;
+    const halfOffset = isHalf2 ? 5 : 0;
     const pips = els.missionStagePips.querySelectorAll('.stage-pip');
     pips.forEach((pip, idx) => {
-      pip.classList.toggle('done', idx < mission.stageIndex || mission.phase === 'victory');
-      pip.classList.toggle('active', idx === mission.stageIndex && mission.phase !== 'victory');
+      const stageNum = halfOffset + idx;
+      const label = idx === 4 ? (isHalf2 ? '👑' : '⭐') : String(stageNum + 1);
+      if (pip.textContent !== label) pip.textContent = label;
+      pip.classList.toggle('done', stageNum < mission.stageIndex || mission.phase === 'victory');
+      pip.classList.toggle('active', stageNum === mission.stageIndex && mission.phase !== 'victory');
     });
 
     if (mission.phase === 'battle') {
@@ -1019,8 +1060,8 @@ window.StarlightUI = (function () {
         const totalMobs = (state.monsters || []).length;
         const defeatedMobs = Math.max(0, totalMobs - alive);
         battleText = totalMobs > 1
-          ? `⚔️ Stage ${mission.stageIndex + 1}/5 · #${zNum} · ${defeatedMobs}/${totalMobs} cleared (${alive} left)`
-          : `⚔️ Stage ${mission.stageIndex + 1}/5 · Signpost #${zNum} (${alive} critter${alive === 1 ? '' : 's'} left)`;
+          ? `⚔️ Mission ${mission.stageIndex + 1}/${totalStages} · #${zNum} · ${defeatedMobs}/${totalMobs} cleared (${alive} left)`
+          : `⚔️ Mission ${mission.stageIndex + 1}/${totalStages} · Signpost #${zNum} (${alive} critter${alive === 1 ? '' : 's'} left)`;
       }
       if (els.missionClueText.dataset.clueKey !== battleText) {
         els.missionClueText.dataset.clueKey = battleText;
@@ -1148,7 +1189,17 @@ window.StarlightUI = (function () {
   function updateHitActionButton(state) {
     if (!els.hitActionBtn) return;
     const charged = window.StarlightEntities && window.StarlightEntities.getChargedMonster(state);
-    els.hitActionBtn.classList.remove('mode-charged', 'mode-finisher');
+    const activeCounter = state && state.counterTiming && !state.counterTiming.resolved ? state.counterTiming : null;
+    els.hitActionBtn.classList.remove('mode-charged', 'mode-finisher', 'mode-block');
+
+    if (activeCounter) {
+      els.hitActionBtn.classList.add('mode-block');
+      els.hitBtnBadge.textContent = activeCounter.autoBlock ? 'AUTO' : 'COUNTER!';
+      els.hitBtnEmoji.textContent = '🛡️';
+      els.hitBtnLabel.textContent = 'BLOCK!';
+      els.hitBtnSub.textContent = activeCounter.autoBlock ? 'Star Guard' : 'TAP GOLD!';
+      return;
+    }
 
     if (charged) {
       const remain = charged.hitsTotal - charged.hitsDone;

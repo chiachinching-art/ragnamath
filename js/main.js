@@ -160,9 +160,10 @@
       : targetMode === 'sub' ? `➖ Subtraction Lv ${safeMultiplier} (${info.title})`
       : `×${safeMultiplier}`;
     if (!options.silentToast) {
+      const totalSt = gameState.mission.totalStages || 10;
       UI.showToast(resume
-        ? `▶️ Welcome back to ${biomeLabel} (${modeTag}) — Stage ${gameState.mission.stageIndex + 1}/5 resumed!`
-        : `${biomeLabel} (${modeTag}) — Stage ${gameState.mission.stageIndex + 1}/5 at Signpost #${firstZone.number}: clear the critters for your first clue!`);
+        ? `▶️ Welcome back to ${biomeLabel} (${modeTag}) — Mission ${gameState.mission.stageIndex + 1}/${totalSt} resumed!`
+        : `${biomeLabel} (${modeTag}) — Mission ${gameState.mission.stageIndex + 1}/${totalSt} at Signpost #${firstZone.number}: clear the critters for your first clue!`);
     }
   }
 
