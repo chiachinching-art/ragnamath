@@ -53,7 +53,7 @@
     const MONSTER_ATK_TIMING = {
       windupSec: 0.38,
       clashWindupSec: 0.95,
-      clashDelaySec: 0.50,
+      clashDelaySec: 0.14,
       strikeSec: 0.16,
       recoverSec: 0.34,
       totalSec: 0.88,

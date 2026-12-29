@@ -5604,7 +5604,10 @@ test('Monster 3-beat attacks, 20-monster VFX map, early boss _atk & Back-and-For
 
   // 1. All 20 monsters mapped in MONSTER_VFX_MAP
   assert.ok(E.MONSTER_VFX_MAP && typeof E.MONSTER_VFX_MAP === 'object', 'MONSTER_VFX_MAP must be exported');
-  assert.ok(E.MONSTER_ATK_TIMING && E.MONSTER_ATK_TIMING.clashDelaySec > 0.38, 'clashDelaySec must exceed hero hitCooldown (0.38s)');
+  assert.ok(
+    E.MONSTER_ATK_TIMING && E.MONSTER_ATK_TIMING.clashDelaySec >= 0.10 && E.MONSTER_ATK_TIMING.clashDelaySec < 0.38,
+    'clashDelaySec must be fast-tap friendly (0.10s <= clashDelaySec < 0.38s hero hitCooldown)'
+  );
   const allMonsters = B.getAllMonsters();
   assert.strictEqual(allMonsters.length, 20);
   allMonsters.forEach((cfg) => {
@@ -5730,16 +5733,36 @@ test('Monster 3-beat attacks, 20-monster VFX map, early boss _atk & Back-and-For
   med.x = stC.hero.x + 0.05; med.y = stC.hero.y;
   const p2x7 = M.generateSessionProblem(2, 7);
 
-  // Blind rapid mash test (t = 0.40s < clashDelaySec 0.50s)
+  // Fast-tap friendly Clash test (Option A: clashDelaySec 0.14s < 0.38s hero hitCooldown)
   E.chargeMonsterEncounter(stC, med, p2x7, { speedCrit: false });
   stC.hero.hitCooldown = 0;
   E.performManualHit(stC);
-  assert.ok(med.pendingClashTimer > 0.45, 'Medium monster must schedule Clash after Hit 1');
+  assert.ok(
+    med.pendingClashTimer >= 0.10 && med.pendingClashTimer < 0.38,
+    `Medium monster must schedule fast-tap Clash (0.10-0.37s) after Hit 1, got ${med.pendingClashTimer}`
+  );
   E.update(stC, 0.40, { moveX: 0, moveY: 0 }, {});
-  assert.strictEqual(med.atkState, 'idle', 'Clash windup must NOT be open yet at 0.40s');
-  const mashRes = E.performManualHit(stC);
-  assert.strictEqual(mashRes.hit, true);
-  assert.ok(!mashRes.clashed, 'Blind mashing right after hitCooldown must NOT auto-win Clash');
+  assert.strictEqual(med.atkState, 'windup', 'Clash windup must already be open at 0.40s for fast-tap kids');
+  assert.strictEqual(med.atkMode, 'clash', 'Monster attack mode must be clash at 0.40s');
+  const fastTapCoins0 = stC.hero.coins;
+  const fastTapRes = E.performManualHit(stC);
+  assert.strictEqual(fastTapRes.hit, true);
+  assert.strictEqual(fastTapRes.clashed, true, 'Rapid tapping HIT! right after hitCooldown must trigger CLASH!');
+  assert.strictEqual(med.atkState, 'idle');
+  assert.strictEqual(med.hitsDone, 2);
+  assert.ok(stC.hero.coins >= fastTapCoins0 + 2, 'Fast-tap Clash must award +2 bonus coins');
+
+  // Light monster guard: Tier 1 (acorn, 2 hits) has maxClashes=0 and never opens Clash windup
+  const lightMon = stC.monsters[0];
+  lightMon.monsterId = 'acorn'; lightMon.type = 'acorn'; lightMon.isBoss = false;
+  E.chargeMonsterEncounter(stC, lightMon, p2x7, { speedCrit: false });
+  stC.hero.hitCooldown = 0;
+  E.performManualHit(stC);
+  assert.strictEqual(lightMon.pendingClashTimer, 0, 'Light monster must not schedule pendingClashTimer');
+  E.update(stC, 0.40, { moveX: 0, moveY: 0 }, {});
+  assert.strictEqual(lightMon.atkState, 'idle', 'Light monster must never open Clash windup');
+  // Restore med as turnip for remaining Clash checks
+  med.monsterId = 'turnip'; med.type = 'turnip'; med.isBoss = false;
 
   // Watch-for-! Clash win with Tier 5 sword stun active
   E.chargeMonsterEncounter(stC, med, p2x7, { speedCrit: false });
