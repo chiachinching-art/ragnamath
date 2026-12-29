@@ -63,6 +63,7 @@ window.StarlightEntities = (function () {
     serializeResume,
     getChargedMonster,
     findNearestUnchargedMonster,
+    setBossPose: (...a) => bossMod.setBossPose(...a),
     startBossCounterTurn: (...a) => bossMod.startBossCounterTurn(...a),
     spawnBossKoGhost: (...a) => bossMod.spawnBossKoGhost(...a),
     getBiomeHitColor: (bid) => (bossMod.BIOME_HIT_PARTICLE_COLORS && bossMod.BIOME_HIT_PARTICLE_COLORS[bid]) || '#fff099',
@@ -76,6 +77,9 @@ window.StarlightEntities = (function () {
     triggerEntityEmote: (...a) => combat.triggerEntityEmote(...a),
     advanceBossRound: (...a) => combat.advanceBossRound(...a),
     killMonster: (...a) => combat.killMonster(...a),
+    startMonsterAttack: (...a) => combat.startMonsterAttack(...a),
+    cancelMonsterAttack: (...a) => combat.cancelMonsterAttack(...a),
+    spawnMonsterAttackVfx: (...a) => combat.spawnMonsterAttackVfx(...a),
     awardCoins,
     syncHeroToStorage,
     serializeResume,
@@ -114,6 +118,13 @@ window.StarlightEntities = (function () {
   } = bossMod;
 
   const {
+    MONSTER_ATK_TIMING,
+    MONSTER_VFX_MAP,
+    startMonsterAttack,
+    cancelMonsterAttack,
+    spawnMonsterAttackVfx,
+    updateMonsterAttack,
+    applyChargedHit,
     triggerHeroAttackPose,
     triggerEntityEmote,
     triggerHeroEmote,
@@ -171,6 +182,7 @@ window.StarlightEntities = (function () {
       if (!m.alive) return;
       m.engageCooldown = Math.max(m.engageCooldown || 0, 1.5);
       m.atkCooldown = Math.max(m.atkCooldown || 0, 2.5);
+      cancelMonsterAttack(m);
       if (m.chargeState === 'telegraph' || m.chargeState === 'charge') {
         m.chargeState = 'idle';
         m.chargeTimer = Math.max(m.chargeTimer || 0, 2.5);
@@ -411,6 +423,7 @@ window.StarlightEntities = (function () {
       popups: [],
       slashes: [],
       classEffects: [],
+      monsterEffects: [],
       bursts: [],
       beams: [],
       skillBeams: [],
@@ -720,6 +733,22 @@ window.StarlightEntities = (function () {
       knockX: 0,
       knockY: 0,
       atkCooldown: 1.8,
+      atkState: 'idle',
+      atkMode: 'world',
+      atkTimer: 0,
+      atkWindupDur: MONSTER_ATK_TIMING.windupSec,
+      atkDirX: 1,
+      atkDirY: 0,
+      atkApplied: false,
+      lungeX: 0,
+      lungeY: 0,
+      atkScaleX: 1,
+      atkScaleY: 1,
+      atkRot: 0,
+      hitTilt: 0,
+      recoilHop: 0,
+      pendingClashTimer: 0,
+      clashesUsed: 0,
       engageCooldown: 0.4,
       aggro: true,
       stolenCoins: 0,
@@ -1664,9 +1693,25 @@ window.StarlightEntities = (function () {
       if (m.hitFlash > 0) m.hitFlash = Math.max(0, m.hitFlash - simDt);
       if (m.hitSquash > 0) m.hitSquash = Math.max(0, m.hitSquash - simDt * 2.6);
       if (m.turnSquish > 0) m.turnSquish = Math.max(0, m.turnSquish - simDt * 5);
+      if (Math.abs(m.hitTilt || 0) > 0.001) {
+        m.hitTilt *= Math.pow(0.002, simDt);
+        if (Math.abs(m.hitTilt) < 0.002) m.hitTilt = 0;
+      }
+      if ((m.recoilHop || 0) > 0.0005) {
+        m.recoilHop *= Math.pow(0.001, simDt);
+        if (m.recoilHop < 0.0005) m.recoilHop = 0;
+      }
       if (m.atkCooldown > 0) m.atkCooldown = Math.max(0, m.atkCooldown - simDt);
       if (m.engageCooldown > 0) m.engageCooldown = Math.max(0, m.engageCooldown - simDt);
       if (m.slowTimer > 0) m.slowTimer = Math.max(0, m.slowTimer - simDt);
+      const wasStunned = (m.stunTimer || 0) > 0;
+      if (wasStunned) {
+        m.stunTimer = Math.max(0, m.stunTimer - simDt);
+        if (m.stunTimer <= 0 && m.chargeState === 'dizzy') {
+          m.chargeState = 'idle';
+          m.chargeTimer = 3.0;
+        }
+      }
       if (m.emote) {
         m.emote.timer -= simDt;
         if (m.emote.timer <= 0) m.emote = null;
@@ -1687,21 +1732,40 @@ window.StarlightEntities = (function () {
         m.knockY *= Math.pow(0.08, simDt);
       }
 
-      // While a monster is charged and awaiting the child's manual HIT! taps, it stays calmly poised!
+      // While a monster is charged and awaiting the child's manual HIT! taps, it stays poised
+      // (and Medium/Heavy/Boss monsters can trigger their interactive Back-and-Forth Clash!)
       if (m.charged) {
-        m.facing = h.x >= m.x ? 1 : -1;
+        if (m.atkState && m.atkState !== 'idle' && m.atkMode === 'world') {
+          cancelMonsterAttack(m);
+        }
+        if ((m.pendingClashTimer || 0) > 0) {
+          m.pendingClashTimer = Math.max(0, m.pendingClashTimer - simDt);
+          if (m.pendingClashTimer <= 0 && (!m.atkState || m.atkState === 'idle')) {
+            if (startMonsterAttack(state, m, h, { mode: 'clash' })) {
+              m.clashesUsed = (m.clashesUsed || 0) + 1;
+            }
+          }
+        } else if (m.atkState && m.atkState !== 'idle') {
+          updateMonsterAttack(state, m, simDt, hitHero, bumpSafe, activeCharged);
+        } else {
+          m.facing = h.x >= m.x ? 1 : -1;
+        }
         m.animPhase += simDt * 4.5;
         continue;
       }
 
       // Also keep sibling monsters calm and respectful while child is tapping HIT! on another monster
       if (activeCharged) {
+        if ((m.atkState && m.atkState !== 'idle') || (m.pendingClashTimer || 0) > 0) {
+          cancelMonsterAttack(m);
+        }
         m.animPhase += simDt * 3.0;
         continue;
       }
 
       // Boss stays poised during its invulnerable _skill counter-turn
       if (m.isBoss && (m.counterTurnTimer || 0) > 0) {
+        if (m.atkState && m.atkState !== 'idle') cancelMonsterAttack(m);
         m.facing = h.x >= m.x ? 1 : -1;
         m.animPhase += simDt * 5.0;
         m.zHeight *= Math.pow(0.05, simDt);
@@ -1709,13 +1773,15 @@ window.StarlightEntities = (function () {
       }
 
       if (m.stunTimer > 0) {
-        m.stunTimer = Math.max(0, m.stunTimer - simDt);
+        if (m.atkState && m.atkState !== 'idle') cancelMonsterAttack(m);
         m.animPhase += simDt * 7;
-        if (m.stunTimer <= 0) {
-          m.chargeState = 'idle';
-          m.chargeTimer = 3.0;
-        }
         continue;
+      }
+
+      if (m.atkState && m.atkState !== 'idle') {
+        if (updateMonsterAttack(state, m, simDt, hitHero, bumpSafe, activeCharged)) {
+          continue;
+        }
       }
 
       const dHero = dist(m.x, m.y, h.x, h.y);
@@ -1734,6 +1800,7 @@ window.StarlightEntities = (function () {
             m.chargeTimer = 0.85;
             if (m.isBoss) setBossPose(m, 'atk', 0.85, true);
             spawnDustPuff(state, m.x, m.y, 3, 0.015);
+            spawnMonsterAttackVfx(state, m, m.x + m.chargeDirX * 0.03, m.y + m.chargeDirY * 0.02);
             Audio.swordSwing();
           }
           continue;
@@ -1832,10 +1899,9 @@ window.StarlightEntities = (function () {
         m.zHeight *= 0.85;
       }
 
-      const contactR = m.isBoss ? 0.052 : 0.036;
-      if (!bumpSafe && !h.bounceArc && dHero < contactR && m.atkCooldown <= 0) {
-        m.atkCooldown = 2.2;
-        hitHero(state, m.atk, m);
+      const triggerR = m.isBoss ? 0.068 : 0.052;
+      if (!bumpSafe && !h.bounceArc && dHero < triggerR && m.atkCooldown <= 0 && (!m.atkState || m.atkState === 'idle') && m.chargeState === 'idle') {
+        startMonsterAttack(state, m, h, { mode: 'world' });
       }
     }
   }
@@ -1881,7 +1947,7 @@ window.StarlightEntities = (function () {
       }
       return;
     }
-    if (sourceMonster && sourceMonster.isBoss && !o.isHazard) {
+    if (sourceMonster && sourceMonster.isBoss && !o.isHazard && !o.fromMonsterStrike) {
       setBossPose(sourceMonster, 'atk', 0.4);
     }
     const rawDmg = Math.max(1, Math.round(dmg));
@@ -3001,6 +3067,8 @@ window.StarlightEntities = (function () {
 
   return {
     HERO_ATTACK_POSE_DURATION,
+    MONSTER_ATK_TIMING,
+    MONSTER_VFX_MAP,
     ACTION_SKILLS,
     CLASS_SKILLS,
     HERO_EMOTES,
@@ -3024,6 +3092,10 @@ window.StarlightEntities = (function () {
     triggerHeroEmote,
     triggerStarfallSurprise,
     hitHero,
+    isPlayerSafeFromBump,
+    startMonsterAttack,
+    cancelMonsterAttack,
+    applyChargedHit,
     syncHeroToStorage,
     spawnStageSquad,
     scaleWaveForCoop,

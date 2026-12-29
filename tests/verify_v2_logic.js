@@ -5581,6 +5581,206 @@ test('Strength-scaled hit caps (Light 2 / Medium 3 / Heavy 4 / Boss 3) & close-u
   assert.ok(medium.recoilHop > 0, 'Non-finisher hit must apply recoilHop');
 });
 
+test('Monster 3-beat attacks, 20-monster VFX map, early boss _atk & Back-and-Forth Clash (v40)', () => {
+  const sb = createSandbox();
+  sb.StarlightAssets = { get: () => null, getAnchor: () => ({ cx: 0.5, footY: 0.9 }), getWhiteFlash: () => null, loadKeys: () => Promise.resolve([]) };
+  sb.StarlightAudio = {
+    swordSwing(){}, hitPop(){}, boing(){}, coin(){}, apple(){}, starCard(){}, skillOpen(){},
+    skillBlast(){}, critFanfare(){}, wrongBonk(){}, hintChime(){}, chestOpen(){}, bossWarning(){},
+    levelUp(){}, petAttack(){}, petChirp(){}, frostDash(){}, whirlwind(){}, prismBeam(){}, meteorCrash(){},
+  };
+  loadScript(sb, 'js/biomes.js');
+  loadScript(sb, 'js/storage.js');
+  loadScript(sb, 'js/shop.js');
+  loadScript(sb, 'js/mathEngine.js');
+  loadScript(sb, 'js/world.js');
+  loadScript(sb, 'js/missions.js');
+  loadScript(sb, 'js/entities.js');
+
+  const E = sb.StarlightEntities;
+  const B = sb.StarlightBiomes;
+  const M = sb.StarlightMath;
+  const Shop = sb.StarlightShop;
+
+  // 1. All 20 monsters mapped in MONSTER_VFX_MAP
+  assert.ok(E.MONSTER_VFX_MAP && typeof E.MONSTER_VFX_MAP === 'object', 'MONSTER_VFX_MAP must be exported');
+  assert.ok(E.MONSTER_ATK_TIMING && E.MONSTER_ATK_TIMING.clashDelaySec > 0.38, 'clashDelaySec must exceed hero hitCooldown (0.38s)');
+  const allMonsters = B.getAllMonsters();
+  assert.strictEqual(allMonsters.length, 20);
+  allMonsters.forEach((cfg) => {
+    const v = E.MONSTER_VFX_MAP[cfg.id];
+    assert.ok(v && v.kind && v.color && v.accent && v.icon && v.label, `MONSTER_VFX_MAP missing valid entry for ${cfg.id}`);
+  });
+
+  // 2. 3-beat lifecycle & reach-checked impact timing (no windup hit, single hit at strike peak, logical pos unchanged)
+  const st = E.createGameState(2, 'windmill_meadow');
+  st.hero.safeSpawnTimer = 0;
+  st.hero.idleSafeTimer = 0;
+  st.hero.hp = 100;
+  st.hero.maxHp = 100;
+  const m = st.monsters[0];
+  m.x = st.hero.x + 0.04;
+  m.y = st.hero.y;
+  m.atkCooldown = 0;
+  m.engageCooldown = 5;
+  const origX = m.x, origY = m.y;
+
+  const started = E.startMonsterAttack(st, m, st.hero, { mode: 'world' });
+  assert.strictEqual(started, true, 'startMonsterAttack must return true');
+  assert.strictEqual(m.atkState, 'windup');
+  // Mid-windup: pulls back visually, logical pos untouched, zero damage yet
+  E.update(st, 0.2, { moveX: 0, moveY: 0 }, {});
+  assert.strictEqual(m.atkState, 'windup');
+  assert.strictEqual(st.hero.hp, 100, 'No damage during windup');
+  assert.strictEqual(m.x, origX, 'Logical m.x must not move during attack lunge');
+  assert.strictEqual(m.y, origY, 'Logical m.y must not move during attack lunge');
+  assert.ok(Math.hypot(m.lungeX, m.lungeY) > 0, 'Visual lunge offset must be non-zero during windup');
+
+  // Cross into strike & peak
+  E.update(st, 0.2, { moveX: 0, moveY: 0 }, {});
+  assert.strictEqual(m.atkState, 'strike', 'Must transition to strike after windup');
+  assert.ok(st.monsterEffects.length >= 1, 'Strike transition must spawn monster comic VFX');
+  E.update(st, 0.09, { moveX: 0, moveY: 0 }, {});
+  const hpAfterHit = st.hero.hp;
+  assert.ok(hpAfterHit < 100, 'Hero in reach must take damage at strike peak');
+  E.update(st, 0.08, { moveX: 0, moveY: 0 }, {});
+  assert.strictEqual(st.hero.hp, hpAfterHit, 'Strike must apply damage only ONCE');
+  // Finish recover -> idle
+  E.update(st, 0.4, { moveX: 0, moveY: 0 }, {});
+  assert.strictEqual(m.atkState, 'idle');
+  assert.strictEqual(m.lungeX, 0);
+  assert.strictEqual(m.lungeY, 0);
+
+  // 3. Stepping out of reach before strike peak avoids damage cleanly
+  st.hero.hp = 100;
+  m.atkCooldown = 0;
+  E.startMonsterAttack(st, m, st.hero, { mode: 'world' });
+  E.update(st, 0.25, { moveX: 0, moveY: 0 }, {});
+  st.hero.x = m.x - 0.14; // step well out of reach
+  E.update(st, 0.35, { moveX: 0, moveY: 0 }, {});
+  assert.strictEqual(st.hero.hp, 100, 'Stepping out of reach before strike peak must deal 0 damage');
+
+  // 4. Safe-state & sibling activeCharged cancellation resets all 8 transform fields
+  st.hero.x = m.x - 0.04;
+  st.hero.hp = 100;
+  E.startMonsterAttack(st, m, st.hero, { mode: 'world' });
+  E.update(st, 0.2, { moveX: 0, moveY: 0 }, {});
+  E.setEncounterHold(st);
+  assert.strictEqual(m.atkState, 'idle');
+  assert.strictEqual(m.lungeX, 0);
+  assert.strictEqual(m.atkRot, 0);
+  assert.strictEqual(m.atkScaleX, 1);
+  assert.strictEqual(m.atkScaleY, 1);
+
+  // Sibling activeCharged cancels in-flight attack on other monster cleanly
+  st.encounterHold = null;
+  st.hero.idleSafeTimer = 0;
+  const sibling = st.monsters[1];
+  sibling.alive = true;
+  sibling.x = st.hero.x + 0.04;
+  sibling.y = st.hero.y;
+  E.startMonsterAttack(st, sibling, st.hero, { mode: 'world' });
+  E.update(st, 0.18, { moveX: 0, moveY: 0 }, {});
+  assert.strictEqual(sibling.atkState, 'windup');
+  E.chargeMonsterEncounter(st, m, M.generateSessionProblem(2, 4), { speedCrit: false });
+  E.update(st, 0.05, { moveX: 0, moveY: 0 }, {});
+  assert.strictEqual(sibling.atkState, 'idle', 'Sibling monster must cancel in-flight attack when another monster is charged');
+  assert.strictEqual(sibling.lungeX, 0);
+  assert.strictEqual(sibling.atkRot, 0);
+
+  // 5. Boss early _atk pose on windup + cancel clears _atk pose + startBossCounterTurn overrides cleanly
+  const stB = E.createGameState(2, 'windmill_meadow');
+  stB.hero.safeSpawnTimer = 0;
+  stB.hero.idleSafeTimer = 0;
+  stB.mission.stageIndex = 4;
+  const bZone = sb.StarlightWorld.MISSION_ZONES[4];
+  const bossWave = sb.StarlightMissions.getWaveTemplate(4, 'windmill_meadow');
+  E.spawnStageSquad(stB, bZone, bossWave);
+  const boss = stB.boss;
+  assert.ok(boss && boss.isBoss, 'Stage 5 must spawn boss');
+  boss.engageCooldown = 5;
+  boss.atkCooldown = 0;
+  stB.hero.x = boss.x - 0.05;
+  stB.hero.y = boss.y;
+  E.startMonsterAttack(stB, boss, stB.hero, { mode: 'world' });
+  assert.strictEqual(boss.poseState, 'atk', 'Boss must enter _atk pose immediately on windup');
+  assert.ok(boss.poseTimer > 0, 'Boss poseTimer must be active on windup');
+  E.cancelMonsterAttack(boss);
+  assert.strictEqual(boss.poseState, 'idle', 'Cancelling boss windup must clear lingering _atk pose');
+  E.startMonsterAttack(stB, boss, stB.hero, { mode: 'world' });
+  E.update(stB, 0.15, { moveX: 0, moveY: 0 }, {});
+  E.startBossCounterTurn(stB, boss, { fromRoundBreak: false });
+  assert.strictEqual(boss.atkState, 'idle', 'startBossCounterTurn must cancel active melee atkState');
+  assert.strictEqual(boss.lungeX, 0);
+  assert.strictEqual(boss.atkRot, 0);
+  assert.strictEqual(boss.atkScaleX, 1);
+  assert.strictEqual(boss.poseState, 'skill');
+
+  // 6. Back-and-Forth Clash: Tier 5 stun does NOT block Clash; blind mash at 0.40s does NOT auto-clash; watching for ! wins +2 coins; miss is gentle & keeps charged; chill widens window
+  Shop.unlockAllItems();
+  Shop.equipItem('sword', 'sword_rainbow');
+  const stC = E.createGameState(2, 'windmill_meadow');
+  E.applyEquipment(stC);
+  stC.hero.safeSpawnTimer = 0;
+  stC.hero.idleSafeTimer = 0;
+  stC.hero.hp = 100;
+  stC.hero.maxHp = 100;
+  const med = stC.monsters[0];
+  med.monsterId = 'turnip'; med.type = 'turnip'; med.isBoss = false;
+  med.x = stC.hero.x + 0.05; med.y = stC.hero.y;
+  const p2x7 = M.generateSessionProblem(2, 7);
+
+  // Blind rapid mash test (t = 0.40s < clashDelaySec 0.50s)
+  E.chargeMonsterEncounter(stC, med, p2x7, { speedCrit: false });
+  stC.hero.hitCooldown = 0;
+  E.performManualHit(stC);
+  assert.ok(med.pendingClashTimer > 0.45, 'Medium monster must schedule Clash after Hit 1');
+  E.update(stC, 0.40, { moveX: 0, moveY: 0 }, {});
+  assert.strictEqual(med.atkState, 'idle', 'Clash windup must NOT be open yet at 0.40s');
+  const mashRes = E.performManualHit(stC);
+  assert.strictEqual(mashRes.hit, true);
+  assert.ok(!mashRes.clashed, 'Blind mashing right after hitCooldown must NOT auto-win Clash');
+
+  // Watch-for-! Clash win with Tier 5 sword stun active
+  E.chargeMonsterEncounter(stC, med, p2x7, { speedCrit: false });
+  stC.hero.hitCooldown = 0;
+  E.performManualHit(stC);
+  assert.ok(med.stunTimer > 0, 'Tier 5 sword applies hit stun');
+  E.update(stC, 0.55, { moveX: 0, moveY: 0 }, {});
+  assert.strictEqual(med.atkState, 'windup', 'Clash windup must open at ~0.55s even with Tier 5 sword stun');
+  assert.strictEqual(med.atkMode, 'clash');
+  const coinsBeforeClash = stC.hero.coins;
+  stC.hero.hitCooldown = 0;
+  const clashRes = E.performManualHit(stC);
+  assert.strictEqual(clashRes.clashed, true, 'Tapping HIT during clash windup must trigger CLASH!');
+  assert.strictEqual(med.atkState, 'idle');
+  assert.strictEqual(med.hitsDone, 2);
+  assert.ok(stC.hero.coins >= coinsBeforeClash + 2, 'Successful Clash must award +2 bonus coins');
+
+  // Missed Clash timing -> gentle bonk, monster stays charged & hitsDone preserved
+  E.chargeMonsterEncounter(stC, med, p2x7, { speedCrit: false });
+  stC.hero.hitCooldown = 0;
+  stC.hero.hp = 100;
+  stC.hero.idleSafeTimer = 0;
+  E.performManualHit(stC);
+  E.update(stC, 0.55, { moveX: 0, moveY: 0 }, {});
+  assert.strictEqual(med.atkState, 'windup');
+  E.update(stC, 1.00, { moveX: 0, moveY: 0 }, {});
+  E.update(stC, 0.10, { moveX: 0, moveY: 0 }, {});
+  assert.ok(stC.hero.hp < 100 && stC.hero.hp >= 1, 'Missed Clash lands gentle bonk without dropping below 1 HP');
+  assert.strictEqual(med.charged, true, 'Missed Clash must NEVER uncharge the monster');
+  assert.strictEqual(med.hitsDone, 1, 'Missed Clash must NEVER reset hitsDone');
+
+  // Chilled monster gets +0.25s wider Clash window
+  E.chargeMonsterEncounter(stC, med, p2x7, { speedCrit: false });
+  med.slowTimer = 3.0;
+  stC.hero.hitCooldown = 0;
+  E.performManualHit(stC);
+  E.update(stC, 0.55, { moveX: 0, moveY: 0 }, {});
+  assert.strictEqual(med.atkState, 'windup');
+  assert.ok(med.atkWindupDur >= 1.18, `Chilled Clash windup must be widened (+0.25s), got ${med.atkWindupDur}`);
+});
+
 Promise.all(asyncQueue).then(() => {
   console.log(`SUMMARY: ${passed} passed, ${failed} failed`);
   if (failed > 0) process.exit(1);

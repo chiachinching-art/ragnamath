@@ -80,7 +80,7 @@
     monster.poseTimer = pose === 'idle' ? 0 : Math.max(monster.poseTimer || 0, dur);
     preloadBossPoses(monster);
     if (syncToCoop && typeof window !== 'undefined' && window.StarlightCoop && window.StarlightCoop.isHost && window.StarlightCoop.isHost() && window.StarlightCoop.sendBossSync) {
-      window.StarlightCoop.sendBossSync({ bossPhase: monster.bossPhase || 1, poseState: monster.poseState, summonedMinions: !!monster.minionsSummoned, hazards: [] });
+      window.StarlightCoop.sendBossSync({ bossPhase: monster.bossPhase || 1, poseState: monster.poseState, poseDuration: dur, summonedMinions: !!monster.minionsSummoned, hazards: [] });
     }
   }
 
@@ -292,6 +292,7 @@
       boss.pantTimer = 0;
       boss.stunTimer = 0;
       boss.chargeState = 'idle';
+      if (deps.cancelMonsterAttack) deps.cancelMonsterAttack(boss);
       boss.engageCooldown = Math.max(boss.engageCooldown || 0, 2.8);
       setBossPose(boss, 'skill', 1.95);
 
