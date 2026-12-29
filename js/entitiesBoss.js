@@ -151,6 +151,7 @@
 
     function canTriggerPeriodicBossSkill(state, boss) {
       if (!state || !state.hero || !boss || !boss.alive) return false;
+      if (state.counterTiming && !state.counterTiming.resolved) return false;
       if (boss.charged || boss.minionShieldActive || (boss.counterTurnTimer || 0) > 0 || (boss.stunTimer || 0) > 0) return false;
       if (isHeroProtectedFromHazards(state)) return false;
       if (deps.isEncounterHeld(state)) return false;

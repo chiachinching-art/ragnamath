@@ -1254,10 +1254,6 @@ to {transform: translate(-50%,-50%) scale(1.05);}
 .skill-name {font-size: 9px;}
 .skill-sub {font-size: 8px;}
 .action-skills-rack {padding: 3px 5px;gap: 5px;}
-.counter-timing-hud {bottom: 84px;width: min(260px, 60vw);padding: 6px 10px 8px;}
-.counter-timing-label {font-size: 11px;}
-.counter-timing-track {height: 18px;}
-.counter-timing-star {font-size: 9px;}
 }
 
 /* ===== Phase 1: Close-Up Action Combat Timing Bar, Block Button & HP Tension ===== */
@@ -1356,4 +1352,10 @@ to {transform: translate(-50%,-50%) scale(1.05);}
 }
 .skill-orb.skill-recharge-pop {
   box-shadow: 0 0 14px rgba(255, 234, 102, 0.95) !important;
+}
+@media (max-width: 960px), (max-height: 520px) {
+  .counter-timing-hud {bottom: 84px;width: min(260px, 60vw);padding: 6px 10px 8px;}
+  .counter-timing-label {font-size: 11px;}
+  .counter-timing-track {height: 18px;}
+  .counter-timing-star {font-size: 9px;}
 }

@@ -70,6 +70,7 @@ window.StarlightEntities = (function () {
     getBiomeHitColor: (bid) => (bossMod.BIOME_HIT_PARTICLE_COLORS && bossMod.BIOME_HIT_PARTICLE_COLORS[bid]) || '#fff099',
     hitHero: (...a) => hitHero(...a),
     pickBossFightBackKind: (...a) => bossMod.pickBossFightBackKind && bossMod.pickBossFightBackKind(...a),
+    summonBossMinions: (st, b) => bossMod.summonBossMinions && bossMod.summonBossMinions(st, b, createMonster),
   });
 
   const bossMod = parts.createBoss({
@@ -2108,6 +2109,7 @@ window.StarlightEntities = (function () {
         sourceMonster.counterTurnTimer = 0;
         sourceMonster.minionsSummoned = false;
         sourceMonster.minionShieldActive = false;
+        state.monsters = (state.monsters || []).filter((x) => x.isBoss || x.id === sourceMonster.id);
       }
       setEncounterHold(state);
     }

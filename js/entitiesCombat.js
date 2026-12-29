@@ -26,6 +26,7 @@
       getBiomeHitColor,
       hitHero,
       pickBossFightBackKind,
+      summonBossMinions,
     } = deps;
 
     const {
@@ -65,22 +66,27 @@
     const MONSTER_VFX_MAP = {
       acorn: { kind: 'bonk_arc', color: '#c98a4b', accent: '#ffe699', icon: '🪵', label: 'Twig Bonk' },
       turnip: { kind: 'vine_stomp', color: '#7ed96c', accent: '#f0c4ff', icon: '🌿', label: 'Vine Stomp' },
+      bramble_boar: { kind: 'horn_ram', color: '#7ed96c', accent: '#ffe159', icon: '🌿', label: 'Bramble Charge' },
       tortoise: { kind: 'horn_ram', color: '#f5b841', accent: '#fff2b0', icon: '🪨', label: 'Amber Ram' },
       elder_tortoise: { kind: 'horn_ram', color: '#f5b841', accent: '#fff2b0', icon: '🪨', label: 'Crystal Shock' },
       penguin: { kind: 'icicle_swipe', color: '#76e8ff', accent: '#ffffff', icon: '❄️', label: 'Icicle Swipe' },
       seal: { kind: 'snowball_puff', color: '#c8f4ff', accent: '#7cd8ff', icon: '⛄', label: 'Snowball Toss' },
+      yeti_cub: { kind: 'paw_slam', color: '#76e8ff', accent: '#e6fbff', icon: '❄️', label: 'Snow Paw Swipe' },
       fox: { kind: 'claw_dash', color: '#64d8ff', accent: '#e8fcff', icon: '🐾', label: 'Frost Claw' },
       polar_bear: { kind: 'paw_slam', color: '#76e8ff', accent: '#e6fbff', icon: '❄️', label: 'Glacier Slam' },
       firefly: { kind: 'lantern_zap', color: '#ffe159', accent: '#fff7b8', icon: '✨', label: 'Lantern Zap' },
       frog: { kind: 'belly_ring', color: '#8be878', accent: '#ffe07a', icon: '🐸', label: 'Belly Bounce' },
+      moss_beetle: { kind: 'spore_ring', color: '#5ce6b8', accent: '#ffe87a', icon: '🍄', label: 'Moss Horn Rush' },
       snail: { kind: 'spore_ring', color: '#c782ff', accent: '#f2d8ff', icon: '🍄', label: 'Spore Puff' },
       boss_mushroom_king: { kind: 'cap_slam', color: '#d482ff', accent: '#ffe87a', icon: '🍄', label: 'Royal Cap Slam' },
       cave_bat: { kind: 'sonic_arc', color: '#c78cff', accent: '#8ef4ff', icon: '🦇', label: 'Sonic Echo' },
       crystal_mole: { kind: 'iron_scratch', color: '#ffd066', accent: '#b8d8ff', icon: '⛏️', label: 'Iron Scratch' },
+      quartz_crab: { kind: 'iron_scratch', color: '#c78cff', accent: '#72f0ff', icon: '💎', label: 'Quartz Snap' },
       crystal_golem: { kind: 'amethyst_crack', color: '#b86cff', accent: '#72f0ff', icon: '💎', label: 'Amethyst Slam' },
       boss_crystal_wyrm: { kind: 'amethyst_crack', color: '#b86cff', accent: '#72f0ff', icon: '💎', label: 'Prism Slam' },
       knight_slime: { kind: 'shield_bash', color: '#66b8ff', accent: '#e8f4ff', icon: '🛡️', label: 'Shield Bash' },
       baby_wyvern: { kind: 'flame_puff', color: '#ff9c38', accent: '#ffe866', icon: '🔥', label: 'Flame Puff' },
+      ember_hound: { kind: 'flame_puff', color: '#ff8c38', accent: '#ffe866', icon: '🔥', label: 'Ember Pounce' },
       stone_guardian: { kind: 'warhammer_wave', color: '#ffae42', accent: '#9aa7bd', icon: '🔨', label: 'Rune Hammer' },
       boss_dragon_lord: { kind: 'starfire_slash', color: '#ff8c38', accent: '#ffe45c', icon: '☄️', label: 'Starfire Slash' },
     };
@@ -812,6 +818,28 @@
       return state.counterTiming;
     }
 
+    function finalizeBossStrikeRound(state, m) {
+      const bossMaxP = m.bossMaxPhases || 3;
+      const nextPhase = Math.min(bossMaxP, (m.bossPhase || 1) + 1);
+      m.bossPhase = nextPhase;
+      m.shieldActive = false;
+      m.charged = false;
+      m.hitsDone = 0;
+      m.hp = Math.max(1, Math.round(m.maxHp * ((bossMaxP - nextPhase + 1) / bossMaxP)));
+      state.engagedMonsterId = null;
+      setEncounterHold(state);
+      if (nextPhase === 3 && !m.midFightAppleDropped) {
+        m.midFightAppleDropped = true;
+        spawnLoot(state, m.x, m.y, 'apple', 30);
+      }
+      if (nextPhase === 2 && summonBossMinions) {
+        summonBossMinions(state, m);
+      }
+      if (typeof window !== 'undefined' && window.StarlightStorage && window.StarlightStorage.updateSection) {
+        window.StarlightStorage.updateSection('resume', serializeResume(state));
+      }
+    }
+
     function resolveCounterTiming(state, outcome) {
       const ct = state && state.counterTiming;
       if (!ct || ct.resolved) return { handled: false, outcome: null, bonusCoins: 0 };
@@ -873,16 +901,8 @@
             addPopup(state, midX, midY - 0.085, `🛡️ NICE COUNTER! +${bonusCoins}🪙 · ROUND ${m.monsterRound}!`, '#ffe85c', 1.35, { banner: true });
           }
         } else {
-          // Boss strike countered! Advance Boss round cleanly without skill hazards
-          const bossMaxP = m.bossMaxPhases || 3;
-          const nextPhase = Math.min(bossMaxP, (m.bossPhase || 1) + 1);
-          m.bossPhase = nextPhase;
-          m.shieldActive = false;
-          m.charged = false;
-          m.hitsDone = 0;
-          m.hp = Math.max(1, Math.round(m.maxHp * ((bossMaxP - nextPhase + 1) / bossMaxP)));
-          state.engagedMonsterId = null;
-          setEncounterHold(state);
+          // Boss strike countered! Advance Boss round cleanly (with Round 2 minions & heal apple!)
+          finalizeBossStrikeRound(state, m);
           addPopup(state, midX, midY - 0.085, `🛡️ BOSS COUNTERED! +${bonusCoins}🪙`, '#ffe85c', 1.38, { banner: true });
         }
         return { handled: true, outcome: 'nice', bonusCoins };
@@ -920,15 +940,7 @@
           addPopup(state, m.x, m.y - 0.06, `⚔️ ROUND ${m.monsterRound}! Tap FIGHT!`, '#ffe85c', 1.22);
         }
       } else {
-        const bossMaxP = m.bossMaxPhases || 3;
-        const nextPhase = Math.min(bossMaxP, (m.bossPhase || 1) + 1);
-        m.bossPhase = nextPhase;
-        m.shieldActive = false;
-        m.charged = false;
-        m.hitsDone = 0;
-        m.hp = Math.max(1, Math.round(m.maxHp * ((bossMaxP - nextPhase + 1) / bossMaxP)));
-        state.engagedMonsterId = null;
-        setEncounterHold(state);
+        finalizeBossStrikeRound(state, m);
       }
       return { handled: true, outcome: 'miss', bonusCoins: 0 };
     }
@@ -1935,7 +1947,7 @@
       if (Math.random() < (m.isBoss ? 1.0 : 0.4)) spawnLoot(state, m.x, m.y, 'star', m.isBoss ? 3 : 1);
 
       awardXp(state, m.xp);
-      spawnSparkles(state, m.x, m.y, '#ffe866', m.isBoss ? 30 : m.isGoldenWanted ? 26 : 14, 0.1);
+      spawnSparkles(state, m.x, m.y, '#ffe866', m.isBoss ? 30 : (m.isGoldenWanted || m.isMiniBoss) ? 26 : 14, 0.1);
       Audio.boing();
 
       if (typeof window !== 'undefined' && window.StarlightCollection) {
@@ -1945,7 +1957,7 @@
           {
             shiny: !!(m.isBoss && m.speedCritCharged),
             isBoss: !!m.isBoss,
-            dropRateBoost: m.isGoldenWanted ? 0.45 : 0,
+            dropRateBoost: m.isGoldenWanted ? 0.45 : m.isMiniBoss ? 0.35 : 0,
             roll: Number.isFinite(Number(m.cardRoll)) ? Number(m.cardRoll) : undefined,
           }
         );

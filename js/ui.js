@@ -124,7 +124,6 @@ window.StarlightUI = (function () {
       counterTimingSweet: document.getElementById('counterTimingSweet'),
       counterTimingNeedle: document.getElementById('counterTimingNeedle'),
       counterTimingLabel: document.getElementById('counterTimingLabel'),
-      skillHealBtn: document.getElementById('skillHealBtn'),
       mpBarFill: document.getElementById('mpBarFill'),
       mpBarText: document.getElementById('mpBarText'),
       xpBarFill: document.getElementById('xpBarFill'),
@@ -858,6 +857,10 @@ window.StarlightUI = (function () {
       const lowHp = h.maxHp > 0 && (h.hp / h.maxHp) < 0.4;
       els.skillHealBtn.classList.toggle('heal-low-pulse', lowHp);
     }
+    const rechargePop = (h.skillRechargeFlash || 0) > 0;
+    [els.skillClassBtn, els.skillFrostBtn, els.skillSpinBtn, els.skillBeamBtn, els.skillMeteorBtn].forEach((btn) => {
+      if (btn) btn.classList.toggle('skill-recharge-pop', rechargePop);
+    });
     if (els.counterTimingHud) {
       const ct = state.counterTiming && !state.counterTiming.resolved ? state.counterTiming : null;
       els.counterTimingHud.classList.toggle('hidden', !ct);

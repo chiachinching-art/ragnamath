@@ -7346,6 +7346,62 @@ test('v49 Phase 2: 10 Missions per World (2 Halves), Mid-Map Mini-Boss & 5 New M
   assert.strictEqual(stResumed.mission.half, 2, 'Resumed Half 2 mission must preserve half=2');
 });
 
+test('v47 Phase 1 Final-Review Fixes: Boss Strike Minions/Apple, Periodic Guard, Minion Cleanup, Mobile CSS & Skill Recharge Pop', () => {
+  const sb = createSandbox();
+  ['js/biomes.js', 'js/assets.js', 'js/audio.js', 'js/storage.js', 'js/collection.js', 'js/shop.js', 'js/mathEngine.js', 'js/world.js', 'js/missions.js', 'js/entities.js'].forEach((p) => loadScript(sb, p));
+  const E = sb.StarlightEntities;
+  const M = sb.StarlightMath;
+
+  // 1. Boss Round 1 'strike' fight-back on Map 3 summons Round 2 minions
+  const st = E.createGameState(3, 'mushroom_forest');
+  const boss = E.createMonster('boss_mushroom_king', st.hero.x + 0.08, st.hero.y, true);
+  st.monsters = [boss];
+  st.boss = boss;
+  boss.lastFightBackKind = 'skill';
+  boss.fightBackStreak = 2; // forces 'strike'
+  E.chargeMonsterEncounter(st, boss, M.generateSessionProblem(3, 3));
+  E.performManualHit(st);
+  assert.ok(st.counterTiming && st.counterTiming.isBoss, 'Boss strike must open Timing Bar');
+
+  // 2. Periodic Boss skill cannot fire while Timing Bar is open
+  const bossSrc = fs.readFileSync(path.join(root, 'js/entitiesBoss.js'), 'utf8');
+  assert.ok(bossSrc.includes('state.counterTiming && !state.counterTiming.resolved'), 'canTriggerPeriodicBossSkill must guard against active counterTiming');
+
+  // Resolve Boss strike -> advances to Phase 2 AND summons Map 3 Round 2 minions!
+  st.counterTiming.graceTimer = 0;
+  st.counterTiming.progress = (st.counterTiming.sweetStart + st.counterTiming.sweetEnd) * 0.5;
+  E.attemptCounterTiming(st);
+  assert.strictEqual(boss.bossPhase, 2, 'Boss must advance to Phase 2');
+  assert.strictEqual(boss.minionsSummoned, true, 'Boss strike Round 1 -> Round 2 on Map 3 must summon minions');
+  assert.ok(st.monsters.filter((m) => m.alive && !m.isBoss).length >= 1, 'Live Boss minions must be spawned');
+
+  // 3. Catch Your Breath! in solo resets Boss AND removes live Boss minions
+  E.triggerCatchYourBreath(st, boss);
+  assert.strictEqual(boss.bossPhase, 1);
+  assert.strictEqual(boss.minionsSummoned, false);
+  assert.strictEqual(st.monsters.filter((m) => m.alive && !m.isBoss).length, 0, 'Catch Your Breath must clear live Boss minions');
+
+  // 4. Catch Your Breath! in Co-op refills local HP without resetting shared Boss
+  sb.StarlightCoop = { isInCoop: () => true };
+  boss.bossPhase = 3;
+  boss.hp = 100;
+  st.hero.hp = 0;
+  E.triggerCatchYourBreath(st, boss);
+  assert.strictEqual(st.hero.hp, st.hero.maxHp, 'Co-op Catch Your Breath must refill local HP');
+  assert.strictEqual(boss.bossPhase, 3, 'Co-op Catch Your Breath must NOT reset shared Boss phase');
+  assert.strictEqual(boss.hp, 100, 'Co-op Catch Your Breath must NOT reset shared Boss HP');
+
+  // 5. Mobile @media override for .counter-timing-hud must appear AFTER base desktop rule
+  const cssSrc = fs.readFileSync(path.join(root, 'css/style.css'), 'utf8');
+  const baseIdx = cssSrc.indexOf('/* ===== Phase 1: Close-Up Action Combat');
+  const mobIdx = cssSrc.lastIndexOf('.counter-timing-hud {bottom: 84px');
+  assert.ok(baseIdx > 0 && mobIdx > baseIdx, 'Mobile .counter-timing-hud override must come after base desktop rule');
+
+  // 6. js/ui.js toggles skill-recharge-pop
+  const uiSrc = fs.readFileSync(path.join(root, 'js/ui.js'), 'utf8');
+  assert.ok(uiSrc.includes('skill-recharge-pop'), 'js/ui.js must toggle skill-recharge-pop on skill orbs');
+});
+
 Promise.all(asyncQueue).then(() => {
   console.log(`SUMMARY: ${passed} passed, ${failed} failed`);
   if (failed > 0) process.exit(1);
