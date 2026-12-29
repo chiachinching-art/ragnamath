@@ -81,6 +81,18 @@ window.StarlightUI = (function () {
       tutorialCoachText: document.getElementById('tutorialCoachText'),
       tutorialCoachDismissBtn: document.getElementById('tutorialCoachDismissBtn'),
       tutorialCoachNextBtn: document.getElementById('tutorialCoachNextBtn'),
+      spotlightGuide: document.getElementById('spotlightGuide'),
+      sgDimTop: document.getElementById('sgDimTop'),
+      sgDimBottom: document.getElementById('sgDimBottom'),
+      sgDimLeft: document.getElementById('sgDimLeft'),
+      sgDimRight: document.getElementById('sgDimRight'),
+      sgHole: document.getElementById('sgHole'),
+      sgPointer: document.getElementById('sgPointer'),
+      sgBubble: document.getElementById('sgBubble'),
+      sgBadge: document.getElementById('sgBadge'),
+      sgSkipBtn: document.getElementById('sgSkipBtn'),
+      sgText: document.getElementById('sgText'),
+      sgSub: document.getElementById('sgSub'),
       profileModal: document.getElementById('profileModal'),
       closeProfileBtn: document.getElementById('closeProfileBtn'),
       profileNameInput: document.getElementById('profileNameInput'),
@@ -477,9 +489,13 @@ window.StarlightUI = (function () {
     closeProfileModal: () => modalsPart.closeProfileModal(),
     openCoopModal: (opts) => coopPart && coopPart.openCoopModal(opts),
     closeCoopModal: () => coopPart && coopPart.closeCoopModal(),
+    updateSpotlightGuide: (st) => guidePart && guidePart.updateSpotlightGuide(st),
+    notifyGuideEvent: (ev) => guidePart && guidePart.notifyGuideEvent(ev),
+    resetAllGuides: () => guidePart && guidePart.resetAllGuides(),
   };
 
   const startPart = parts.createStart(uiCtx);
+  const guidePart = parts.createGuide ? parts.createGuide(uiCtx) : null;
   const shopPart = parts.createShop(uiCtx);
   const modalsPart = parts.createModals(uiCtx);
   const coopPart = parts.createCoop ? parts.createCoop(uiCtx) : null;
@@ -1802,8 +1818,9 @@ window.StarlightUI = (function () {
     devModeEnabled = loadDevModeFlag();
     saveDevModeFlag(devModeEnabled);
 
-    // Delegate modal/start/shop/coop event binding to split parts
+    // Delegate modal/start/guide/shop/coop event binding to split parts
     startPart.bindEvents();
+    if (guidePart) guidePart.bindEvents();
     shopPart.bindEvents();
     modalsPart.bindEvents(callbacks);
     if (coopPart) coopPart.bindEvents(callbacks);
@@ -2118,5 +2135,10 @@ window.StarlightUI = (function () {
     isSpellingChallengeActive: () => (modalsPart && modalsPart.isSpellingChallengeActive ? modalsPart.isSpellingChallengeActive() : false),
     speakActiveSpelling: () => (modalsPart && modalsPart.speakActiveSpelling ? modalsPart.speakActiveSpelling() : false),
     isModalOpen,
+    updateSpotlightGuide: (st) => guidePart && guidePart.updateSpotlightGuide(st),
+    notifyGuideEvent: (ev) => guidePart && guidePart.notifyGuideEvent(ev),
+    resetAllGuides: () => guidePart && guidePart.resetAllGuides(),
+    skipActiveGuide: () => guidePart && guidePart.skipActiveGuide(),
+    getActiveGuideState: () => (guidePart && guidePart.getActiveGuideState ? guidePart.getActiveGuideState() : null),
   };
 })();

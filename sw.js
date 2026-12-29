@@ -35,6 +35,7 @@ const CORE_PRECACHE = [
   './js/entitiesBoss.js',
   './js/entities.js',
   './js/uiStart.js',
+  './js/uiGuide.js',
   './js/uiShop.js',
   './js/uiModals.js',
   './js/uiCoop.js',

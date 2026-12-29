@@ -2637,6 +2637,7 @@
           if (res.ok) {
             Audio.levelUp();
             ctx.showToast(`🎉 Daily Quest Reward Claimed: ${res.reward.icon} ${res.reward.label}!`);
+            if (ctx.notifyGuideEvent) ctx.notifyGuideEvent('quest_claimed');
             renderDailyModal();
           }
         });
@@ -2653,6 +2654,7 @@
           if (res.ok) {
             Audio.levelUp();
             ctx.showToast(`📜 ${res.quest.title} done: +${res.quest.coins}🪙${res.quest.starCards ? ` +${res.quest.starCards}⭐` : ''}!`);
+            if (ctx.notifyGuideEvent) ctx.notifyGuideEvent('quest_claimed');
             renderStoryModal();
           } else if (res.error) {
             ctx.showToast(`📜 ${res.error}`);

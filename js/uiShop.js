@@ -260,6 +260,7 @@
       }
 
       els.albumGrid.innerHTML = '';
+      let markedGuideEquip = false;
 
       if (activeAlbumFilter === 'stickers' && window.StarlightCertificate) {
         const stk = window.StarlightCertificate.getStickerSummary();
@@ -336,6 +337,10 @@
 
         const eqBtn = card.querySelector('.mc-equip-btn');
         if (eqBtn && Col.equipCard) {
+          if (!markedGuideEquip && prog.discovered && !isEquippedCard) {
+            eqBtn.setAttribute('data-guide-target', 'equip-first-card');
+            markedGuideEquip = true;
+          }
           eqBtn.addEventListener('click', () => {
             const nextId = isEquippedCard ? null : m.id;
             const res = Col.equipCard(nextId);
@@ -350,6 +355,7 @@
                   ? `🍀 Equipped ${m.name} (${perk ? perk.label : 'Lucky Perk'}${prog.shiny ? ' + ✨ Shiny Trail' : ''})!`
                   : '🍀 Lucky Monster Card unequipped.'
               );
+              if (nextId && ctx.notifyGuideEvent) ctx.notifyGuideEvent('card_equipped');
               renderAlbumModal();
             }
           });
@@ -675,6 +681,7 @@
         items = items.map((it) => (it.category === 'sword' ? Shop.getWeaponDisplay(it) : it));
       }
       els.shopGrid.innerHTML = '';
+      let markedGuideBuy = false;
 
       items.forEach((it) => {
         const owned = Shop.isOwned(it.id, it.category);
@@ -738,6 +745,10 @@
         `;
 
         const actionBtn = card.querySelector('.shop-action-btn');
+        if (!markedGuideBuy && !owned && !disabled) {
+          actionBtn.setAttribute('data-guide-target', 'buy-first-gear');
+          markedGuideBuy = true;
+        }
         actionBtn.addEventListener('click', () => {
           if (owned && it.category !== 'consumable' && it.category !== 'treat' && it.category !== 'sticker') {
             const res = Shop.equipItem(it.category, it.id);
@@ -768,6 +779,7 @@
           } else {
             const res = Shop.buyItem(it.id, it.category, gs);
             if (res.ok) {
+              if (ctx.notifyGuideEvent) ctx.notifyGuideEvent('gear_bought');
               if (it.category === 'treat') {
                 if (Audio.petChirp) Audio.petChirp();
                 else Audio.chestOpen();

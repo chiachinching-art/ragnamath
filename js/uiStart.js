@@ -404,6 +404,12 @@
     }
 
     function updateTutorialCoach(state) {
+      if (ctx.updateSpotlightGuide) {
+        clearTutorialHighlight();
+        if (els.tutorialCoachBanner) els.tutorialCoachBanner.classList.add('hidden');
+        ctx.updateSpotlightGuide(state);
+        return;
+      }
       if (!els.tutorialCoachBanner || !els.tutorialCoachText) return;
       const Store = window.StarlightStorage;
       if (!Store || !state) {
@@ -493,11 +499,13 @@
 
       if (els.replayTutorialBtn) {
         els.replayTutorialBtn.addEventListener('click', () => {
-          if (window.StarlightStorage) {
+          if (ctx.resetAllGuides) {
+            ctx.resetAllGuides();
+          } else if (window.StarlightStorage) {
             window.StarlightStorage.updateSection('profile', { tutorialDone: false, tutorialStep: 0, tutorialReplay: true });
           }
           ctx.closeProfileModal();
-          ctx.showToast('🦉 Guided Tour restarted!');
+          ctx.showToast('🦉 Interactive Guide restarted!');
           // Show Step 1 immediately instead of waiting for the next HUD tick.
           const gs = ctx.getGameState();
           if (gs) updateTutorialCoach(gs);

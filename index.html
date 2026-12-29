@@ -1103,6 +1103,22 @@ autocomplete="off"
 </div>
 </div>
 </div>
+<div id="spotlightGuide" class="spotlight-guide hidden" role="dialog" aria-live="polite" aria-label="Interactive Guide">
+<div id="sgDimTop" class="sg-dim"></div>
+<div id="sgDimBottom" class="sg-dim"></div>
+<div id="sgDimLeft" class="sg-dim"></div>
+<div id="sgDimRight" class="sg-dim"></div>
+<div id="sgHole" class="sg-hole" aria-hidden="true"></div>
+<div id="sgPointer" class="sg-pointer" aria-hidden="true">👇</div>
+<div id="sgBubble" class="sg-bubble">
+<div class="sg-bubble-top">
+<span id="sgBadge" class="sg-badge">🦉 GUIDE</span>
+<button id="sgSkipBtn" class="sg-skip-btn" type="button">Skip</button>
+</div>
+<div id="sgText" class="sg-text">Tap here!</div>
+<div id="sgSub" class="sg-sub hidden"></div>
+</div>
+</div>
 </div>
 <script src="js/biomes.js"></script>
 <script src="js/assets.js"></script>
@@ -1127,6 +1143,7 @@ autocomplete="off"
 <script src="js/entitiesBoss.js"></script>
 <script src="js/entities.js"></script>
 <script src="js/uiStart.js"></script>
+<script src="js/uiGuide.js"></script>
 <script src="js/uiShop.js"></script>
 <script src="js/uiModals.js"></script>
 <script src="js/uiCoop.js"></script>
