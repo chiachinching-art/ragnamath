@@ -5400,9 +5400,9 @@ test('Boss idle WebPs, footY pose sync, STORYBOOK_SVGS removal & Start Hero 620m
   assert.ok(uiStartSrc.includes('startHeroAtkKey === atkKey'), 'js/uiStart.js must preserve active _atk flash across background updateHud ticks');
   assert.ok(!uiStartSrc.includes('}, 350);'), 'Legacy 350ms Start Page _atk flash timer must be removed');
 
-  // 4. sw.js header updated to <3MB and cache bumped to v40
+  // 4. sw.js header updated to <3MB and cache bumped to v41
   assert.ok(swSrc.includes('(<3MB)'), 'sw.js header comment must reflect (<3MB)');
-  assert.ok(/CACHE_NAME = 'starlight-meadows-v40'/.test(swSrc), 'sw.js CACHE_NAME must be starlight-meadows-v40');
+  assert.ok(/CACHE_NAME = 'starlight-meadows-v41'/.test(swSrc), 'sw.js CACHE_NAME must be starlight-meadows-v41');
 
   // 5. Monster bios refreshed (no legacy cute mismatches on fierce sprites)
   const M = sb.StarlightBiomes.MONSTERS;
