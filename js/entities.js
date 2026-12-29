@@ -820,8 +820,8 @@ window.StarlightEntities = (function () {
         m.sealsBroken = 0;
         if (m.isBoss) {
           m.bossMaxPhases = getBossMaxPhases(state.biomeId, m.monsterId);
-          preloadBossPoses(m);
         }
+        preloadBossPoses(m);
         if (state.hero && dist(state.hero.x, state.hero.y, sx, sy) < 0.16) {
           m.engageCooldown = Math.max(m.engageCooldown, 3);
           m.atkCooldown = Math.max(m.atkCooldown, 3);

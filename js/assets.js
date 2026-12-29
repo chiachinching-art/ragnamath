@@ -335,6 +335,83 @@ window.StarlightAssets = (function () {
       exts: ['webp', 'png'],
       anchor: { cx: 0.499, footY: 0.91 },
     },
+
+    // ---- Regular Monster Attack-Pose Sprites (Lazy-loaded on wave spawn / attack; NEVER in CORE_PRECACHE) ----
+    monster_acorn_atk: {
+      key: 'monster_acorn_atk',
+      exts: ['webp', 'png'],
+      anchor: { cx: 0.519, footY: 0.908 },
+    },
+    monster_turnip_atk: {
+      key: 'monster_turnip_atk',
+      exts: ['webp', 'png'],
+      anchor: { cx: 0.449, footY: 0.908 },
+    },
+    monster_tortoise_atk: {
+      key: 'monster_tortoise_atk',
+      exts: ['webp', 'png'],
+      anchor: { cx: 0.484, footY: 0.908 },
+    },
+    monster_penguin_atk: {
+      key: 'monster_penguin_atk',
+      exts: ['webp', 'png'],
+      anchor: { cx: 0.459, footY: 0.908 },
+    },
+    monster_seal_atk: {
+      key: 'monster_seal_atk',
+      exts: ['webp', 'png'],
+      anchor: { cx: 0.503, footY: 0.908 },
+    },
+    monster_fox_atk: {
+      key: 'monster_fox_atk',
+      exts: ['webp', 'png'],
+      anchor: { cx: 0.482, footY: 0.908 },
+    },
+    monster_firefly_atk: {
+      key: 'monster_firefly_atk',
+      exts: ['webp', 'png'],
+      anchor: { cx: 0.472, footY: 0.908 },
+    },
+    monster_frog_atk: {
+      key: 'monster_frog_atk',
+      exts: ['webp', 'png'],
+      anchor: { cx: 0.492, footY: 0.908 },
+    },
+    monster_snail_atk: {
+      key: 'monster_snail_atk',
+      exts: ['webp', 'png'],
+      anchor: { cx: 0.475, footY: 0.908 },
+    },
+    monster_bat_atk: {
+      key: 'monster_bat_atk',
+      exts: ['webp', 'png'],
+      anchor: { cx: 0.51, footY: 0.908 },
+    },
+    monster_mole_atk: {
+      key: 'monster_mole_atk',
+      exts: ['webp', 'png'],
+      anchor: { cx: 0.528, footY: 0.908 },
+    },
+    monster_crystal_golem_atk: {
+      key: 'monster_crystal_golem_atk',
+      exts: ['webp', 'png'],
+      anchor: { cx: 0.459, footY: 0.908 },
+    },
+    monster_knight_slime_atk: {
+      key: 'monster_knight_slime_atk',
+      exts: ['webp', 'png'],
+      anchor: { cx: 0.488, footY: 0.908 },
+    },
+    monster_baby_wyvern_atk: {
+      key: 'monster_baby_wyvern_atk',
+      exts: ['webp', 'png'],
+      anchor: { cx: 0.525, footY: 0.908 },
+    },
+    monster_stone_guardian_atk: {
+      key: 'monster_stone_guardian_atk',
+      exts: ['webp', 'png'],
+      anchor: { cx: 0.482, footY: 0.908 },
+    },
   };
 
   const ASSET_MANIFEST = CORE_MANIFEST;

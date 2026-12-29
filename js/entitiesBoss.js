@@ -65,7 +65,14 @@
 
   function preloadBossPoses(monster) {
     const Assets = typeof window !== 'undefined' ? window.StarlightAssets : null;
-    if (!Assets || !Assets.loadKeys || !monster || !monster.isBoss) return;
+    if (!Assets || !Assets.loadKeys || !monster) return;
+    if (!monster.isBoss) {
+      const atkKey = monster.atkSprite || (monster.sprite ? `${monster.sprite}_atk` : null);
+      if (atkKey && Assets.EXTRA_MANIFEST && Assets.EXTRA_MANIFEST[atkKey] && !Assets.get(atkKey)) {
+        Assets.loadKeys([atkKey]);
+      }
+      return;
+    }
     const poses = getBossPoseSprites(monster);
     const missing = [];
     if (poses.atk && !Assets.get(poses.atk)) missing.push(poses.atk);
@@ -86,8 +93,18 @@
 
   function getMonsterDrawSpriteKey(monster) {
     if (!monster) return 'monster_acorn';
-    if (!monster.isBoss) return monster.sprite;
     const Assets = typeof window !== 'undefined' ? window.StarlightAssets : null;
+    if (!monster.isBoss) {
+      const attacking = (monster.atkState && monster.atkState !== 'idle') || monster.chargeState === 'charge';
+      if (attacking) {
+        const atkKey = monster.atkSprite || (monster.sprite ? `${monster.sprite}_atk` : null);
+        if (atkKey && Assets && Assets.EXTRA_MANIFEST && Assets.EXTRA_MANIFEST[atkKey]) {
+          if (Assets.get && Assets.get(atkKey)) return atkKey;
+          if (Assets.loadKeys) Assets.loadKeys([atkKey]);
+        }
+      }
+      return monster.sprite;
+    }
     const poses = getBossPoseSprites(monster);
     if (monster.poseState === 'skill' && (monster.poseTimer || 0) > 0 && poses.skill) {
       if (Assets && Assets.get && Assets.get(poses.skill)) return poses.skill;

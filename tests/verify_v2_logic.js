@@ -5402,7 +5402,7 @@ test('Boss idle WebPs, footY pose sync, STORYBOOK_SVGS removal & Start Hero 620m
 
   // 4. sw.js header updated to <3MB and cache bumped to v41
   assert.ok(swSrc.includes('(<3MB)'), 'sw.js header comment must reflect (<3MB)');
-  assert.ok(/CACHE_NAME = 'starlight-meadows-v41'/.test(swSrc), 'sw.js CACHE_NAME must be starlight-meadows-v41');
+  assert.ok(/CACHE_NAME = 'starlight-meadows-v42'/.test(swSrc), 'sw.js CACHE_NAME must be starlight-meadows-v42');
 
   // 5. Monster bios refreshed (no legacy cute mismatches on fierce sprites)
   const M = sb.StarlightBiomes.MONSTERS;
@@ -6278,6 +6278,70 @@ test('Final-review fix: walking hero & Co-op teammate boots scale with cosmeticS
   walkCalls.forEach((snippet, idx) => {
     assert.ok(snippet.includes('cosmeticScale'), `drawWalkingHeroSprite call #${idx + 1} must pass cosmeticScale`);
   });
+});
+
+test('v42 Combat Phase 2: All 15 regular monsters across 5 maps have lazy-loaded _atk sprites & swap cleanly during attacks', () => {
+  const s = createSandbox();
+  loadScript(s, 'js/biomes.js');
+  loadScript(s, 'js/assets.js');
+  loadScript(s, 'js/entitiesBoss.js');
+
+  const swSrc = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
+  const assetsDir = path.join(root, 'assets');
+  const regularMonsters = Object.values(s.StarlightBiomes.MONSTERS).filter((m) => !m.isBoss);
+  assert.strictEqual(regularMonsters.length, 15, 'Expected 15 regular monsters across 5 maps');
+
+  regularMonsters.forEach((mob) => {
+    const atkKey = `${mob.sprite}_atk`;
+    assert.ok(
+      s.StarlightAssets.EXTRA_MANIFEST[atkKey],
+      `Missing EXTRA_MANIFEST entry for ${atkKey}`
+    );
+    assert.ok(
+      !swSrc.includes(`${atkKey}.webp`),
+      `${atkKey}.webp must stay lazy-loaded and NEVER be added to CORE_PRECACHE`
+    );
+    const webpPath = path.join(assetsDir, `${atkKey}.webp`);
+    assert.ok(fs.existsSync(webpPath), `Missing WebP file on disk: assets/${atkKey}.webp`);
+    const size = fs.statSync(webpPath).size;
+    assert.ok(size > 1000 && size < 80 * 1024, `${atkKey}.webp size (${size} bytes) must be < 80 KB`);
+  });
+
+  // Verify draw sprite swap logic: idle -> sprite, attacking/charging -> _atk when loaded, safe fallback + lazy load when unloaded
+  const loadedKeys = new Set();
+  const requestedKeys = [];
+  s.StarlightAssets.get = (k) => (loadedKeys.has(k) ? { width: 512, height: 512 } : null);
+  s.StarlightAssets.loadKeys = (keys) => {
+    keys.forEach((k) => requestedKeys.push(k));
+    return Promise.resolve([]);
+  };
+
+  const bossApi = s._StarlightEntitiesParts.createBoss({ data: {} });
+  const getDrawKey = bossApi.getMonsterDrawSpriteKey;
+  const preloadPoses = bossApi.preloadBossPoses;
+  const sampleMob = { id: 'acorn', sprite: 'monster_acorn', isBoss: false, atkState: 'idle', chargeState: 'idle' };
+
+  assert.strictEqual(getDrawKey(sampleMob), 'monster_acorn', 'Idle monster draws idle sprite');
+  sampleMob.atkState = 'windup';
+  assert.strictEqual(getDrawKey(sampleMob), 'monster_acorn', 'Unloaded _atk falls back safely to idle sprite');
+  assert.ok(requestedKeys.includes('monster_acorn_atk'), 'Unloaded _atk triggers lazy loadKeys');
+
+  loadedKeys.add('monster_acorn_atk');
+  assert.strictEqual(getDrawKey(sampleMob), 'monster_acorn_atk', 'Windup swaps to monster_acorn_atk when loaded');
+  sampleMob.atkState = 'strike';
+  assert.strictEqual(getDrawKey(sampleMob), 'monster_acorn_atk', 'Strike uses monster_acorn_atk');
+  sampleMob.atkState = 'recover';
+  assert.strictEqual(getDrawKey(sampleMob), 'monster_acorn_atk', 'Recover uses monster_acorn_atk');
+  sampleMob.atkState = 'idle';
+  sampleMob.chargeState = 'charge';
+  assert.strictEqual(getDrawKey(sampleMob), 'monster_acorn_atk', 'Charge lunge uses monster_acorn_atk');
+  sampleMob.chargeState = 'idle';
+  assert.strictEqual(getDrawKey(sampleMob), 'monster_acorn', 'Returns cleanly to idle sprite after attack');
+
+  // Verify preloadBossPoses also lazy-preloads regular monster _atk sprites on wave spawn
+  const mob2 = { id: 'fox', sprite: 'monster_fox', isBoss: false };
+  preloadPoses(mob2);
+  assert.ok(requestedKeys.includes('monster_fox_atk'), 'Wave spawn preload must lazy-load regular monster _atk sprite');
 });
 
 Promise.all(asyncQueue).then(() => {
