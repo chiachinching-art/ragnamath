@@ -1586,6 +1586,28 @@ window.StarlightEntities = (function () {
     updateStarfall(state, simDt);
     updateBiomeToys(state, simDt);
     updateVfx(state, simDt);
+
+    // Phase 1 Close-Up Combat Camera: zoom in on active duel, ease out during Boss skill hazards
+    if (World && World.setCombatCamera && World.clearCombatCamera) {
+      const ct = state.counterTiming;
+      const duelMob =
+        (ct && state.monsters.find((m) => m.alive && m.id === ct.monsterId)) ||
+        getChargedMonster(state) ||
+        (state.boss && state.boss.alive && ((state.boss.counterTurnTimer || 0) > 0 || (state.hazards && state.hazards.length > 0)) ? state.boss : null) ||
+        (state.round2DuelMobId ? state.monsters.find((m) => m.alive && m.id === state.round2DuelMobId && dist(h.x, h.y, m.x, m.y) < 0.24) : null);
+      if (duelMob && !(state.catchBreathTimer > 0)) {
+        const easeOut = !ct && !!(duelMob.isBoss && ((state.hazards && state.hazards.length > 0) || (duelMob.counterTurnTimer || 0) > 0));
+        World.setCombatCamera({
+          heroX: h.x,
+          heroY: h.y,
+          targetX: duelMob.x,
+          targetY: duelMob.y,
+          easeOut,
+        });
+      } else {
+        World.clearCombatCamera(false);
+      }
+    }
   }
 
   function updatePet(state, simDt) {

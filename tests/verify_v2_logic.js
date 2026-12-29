@@ -6955,6 +6955,44 @@ test('v46 Mobile Landscape HUD Trim — Bag/Mission/Menu Drawers, Badge Sync & D
   assert.ok(!menuDrawerBlock.includes('id="fullscreenBtn"'), '#fullscreenBtn must be outside #hudMenuDrawer so it stays always visible');
 });
 
+test('v47 Phase 1 Task 1: Close-Up Combat Camera with Boss Skill Ease-Out', () => {
+  const sb = createSandbox();
+  loadScript(sb, 'js/biomes.js');
+  loadScript(sb, 'js/world.js');
+  const W = sb.StarlightWorld;
+  assert.strictEqual(typeof W.setCombatCamera, 'function', 'StarlightWorld.setCombatCamera must exist');
+  assert.strictEqual(typeof W.clearCombatCamera, 'function', 'StarlightWorld.clearCombatCamera must exist');
+  assert.strictEqual(typeof W.getCombatCameraState, 'function', 'StarlightWorld.getCombatCameraState must exist');
+
+  // Desktop close-up zoom
+  W.updateCamera(1280, 720, 0.45, 0.50, 0.016);
+  W.setCombatCamera({ heroX: 0.45, heroY: 0.50, targetX: 0.55, targetY: 0.50, easeOut: false });
+  for (let i = 0; i < 60; i++) W.updateCamera(1280, 720, 0.45, 0.50, 0.05);
+  const desk = W.getCombatCameraState();
+  assert.strictEqual(desk.active, true, 'Combat camera must be active');
+  assert.strictEqual(desk.easeOut, false, 'Combat camera easeOut must be false');
+  assert.ok(desk.mult > 1.15, `Desktop close-up mult should exceed 1.15, got ${desk.mult}`);
+
+  // Mobile landscape close-up zoom
+  W.setCombatCamera({ heroX: 0.45, heroY: 0.50, targetX: 0.55, targetY: 0.50, easeOut: false });
+  for (let i = 0; i < 60; i++) W.updateCamera(844, 390, 0.45, 0.50, 0.05);
+  const mob = W.getCombatCameraState();
+  assert.ok(mob.mult > 1.10 && mob.mult < desk.mult, `Mobile close-up mult should be >1.10 and gentler than desktop, got ${mob.mult}`);
+
+  // Boss skill ease-out lowers zoom multiplier for dodging
+  W.setCombatCamera({ heroX: 0.45, heroY: 0.50, targetX: 0.55, targetY: 0.50, easeOut: true });
+  for (let i = 0; i < 60; i++) W.updateCamera(1280, 720, 0.45, 0.50, 0.05);
+  const eased = W.getCombatCameraState();
+  assert.strictEqual(eased.easeOut, true, 'Ease-out flag must be true during Boss skills');
+  assert.ok(eased.mult < 1.08, `Ease-out mult should settle below 1.08, got ${eased.mult}`);
+
+  // Immediate clear resets cleanly
+  W.clearCombatCamera(true);
+  const cleared = W.getCombatCameraState();
+  assert.strictEqual(cleared.active, false);
+  assert.strictEqual(cleared.mult, 1.0);
+});
+
 Promise.all(asyncQueue).then(() => {
   console.log(`SUMMARY: ${passed} passed, ${failed} failed`);
   if (failed > 0) process.exit(1);
