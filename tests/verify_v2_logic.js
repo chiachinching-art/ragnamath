@@ -530,10 +530,10 @@ test('Storage Versioning: default v2 schema, legacy migration, export/import, sa
   loadScript(sb1, 'js/storage.js');
   const S1 = sb1.StarlightStorage;
   assert.strictEqual(S1.STORAGE_KEY, 'starlight_save_v1');
-  assert.strictEqual(S1.SCHEMA_VERSION, 8);
+  assert.strictEqual(S1.SCHEMA_VERSION, 9);
 
   const def = S1.getSave();
-  assert.strictEqual(def.schemaVersion, 8);
+  assert.strictEqual(def.schemaVersion, 9);
   assert.deepStrictEqual(
     JSON.parse(JSON.stringify(def.hero)),
     { name: 'Star Knight', level: 1, xp: 0, xpNext: 100, coins: 0, starCards: 0 }
@@ -558,7 +558,7 @@ test('Storage Versioning: default v2 schema, legacy migration, export/import, sa
   loadScript(sb2, 'js/storage.js');
   const S2 = sb2.StarlightStorage;
   const migrated = S2.getSave();
-  assert.strictEqual(migrated.schemaVersion, 8);
+  assert.strictEqual(migrated.schemaVersion, 9);
   assert.strictEqual(migrated.math.mastery.x2.correct, 8);
   assert.strictEqual(migrated.math.mastery.x2.stars, 2);
   assert.strictEqual(migrated.math.sessions.activeSession, 3);
@@ -756,12 +756,12 @@ test('Storage Hardening: strict session keys, updateSection draft mutation, futu
 
   // 4. Future-version save in localStorage must never be overwritten by loadSave() or saveNow()
   const sbFuture = createSandbox();
-  const futureRaw = JSON.stringify({ schemaVersion: 9, hero: { coins: 999 } });
+  const futureRaw = JSON.stringify({ schemaVersion: 10, hero: { coins: 999 } });
   sbFuture.localStorage.setItem('starlight_save_v1', futureRaw);
   sbFuture.localStorage.setItem('starlight_session_progress_v2', JSON.stringify({ activeSession: 4 }));
   loadScript(sbFuture, 'js/storage.js');
   const SF = sbFuture.StarlightStorage;
-  assert.strictEqual(SF.getSave().schemaVersion, 8, 'In-memory fallback should be safe v8');
+  assert.strictEqual(SF.getSave().schemaVersion, 9, 'In-memory fallback should be safe v9');
   SF.updateHero({ coins: 5 });
   assert.strictEqual(SF.saveNow(), false, 'Write lock must prevent overwriting newer schemaVersion in localStorage');
   assert.strictEqual(
@@ -1865,14 +1865,14 @@ test('Save v3 migration & Local Kid Profiles: v1/v2 saves migrate cleanly, profi
   loadScript(sb, 'js/storage.js');
   const S = sb.StarlightStorage;
   const save = S.getSave();
-  assert.strictEqual(save.schemaVersion, 8);
+  assert.strictEqual(save.schemaVersion, 9);
   assert.strictEqual(save.hero.coins, 77);
   assert.strictEqual(save.shop.equipped.sword, 'sword_frost');
   assert.strictEqual(save.shop.equipped.shield, 'default');
   assert.strictEqual(save.shop.equipped.boots, 'default');
   assert.strictEqual(save.shop.equipped.armour, 'default');
   assert.strictEqual(save.profile.tutorialDone, true, 'Returning players with progress skip beginner tutorial');
-  assert.strictEqual(JSON.parse(sb.localStorage.getItem('starlight_save_v1')).schemaVersion, 8, 'Migrated save persisted');
+  assert.strictEqual(JSON.parse(sb.localStorage.getItem('starlight_save_v1')).schemaVersion, 9, 'Migrated save persisted');
 
   // Switch to Player 2 -> fresh isolated save with beginner tutorial enabled!
   const sw2 = S.switchProfile(2);
@@ -2014,7 +2014,7 @@ test('Landscape-only, resume, safe spawn, chest reward, HIT explanation & path p
   st.hero.x = 0.44; st.hero.y = 0.72; st.hero.hp = 77;
   const resume = E.serializeResume(st);
   S.updateSection('resume', resume);
-  assert.strictEqual(S.getSave().schemaVersion, 8);
+  assert.strictEqual(S.getSave().schemaVersion, 9);
   assert.strictEqual(S.getSave().resume.stageIndex, 2);
   const restored = E.createGameState(2, 'arctic_pairs', 'multiply', S.getSave().resume);
   assert.strictEqual(restored.resumed, true);
@@ -2109,7 +2109,7 @@ test('Guidance & rewards: tutorial, fast bonus, gear reminder, 30% cards/pity, s
   }));
   loadScript(sbMig, 'js/storage.js');
   const mig = sbMig.StarlightStorage.getSave();
-  assert.strictEqual(mig.schemaVersion, 8);
+  assert.strictEqual(mig.schemaVersion, 9);
   assert.strictEqual(mig.collection.monsters.acorn.cardOwned, true, 'Old card must not be taken away');
   assert.strictEqual(mig.collection.monsters.acorn.copies, 1);
   assert.strictEqual(mig.collection.cardPityMisses, 0);
@@ -2252,7 +2252,7 @@ test('Kid quests: GO auto-walk, picture guide, daily stars 1/3/5, Owl/Sparky sto
   }));
   loadScript(sbMig, 'js/storage.js');
   const mig = sbMig.StarlightStorage.getSave();
-  assert.strictEqual(mig.schemaVersion, 8);
+  assert.strictEqual(mig.schemaVersion, 9);
   assert.strictEqual(mig.hero.coins, 33);
   assert.strictEqual(mig.daily.starClaims.length, 0);
   assert.strictEqual(mig.story.claimed.length, 0);
@@ -2470,7 +2470,7 @@ test('Live-verified fixes: Arctic island escape, tutorial replay persistence, ba
   E.setEncounterHold(pauseState);
   E.clearEncounterHold(pauseState);
   assert.strictEqual(mob.engageCooldown, 0, 'Clearing hold on GO/FIGHT must reset monster engageCooldown');
-  assert.ok(main.includes('monster.pausedProblem = problem') && main.includes('monster.pausedProblem && monster.pausedProblemKey === problemKey'),
+  assert.ok(main.includes('monster.pausedProblem = problem') && (main.includes('monster.pausedProblem && monster.pausedProblemKey === problemKey') || main.includes('isPausedProblemStillAllowed(monster.pausedProblem, problemKey, monster.pausedProblemKey')),
     'Pausing a battle must keep the exact same math question when resumed');
   assert.ok(ui.includes('onOpenMonsterEncounterCb(target.monster)'),
     'GO button must also reopen battle when hero is already in reach');
@@ -2696,7 +2696,7 @@ test('Milestone 1: v6->v7 migration (3 profiles), Lucky Monster Card slot, RO em
   loadScript(sbMig, 'js/storage.js');
   const SM = sbMig.StarlightStorage;
   const s1 = SM.getSave();
-  assert.strictEqual(s1.schemaVersion, 8, 'v6 save must migrate to schema v8');
+  assert.strictEqual(s1.schemaVersion, 9, 'v6 save must migrate to schema v9');
   assert.strictEqual(s1.hero.name, 'Hero One');
   assert.strictEqual(s1.hero.coins, 88);
   assert.strictEqual(s1.collection.equippedCard, null, 'v7 adds collection.equippedCard default null');
@@ -2707,13 +2707,13 @@ test('Milestone 1: v6->v7 migration (3 profiles), Lucky Monster Card slot, RO em
   // Verify Profiles 2 and 3 migrate cleanly with progress intact
   SM.switchProfile(2);
   const s2 = SM.getSave();
-  assert.strictEqual(s2.schemaVersion, 8);
+  assert.strictEqual(s2.schemaVersion, 9);
   assert.strictEqual(s2.hero.name, 'Hero Two');
   assert.strictEqual(s2.hero.coins, 42);
   assert.strictEqual(s2.profile.heroClass, 'knight');
   SM.switchProfile(3);
   const s3 = SM.getSave();
-  assert.strictEqual(s3.schemaVersion, 8);
+  assert.strictEqual(s3.schemaVersion, 9);
   assert.strictEqual(s3.hero.name, 'Hero Three');
   assert.strictEqual(s3.hero.coins, 15);
   SM.switchProfile(1);
@@ -3541,7 +3541,7 @@ test('Checkpoint B: No Ground Tap, Option B Hold, Zero Mid-Run Modals, Boss Sign
   assert.strictEqual(pin4.ok, false, '4th sticker pin must be gently rejected instead of silently shifting');
   assert.strictEqual(pin4.error, '3 stickers max — unpin one first!');
   assert.deepStrictEqual(Shop.getPinnedStickers(), ['sticker_crown', 'sticker_owl', 'sticker_dragon'], 'Pinned stickers stay intact at max 3 until user unpins one');
-  assert.strictEqual(S.getSave().schemaVersion, 8, 'pinnedStickers preserves schema v8');
+  assert.strictEqual(S.getSave().schemaVersion, 9, 'pinnedStickers preserves schema v9');
   assert.strictEqual(Shop.getActiveSticker().id, 'sticker_crown');
 
   // Boss final KO auto-stamps active sticker overhead!
@@ -5021,10 +5021,10 @@ test('Surprise + / - in Adventures: Schema v8 migration, biome caps & generateAd
 
   const S = sb.StarlightStorage;
   const M = sb.StarlightMath;
-  assert.strictEqual(S.SCHEMA_VERSION, 8, 'SCHEMA_VERSION must be 8');
+  assert.strictEqual(S.SCHEMA_VERSION, 9, 'SCHEMA_VERSION must be 9');
 
   const p1 = S.getSave();
-  assert.strictEqual(p1.schemaVersion, 8);
+  assert.strictEqual(p1.schemaVersion, 9);
   assert.strictEqual(p1.hero.coins, 64);
   assert.strictEqual(p1.math.sessions.unlockAll, true);
   assert.strictEqual(p1.math.sessions.mixAddSub, true, 'v7 -> v8 defaults mixAddSub to true');
@@ -5032,14 +5032,14 @@ test('Surprise + / - in Adventures: Schema v8 migration, biome caps & generateAd
 
   // Per-profile independence: Slot 2 turns mixAddSub OFF while Slot 1 stays ON
   S.switchProfile(2);
-  assert.strictEqual(S.getSave().schemaVersion, 8);
+  assert.strictEqual(S.getSave().schemaVersion, 9);
   assert.strictEqual(S.getSave().math.sessions.mixAddSub, true);
   M.setMixAddSub(false);
   assert.strictEqual(M.getMixAddSub(), false);
   assert.strictEqual(S.getSave().math.sessions.mixAddSub, false);
 
   S.switchProfile(3);
-  assert.strictEqual(S.getSave().schemaVersion, 8);
+  assert.strictEqual(S.getSave().schemaVersion, 9);
   assert.strictEqual(M.getMixAddSub(), true, 'Slot 3 keeps default true');
 
   S.switchProfile(1);
@@ -5049,7 +5049,7 @@ test('Surprise + / - in Adventures: Schema v8 migration, biome caps & generateAd
   S.switchProfile(2);
   const exported = S.exportSaveString();
   const parsedExp = JSON.parse(exported);
-  assert.strictEqual(parsedExp.schemaVersion, 8);
+  assert.strictEqual(parsedExp.schemaVersion, 9);
   assert.strictEqual(parsedExp.math.sessions.mixAddSub, false);
   const impRes = S.importSaveString(exported);
   assert.strictEqual(impRes.ok, true);
@@ -5144,13 +5144,13 @@ test('Surprise + / - wiring in main.js: battles, Boss Final guard, Heal & Bonus 
   );
   const healMatch = mainSrc.match(/function triggerHeal\(\)[\s\S]*?function triggerChestLock\(\)/);
   assert.ok(
-    healMatch && healMatch[0].includes('generateAdventureProblem') && healMatch[0].includes('problem: healProblem'),
-    'triggerHeal must generate and pass healProblem via generateAdventureProblem matching active mode'
+    healMatch && (healMatch[0].includes('generateAdventureProblem') || healMatch[0].includes('resolveAdventureProblem')) && healMatch[0].includes('problem: healProblem'),
+    'triggerHeal must generate and pass healProblem via resolveAdventureProblem/generateAdventureProblem matching active mode'
   );
   const chestMatch = mainSrc.match(/function triggerChestLock\(\)[\s\S]*?function setupJoystick\(\)/);
   assert.ok(
-    chestMatch && chestMatch[0].includes('generateAdventureProblem') && !chestMatch[0].includes('MathEngine.generateProblem()'),
-    'triggerChestLock must use generateAdventureProblem instead of bare MathEngine.generateProblem()'
+    chestMatch && (chestMatch[0].includes('generateAdventureProblem') || chestMatch[0].includes('resolveAdventureProblem')) && !chestMatch[0].includes('MathEngine.generateProblem()'),
+    'triggerChestLock must use resolveAdventureProblem/generateAdventureProblem instead of bare MathEngine.generateProblem()'
   );
 
   // Runtime check: charging a monster in a ×1 mission with a surprise +/− problem builds 1–3 HIT milestones cleanly
@@ -5189,7 +5189,7 @@ test('Surprise + / - UI: styled operator badge, surprise cue & Settings toggle (
   const modalsSrc = fs.readFileSync(path.join(root, 'js/uiModals.js'), 'utf8');
 
   assert.ok(html.includes('id="settingsMixAddSubToggle"'), 'index.html must include #settingsMixAddSubToggle in Settings');
-  assert.ok(html.includes('Save Backup &amp; Transfer (v8)'), 'index.html must label Save Backup & Transfer (v8)');
+  assert.ok(html.includes('Save Backup &amp; Transfer (v9)'), 'index.html must label Save Backup & Transfer (v9)');
   assert.ok(
     css.includes('.math-op-add') && css.includes('.math-op-sub') && css.includes('.math-op-mul') && css.includes('.math-op-div'),
     'css/style.css must style all four operator sign classes (.math-op-add/sub/mul/div)'
@@ -5234,7 +5234,7 @@ test('Final Review Fixes: single mixChance roll, pause/chest staleness guards & 
   // 2. Paused battle & Bonus Chest staleness guards in main.js (Co-op key + mixAddSub opt-out)
   const mainSrc = fs.readFileSync(path.join(root, 'js/main.js'), 'utf8');
   assert.ok(
-    mainSrc.includes('chestPausedProblemKey') && mainSrc.includes('gameState.chestPausedProblemKey === chestKey'),
+    mainSrc.includes('chestPausedProblemKey') && (mainSrc.includes('gameState.chestPausedProblemKey === chestKey') || mainSrc.includes('isPausedProblemStillAllowed(gameState.chestPausedProblem, chestKey, gameState.chestPausedProblemKey')),
     'triggerChestLock must key chestPausedProblem by active mode/multiplier so Co-op Pick My Own changes do not serve stale chest math'
   );
   assert.ok(
@@ -5402,7 +5402,7 @@ test('Boss idle WebPs, footY pose sync, STORYBOOK_SVGS removal & Start Hero 620m
 
   // 4. sw.js header updated to <3MB and cache bumped to v41
   assert.ok(swSrc.includes('(<3MB)'), 'sw.js header comment must reflect (<3MB)');
-  assert.ok(/CACHE_NAME = 'starlight-meadows-v42'/.test(swSrc), 'sw.js CACHE_NAME must be starlight-meadows-v42');
+  assert.ok(/CACHE_NAME = 'starlight-meadows-v4[2-9]'/.test(swSrc), 'sw.js CACHE_NAME must be starlight-meadows-v42+');
 
   // 5. Monster bios refreshed (no legacy cute mismatches on fierce sprites)
   const M = sb.StarlightBiomes.MONSTERS;
@@ -6342,6 +6342,274 @@ test('v42 Combat Phase 2: All 15 regular monsters across 5 maps have lazy-loaded
   const mob2 = { id: 'fox', sprite: 'monster_fox', isBoss: false };
   preloadPoses(mob2);
   assert.ok(requestedKeys.includes('monster_fox_atk'), 'Wave spawn preload must lazy-load regular monster _atk sprite');
+});
+
+// ---------------- v43 Phase 1: British English Spelling & Mix Mode ----------------
+test('v43 Spelling Word Bank: 10 levels (12-15 words each), British English, valid problems & Lv1-5 distractor safety', () => {
+  const sb = createSandbox();
+  loadScript(sb, 'js/storage.js');
+  loadScript(sb, 'js/spellingEngine.js');
+  const Sp = sb.StarlightSpelling;
+
+  let totalWords = 0;
+  const allWordSet = new Set();
+  for (let lvl = 1; lvl <= 10; lvl++) {
+    const words = Sp.getWordsForLevel(lvl);
+    assert.ok(words.length >= 12 && words.length <= 15, `Level ${lvl} must have 12-15 words, got ${words.length}`);
+    totalWords += words.length;
+    words.forEach((entry) => {
+      allWordSet.add(entry.word);
+      const p = Sp.generateSpellingProblem(lvl, { forcedWord: entry.word });
+      assert.strictEqual(p.subject, 'spelling');
+      assert.strictEqual(p.level, lvl);
+      assert.strictEqual(p.word, entry.word);
+      assert.strictEqual(p.mode, lvl <= 5 ? 'missing' : 'choose');
+      assert.strictEqual(p.choices.length, 4, `Expected 4 choices for ${entry.word}`);
+      assert.strictEqual(new Set(p.choices).size, 4, `Choices must be unique for ${entry.word}: ${p.choices.join(',')}`);
+      assert.ok(p.choices.includes(p.answer), `Answer ${p.answer} missing from choices for ${entry.word}`);
+      assert.ok(p.visual && (p.visual.value || p.visual.key), `Visual required for ${entry.word}`);
+      assert.ok(typeof p.clue === 'string' && p.clue.length >= 8, `Clue required for ${entry.word}`);
+      assert.ok(Array.isArray(p.syllables) && p.syllables.length >= 1 && p.syllables.length <= 3, `Syllables required for ${entry.word}`);
+      assert.ok(typeof p.speechText === 'string' && p.speechText.length > 0, `speechText required for ${entry.word}`);
+    });
+  }
+  assert.ok(totalWords >= 120 && totalWords <= 150, `Expected 120-150 total words, got ${totalWords}`);
+
+  // British English words must be present
+  ['COLOUR', 'GREY', 'BISCUIT', 'FAVOURITE', 'MUM', 'CENTRE'].forEach((ukWord) => {
+    assert.ok(allWordSet.has(ukWord), `Expected British English word ${ukWord} in word bank`);
+  });
+
+  // Abstract words flagged so clue displays immediately
+  ['DIFFERENT', 'FAVOURITE', 'ADVENTURE', 'MAGIC', 'WORLD'].forEach((absWord) => {
+    const p = Sp.generateSpellingProblem(1, { forcedWord: absWord });
+    assert.strictEqual(p.abstract, true, `${absWord} should be flagged abstract: true`);
+  });
+
+  // Lv1 distractor safety: avoid real-word collisions (CAT!=COT, BUG!=BAG/BIG, HAT!=HOT/HIT, PEN!=PAN/PIN)
+  for (let i = 0; i < 25; i++) {
+    const pCat = Sp.generateSpellingProblem(1, { forcedWord: 'CAT' });
+    assert.ok(!pCat.choices.includes('O'), `CAT choices should not include O (COT): ${pCat.choices.join(',')}`);
+    const pBug = Sp.generateSpellingProblem(1, { forcedWord: 'BUG' });
+    assert.ok(!pBug.choices.includes('A') && !pBug.choices.includes('I'), `BUG choices should avoid A/I (BAG/BIG): ${pBug.choices.join(',')}`);
+    const pHat = Sp.generateSpellingProblem(1, { forcedWord: 'HAT' });
+    assert.ok(!pHat.choices.includes('O') && !pHat.choices.includes('I'), `HAT choices should avoid O/I (HOT/HIT): ${pHat.choices.join(',')}`);
+    const pPen = Sp.generateSpellingProblem(1, { forcedWord: 'PEN' });
+    assert.ok(!pPen.choices.includes('A') && !pPen.choices.includes('I'), `PEN choices should avoid A/I (PAN/PIN): ${pPen.choices.join(',')}`);
+  }
+});
+
+test('v43 Smart Mix Pacing: never returns 3 identical subjects consecutively & respects math/spelling modes', () => {
+  const sb = createSandbox();
+  loadScript(sb, 'js/storage.js');
+  loadScript(sb, 'js/spellingEngine.js');
+  const Sp = sb.StarlightSpelling;
+
+  // Deterministic boundary checks
+  assert.strictEqual(Sp.pickNextSubject('mix', ['math', 'math']), 'spelling');
+  assert.strictEqual(Sp.pickNextSubject('mix', ['spelling', 'spelling']), 'math');
+  assert.strictEqual(Sp.pickNextSubject('math', ['math', 'math']), 'math');
+  assert.strictEqual(Sp.pickNextSubject('spelling', ['spelling', 'spelling']), 'spelling');
+
+  // 200 sequential draws in mix mode: zero 3-in-a-row streaks & both subjects well represented
+  const hist = [];
+  let mathCount = 0;
+  let spellCount = 0;
+  for (let i = 0; i < 200; i++) {
+    const next = Sp.pickNextSubject('mix', hist);
+    hist.push(next);
+    if (next === 'math') mathCount += 1;
+    else if (next === 'spelling') spellCount += 1;
+    else assert.fail(`Unexpected subject: ${next}`);
+    if (hist.length >= 3) {
+      const a = hist[hist.length - 3];
+      const b = hist[hist.length - 2];
+      const c = hist[hist.length - 1];
+      assert.ok(!(a === b && b === c), `Mix pacing produced 3 ${c} in a row at step ${i}`);
+    }
+  }
+  assert.ok(mathCount >= 60 && spellCount >= 60, `Expected balanced mix over 200 draws (math=${mathCount}, spelling=${spellCount})`);
+});
+
+test('v43 Save Migration v8->v9: preserves progress, defaults subjectMode to mix & supports per-profile levelOverride', () => {
+  const sb = createSandbox();
+  sb.localStorage.setItem('starlight_save_v1', JSON.stringify({
+    schemaVersion: 8,
+    hero: { name: 'Maple', coins: 95, level: 4, xp: 40, xpNext: 200, starCards: 6 },
+    math: {
+      mastery: { x3: { correct: 12, misses: 1, stars: 3, attempts: 13, answeredCorrect: 12 } },
+      factStats: { '3x4': { a: 3, b: 4, correct: 4, misses: 1, streak: 2, box: 2, dueAfter: 5 } },
+      totalAnswered: 18,
+      sessions: { activeSession: 3, activeBiome: 'mushroom_forest', questMode: 'multiply', unlockedMax: 4, unlockAll: false, mixAddSub: true, starsBySession: { 1: 3, 2: 3 } },
+    },
+  }));
+  loadScript(sb, 'js/storage.js');
+  loadScript(sb, 'js/spellingEngine.js');
+  const S = sb.StarlightStorage;
+  const Sp = sb.StarlightSpelling;
+
+  assert.strictEqual(S.SCHEMA_VERSION, 9);
+  const save = S.getSave();
+  assert.strictEqual(save.schemaVersion, 9);
+  assert.strictEqual(save.hero.coins, 95);
+  assert.strictEqual(save.hero.name, 'Maple');
+  assert.strictEqual(save.math.totalAnswered, 18);
+  assert.strictEqual(save.spelling.subjectMode, 'mix');
+  assert.strictEqual(save.spelling.levelOverride, null);
+  assert.strictEqual(Sp.getEffectiveLevel(3), 3);
+
+  // Per-profile settings & override 1..10
+  Sp.setSubjectMode('spelling');
+  Sp.setLevelOverride(7);
+  assert.strictEqual(Sp.getSubjectMode(), 'spelling');
+  assert.strictEqual(Sp.getLevelOverride(), 7);
+  assert.strictEqual(Sp.getEffectiveLevel(2), 7);
+
+  // Slot 2 remains independent with default mix + auto
+  S.switchProfile(2);
+  assert.strictEqual(Sp.getSubjectMode(), 'mix');
+  assert.strictEqual(Sp.getLevelOverride(), null);
+  assert.strictEqual(Sp.getEffectiveLevel(4), 4);
+
+  // Export/import round-trip preserves slot 1 settings
+  S.switchProfile(1);
+  const exported = S.exportSaveString();
+  const res = S.importSaveString(exported);
+  assert.strictEqual(res.ok, true);
+  assert.strictEqual(Sp.getSubjectMode(), 'spelling');
+  assert.strictEqual(Sp.getLevelOverride(), 7);
+});
+
+test('v43 Hint Elimination Safety, Isolated Stats (No Math Pollution) & Daily Quest Credit', () => {
+  const sb = createSandbox();
+  loadScript(sb, 'js/storage.js');
+  loadScript(sb, 'js/mathEngine.js');
+  loadScript(sb, 'js/daily.js');
+  loadScript(sb, 'js/spellingEngine.js');
+  const S = sb.StarlightStorage;
+  const Sp = sb.StarlightSpelling;
+
+  // 1. Hint elimination never removes correct answer and always leaves >= 2 active choices
+  const choices = ['CAT', 'COT', 'CUT', 'CET'];
+  for (let i = 0; i < 40; i++) {
+    const elim = Sp.pickHintEliminationIndex(choices, 'CAT', []);
+    assert.ok(elim >= 1 && elim <= 3, `Elimination must pick a wrong choice index (1-3), got ${elim}`);
+    assert.notStrictEqual(choices[elim], 'CAT', 'Hint must never remove the correct answer');
+  }
+  // With 1 wrong choice already disabled (3 active left), can still eliminate 1 wrong choice leaving 2 active
+  const elimFrom3 = Sp.pickHintEliminationIndex(choices, 'CAT', [1]);
+  assert.ok(elimFrom3 === 2 || elimFrom3 === 3, `Expected index 2 or 3, got ${elimFrom3}`);
+  // With 2 wrong choices already disabled (only 2 active left, e.g. 50/50 wand), MUST return -1
+  assert.strictEqual(Sp.pickHintEliminationIndex(choices, 'CAT', [1, 2]), -1, 'Must never leave fewer than 2 active choices');
+
+  // 2. Spelling stats stay strictly separate from Math mastery / factStats
+  Sp.recordSpellingResult('COLOUR', false, false);
+  Sp.recordSpellingResult('COLOUR', true, true);
+  Sp.recordSpellingResult('BISCUIT', true, false);
+  const save = S.getSave();
+  assert.strictEqual(save.spelling.totalAnswered, 2);
+  assert.strictEqual(save.spelling.wordStats.COLOUR.misses, 1);
+  assert.strictEqual(save.spelling.wordStats.COLOUR.correct, 1);
+  assert.strictEqual(save.spelling.wordStats.BISCUIT.streak, 1);
+  assert.strictEqual(save.math.totalAnswered, 0, 'Spelling solves must NEVER increment math.totalAnswered');
+  assert.deepStrictEqual(Object.keys(save.math.factStats), [], 'Spelling solves must NEVER pollute math.factStats');
+  assert.deepStrictEqual(Object.keys(save.math.mastery), [], 'Spelling solves must NEVER pollute math.mastery');
+
+  // 3. Daily Quest still credits spelling solves cleanly
+  const dRes = sb.StarlightDaily.recordMathSolve(1);
+  assert.strictEqual(dRes.progress, 1, 'Daily Quest must credit spelling solves');
+});
+
+test('v43 British Voice Auto-Speak, Mute Guard & Spelling HIT! Callouts (2-4 Taps)', () => {
+  const sb = createSandbox();
+  const spoken = [];
+  let audioMuted = false;
+  sb.SpeechSynthesisUtterance = function MockUtt(text) {
+    this.text = text;
+    this.lang = '';
+  };
+  sb.speechSynthesis = {
+    getVoices() { return [{ name: 'Google UK English Female', lang: 'en-GB' }, { name: 'US Voice', lang: 'en-US' }]; },
+    cancel() {},
+    speak(u) { spoken.push(u); },
+  };
+  sb.StarlightAudio = {
+    isMuted: () => audioMuted,
+    swordSwing(){}, hitPop(){}, boing(){}, bounceLaunch(){}, coin(){}, apple(){},
+    starCard(){}, skillOpen(){}, skillBlast(){}, critFanfare(){}, wrongBonk(){},
+    hintChime(){}, chestOpen(){}, bossWarning(){}, levelUp(){}, petAttack(){}, petChirp(){},
+    frostDash(){}, whirlwind(){}, prismBeam(){}, meteorCrash(){},
+  };
+  sb.StarlightAssets = { get: () => null, getAnchor: () => ({ cx: 0.5, footY: 0.9 }), getWhiteFlash: () => null };
+  loadScript(sb, 'js/biomes.js');
+  loadScript(sb, 'js/storage.js');
+  loadScript(sb, 'js/voice.js');
+  loadScript(sb, 'js/collection.js');
+  loadScript(sb, 'js/shop.js');
+  loadScript(sb, 'js/mathEngine.js');
+  loadScript(sb, 'js/spellingEngine.js');
+  loadScript(sb, 'js/world.js');
+  loadScript(sb, 'js/missions.js');
+  loadScript(sb, 'js/entities.js');
+
+  const V = sb.StarlightVoice;
+  const Sp = sb.StarlightSpelling;
+  const E = sb.StarlightEntities;
+
+  // Global Voice Read-Aloud is OFF by default, yet Spelling auto-speaks in en-GB!
+  assert.strictEqual(V.isEnabled(), false);
+  const pCat = Sp.generateSpellingProblem(1, { forcedWord: 'CAT' });
+  const rSpeak = V.speakSpelling(pCat);
+  assert.strictEqual(rSpeak.spoken, true);
+  assert.strictEqual(spoken[0].lang, 'en-GB');
+  assert.strictEqual(spoken[0].voice.name, 'Google UK English Female');
+
+  const rConfirm = V.speakSpellingConfirm(pCat);
+  assert.strictEqual(rConfirm.spoken, true);
+  assert.strictEqual(rConfirm.text, 'C, A, T — Cat!');
+
+  // Respects game audio mute toggle
+  audioMuted = true;
+  const rMuted = V.speakSpelling(pCat);
+  assert.strictEqual(rMuted.spoken, false);
+  assert.strictEqual(rMuted.reason, 'muted');
+  audioMuted = false;
+
+  // 1-syllable & multi-syllable HIT! callouts across 2-4 combat taps
+  assert.deepStrictEqual(Array.from(Sp.buildSpellingHitCallouts('CAT', ['CAT'], 4)), ['C!', 'A!', 'T!', 'CAT! ✨']);
+  assert.deepStrictEqual(Array.from(Sp.buildSpellingHitCallouts('CAT', ['CAT'], 3)), ['C!', 'A-T!', 'CAT! ✨']);
+  assert.deepStrictEqual(Array.from(Sp.buildSpellingHitCallouts('CAT', ['CAT'], 2)), ['C-A-T!', 'CAT! ✨']);
+  assert.deepStrictEqual(Array.from(Sp.buildSpellingHitCallouts('DRAGON', ['DRAG', 'ON'], 3)), ['DRAG!', 'ON!', 'DRAGON! ✨']);
+  assert.deepStrictEqual(Array.from(Sp.buildSpellingHitCallouts('DRAGON', ['DRAG', 'ON'], 4)), ['DRAG!', 'ON!', 'DRAGON! ✨']);
+  assert.deepStrictEqual(Array.from(Sp.buildSpellingHitCallouts('BUTTERFLY', ['BUT', 'TER', 'FLY'], 4)), ['BUT!', 'TER!', 'FLY!', 'BUTTERFLY! ✨']);
+
+  // Live combat integration: charge a Heavy (4-cap) monster with CAT -> 4 taps spelling C! -> A! -> T! -> CAT! ✨
+  const state = E.createGameState(1, 'windmill_meadow', 'multiply');
+  const heavyMob = state.monsters[0];
+  heavyMob.type = 'tortoise';
+  heavyMob.monsterId = 'tortoise';
+  heavyMob.behavior = 'charge';
+  heavyMob.x = state.hero.x + 0.04;
+  heavyMob.y = state.hero.y;
+  E.chargeMonsterEncounter(state, heavyMob, pCat);
+  assert.strictEqual(heavyMob.isSpellingCharge, true);
+  assert.strictEqual(heavyMob.hitsTotal, 4);
+  assert.deepStrictEqual(Array.from(heavyMob.hitCallouts), ['C!', 'A!', 'T!', 'CAT! ✨']);
+
+  const hitCallouts = [];
+  for (let step = 0; step < 4; step++) {
+    state.hero.hitCooldown = 0;
+    const hRes = E.performManualHit(state);
+    assert.strictEqual(hRes.hit, true);
+    hitCallouts.push(hRes.callout);
+  }
+  assert.deepStrictEqual(hitCallouts, ['C!', 'A!', 'T!', 'CAT! ✨']);
+  assert.strictEqual(heavyMob.alive, false, 'Monster must be defeated on the final spelling finisher tap');
+
+  // Verify sw.js CACHE_NAME v43 & 1:1 spellingEngine.js precache
+  const swSrc = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
+  assert.ok(swSrc.includes("CACHE_NAME = 'starlight-meadows-v43'"), 'sw.js CACHE_NAME must be starlight-meadows-v43');
+  assert.ok(swSrc.includes('./js/spellingEngine.js'), 'sw.js CORE_PRECACHE must include ./js/spellingEngine.js');
 });
 
 Promise.all(asyncQueue).then(() => {

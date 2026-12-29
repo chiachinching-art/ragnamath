@@ -283,15 +283,107 @@
       }
     }
 
-    /* ---------- Bullet-Time Combat / Chest Math Bar ---------- */
+    /* ---------- Bullet-Time Combat / Chest Math & Spelling Bar ---------- */
+    let spellingPopTimer = null;
+
     function isMathActive() {
       return !!activeMath;
+    }
+
+    function isSpellingProblem(problem) {
+      return !!(problem && problem.subject === 'spelling');
+    }
+
+    function isSpellingChallengeActive() {
+      return !!(activeMath && isSpellingProblem(activeMath.problem));
+    }
+
+    function speakActiveSpelling() {
+      if (!isSpellingChallengeActive()) return false;
+      if (!window.StarlightVoice || !window.StarlightVoice.isSupported()) {
+        ctx.showToast('🗣️ Voice read-aloud is unavailable in this browser.');
+        return false;
+      }
+      const res = window.StarlightVoice.speakSpelling
+        ? window.StarlightVoice.speakSpelling(activeMath.problem)
+        : window.StarlightVoice.speakProblem(activeMath.problem, { force: true, lang: 'en-GB' });
+      if (res && res.reason === 'muted') {
+        ctx.showToast('🔇 Unmute sound to hear the spelling word!');
+      }
+      return !!(res && res.spoken);
+    }
+
+    function showSpellingPop(word) {
+      const clean = String(word || '').toUpperCase().trim();
+      if (!clean) return;
+      if (els.spellingPopBanner) {
+        els.spellingPopBanner.textContent = `✨ ${clean}! ✨`;
+        els.spellingPopBanner.classList.remove('hidden');
+        els.spellingPopBanner.style.animation = 'none';
+        void els.spellingPopBanner.offsetWidth;
+        els.spellingPopBanner.style.animation = '';
+        if (spellingPopTimer) clearTimeout(spellingPopTimer);
+        spellingPopTimer = setTimeout(() => {
+          if (els.spellingPopBanner) els.spellingPopBanner.classList.add('hidden');
+        }, 980);
+      }
+      const gs = ctx.getGameState && ctx.getGameState();
+      if (gs && gs.hero && window.StarlightEntities && window.StarlightEntities.spawnSparkles) {
+        window.StarlightEntities.spawnSparkles(gs, gs.hero.x, gs.hero.y - 0.04, '#ffe85c', 18, 0.11);
+      }
+    }
+
+    function renderSpellingPictureBadge(el, visual) {
+      if (!el) return;
+      el.textContent = '';
+      if (!visual) {
+        el.classList.add('hidden');
+        return;
+      }
+      el.classList.remove('hidden');
+      const fallbackEmoji = visual.fallbackEmoji || visual.value || '✨';
+      if (visual.type === 'sprite' && visual.key) {
+        const assets = window.StarlightAssets;
+        const loadedImg = assets && assets.get ? assets.get(visual.key) : null;
+        if (loadedImg && loadedImg.src && (loadedImg.naturalWidth == null || loadedImg.naturalWidth > 0)) {
+          const img = document.createElement('img');
+          img.className = 'spelling-picture-img';
+          img.src = loadedImg.src;
+          img.alt = '';
+          img.onerror = () => {
+            el.textContent = '';
+            const span = document.createElement('span');
+            span.className = 'spelling-picture-emoji';
+            span.textContent = fallbackEmoji;
+            el.appendChild(span);
+          };
+          el.appendChild(img);
+          return;
+        }
+      }
+      const span = document.createElement('span');
+      span.className = 'spelling-picture-emoji';
+      span.textContent = visual.type === 'sprite' ? fallbackEmoji : (visual.value || fallbackEmoji);
+      el.appendChild(span);
     }
 
     function renderStyledMathPrompt(el, problem) {
       if (!el) return;
       el.textContent = '';
       if (!problem) return;
+      if (isSpellingProblem(problem)) {
+        if (problem.mode === 'missing' && problem.promptDisplay) {
+          problem.promptDisplay.split(' ').forEach((tok) => {
+            const span = document.createElement('span');
+            span.className = tok === '_' ? 'spell-blank' : 'spell-letter';
+            span.textContent = tok;
+            el.appendChild(span);
+          });
+          return;
+        }
+        el.textContent = String(problem.promptDisplay || problem.prompt || 'Spell this word!');
+        return;
+      }
       if (problem.a != null && problem.b != null && problem.op) {
         const opCls =
           problem.op === '+'
@@ -314,6 +406,8 @@
 
     function openMathChallenge(opts) {
       const problem = opts.problem || MathEngine.generateProblem(opts.forcedRuleId);
+      const isSpelling = isSpellingProblem(problem);
+      const isFullWordSpelling = isSpelling && problem.mode === 'choose';
       const ps = opts.pausedState || null;
       const restoredWrong = Math.max(0, Number(ps && ps.wrongAttempts) || 0);
       const restoredElapsed = Math.max(0, Number(ps && ps.elapsedSeconds) || 0);
@@ -325,6 +419,7 @@
         critTimer: restoredWrong > 0 ? 0 : Math.max(0, SPEED_CRIT_SECONDS - restoredElapsed),
         usedHint: !!(ps && ps.usedHint),
         hintRevealed: !!(ps && ps.hintRevealed),
+        spellingHintCrossedOut: !!(ps && ps.spellingHintCrossedOut),
         wrongAttempts: restoredWrong,
         wrongIndices: restoredWrongIndices,
         usedFiftyFifty: !!(ps && ps.usedFiftyFifty),
@@ -335,34 +430,54 @@
       };
 
       const badgeMap = {
-        encounter: { text: opts.badgeText || '⚔️ HOW MANY HITS?', cls: 'badge-bash' },
-        heal: { text: '✚ MEADOW HEAL', cls: 'badge-heal' },
-        chest: { text: '🧰 CHEST LOCK', cls: 'badge-chest' },
-        boss: { text: opts.badgeText || '👑 BOSS HITS!', cls: 'badge-boss' },
+        encounter: { text: opts.badgeText || (isSpelling ? '🔤 SPELL TO STRIKE!' : '⚔️ HOW MANY HITS?'), cls: 'badge-bash' },
+        heal: { text: isSpelling ? '✚ SPELL HEAL' : '✚ MEADOW HEAL', cls: 'badge-heal' },
+        chest: { text: isSpelling ? '🧰 WORD LOCK' : '🧰 CHEST LOCK', cls: 'badge-chest' },
+        boss: { text: opts.badgeText || (isSpelling ? '👑 BOSS SPELL!' : '👑 BOSS HITS!'), cls: 'badge-boss' },
       };
       const b = badgeMap[opts.badgeKey || opts.skillType] || badgeMap.encounter;
       els.mathSkillBadge.textContent = b.text;
       els.mathSkillBadge.className = `math-skill-badge ${b.cls}`;
+      els.mathBar.classList.toggle('is-spelling', isSpelling);
+      els.mathBar.classList.toggle('is-spelling-word', isFullWordSpelling);
+      els.mathOverlayStack.classList.toggle('is-spelling', isSpelling);
+      els.mathOverlayStack.classList.toggle('is-spelling-word', isFullWordSpelling);
+      renderSpellingPictureBadge(els.spellingPictureBadge, isSpelling ? problem.visual : null);
       renderStyledMathPrompt(els.mathPromptText, problem);
-      const surprisePrefix = problem.isMixSurprise
-        ? `✨ Surprise ${problem.op === '+' ? 'Addition (+)' : 'Subtraction (−)'} Spell! `
-        : '';
-      if (opts.subHintText) {
-        const alreadySurprise = opts.subHintText.includes('Surprise ');
-        els.mathSubHintLine.textContent = problem.isWeakReview
-          ? `🌟 Practice Boost! ${opts.subHintText}`
-          : alreadySurprise
-          ? opts.subHintText
-          : `${surprisePrefix}${opts.subHintText}`;
-        els.mathSubHintLine.classList.remove('hidden');
-      } else if (problem.isMixSurprise) {
-        els.mathSubHintLine.textContent = `${surprisePrefix}Watch the sign!`;
-        els.mathSubHintLine.classList.remove('hidden');
-      } else if (problem.isWeakReview) {
-        els.mathSubHintLine.textContent = '🌟 Practice Boost! You saw this fact earlier — you’ve got this!';
+
+      if (isSpelling) {
+        if (problem.abstract && problem.clue) {
+          els.mathSubHintLine.textContent = `💡 Clue: ${problem.clue}`;
+        } else if (opts.subHintText) {
+          els.mathSubHintLine.textContent = opts.subHintText;
+        } else {
+          els.mathSubHintLine.textContent =
+            problem.mode === 'missing'
+              ? '🔤 Listen & pick the missing letter(s) to charge your attack!'
+              : '🔤 Listen & tap the right British English spelling!';
+        }
         els.mathSubHintLine.classList.remove('hidden');
       } else {
-        els.mathSubHintLine.classList.add('hidden');
+        const surprisePrefix = problem.isMixSurprise
+          ? `✨ Surprise ${problem.op === '+' ? 'Addition (+)' : 'Subtraction (−)'} Spell! `
+          : '';
+        if (opts.subHintText) {
+          const alreadySurprise = opts.subHintText.includes('Surprise ');
+          els.mathSubHintLine.textContent = problem.isWeakReview
+            ? `🌟 Practice Boost! ${opts.subHintText}`
+            : alreadySurprise
+            ? opts.subHintText
+            : `${surprisePrefix}${opts.subHintText}`;
+          els.mathSubHintLine.classList.remove('hidden');
+        } else if (problem.isMixSurprise) {
+          els.mathSubHintLine.textContent = `${surprisePrefix}Watch the sign!`;
+          els.mathSubHintLine.classList.remove('hidden');
+        } else if (problem.isWeakReview) {
+          els.mathSubHintLine.textContent = '🌟 Practice Boost! You saw this fact earlier — you’ve got this!';
+          els.mathSubHintLine.classList.remove('hidden');
+        } else {
+          els.mathSubHintLine.classList.add('hidden');
+        }
       }
       els.mathFeedbackLine.classList.add('hidden');
       els.hintOwlBanner.classList.add('hidden');
@@ -383,14 +498,34 @@
 
       updateSpeedCritBar();
       updateFiftyFiftyButton();
-      if (els.voiceSpeakBtn && window.StarlightVoice) {
-        els.voiceSpeakBtn.classList.toggle('hidden', !window.StarlightVoice.isSupported());
-        els.voiceSpeakBtn.classList.toggle('voice-on', window.StarlightVoice.isEnabled());
+      if (els.voiceSpeakBtn) {
+        if (isSpelling) {
+          els.voiceSpeakBtn.classList.remove('hidden');
+          els.voiceSpeakBtn.classList.add('is-spelling', 'voice-on');
+          els.voiceSpeakBtn.textContent = '🔊 Say Again';
+          els.voiceSpeakBtn.title = 'Say word again (V)';
+          els.voiceSpeakBtn.setAttribute('aria-label', 'Say word again');
+        } else {
+          els.voiceSpeakBtn.classList.remove('is-spelling');
+          els.voiceSpeakBtn.textContent = '🗣️';
+          els.voiceSpeakBtn.title = 'Read question aloud (V)';
+          els.voiceSpeakBtn.setAttribute('aria-label', 'Read question aloud');
+          if (window.StarlightVoice) {
+            els.voiceSpeakBtn.classList.toggle('hidden', !window.StarlightVoice.isSupported());
+            els.voiceSpeakBtn.classList.toggle('voice-on', window.StarlightVoice.isEnabled());
+          }
+        }
       }
       els.hudLayer.classList.add('math-active');
       els.mathOverlayStack.classList.remove('hidden');
       Audio.skillOpen();
-      if (window.StarlightVoice && window.StarlightVoice.isEnabled()) {
+      if (isSpelling && window.StarlightVoice) {
+        if (window.StarlightVoice.speakSpelling) {
+          window.StarlightVoice.speakSpelling(problem);
+        } else {
+          window.StarlightVoice.speakProblem(problem, { force: true, lang: 'en-GB' });
+        }
+      } else if (window.StarlightVoice && window.StarlightVoice.isEnabled()) {
         window.StarlightVoice.speakProblem(problem);
       }
     }
@@ -441,6 +576,7 @@
       const pauseState = {
         usedHint: !!activeMath.usedHint,
         hintRevealed: !!activeMath.hintRevealed,
+        spellingHintCrossedOut: !!activeMath.spellingHintCrossedOut,
         wrongAttempts: activeMath.wrongAttempts || 0,
         elapsedSeconds: Math.max(0, SPEED_CRIT_SECONDS - activeMath.critTimer),
         usedFiftyFifty: !!activeMath.usedFiftyFifty,
@@ -449,6 +585,8 @@
       const cb = activeMath.onCancel;
       activeMath = null;
       els.hudLayer.classList.remove('math-active');
+      els.mathBar.classList.remove('is-spelling', 'is-spelling-word');
+      els.mathOverlayStack.classList.remove('is-spelling', 'is-spelling-word');
       els.mathBar.classList.add('hidden');
       els.hintCard.classList.add('hidden');
       els.mathOverlayStack.classList.add('hidden');
@@ -456,9 +594,53 @@
       if (cancelled && cb) cb(pauseState);
     }
 
-    function showMathHint(revealAnswer = false) {
+    function showMathHint(revealAnswer = false, opts = {}) {
       if (!activeMath) return;
+      const problem = activeMath.problem;
       activeMath.usedHint = true;
+      if (isSpellingProblem(problem)) {
+        const h = problem.hint || { title: `🔤 Spelling Clue · Level ${problem.level || 1}`, subtitle: problem.clue || '', footer: '' };
+        els.hintOwlBanner.classList.add('hidden');
+        els.hintRuleTitle.textContent = h.title;
+        els.hintRuleSubtitle.textContent = h.subtitle || problem.clue || '';
+        els.hintVisual.innerHTML = '';
+        const cluePill = document.createElement('div');
+        cluePill.className = 'hv-jump-pill';
+        cluePill.textContent = `🔊 Tap "Say Again" (or press V) to hear the word!`;
+        els.hintVisual.appendChild(cluePill);
+        els.hintFooterText.textContent = h.footer || 'Listen to every sound and pick the matching choice!';
+        els.hintCard.classList.remove('hidden');
+
+        // Only when the child actively taps HINT (never on wrong-answer auto-open),
+        // gently cross out at most 1 wrong choice once per question (>= 2 choices always remain).
+        if (opts && opts.userTapped && !activeMath.spellingHintCrossedOut) {
+          const buttons = Array.from(els.mathAnswersRow.querySelectorAll('.answer-btn'));
+          const disabledIndices = [];
+          buttons.forEach((btn, i) => {
+            if (btn.disabled) disabledIndices.push(i);
+          });
+          const Spelling = window.StarlightSpelling;
+          const elimIdx = Spelling && Spelling.pickHintEliminationIndex
+            ? Spelling.pickHintEliminationIndex(problem.choices, problem.answer, disabledIndices)
+            : -1;
+          if (elimIdx >= 0 && buttons[elimIdx]) {
+            activeMath.spellingHintCrossedOut = true;
+            buttons[elimIdx].classList.add('wrong-picked');
+            buttons[elimIdx].disabled = true;
+            if (Array.isArray(activeMath.wrongIndices) && !activeMath.wrongIndices.includes(elimIdx)) {
+              activeMath.wrongIndices.push(elimIdx);
+            }
+            els.mathFeedbackLine.textContent = '💡 Clue shown — and 1 wrong choice gently crossed out!';
+            els.mathFeedbackLine.classList.remove('hidden');
+          }
+        }
+        if (opts && opts.userTapped && window.StarlightVoice && window.StarlightVoice.speakSpellingClue) {
+          window.StarlightVoice.speakSpellingClue(problem);
+        }
+        updateSpeedCritBar();
+        Audio.hintChime();
+        return;
+      }
       if (revealAnswer) activeMath.hintRevealed = true;
       const h = activeMath.problem.hint;
       els.hintOwlBanner.classList.add('hidden');
@@ -473,8 +655,13 @@
 
     function toggleMathHint() {
       if (activeMath) {
-        if (els.hintCard.classList.contains('hidden')) showMathHint(false);
-        else els.hintCard.classList.add('hidden');
+        if (els.hintCard.classList.contains('hidden')) {
+          showMathHint(false, { userTapped: true });
+        } else if (isSpellingProblem(activeMath.problem) && !activeMath.spellingHintCrossedOut) {
+          showMathHint(false, { userTapped: true });
+        } else {
+          els.hintCard.classList.add('hidden');
+        }
         return;
       }
       // If no combat bar is open, H key toggles Owl Sage's hint for the active Mission Clue!
@@ -516,7 +703,22 @@
         };
         if (Audio.answerCorrect) Audio.answerCorrect();
         else Audio.coin();
-        MathEngine.recordResult(problem.ruleId, true, activeMath.usedHint || activeMath.wrongAttempts > 0, problem);
+        const isSpelling = isSpellingProblem(problem);
+        if (isSpelling) {
+          if (window.StarlightSpelling && window.StarlightSpelling.recordSpellingResult) {
+            window.StarlightSpelling.recordSpellingResult(
+              problem.word,
+              true,
+              activeMath.usedHint || activeMath.wrongAttempts > 0
+            );
+          }
+          showSpellingPop(problem.word);
+          if (window.StarlightVoice && window.StarlightVoice.speakSpellingConfirm) {
+            window.StarlightVoice.speakSpellingConfirm(problem);
+          }
+        } else {
+          MathEngine.recordResult(problem.ruleId, true, activeMath.usedHint || activeMath.wrongAttempts > 0, problem);
+        }
         if (window.StarlightDaily) {
           const dRes = window.StarlightDaily.recordMathSolve(1);
           if (dRes.justCompleted) {
@@ -529,6 +731,8 @@
         const skillType = activeMath.skillType;
         activeMath = null;
         els.hudLayer.classList.remove('math-active');
+        els.mathBar.classList.remove('is-spelling', 'is-spelling-word');
+        els.mathOverlayStack.classList.remove('is-spelling', 'is-spelling-word');
         els.mathBar.classList.add('hidden');
         els.hintCard.classList.add('hidden');
         els.mathOverlayStack.classList.add('hidden');
@@ -540,7 +744,14 @@
         }
         activeMath.critTimer = 0; // Guessing wrong cancels Speed Crit so thinking beats mashing!
         activeMath.guessCooldown = 0.75; // Gentle think-pause before next try
-        MathEngine.recordResult(problem.ruleId, false, activeMath.usedHint, problem);
+        const isSpelling = isSpellingProblem(problem);
+        if (isSpelling) {
+          if (window.StarlightSpelling && window.StarlightSpelling.recordSpellingResult) {
+            window.StarlightSpelling.recordSpellingResult(problem.word, false, activeMath.usedHint);
+          }
+        } else {
+          MathEngine.recordResult(problem.ruleId, false, activeMath.usedHint, problem);
+        }
         if (activeMath.onWrong) activeMath.onWrong();
         const gsWrong = ctx.getGameState();
         if (gsWrong && window.StarlightEntities && window.StarlightEntities.triggerHeroEmote) {
@@ -557,12 +768,14 @@
         els.mathBar.classList.remove('shake');
         void els.mathBar.offsetWidth;
         els.mathBar.classList.add('shake');
-        els.mathFeedbackLine.textContent = '🦉 Nice try! Look at the visual trick above, then try again!';
+        els.mathFeedbackLine.textContent = isSpelling
+          ? '🦉 Nice try! Listen again or read the clue above, then try again!'
+          : '🦉 Nice try! Look at the visual trick above, then try again!';
         els.mathFeedbackLine.classList.remove('hidden');
         updateSpeedCritBar();
-        // Gently open Step 1 visual trick (without spoiling the answer!) to coach understanding
+        // Gently open clue/visual trick (without spoiling the answer or auto-crossing out a spelling choice!)
         if (els.hintCard.classList.contains('hidden')) {
-          showMathHint(false);
+          showMathHint(false, { userTapped: false });
         }
       }
     }
@@ -1407,6 +1620,13 @@
             : '🗣️ Voice Read-Aloud (Unavailable in this browser)';
         }
       }
+      if (els.settingsSubjectModeSelect && window.StarlightSpelling) {
+        els.settingsSubjectModeSelect.value = window.StarlightSpelling.getSubjectMode();
+      }
+      if (els.settingsSpellingLevelSelect && window.StarlightSpelling) {
+        const ov = window.StarlightSpelling.getLevelOverride();
+        els.settingsSpellingLevelSelect.value = ov == null ? 'auto' : String(ov);
+      }
       if (els.settingsMixAddSubToggle && MathEngine.getMixAddSub) {
         els.settingsMixAddSubToggle.checked = MathEngine.getMixAddSub();
       }
@@ -2165,7 +2385,12 @@
       // Math Bar & Hint Card controls
       if (els.voiceSpeakBtn) {
         els.voiceSpeakBtn.addEventListener('click', () => {
-          if (!window.StarlightVoice || !activeMath) return;
+          if (!activeMath) return;
+          if (isSpellingProblem(activeMath.problem)) {
+            speakActiveSpelling();
+            return;
+          }
+          if (!window.StarlightVoice) return;
           if (!window.StarlightVoice.isSupported()) {
             ctx.showToast('🗣️ Voice read-aloud is not supported in this browser.');
             return;
@@ -2543,6 +2768,29 @@
           }
         });
       }
+      if (els.settingsSubjectModeSelect && window.StarlightSpelling) {
+        els.settingsSubjectModeSelect.addEventListener('change', () => {
+          const mode = window.StarlightSpelling.setSubjectMode(els.settingsSubjectModeSelect.value);
+          if (window.StarlightSpelling.resetSubjectHistory) window.StarlightSpelling.resetSubjectHistory();
+          const labels = {
+            mix: '📚 Mix Mode ON — Math + British English Spelling!',
+            math: '🔢 Math Only Mode ON',
+            spelling: '🔤 Spelling Only Mode ON (British English)!',
+          };
+          ctx.showToast(labels[mode] || labels.mix);
+        });
+      }
+      if (els.settingsSpellingLevelSelect && window.StarlightSpelling) {
+        els.settingsSpellingLevelSelect.addEventListener('change', () => {
+          const val = els.settingsSpellingLevelSelect.value;
+          const ov = window.StarlightSpelling.setLevelOverride(val === 'auto' ? null : Number(val));
+          ctx.showToast(
+            ov == null
+              ? '🔤 Spelling Level: Auto (Matches your Math level)'
+              : `🔤 Spelling Level locked to Level ${ov}`
+          );
+        });
+      }
       if (els.settingsMixAddSubToggle && MathEngine.setMixAddSub) {
         els.settingsMixAddSubToggle.addEventListener('change', () => {
           const on = MathEngine.setMixAddSub(els.settingsMixAddSubToggle.checked);
@@ -2626,6 +2874,13 @@
         if (els.settingsMixAddSubToggle && MathEngine.getMixAddSub) {
           els.settingsMixAddSubToggle.checked = MathEngine.getMixAddSub();
         }
+        if (els.settingsSubjectModeSelect && window.StarlightSpelling) {
+          els.settingsSubjectModeSelect.value = window.StarlightSpelling.getSubjectMode();
+        }
+        if (els.settingsSpellingLevelSelect && window.StarlightSpelling) {
+          const ov = window.StarlightSpelling.getLevelOverride();
+          els.settingsSpellingLevelSelect.value = ov == null ? 'auto' : String(ov);
+        }
         setSaveStatus('✅ Save restored! Progress & coins updated.', 'ok');
         ctx.showToast(`✨ Save restored! Welcome back to Session ×${MathEngine.getActiveSession()}!`);
       }
@@ -2688,6 +2943,8 @@
 
     return {
       isMathActive,
+      isSpellingChallengeActive,
+      speakActiveSpelling,
       showStandaloneHint,
       hideStandaloneHint,
       openMathChallenge,
