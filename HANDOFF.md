@@ -1,6 +1,6 @@
-# Handoff — Starlight Meadows (`fix/combat-timing-block-zoom-v50`)
+# Handoff — Starlight Meadows (`main`)
 
-- **Current Branch:** `fix/combat-timing-block-zoom-v50` (branched from `main` — Kid-Friendly Counter Timing Bar, Weighty Two-Beat Block & Tumble Feel, Closer Duel Zoom & Contextual Interactive Spotlight Onboarding, `v50`)
+- **Current Branch:** `main` (merged `fix/combat-timing-block-zoom-v50` — Kid-Friendly Counter Timing Bar, Weighty Two-Beat Block & Tumble Feel, Closer Duel Zoom & Contextual Interactive Spotlight Onboarding, `v50`)
 - **PWA Cache (`sw.js`):** `starlight-meadows-v50` (`CORE_PRECACHE`: `45 files, < 3 MB`, including `js/uiGuide.js`; all 5 `assets/hero_*_block.webp` poses, 5 Phase 2 monsters + `_atk.webp`, 145 British English spelling `.mp3` clips, 15 original monster `_atk.webp` sprites, Maps 2–5, extra heroes/pets, hero `_atk` poses, and Boss poses strictly lazy-loaded via `EXTRA_MANIFEST`; PeerJS lazy-loaded on demand)
 - **Save Schema (`js/storage.js`):** `schemaVersion: 10` (`starlight_save_v1`, 3 local player slots, forward migrations `v1 → v10`, per-profile `guidesSeen: { battle, album, shop, quest }`, `spelling: { subjectMode: 'mix', levelOverride: null, wordStats: {}, totalAnswered: 0 }`; Half 1/2 `stageIndex 0..9` + `half: 1 | 2` resume sanitization; all existing v1–v9 saves, coins, gear & math mastery preserved)
 - **Live Public URL:** `https://chiachinching-art.github.io/ragnamath/` (GitHub Pages from `main`)
