@@ -157,7 +157,7 @@
       m.atkCooldown = MONSTER_ATK_TIMING.hitCooldownSec;
       m.pendingClashTimer = 0;
 
-      if (!(m.taunt && m.taunt.timer > 0)) {
+      if (mode === 'clash' || !(m.taunt && m.taunt.timer > 0)) {
         m.emote = {
           text: mode === 'clash' ? '⚔️!' : '!',
           timer: Math.min(0.95, windupDur),

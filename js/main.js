@@ -1009,6 +1009,10 @@
           Entities.applyCoopSealBreak(gameState, pl);
         } else if (evt === 'team_combo' && Entities.applyCoopTeamCombo) {
           Entities.applyCoopTeamCombo(gameState, pl);
+        } else if (evt === 'team_clash' && Entities.applyCoopTeamClash) {
+          Entities.applyCoopTeamClash(gameState, pl);
+        } else if (evt === 'monster_windup' && Entities.applyCoopMonsterWindup) {
+          Entities.applyCoopMonsterWindup(gameState, pl);
         } else if (evt === 'skill_ripple' && Entities.applyCoopSkillRipple) {
           Entities.applyCoopSkillRipple(gameState, pl);
         } else if (evt === 'boss_sync' && Entities.applyCoopBossSync) {

@@ -5781,6 +5781,149 @@ test('Monster 3-beat attacks, 20-monster VFX map, early boss _atk & Back-and-For
   assert.ok(med.atkWindupDur >= 1.18, `Chilled Clash windup must be widened (+0.25s), got ${med.atkWindupDur}`);
 });
 
+test('Co-op Team Clash, synced monster wind-up, anti-farm throttle & boss _atk poseDuration (v40)', async () => {
+  function makeSb(heroName) {
+    const s = createSandbox();
+    s.setTimeout = setTimeout; s.clearTimeout = clearTimeout;
+    s.StarlightAssets = { get: () => null, getAnchor: () => ({ cx: 0.5, footY: 0.9 }), getWhiteFlash: () => null, loadKeys: () => Promise.resolve([]) };
+    s.StarlightAudio = {
+      swordSwing(){}, hitPop(){}, boing(){}, coin(){}, apple(){}, starCard(){}, skillOpen(){},
+      skillBlast(){}, critFanfare(){}, wrongBonk(){}, hintChime(){}, chestOpen(){}, bossWarning(){},
+      levelUp(){}, petAttack(){}, petChirp(){}, frostDash(){}, whirlwind(){}, prismBeam(){}, meteorCrash(){},
+    };
+    loadScript(s, 'js/biomes.js');
+    loadScript(s, 'js/storage.js');
+    loadScript(s, 'js/collection.js');
+    loadScript(s, 'js/shop.js');
+    loadScript(s, 'js/mathEngine.js');
+    loadScript(s, 'js/coop.js');
+    loadScript(s, 'js/world.js');
+    loadScript(s, 'js/missions.js');
+    loadScript(s, 'js/entities.js');
+    s.StarlightStorage.updateHero({ name: heroName, coins: 20, level: 2 });
+    return s;
+  }
+
+  const peers = new Map();
+  let seq = 0;
+  const hub = {
+    createPeer(reqId) {
+      const id = reqId || `tc_g_${++seq}`;
+      const ev = new Map();
+      const on = (k, fn) => { if (!ev.has(k)) ev.set(k, []); ev.get(k).push(fn); };
+      const emit = (k, ...a) => (ev.get(k) || []).forEach((fn) => fn(...a));
+      const conns = new Set();
+      const p = {
+        id, on, _emit: emit, _conns: conns,
+        connect(rid) {
+          const tgt = peers.get(rid);
+          const mk = (peerId) => {
+            const m = new Map();
+            return { peer: peerId, open: true, on: (k, fn) => { if (!m.has(k)) m.set(k, []); m.get(k).push(fn); }, _e: (k, ...a) => (m.get(k) || []).forEach((fn) => fn(...a)) };
+          };
+          const cA = mk(rid), cB = mk(id);
+          cA.send = (d) => { if (cA.open && cB.open) cB._e('data', JSON.parse(JSON.stringify(d))); };
+          cB.send = (d) => { if (cA.open && cB.open) cA._e('data', JSON.parse(JSON.stringify(d))); };
+          cA.close = () => { if (!cA.open) return; cA.open = false; cB.open = false; cA._e('close'); cB._e('close'); };
+          cB.close = cA.close;
+          conns.add(cA); tgt._conns.add(cB);
+          tgt._emit('connection', cB);
+          setTimeout(() => cA._e('open'), 0);
+          return cA;
+        },
+        destroy() { peers.delete(id); Array.from(conns).forEach((c) => c.close()); conns.clear(); },
+      };
+      peers.set(id, p);
+      setTimeout(() => emit('open', id), 0);
+      return p;
+    },
+  };
+
+  const sbHost = makeSb('HostAria');
+  const sbGuest = makeSb('GuestLeo');
+  sbHost.StarlightCoop.setTransport(hub);
+  sbGuest.StarlightCoop.setTransport(hub);
+
+  // 1. Packet sanitization checks
+  const C = sbHost.StarlightCoop;
+  assert.strictEqual(typeof C.sendTeamClash, 'function', 'StarlightCoop.sendTeamClash must be exported');
+  assert.strictEqual(typeof C.sendMonsterWindup, 'function', 'StarlightCoop.sendMonsterWindup must be exported');
+  assert.strictEqual(typeof sbHost.StarlightEntities.applyCoopTeamClash, 'function', 'applyCoopTeamClash must be exported');
+  assert.strictEqual(typeof sbHost.StarlightEntities.applyCoopMonsterWindup, 'function', 'applyCoopMonsterWindup must be exported');
+
+  const tcPkt = C.sanitizePacket({ type: 'team_clash', playerId: 'p1', monsterUid: 's2_m0', monsterId: 'turnip', x: 0.5, y: 0.4, bonusCoins: 99 });
+  assert.ok(tcPkt && tcPkt.bonusCoins === 5, 'team_clash bonusCoins must clamp to <= 5');
+  const mwPkt = C.sanitizePacket({ type: 'monster_windup', playerId: 'p1', monsterUid: 's2_m0', monsterId: 'turnip', duration: 1.2 });
+  assert.ok(mwPkt && mwPkt.duration === 1.2, 'monster_windup duration must pass sanitization');
+  const bsPkt = C.sanitizePacket({ type: 'boss_sync', bossPhase: 2, poseState: 'atk', poseDuration: 1.45, hazards: [] });
+  assert.ok(bsPkt && bsPkt.poseDuration === 1.45, 'boss_sync must preserve poseDuration');
+
+  let hostTeamClashCount = 0;
+  let guestTeamClashCount = 0;
+  let hostSt = null, guestSt = null;
+
+  const wire = (sb, getSt, onTc) => sb.StarlightCoop.subscribe((evt, _sn, pl) => {
+    const st = getSt(); if (!st) return;
+    const E = sb.StarlightEntities;
+    if (['party_state', 'hero_state', 'thinking', 'peer_left'].includes(evt)) E.syncRemotePlayers(st);
+    else if (evt === 'boss_sync') E.applyCoopBossSync(st, pl);
+    else if (evt === 'team_clash') { onTc(); E.applyCoopTeamClash(st, pl); }
+    else if (evt === 'monster_windup') E.applyCoopMonsterWindup(st, pl);
+  });
+  wire(sbHost, () => hostSt, () => { hostTeamClashCount += 1; });
+  wire(sbGuest, () => guestSt, () => { guestTeamClashCount += 1; });
+
+  await sbHost.StarlightCoop.hostRoom({ roomCode: 'C4L9', partyConfig: { biomeId: 'windmill_meadow', questMode: 'multiply', multiplier: 2 } });
+  await sbGuest.StarlightCoop.joinRoom('C4L9');
+  const start = sbHost.StarlightCoop.startPartyAdventure({ seed: 12345 });
+
+  hostSt = sbHost.StarlightEntities.createGameState(2, 'windmill_meadow', 'multiply', null, { coopSeed: start.packet.seed, partySize: 2 });
+  guestSt = sbGuest.StarlightEntities.createGameState(2, 'windmill_meadow', 'multiply', null, { coopSeed: start.packet.seed, partySize: 2 });
+  hostSt.hero.safeSpawnTimer = 0; hostSt.hero.idleSafeTimer = 0;
+  guestSt.hero.safeSpawnTimer = 0; guestSt.hero.idleSafeTimer = 0;
+
+  // Stage 5 Boss on both Host & Guest to verify boss_sync poseDuration + monster_windup + team_clash!
+  const z5H = sbHost.StarlightMissions.getActiveZone(hostSt.mission);
+  const z5G = sbGuest.StarlightMissions.getActiveZone(guestSt.mission);
+  hostSt.mission.stageIndex = 4; guestSt.mission.stageIndex = 4;
+  sbHost.StarlightEntities.spawnStageSquad(hostSt, z5H, sbHost.StarlightMissions.getWaveTemplate(4, 'windmill_meadow'), { partySize: 2 });
+  sbGuest.StarlightEntities.spawnStageSquad(guestSt, z5G, sbGuest.StarlightMissions.getWaveTemplate(4, 'windmill_meadow'), { partySize: 2 });
+
+  const hBoss = hostSt.boss;
+  const gBoss = guestSt.boss;
+  hBoss.x = hostSt.hero.x + 0.05; hBoss.y = hostSt.hero.y;
+  gBoss.x = guestSt.hero.x + 0.05; gBoss.y = guestSt.hero.y;
+
+  // 2. Host starts Clash windup on Boss -> Guest receives synced boss_sync poseDuration (>= 1.4s) AND monster_windup!
+  sbHost.StarlightEntities.chargeMonsterEncounter(hostSt, hBoss, sbHost.StarlightMath.generateSessionProblem(2, 6), { speedCrit: false });
+  sbHost.StarlightEntities.startMonsterAttack(hostSt, hBoss, hostSt.hero, { mode: 'clash' });
+  assert.strictEqual(gBoss.poseState, 'atk', 'Guest boss must mirror host _atk pose on windup');
+  assert.ok(gBoss.poseTimer >= 1.3, `Guest boss poseTimer must mirror host clash poseDuration (>=1.3s), got ${gBoss.poseTimer}`);
+  assert.ok(gBoss.emote && gBoss.emote.text.includes('!'), 'Guest must see monster_windup glint cue');
+
+  // 3. Guest lands Clash -> Host gets +3 coins & cancels swing, Guest does NOT get double-echo!
+  sbGuest.StarlightEntities.chargeMonsterEncounter(guestSt, gBoss, sbGuest.StarlightMath.generateSessionProblem(2, 6), { speedCrit: false });
+  sbGuest.StarlightEntities.startMonsterAttack(guestSt, gBoss, guestSt.hero, { mode: 'clash', fromCoopSync: true });
+  const hostCoins0 = hostSt.hero.coins;
+  const guestCoins0 = guestSt.hero.coins;
+  guestSt.hero.hitCooldown = 0;
+  const gHit = sbGuest.StarlightEntities.performManualHit(guestSt);
+  assert.strictEqual(gHit.clashed, true);
+  assert.strictEqual(guestSt.hero.coins, guestCoins0 + 3, 'Co-op triggerer must earn exactly +3 coins (no +2/+3 double dip)');
+  assert.strictEqual(guestTeamClashCount, 0, 'Host must NOT echo team_clash back to originating Guest');
+  assert.strictEqual(hostTeamClashCount, 1, 'Host must receive team_clash from Guest');
+  assert.strictEqual(hostSt.hero.coins, hostCoins0 + 3, 'Host teammate must earn +3 coins on TEAM CLASH');
+  assert.strictEqual(hBoss.atkState, 'idle', 'Host boss swing must be cancelled by teammate TEAM CLASH');
+
+  // 4. Anti-farm throttle: immediate 2nd team_clash on same monsterUid within 2.0s is dropped
+  sbGuest.StarlightCoop.sendTeamClash({ monsterUid: gBoss.coopUid, monsterId: gBoss.monsterId, x: gBoss.x, y: gBoss.y, bonusCoins: 3 });
+  assert.strictEqual(hostTeamClashCount, 1, 'Rapid duplicate team_clash within 2s must be throttled by Host');
+  assert.strictEqual(hostSt.hero.coins, hostCoins0 + 3, 'Throttled team_clash must not award extra coins');
+
+  sbGuest.StarlightCoop.leaveParty();
+  sbHost.StarlightCoop.leaveParty();
+});
+
 Promise.all(asyncQueue).then(() => {
   console.log(`SUMMARY: ${passed} passed, ${failed} failed`);
   if (failed > 0) process.exit(1);

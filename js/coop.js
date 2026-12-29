@@ -34,7 +34,7 @@ window.StarlightCoop = (function () {
     'join_req', 'join_ack', 'party_state', 'player_update', 'ready_toggle',
     'start_game', 'peer_left', 'party_ended', 'error', 'hero_state',
     'thinking', 'emote', 'sticker', 'monster_hit', 'seal_break',
-    'team_combo', 'zone_unlock', 'skill_ripple', 'boss_sync', 'world_sync',
+    'team_combo', 'team_clash', 'monster_windup', 'zone_unlock', 'skill_ripple', 'boss_sync', 'world_sync',
   ]);
   const HOST_ENDED_MSG = 'Party ended — continuing solo with all your loot saved!';
   const SAFE_ERRS = { room_full: 'Party is full (4/4)!', invalid_packet: 'Unsupported packet.', not_found: 'Room not found.' };
@@ -224,9 +224,15 @@ window.StarlightCoop = (function () {
       case 'monster_hit': return { type: t, playerId: pid, monsterUid: idStr(r.monsterUid, 40), monsterType: idStr(r.monsterType, 32), isBoss: !!r.isBoss, bossPhase: int(r.bossPhase, 0, 5, 0), totalSeals: int(r.totalSeals, 1, 3, 1), coins: int(r.coins, 0, 100, 0) };
       case 'seal_break': return { type: t, monsterUid: idStr(r.monsterUid, 40), playerId: pid, bossPhase: int(r.bossPhase, 0, 5, 0), broken: int(r.broken, 1, 3, 1), total: int(r.total, 1, 3, 1), defeated: !!r.defeated, teamBreak: !!r.teamBreak, bonusCoins: r.teamBreak ? 5 : 0 };
       case 'team_combo': return { type: t, playerIds: Array.isArray(r.playerIds) ? r.playerIds.slice(0, MAX_PLAYERS).map((x) => idStr(x)) : [], bonusCoins: 5 };
+      case 'team_clash': return { type: t, playerId: pid, monsterUid: idStr(r.monsterUid, 40), monsterId: idStr(r.monsterId, 32), x: clamp(r.x, 0, 1, 0.5), y: clamp(r.y, 0, 1, 0.5), bonusCoins: int(r.bonusCoins, 1, 5, 3) };
+      case 'monster_windup': return { type: t, playerId: pid, monsterUid: idStr(r.monsterUid, 40), monsterId: idStr(r.monsterId, 32), duration: clamp(r.duration, 0.3, 2.0, 0.95) };
       case 'zone_unlock': return { type: t, playerId: pid, zoneId: idStr(r.zoneId, 24), stageIndex: int(r.stageIndex, 0, 4, 0) };
       case 'skill_ripple': return { type: t, playerId: pid, kind: ['heal', 'star_guard', 'silk_trap'].includes(r.kind) ? r.kind : 'heal', x: clamp(r.x, 0, 1, 0.5), y: clamp(r.y, 0, 1, 0.5) };
-      case 'boss_sync': return { type: t, bossPhase: int(r.bossPhase, 1, 5, 1), poseState: ['idle', 'atk', 'skill'].includes(r.poseState) ? r.poseState : 'idle', summonedMinions: !!r.summonedMinions, hazards: Array.isArray(r.hazards) ? r.hazards.slice(0, 6).map((h) => ({ x: clamp(h.x, 0, 1, 0.5), y: clamp(h.y, 0, 1, 0.5), r: clamp(h.r, 0.03, 0.25, 0.08), kind: idStr(h.kind || 'quake', 20) })) : [] };
+      case 'boss_sync': {
+        const bs = { type: t, bossPhase: int(r.bossPhase, 1, 5, 1), poseState: ['idle', 'atk', 'skill'].includes(r.poseState) ? r.poseState : 'idle', summonedMinions: !!r.summonedMinions, hazards: Array.isArray(r.hazards) ? r.hazards.slice(0, 6).map((h) => ({ x: clamp(h.x, 0, 1, 0.5), y: clamp(h.y, 0, 1, 0.5), r: clamp(h.r, 0.03, 0.25, 0.08), kind: idStr(h.kind || 'quake', 20) })) : [] };
+        if (r.poseDuration != null && Number.isFinite(Number(r.poseDuration))) bs.poseDuration = clamp(r.poseDuration, 0.3, 2.5, 0.9);
+        return bs;
+      }
       case 'world_sync': return { type: t, stageIndex: int(r.stageIndex, 0, 4, 0), phase: ['battle', 'clue', 'victory'].includes(r.phase) ? r.phase : 'battle', targetZoneId: r.targetZoneId != null ? idStr(r.targetZoneId, 24) : null };
       default: return null;
     }
@@ -239,6 +245,7 @@ window.StarlightCoop = (function () {
 
   function createInstance(opts) {
     let customTransport = (opts && opts.transport) || null, peer = null, hostConn = null, localReady = false, lastComboAt = 0;
+    let lastClashByUid = {};
     let lastStartPkt = null, joinRetryTimer = null, joinTimeoutTimer = null;
     const guestConns = new Map(), listeners = new Set();
     const clearJoinTimers = () => {
@@ -262,7 +269,7 @@ window.StarlightCoop = (function () {
     const emit = (evt, pl) => { const snap = getState(); listeners.forEach((fn) => { try { fn(evt, snap, pl); } catch (e) { if (typeof console !== 'undefined' && console.error) console.error(e); } }); };
     const rebuildRemotes = () => { const n = {}; st.players.forEach((p) => { if (p.id !== st.localId) n[p.id] = st.remotePlayers[p.id] ? Object.assign({}, st.remotePlayers[p.id], p) : Object.assign({}, p); }); st.remotePlayers = n; };
     const cleanup = () => { clearJoinTimers(); guestConns.forEach((c) => safe(() => c.close())); guestConns.clear(); if (hostConn) { safe(() => hostConn.close()); hostConn = null; } if (peer) { safe(() => peer.destroy()); peer = null; } };
-    const resetToSolo = (status, msg, reason) => { st.role = 'solo'; lastStartPkt = null; cleanup(); Object.assign(st, { role: 'solo', status: status || 'idle', statusMessage: msg || '', roomCode: null, localId: null, inGame: false, players: [], remotePlayers: {}, activeSeals: {}, recentHits: [], lastDisconnectReason: reason || null }); localReady = false; };
+    const resetToSolo = (status, msg, reason) => { st.role = 'solo'; lastStartPkt = null; lastClashByUid = {}; cleanup(); Object.assign(st, { role: 'solo', status: status || 'idle', statusMessage: msg || '', roomCode: null, localId: null, inGame: false, players: [], remotePlayers: {}, activeSeals: {}, recentHits: [], lastDisconnectReason: reason || null }); localReady = false; };
     const fail = (status, reason, message) => { resetToSolo(status, message, reason); emit('error', { reason, message }); return { ok: false, error: message }; };
     const broadcast = (pkt, skip) => { const p = sanitizePacket(pkt); if (p) guestConns.forEach((c, pid) => { if (!skip || pid !== skip) sendTo(c, p); }); };
     const broadcastParty = () => {
@@ -304,7 +311,7 @@ window.StarlightCoop = (function () {
         const p = st.players.find((x) => x.id === pkt.playerId); if (p) p.thinking = !!pkt.thinking;
         if (st.remotePlayers[pkt.playerId]) st.remotePlayers[pkt.playerId].thinking = !!pkt.thinking;
         emit('thinking', pkt);
-      } else if (['emote', 'sticker', 'seal_break', 'team_combo', 'zone_unlock', 'skill_ripple', 'boss_sync', 'world_sync'].includes(pkt.type)) {
+      } else if (['emote', 'sticker', 'seal_break', 'team_combo', 'team_clash', 'monster_windup', 'zone_unlock', 'skill_ripple', 'boss_sync', 'world_sync'].includes(pkt.type)) {
         emit(pkt.type, pkt);
       }
     }
@@ -333,6 +340,12 @@ window.StarlightCoop = (function () {
       if (pkt.type === 'player_update') { const i = st.players.findIndex((p) => p.id === pid); if (i >= 0) { st.players[i] = Object.assign({}, pkt.player, { id: pid, isHost: false }); broadcastParty(); } return; }
       if (pkt.type === 'ready_toggle') { const p = st.players.find((x) => x.id === pid); if (p) { p.ready = !!pkt.ready; broadcastParty(); } return; }
       if (pkt.type === 'monster_hit') return processHit(Object.assign({}, pkt, { playerId: pid }));
+      if (pkt.type === 'team_clash') {
+        const uid = pkt.monsterUid || 'mob';
+        const now = Date.now();
+        if (now - (lastClashByUid[uid] || 0) < 2000) return;
+        lastClashByUid[uid] = now;
+      }
       if (pkt.type === 'zone_unlock' && lastStartPkt) { lastStartPkt = Object.assign({}, lastStartPkt, { stageIndex: pkt.stageIndex, targetZoneId: null }); }
       const stamped = Object.assign({}, pkt, { playerId: pid });
       applyGamePkt(stamped); broadcast(stamped, pid);
@@ -515,6 +528,12 @@ window.StarlightCoop = (function () {
       const pkt = sanitizePacket(Object.assign({}, rawPkt, { playerId: st.localId }));
       if (!pkt) return false;
       if (st.role === 'host') {
+        if (pkt.type === 'team_clash') {
+          const uid = pkt.monsterUid || 'mob';
+          const now = Date.now();
+          if (now - (lastClashByUid[uid] || 0) < 2000) return false;
+          lastClashByUid[uid] = now;
+        }
         if (pkt.type === 'zone_unlock' && lastStartPkt) lastStartPkt = Object.assign({}, lastStartPkt, { stageIndex: pkt.stageIndex, targetZoneId: null });
         else if (pkt.type === 'world_sync' && lastStartPkt) lastStartPkt = Object.assign({}, lastStartPkt, { stageIndex: pkt.stageIndex, targetZoneId: pkt.targetZoneId || null });
         if (pkt.type === 'monster_hit') processHit(pkt); else broadcast(pkt);
@@ -539,6 +558,8 @@ window.StarlightCoop = (function () {
       sendEmote: (emoji) => sendPacket({ type: 'emote', emoji }),
       sendSticker: (stickerId) => sendPacket({ type: 'sticker', stickerId }),
       sendMonsterHit: (pl) => sendPacket(Object.assign({ type: 'monster_hit' }, pl || {})),
+      sendTeamClash: (pl) => sendPacket(Object.assign({ type: 'team_clash' }, pl || {})),
+      sendMonsterWindup: (pl) => sendPacket(Object.assign({ type: 'monster_windup' }, pl || {})),
       sendZoneUnlock: (zoneId, stageIndex) => sendPacket({ type: 'zone_unlock', zoneId, stageIndex }),
       sendSkillRipple: (kind, x, y) => sendPacket({ type: 'skill_ripple', kind, x, y }),
       sendBossSync: (pl) => sendPacket(Object.assign({ type: 'boss_sync' }, pl || {})),
