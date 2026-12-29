@@ -2700,7 +2700,8 @@ window.StarlightEntities = (function () {
           const drawXPos = m.x + (m.lungeX || 0);
           const drawYPos = m.y + (m.lungeY || 0);
           const drawZ = (m.zHeight || 0) + (m.recoilHop || 0);
-          const info = drawAnimatedSprite(ctx, drawKey, drawXPos, drawYPos, m.size, {
+          const mobCharScale = World.getCharacterScaleMultiplier ? World.getCharacterScaleMultiplier(!!m.isBoss) : 1;
+          const info = drawAnimatedSprite(ctx, drawKey, drawXPos, drawYPos, m.size * mobCharScale, {
             facing: m.facing,
             zHeight: drawZ,
             scaleX: sx,
@@ -2955,7 +2956,8 @@ window.StarlightEntities = (function () {
         const petScaleMul = (petSpec && petSpec.scale) || 1.0;
 
         const petFlipRot = p.happyFlipTimer > 0 ? (p.happyFlipTimer / 0.65) * Math.PI * 2 * p.facing : 0;
-        const info = drawAnimatedSprite(ctx, drawKey, p.x, p.y, 56 * evolution.scale * petScaleMul, {
+        const petCharScale = World.getCharacterScaleMultiplier ? World.getCharacterScaleMultiplier(false) : 1;
+        const info = drawAnimatedSprite(ctx, drawKey, p.x, p.y, 56 * evolution.scale * petScaleMul * petCharScale, {
           facing: p.facing,
           zHeight: p.zHeight,
           rotation: Math.sin(p.hoverPhase) * 0.09 + petFlipRot,
@@ -2972,7 +2974,7 @@ window.StarlightEntities = (function () {
             info.pos.x,
             info.pos.y - info.size * 0.44 - info.zPx,
             info.size,
-            scale,
+            scale * petCharScale,
             state.time,
             sparkySkin,
             sparkySkinId
@@ -3075,11 +3077,12 @@ window.StarlightEntities = (function () {
     // above/outside the center instead of covering the hero.
     if (state.hero && state.popups.length > 0) {
       const hp = World.worldToScreen(state.hero.x, state.hero.y);
+      const heroCharScale = World.getCharacterScaleMultiplier ? World.getCharacterScaleMultiplier(false) : 1;
       placedLabels.push({
-        l: hp.x - 54,
-        r: hp.x + 54,
-        t: hp.y - 76,
-        b: hp.y + 14,
+        l: hp.x - 54 * heroCharScale,
+        r: hp.x + 54 * heroCharScale,
+        t: hp.y - 76 * heroCharScale,
+        b: hp.y + 14 * heroCharScale,
       });
     }
 

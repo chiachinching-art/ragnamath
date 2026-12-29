@@ -6181,6 +6181,31 @@ test('Unobstructed floating combat popups, max-3 cap preserving banners & Stage 
   );
 });
 
+test('Responsive character scale multiplier & phone landscape camera zoom boost (v41)', () => {
+  const s = createSandbox();
+  loadScript(s, 'js/biomes.js');
+  loadScript(s, 'js/world.js');
+  const W = s.StarlightWorld;
+
+  assert.strictEqual(typeof W.getCharacterScaleMultiplier, 'function', 'World.getCharacterScaleMultiplier must be exported');
+
+  // Desktop 1280x720
+  W.updateCamera(1280, 720, 0.5, 0.5, 1);
+  assert.strictEqual(W.getCharacterScaleMultiplier(false), 1.28, 'Desktop regular character scale must be 1.28');
+  assert.strictEqual(W.getCharacterScaleMultiplier(true), 1.20, 'Desktop boss scale must be 1.20');
+
+  // Compact / split window 900x520
+  W.updateCamera(900, 520, 0.5, 0.5, 1);
+  assert.strictEqual(W.getCharacterScaleMultiplier(false), 1.34, 'Compact regular character scale must be 1.34');
+  assert.strictEqual(W.getCharacterScaleMultiplier(true), 1.22, 'Compact boss scale must be 1.22');
+
+  // Phone landscape 844x390 (aspect ~2.164 > 2.1 -> desiredZoom 1.30)
+  for (let i = 0; i < 10; i++) W.updateCamera(844, 390, 0.5, 0.5, 0.5);
+  assert.strictEqual(W.getCharacterScaleMultiplier(false), 1.46, 'Phone regular character scale must be 1.46');
+  assert.strictEqual(W.getCharacterScaleMultiplier(true), 1.26, 'Phone boss scale must be 1.26');
+  assert.ok(W.camera.zoom >= 1.29, `Phone landscape camera zoom must settle >= 1.29, got ${W.camera.zoom}`);
+});
+
 Promise.all(asyncQueue).then(() => {
   console.log(`SUMMARY: ${passed} passed, ${failed} failed`);
   if (failed > 0) process.exit(1);
