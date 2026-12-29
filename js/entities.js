@@ -258,7 +258,9 @@ window.StarlightEntities = (function () {
       const byId = {};
       resume.zones.forEach((z) => { byId[z.id] = z; });
       mission.zones.forEach((z, idx) => {
-        const saved = byStage[z.stageIndex] || byId[z.id] || resume.zones[idx];
+        const saved = (resumedStage >= 5 || resume.half === 2)
+          ? (resume.zones[idx] || byId[z.id])
+          : (byStage[z.stageIndex] || byId[z.id] || resume.zones[idx]);
         if (!saved) return;
         if (saved.id) z.id = saved.id;
         if (saved.name) z.name = saved.name;

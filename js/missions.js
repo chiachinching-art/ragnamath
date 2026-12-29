@@ -8,16 +8,25 @@ window.StarlightMissions = (function () {
   const MathEngine = window.StarlightMath;
   const World = window.StarlightWorld;
 
+  const TOTAL_STAGES = 10;
+  const HALF_STAGE_COUNT = 5;
+
   const DEFAULT_WAVE_TEMPLATES = [
     [{ type: 'acorn', count: 2 }],
-    [{ type: 'turnip', count: 3 }],
+    [{ type: 'turnip', count: 2 }, { type: 'acorn', count: 1 }],
+    [{ type: 'bramble_boar', count: 1 }, { type: 'acorn', count: 1 }],
+    [{ type: 'turnip', count: 2 }, { type: 'bramble_boar', count: 1 }],
+    [{ type: 'bramble_boar', count: 1, isMiniBoss: true }, { type: 'acorn', count: 1 }],
+    [{ type: 'bramble_boar', count: 2 }],
     [{ type: 'acorn', count: 2 }, { type: 'tortoise', count: 1 }],
-    [{ type: 'turnip', count: 2 }, { type: 'tortoise', count: 1 }],
-    [{ type: 'tortoise', count: 1, isBoss: true }],
+    [{ type: 'bramble_boar', count: 1 }, { type: 'tortoise', count: 1 }],
+    [{ type: 'turnip', count: 1 }, { type: 'bramble_boar', count: 1 }, { type: 'tortoise', count: 1 }],
+    [{ type: 'elder_tortoise', count: 1, isBoss: true }],
   ];
 
-  function pickOne(arr) {
-    return arr[Math.floor(Math.random() * arr.length)];
+  function pickOne(arr, rng) {
+    const r = typeof rng === 'function' ? rng : Math.random;
+    return arr[Math.floor(r() * arr.length)];
   }
 
   function makeRng(seed) {
@@ -47,10 +56,10 @@ window.StarlightMissions = (function () {
     return DEFAULT_WAVE_TEMPLATES;
   }
 
-  function buildAddSubZoneNumbers(mode, level) {
+  function buildAddSubZoneNumbers(mode, level, half) {
     const info = MathEngine.getAddSubLevelInfo ? MathEngine.getAddSubLevelInfo(level) : { maxSum: 10 };
     const maxCap = mode === 'sub' ? Math.max(7, info.maxSum - 2) : Math.max(7, info.maxSum);
-    const minVal = 2;
+    const minVal = half === 2 && maxCap >= 9 ? 3 : 2;
     const candidates = [];
     for (let v = minVal; v <= maxCap; v++) candidates.push(v);
     // Pick 6 distinct escalating values across the level range (5 stages + 1 distractor)
@@ -62,6 +71,9 @@ window.StarlightMissions = (function () {
       const used = new Set();
       for (let i = 0; i < 6; i++) {
         let idx = Math.round(i * step);
+        if (half === 2 && i > 0 && i < 5 && idx + 1 < candidates.length && !used.has(candidates[idx + 1])) {
+          idx += 1;
+        }
         while (idx < candidates.length && used.has(candidates[idx])) idx += 1;
         while (idx > 0 && (idx >= candidates.length || used.has(candidates[idx]))) idx -= 1;
         const val = candidates[idx];
@@ -87,25 +99,27 @@ window.StarlightMissions = (function () {
         : null;
     const resolvedBiomeId = activeBiome ? activeBiome.id : 'windmill_meadow';
 
+    const seedVal = opts && opts.seed != null ? opts.seed : null;
+    const zoneRng = seedVal != null ? makeRng(seedVal) : Math.random;
+
     const stageFactors = [
       1,
-      pickOne([2, 3]),
-      pickOne([4, 5]),
-      pickOne([6, 7]),
-      pickOne([8, 9]),
+      pickOne([2, 3], zoneRng),
+      pickOne([4, 5], zoneRng),
+      pickOne([6, 7], zoneRng),
+      pickOne([8, 9], zoneRng),
     ];
     const used = new Set(stageFactors);
     const distractorPool = [2, 3, 4, 5, 6, 7, 8, 9, 10].filter((f) => !used.has(f));
-    const distractorFactor = pickOne(distractorPool);
-    const addSubNumbers = isAddSub ? buildAddSubZoneNumbers(mode, m) : null;
+    const distractorFactor = pickOne(distractorPool, zoneRng);
+    const addSubNumbers = isAddSub ? buildAddSubZoneNumbers(mode, m, 1) : null;
 
     const anchors =
       activeBiome && Array.isArray(activeBiome.missionZones)
         ? activeBiome.missionZones
         : World.MISSION_ZONES;
-    const zoneRng = opts && opts.seed != null ? makeRng(opts.seed) : Math.random;
     const restAnchors = shuffle(anchors.slice(1), zoneRng);
-    // Keep Stage 5 (Boss arena) off extreme edge Zone F so the boss always sits in a clear central arena
+    // Keep Mission 5 (Mid-Map Mini-Boss arena) off extreme edge Zone F so it sits in a clear central arena
     if (restAnchors.length >= 4 && restAnchors[3] && restAnchors[3].id === 'F') {
       const tmp = restAnchors[3];
       restAnchors[3] = restAnchors[2];
@@ -125,7 +139,7 @@ window.StarlightMissions = (function () {
       state: 'active',
     });
 
-    for (let s = 1; s < 5; s++) {
+    for (let s = 1; s < HALF_STAGE_COUNT; s++) {
       const a = restAnchors[s - 1];
       zones.push({
         id: a.id,
@@ -158,8 +172,10 @@ window.StarlightMissions = (function () {
       questMode: mode,
       biomeId: resolvedBiomeId,
       sessionInfo,
+      seed: seedVal,
+      half: 1,
       stageIndex: 0,
-      totalStages: 5,
+      totalStages: TOTAL_STAGES,
       phase: 'battle',
       zones,
       activeZoneId: zones[0].id,
@@ -171,6 +187,54 @@ window.StarlightMissions = (function () {
       owlCooldown: 0,
       completion: null,
     };
+  }
+
+  function refreshZonesForHalfTwo(mission) {
+    if (!mission || !Array.isArray(mission.zones) || mission.zones.length < 6) return;
+    const m = mission.multiplier || 1;
+    const mode = mission.questMode || 'multiply';
+    const isAddSub = mode === 'add' || mode === 'sub';
+    const rng = mission.seed != null ? makeRng(mission.seed + 5003) : Math.random;
+
+    const half2Factors = [
+      pickOne([2, 3], rng),
+      pickOne([4, 5], rng),
+      pickOne([6, 7], rng),
+      8,
+      pickOne([9, 10], rng),
+    ];
+    const used = new Set(half2Factors);
+    const distractorPool = [1, 2, 3, 4, 5, 6, 7, 9, 10].filter((f) => !used.has(f));
+    const distractorFactor = pickOne(distractorPool, rng);
+    const addSubNumbers = isAddSub ? buildAddSubZoneNumbers(mode, m, 2) : null;
+
+    // Keep the clearing the hero is currently standing in as cleared/non-target so they walk to a fresh clearing
+    const curId = mission.activeZoneId || mission.zones[0].id;
+    const anchorZone = mission.zones.find((z) => z.id === curId) || mission.zones[0];
+    const otherZones = shuffle(mission.zones.filter((z) => z.id !== anchorZone.id), rng);
+
+    // Keep Mission 10 (Final Boss, stageIndex 9) off extreme edge Zone F
+    if (otherZones.length >= 5 && otherZones[4] && otherZones[4].id === 'F') {
+      const tmp = otherZones[4];
+      otherZones[4] = otherZones[3];
+      otherZones[3] = tmp;
+    }
+
+    anchorZone.stageIndex = -1;
+    anchorZone.state = 'cleared';
+    anchorZone.factor = isAddSub ? addSubNumbers[5] : distractorFactor;
+    anchorZone.number = isAddSub ? addSubNumbers[5] : mode === 'divide' ? distractorFactor : m * distractorFactor;
+
+    for (let i = 0; i < HALF_STAGE_COUNT; i++) {
+      const z = otherZones[i];
+      if (!z) continue;
+      z.stageIndex = HALF_STAGE_COUNT + i; // 5..9
+      z.state = 'locked';
+      z.factor = isAddSub ? addSubNumbers[i] : half2Factors[i];
+      z.number = isAddSub ? addSubNumbers[i] : mode === 'divide' ? half2Factors[i] : m * half2Factors[i];
+    }
+
+    mission.half = 2;
   }
 
   function getWaveTemplate(stageIndex, biomeId) {
@@ -215,6 +279,12 @@ window.StarlightMissions = (function () {
     }
 
     const nextStage = mission.stageIndex + 1;
+    let halfTransition = false;
+    if (nextStage === HALF_STAGE_COUNT && (mission.half || 1) < 2) {
+      refreshZonesForHalfTwo(mission);
+      halfTransition = true;
+    }
+
     const nextZone = mission.zones.find((z) => z.stageIndex === nextStage);
     const clue =
       (mission.questMode === 'add' || mission.questMode === 'sub') && MathEngine.generateAddSubProblem
@@ -231,6 +301,7 @@ window.StarlightMissions = (function () {
       phase: 'clue',
       clue,
       targetZone: nextZone,
+      halfTransition,
     };
   }
 
@@ -307,9 +378,12 @@ window.StarlightMissions = (function () {
 
   function alignTargetZone(mission, targetZoneId) {
     if (!mission || !targetZoneId || !Array.isArray(mission.zones)) return null;
+    const nextStage = Math.min(mission.totalStages - 1, mission.stageIndex + 1);
+    if (nextStage >= HALF_STAGE_COUNT && (mission.half || 1) < 2) {
+      refreshZonesForHalfTwo(mission);
+    }
     const target = mission.zones.find((z) => z.id === targetZoneId);
     if (!target) return null;
-    const nextStage = Math.min(mission.totalStages - 1, mission.stageIndex + 1);
     const prevHolder = mission.zones.find((z) => z.stageIndex === nextStage && z.id !== target.id);
     if (prevHolder) {
       prevHolder.stageIndex = target.stageIndex;
@@ -327,6 +401,9 @@ window.StarlightMissions = (function () {
   function unlockZoneById(mission, zoneId, expectedStage) {
     if (!mission || !Array.isArray(mission.zones)) return { event: 'none' };
     const nextStage = expectedStage != null ? Math.max(0, Math.min(mission.totalStages - 1, expectedStage)) : Math.min(mission.totalStages - 1, mission.stageIndex + 1);
+    if (nextStage >= HALF_STAGE_COUNT && (mission.half || 1) < 2) {
+      refreshZonesForHalfTwo(mission);
+    }
     const z = mission.zones.find((x) => x.id === zoneId) || mission.zones.find((x) => x.stageIndex === nextStage);
     if (!z) return { event: 'none' };
     if (mission.phase === 'battle' && mission.activeZoneId === z.id && mission.stageIndex === nextStage) return { event: 'none' };
@@ -353,10 +430,13 @@ window.StarlightMissions = (function () {
   }
 
   return {
+    TOTAL_STAGES,
+    HALF_STAGE_COUNT,
     get WAVE_TEMPLATES() {
       return getActiveBiomeWaves();
     },
     createMissionState,
+    refreshZonesForHalfTwo,
     getWaveTemplate,
     getActiveZone,
     onSquadCleared,

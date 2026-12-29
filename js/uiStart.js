@@ -135,7 +135,7 @@
       const multiplier = (save.resume && save.resume.multiplier) || sessions.activeSession || 1;
       const rawMode = (save.resume && save.resume.questMode) || sessions.questMode || 'multiply';
       const mode = rawMode === 'divide' ? '÷' : rawMode === 'add' ? '+Lv' : rawMode === 'sub' ? '−Lv' : '×';
-      const stage = save.resume ? ` · Stage ${Math.min(5, (save.resume.stageIndex || 0) + 1)}/5` : '';
+      const stage = save.resume ? ` · Mission ${Math.min(10, (save.resume.stageIndex || 0) + 1)}/10` : '';
       const progress = Store.hasProgress ? Store.hasProgress(save) : !!active.hasProgress;
       const Ent = window.StarlightEntities;
       const curClassId = (save.profile && save.profile.heroClass) || 'knight';

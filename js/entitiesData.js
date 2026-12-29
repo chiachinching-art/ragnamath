@@ -349,28 +349,33 @@
   const MONSTER_STRENGTH_TIERS = {
     acorn: 1,
     turnip: 2,
+    bramble_boar: 2,
     tortoise: 3,
     elder_tortoise: 3,
     penguin: 1,
     seal: 2,
+    yeti_cub: 2,
     fox: 3,
     polar_bear: 3,
     firefly: 1,
     frog: 2,
+    moss_beetle: 2,
     snail: 3,
     boss_mushroom_king: 3,
     cave_bat: 1,
     crystal_mole: 2,
+    quartz_crab: 2,
     crystal_golem: 3,
     boss_crystal_wyrm: 3,
     knight_slime: 1,
     baby_wyvern: 2,
+    ember_hound: 2,
     stone_guardian: 3,
     boss_dragon_lord: 3,
   };
 
   function getMonsterStrengthTier(monsterOrId, isBoss) {
-    const bossFlag = !!(isBoss || (monsterOrId && typeof monsterOrId === 'object' && monsterOrId.isBoss));
+    const bossFlag = !!(isBoss || (monsterOrId && typeof monsterOrId === 'object' && (monsterOrId.isBoss || monsterOrId.isMiniBoss)));
     if (bossFlag) return 3;
     const id = typeof monsterOrId === 'string'
       ? monsterOrId
