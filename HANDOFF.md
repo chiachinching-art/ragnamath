@@ -4,7 +4,7 @@
 - **PWA Cache (`sw.js`):** `starlight-meadows-v40` (`CORE_PRECACHE`: `43 files, < 3 MB`, 0 KB added; Maps 2–5, extra heroes/pets, all hero `_atk` poses, and all 5 Boss idle/`_atk`/`_skill` sprites strictly lazy-loaded via `EXTRA_MANIFEST`; PeerJS strictly lazy-loaded on demand)
 - **Save Schema (`js/storage.js`):** `schemaVersion: 8` (`starlight_save_v1`, 3 local player slots, forward migrations `v1 → v8`, per-profile `math.sessions.mixAddSub: true`; all existing v1–v7 saves & progress preserved; v40 adds transient runtime combat fields only)
 - **Live Public URL:** `https://chiachinching-art.github.io/ragnamath/` (GitHub Pages from `main`)
-- **Tests:** `72/72` logic tests pass (`node tests/verify_v2_logic.js`) · `30 screenshots captured, 0 issue(s)` (`node tests/visual_smoke.js` across `1280×720`, `844×390`, and `390×844` portrait gate) · `node --check` clean on all modified `js/*.js` + `sw.js` · Live headless Chrome E2E walkthrough passed at `1280×720` and `844×390` (`0` console errors, `0` page exceptions, mid-action Clash wind-up & spark burst visually verified).
+- **Tests:** `73/73` logic tests pass (`node tests/verify_v2_logic.js`) · `30 screenshots captured, 0 issue(s)` (`node tests/visual_smoke.js` across `1280×720`, `844×390`, and `390×844` portrait gate) · `node --check` clean on all modified `js/*.js` + `sw.js` · Live headless Chrome E2E walkthrough passed at `1280×720` and `844×390` (`0` console errors, `0` page exceptions, mid-action Clash wind-up & spark burst visually verified).
 
 ## Interactive Monster Combat, Clash & Co-op Team Clash (`v40`)
 - **Strength-Scaled Hit Caps & Close-Up Flinch (`js/entitiesData.js`, `js/entitiesCombat.js`, `js/entities.js`):**

@@ -79,6 +79,7 @@ window.StarlightEntities = (function () {
     killMonster: (...a) => combat.killMonster(...a),
     startMonsterAttack: (...a) => combat.startMonsterAttack(...a),
     cancelMonsterAttack: (...a) => combat.cancelMonsterAttack(...a),
+    clearClashPopups: (...a) => combat.clearClashPopups(...a),
     spawnMonsterAttackVfx: (...a) => combat.spawnMonsterAttackVfx(...a),
     awardCoins,
     syncHeroToStorage,
@@ -124,6 +125,7 @@ window.StarlightEntities = (function () {
     MONSTER_VFX_MAP,
     startMonsterAttack,
     cancelMonsterAttack,
+    clearClashPopups,
     spawnMonsterAttackVfx,
     updateMonsterAttack,
     applyChargedHit,
@@ -180,6 +182,7 @@ window.StarlightEntities = (function () {
     if (!state || !state.hero) return;
     state.autoRoute = null;
     state.encounterHold = { x: state.hero.x, y: state.hero.y, until: (state.time || 0) + 2.0 };
+    clearClashPopups(state);
     (state.monsters || []).forEach((m) => {
       if (!m.alive) return;
       m.engageCooldown = Math.max(m.engageCooldown || 0, 1.5);
@@ -1745,6 +1748,8 @@ window.StarlightEntities = (function () {
           if (m.pendingClashTimer <= 0 && (!m.atkState || m.atkState === 'idle')) {
             if (startMonsterAttack(state, m, h, { mode: 'clash' })) {
               m.clashesUsed = (m.clashesUsed || 0) + 1;
+            } else {
+              m.pendingClashTimer = 0.08;
             }
           }
         } else if (m.atkState && m.atkState !== 'idle') {
@@ -2690,7 +2695,7 @@ window.StarlightEntities = (function () {
           sy *= (m.atkScaleY || 1);
           rot += (m.atkRot || 0) + (m.hitTilt || 0);
           if (m.slowTimer > 0) rot += Math.sin(state.time * 26 + m.id) * 0.035;
-          if (m.stunTimer > 0 && (!m.atkState || m.atkState === 'idle')) rot = Math.sin(state.time * 14) * 0.13;
+          if (m.stunTimer > 0 && (!m.atkState || m.atkState === 'idle')) rot += Math.sin(state.time * 14) * 0.13;
 
           const drawKey = getMonsterDrawSpriteKey(m);
           const drawXPos = m.x + (m.lungeX || 0);

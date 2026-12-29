@@ -5924,6 +5924,159 @@ test('Co-op Team Clash, synced monster wind-up, anti-farm throttle & boss _atk p
   sbHost.StarlightCoop.leaveParty();
 });
 
+test('Final-review regressions: hitTilt preserved under stun, protected Clash guard, stale prompt/emote cleanup & Co-op throttle symmetry (v40)', async () => {
+  const entitiesSrc = readEntitiesSource();
+  // 1. Stun wobble must be additive (+=) so it never clobbers recoil hitTilt
+  assert.ok(
+    !entitiesSrc.includes("if (m.stunTimer > 0 && (!m.atkState || m.atkState === 'idle')) rot = Math.sin"),
+    'Stun wobble in drawAll must use additive rot += so recoil hitTilt is preserved'
+  );
+
+  function makeSb(heroName) {
+    const s = createSandbox();
+    s.setTimeout = setTimeout; s.clearTimeout = clearTimeout;
+    s.StarlightAssets = { get: () => null, getAnchor: () => ({ cx: 0.5, footY: 0.9 }), getWhiteFlash: () => null, loadKeys: () => Promise.resolve([]) };
+    s.StarlightAudio = {
+      swordSwing(){}, hitPop(){}, boing(){}, coin(){}, apple(){}, starCard(){}, skillOpen(){},
+      skillBlast(){}, critFanfare(){}, wrongBonk(){}, hintChime(){}, chestOpen(){}, bossWarning(){},
+      levelUp(){}, petAttack(){}, petChirp(){}, frostDash(){}, whirlwind(){}, prismBeam(){}, meteorCrash(){},
+    };
+    loadScript(s, 'js/biomes.js');
+    loadScript(s, 'js/storage.js');
+    loadScript(s, 'js/collection.js');
+    loadScript(s, 'js/shop.js');
+    loadScript(s, 'js/mathEngine.js');
+    loadScript(s, 'js/coop.js');
+    loadScript(s, 'js/world.js');
+    loadScript(s, 'js/missions.js');
+    loadScript(s, 'js/entities.js');
+    s.StarlightStorage.updateHero({ name: heroName, coins: 20, level: 2 });
+    return s;
+  }
+
+  // 2. Protected hero guard: startMonsterAttack(clash) returns false when protected; pendingClashTimer does not waste clashesUsed or spawn prompts
+  const sbSolo = makeSb('SoloKid');
+  const E = sbSolo.StarlightEntities;
+  const M = sbSolo.StarlightMath;
+  const st = E.createGameState(2, 'windmill_meadow');
+  st.hero.safeSpawnTimer = 0; st.hero.idleSafeTimer = 0;
+  const m = st.monsters[0];
+  m.monsterId = 'turnip'; m.type = 'turnip';
+  m.x = st.hero.x + 0.05; m.y = st.hero.y;
+  E.chargeMonsterEncounter(st, m, M.generateSessionProblem(2, 7), { speedCrit: false });
+  st.hero.isThinking = true;
+  const blockedStart = E.startMonsterAttack(st, m, st.hero, { mode: 'clash' });
+  assert.strictEqual(blockedStart, false, 'startMonsterAttack(clash) must return false while hero is thinking/protected');
+  assert.strictEqual(m.atkState, 'idle');
+  assert.ok(!st.popups.some((p) => String(p.text || '').includes('CLASH! Tap HIT!')), 'Protected start must not spawn CLASH prompt');
+
+  // 3. Stale Clash prompt & ⚔️! emote cleared on cancelMonsterAttack and windup->strike expiry
+  st.hero.isThinking = false;
+  E.startMonsterAttack(st, m, st.hero, { mode: 'clash' });
+  assert.ok(m.emote && m.emote.text === '⚔️!');
+  assert.ok(st.popups.some((p) => String(p.text || '').includes('CLASH! Tap HIT!')));
+  E.cancelMonsterAttack(m);
+  assert.strictEqual(m.emote, null, 'cancelMonsterAttack must clear lingering ⚔️! emote');
+
+  // Windup -> strike transition clears CLASH prompt popup
+  E.startMonsterAttack(st, m, st.hero, { mode: 'clash' });
+  assert.ok(st.popups.some((p) => String(p.text || '').includes('CLASH! Tap HIT!')));
+  E.update(st, 1.0, { moveX: 0, moveY: 0 }, {});
+  assert.ok(!st.popups.some((p) => String(p.text || '').includes('CLASH! Tap HIT!')), 'Expiring into strike must clear CLASH! Tap HIT! popup');
+
+  // 4. Co-op symmetry: 1-player hosted room stays solo (+2 coins), Guest throttled repeat falls back to +2 (not fake TEAM CLASH +3), and applyCoopTeamClash clears stale prompt + emote
+  const peers = new Map();
+  let seq = 0;
+  const hub = {
+    createPeer(reqId) {
+      const id = reqId || `fr_g_${++seq}`;
+      const ev = new Map();
+      const on = (k, fn) => { if (!ev.has(k)) ev.set(k, []); ev.get(k).push(fn); };
+      const emit = (k, ...a) => (ev.get(k) || []).forEach((fn) => fn(...a));
+      const conns = new Set();
+      const p = {
+        id, on, _emit: emit, _conns: conns,
+        connect(rid) {
+          const tgt = peers.get(rid);
+          const mk = (peerId) => {
+            const mp = new Map();
+            return { peer: peerId, open: true, on: (k, fn) => { if (!mp.has(k)) mp.set(k, []); mp.get(k).push(fn); }, _e: (k, ...a) => (mp.get(k) || []).forEach((fn) => fn(...a)) };
+          };
+          const cA = mk(rid), cB = mk(id);
+          cA.send = (d) => { if (cA.open && cB.open) cB._e('data', JSON.parse(JSON.stringify(d))); };
+          cB.send = (d) => { if (cA.open && cB.open) cA._e('data', JSON.parse(JSON.stringify(d))); };
+          cA.close = () => { if (!cA.open) return; cA.open = false; cB.open = false; cA._e('close'); cB._e('close'); };
+          cB.close = cA.close;
+          conns.add(cA); tgt._conns.add(cB);
+          tgt._emit('connection', cB);
+          setTimeout(() => cA._e('open'), 0);
+          return cA;
+        },
+        destroy() { peers.delete(id); Array.from(conns).forEach((c) => c.close()); conns.clear(); },
+      };
+      peers.set(id, p);
+      setTimeout(() => emit('open', id), 0);
+      return p;
+    },
+  };
+
+  const sbH = makeSb('HostOne');
+  const sbG = makeSb('GuestTwo');
+  sbH.StarlightCoop.setTransport(hub);
+  sbG.StarlightCoop.setTransport(hub);
+  await sbH.StarlightCoop.hostRoom({ roomCode: 'F4R7', partyConfig: { biomeId: 'windmill_meadow', questMode: 'multiply', multiplier: 2 } });
+
+  // 1-player hosted room (no guests yet) must award solo +2, NOT TEAM CLASH +3
+  const soloHostSt = sbH.StarlightEntities.createGameState(2, 'windmill_meadow');
+  soloHostSt.hero.safeSpawnTimer = 0; soloHostSt.hero.idleSafeTimer = 0;
+  const sm = soloHostSt.monsters[0];
+  sm.monsterId = 'turnip'; sm.type = 'turnip';
+  sm.x = soloHostSt.hero.x + 0.05; sm.y = soloHostSt.hero.y;
+  sbH.StarlightEntities.chargeMonsterEncounter(soloHostSt, sm, sbH.StarlightMath.generateSessionProblem(2, 7), { speedCrit: false });
+  assert.strictEqual(sbH.StarlightEntities.startMonsterAttack(soloHostSt, sm, soloHostSt.hero, { mode: 'clash' }), true);
+  const cSolo0 = soloHostSt.hero.coins;
+  soloHostSt.hero.hitCooldown = 0;
+  sbH.StarlightEntities.performManualHit(soloHostSt);
+  assert.strictEqual(soloHostSt.hero.coins, cSolo0 + 2, '1-player hosted room with no teammates must award solo +2 coins');
+
+  // Now join Guest -> 2-player party
+  await sbG.StarlightCoop.joinRoom('F4R7');
+  const stH = sbH.StarlightEntities.createGameState(2, 'windmill_meadow', 'multiply', null, { coopSeed: 99, partySize: 2 });
+  const stG = sbG.StarlightEntities.createGameState(2, 'windmill_meadow', 'multiply', null, { coopSeed: 99, partySize: 2 });
+  stH.hero.safeSpawnTimer = 0; stH.hero.idleSafeTimer = 0;
+  stG.hero.safeSpawnTimer = 0; stG.hero.idleSafeTimer = 0;
+  sbH.StarlightCoop.subscribe((evt, _sn, pl) => { if (evt === 'team_clash') sbH.StarlightEntities.applyCoopTeamClash(stH, pl); });
+  const hm = stH.monsters[0], gm = stG.monsters[0];
+  hm.monsterId = 'tortoise'; hm.type = 'tortoise'; hm.coopUid = 's0_heavy0';
+  gm.monsterId = 'tortoise'; gm.type = 'tortoise'; gm.coopUid = 's0_heavy0';
+  hm.x = stH.hero.x + 0.05; hm.y = stH.hero.y;
+  gm.x = stG.hero.x + 0.05; gm.y = stG.hero.y;
+
+  sbH.StarlightEntities.chargeMonsterEncounter(stH, hm, sbH.StarlightMath.generateSessionProblem(2, 7), { speedCrit: false });
+  sbH.StarlightEntities.startMonsterAttack(stH, hm, stH.hero, { mode: 'clash', fromCoopSync: true });
+  assert.ok(stH.popups.some((p) => String(p.text || '').includes('CLASH! Tap HIT!')));
+
+  // Guest Clash #1 -> sends team_clash (+3), Host clears both stale popup AND ⚔️! emote!
+  sbG.StarlightEntities.chargeMonsterEncounter(stG, gm, sbG.StarlightMath.generateSessionProblem(2, 7), { speedCrit: false });
+  sbG.StarlightEntities.startMonsterAttack(stG, gm, stG.hero, { mode: 'clash', fromCoopSync: true });
+  const gCoins1 = stG.hero.coins;
+  stG.hero.hitCooldown = 0;
+  sbG.StarlightEntities.performManualHit(stG);
+  assert.strictEqual(stG.hero.coins, gCoins1 + 3, 'First Co-op Team Clash awards +3');
+  assert.ok(!stH.popups.some((p) => String(p.text || '').includes('CLASH! Tap HIT!')), 'applyCoopTeamClash must clear stale CLASH! Tap HIT! popup on teammate');
+  assert.strictEqual(hm.emote, null, 'applyCoopTeamClash must clear lingering ⚔️! emote on teammate');
+
+  // Guest Clash #2 within 2.0s -> Guest sendTeamClash is throttled (returns false) and falls back cleanly to solo +2 (no fake TEAM CLASH +3!)
+  sbG.StarlightEntities.startMonsterAttack(stG, gm, stG.hero, { mode: 'clash', fromCoopSync: true });
+  const gCoins2 = stG.hero.coins;
+  stG.hero.hitCooldown = 0;
+  sbG.StarlightEntities.performManualHit(stG);
+  assert.strictEqual(stG.hero.coins, gCoins2 + 2, 'Throttled repeat Clash within 2s must fall back cleanly to solo +2 (not fake TEAM CLASH +3)');
+
+  sbG.StarlightCoop.leaveParty();
+  sbH.StarlightCoop.leaveParty();
+});
+
 Promise.all(asyncQueue).then(() => {
   console.log(`SUMMARY: ${passed} passed, ${failed} failed`);
   if (failed > 0) process.exit(1);

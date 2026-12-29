@@ -558,6 +558,7 @@
       if (m && deps.cancelMonsterAttack) {
         deps.cancelMonsterAttack(m);
       }
+      if (deps.clearClashPopups) deps.clearClashPopups(state);
       const cx = m ? m.x : (Number.isFinite(pkt.x) ? pkt.x : state.hero.x);
       const cy = m ? m.y : (Number.isFinite(pkt.y) ? pkt.y : state.hero.y);
       if (m && deps.spawnMonsterAttackVfx) {

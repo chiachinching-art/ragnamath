@@ -527,13 +527,13 @@ window.StarlightCoop = (function () {
       if (st.role === 'solo') return false;
       const pkt = sanitizePacket(Object.assign({}, rawPkt, { playerId: st.localId }));
       if (!pkt) return false;
+      if (pkt.type === 'team_clash') {
+        const uid = pkt.monsterUid || 'mob';
+        const now = Date.now();
+        if (now - (lastClashByUid[uid] || 0) < 2000) return false;
+        lastClashByUid[uid] = now;
+      }
       if (st.role === 'host') {
-        if (pkt.type === 'team_clash') {
-          const uid = pkt.monsterUid || 'mob';
-          const now = Date.now();
-          if (now - (lastClashByUid[uid] || 0) < 2000) return false;
-          lastClashByUid[uid] = now;
-        }
         if (pkt.type === 'zone_unlock' && lastStartPkt) lastStartPkt = Object.assign({}, lastStartPkt, { stageIndex: pkt.stageIndex, targetZoneId: null });
         else if (pkt.type === 'world_sync' && lastStartPkt) lastStartPkt = Object.assign({}, lastStartPkt, { stageIndex: pkt.stageIndex, targetZoneId: pkt.targetZoneId || null });
         if (pkt.type === 'monster_hit') processHit(pkt); else broadcast(pkt);

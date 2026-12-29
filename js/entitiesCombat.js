@@ -83,6 +83,15 @@
       boss_dragon_lord: { kind: 'starfire_slash', color: '#ff8c38', accent: '#ffe45c', icon: '☄️', label: 'Starfire Slash' },
     };
 
+    function clearClashPopups(state) {
+      if (!state || !Array.isArray(state.popups)) return;
+      for (let i = state.popups.length - 1; i >= 0; i--) {
+        if (state.popups[i] && String(state.popups[i].text || '').includes('CLASH! Tap HIT!')) {
+          state.popups.splice(i, 1);
+        }
+      }
+    }
+
     function cancelMonsterAttack(m) {
       if (!m) return;
       m.atkState = 'idle';
@@ -95,6 +104,9 @@
       m.atkScaleX = 1;
       m.atkScaleY = 1;
       m.pendingClashTimer = 0;
+      if (m.emote && (m.emote.text === '⚔️!' || m.emote.text === '!')) {
+        m.emote = null;
+      }
       if (m.isBoss && m.poseState === 'atk') {
         m.poseState = 'idle';
         m.poseTimer = 0;
@@ -134,6 +146,7 @@
       if (m.chargeState && m.chargeState !== 'idle') return false;
       if (m.isBoss && (m.counterTurnTimer || 0) > 0) return false;
       if (mode === 'world' && (m.stunTimer || 0) > 0) return false;
+      if (mode === 'clash' && isHeroProtectedFromClash(state, m)) return false;
 
       const dx = hero.x - m.x;
       const dy = hero.y - m.y;
@@ -212,6 +225,7 @@
           isHeroProtectedFromClash(state, m)
         ) {
           cancelMonsterAttack(m);
+          clearClashPopups(state);
           return false;
         }
       } else {
@@ -246,6 +260,7 @@
         if (m.atkTimer <= 0) {
           m.atkState = 'strike';
           m.atkTimer = MONSTER_ATK_TIMING.strikeSec;
+          if (isClash) clearClashPopups(state);
           spawnDustPuff(state, m.x, m.y, 3, 0.014);
           spawnMonsterAttackVfx(state, m, m.x + dirX * 0.028, m.y + dirY * 0.02);
           if (Audio && Audio.swordSwing) Audio.swordSwing();
@@ -672,13 +687,7 @@
       if (m.atkState === 'windup') {
         wasClashed = true;
         cancelMonsterAttack(m);
-        if (Array.isArray(state.popups)) {
-          for (let pi = state.popups.length - 1; pi >= 0; pi--) {
-            if (state.popups[pi] && String(state.popups[pi].text || '').includes('CLASH! Tap HIT!')) {
-              state.popups.splice(pi, 1);
-            }
-          }
-        }
+        clearClashPopups(state);
         const midX = (h.x + m.x) * 0.5;
         const midY = (h.y + m.y) * 0.5;
         spawnMonsterAttackVfx(state, m, midX, midY, 'clash_parry');
@@ -689,25 +698,33 @@
         World.triggerShake(5, 0.18);
         if (Audio && Audio.critFanfare) Audio.critFanfare();
         const CoopClash = typeof window !== 'undefined' ? window.StarlightCoop : null;
-        const inCoopClash = !!(CoopClash && CoopClash.isInCoop && CoopClash.isInCoop());
-        if (inCoopClash) {
+        const inCoopParty = !!(
+          CoopClash &&
+          CoopClash.isInCoop &&
+          CoopClash.isInCoop() &&
+          (!CoopClash.getPlayerCount || CoopClash.getPlayerCount() > 1)
+        );
+        const sentTeamClash = !!(
+          inCoopParty &&
+          CoopClash.sendTeamClash &&
+          CoopClash.sendTeamClash({
+            monsterUid: m.coopUid || String(m.id),
+            monsterId: m.monsterId || m.type,
+            x: m.x,
+            y: m.y,
+            bonusCoins: 3,
+          })
+        );
+        if (sentTeamClash) {
           awardCoins(state, 3, 'team_clash');
           addPopup(state, midX, midY - 0.075, '⚔️ TEAM CLASH! +3🪙', '#ffe85c', 1.35);
-          if (CoopClash.sendTeamClash) {
-            CoopClash.sendTeamClash({
-              monsterUid: m.coopUid || String(m.id),
-              monsterId: m.monsterId || m.type,
-              x: m.x,
-              y: m.y,
-              bonusCoins: 3,
-            });
-          }
         } else {
           awardCoins(state, 2, 'clash');
           addPopup(state, midX, midY - 0.075, '⚔️ CLASH! +2🪙', '#ffe85c', 1.32);
         }
       } else if (m.atkState && m.atkState !== 'idle') {
         cancelMonsterAttack(m);
+        clearClashPopups(state);
       }
       m.pendingClashTimer = 0;
 
@@ -2692,6 +2709,7 @@
       MONSTER_VFX_MAP,
       startMonsterAttack,
       cancelMonsterAttack,
+      clearClashPopups,
       spawnMonsterAttackVfx,
       updateMonsterAttack,
       triggerHeroAttackPose,
