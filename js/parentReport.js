@@ -235,6 +235,38 @@ window.StarlightParent = (function () {
 
     const divideAcc = buildModeAccuracy('divide');
 
+    // British English Spelling progress (strictly isolated from Math accuracy)
+    const store = getStorage();
+    const rawSpell = store && store.getSave ? (store.getSave().spelling || {}) : {};
+    const wordStats = rawSpell.wordStats && typeof rawSpell.wordStats === 'object' ? rawSpell.wordStats : {};
+    let spellCorrect = 0;
+    let spellMisses = 0;
+    let spellMastered = 0;
+    const trickyWords = [];
+    Object.keys(wordStats).forEach((wKey) => {
+      const ws = wordStats[wKey];
+      if (!ws) return;
+      const c = Number(ws.correct) || 0;
+      const m = Number(ws.misses || ws.wrong) || 0;
+      spellCorrect += c;
+      spellMisses += m;
+      if (c >= 2 && (ws.streak || 0) >= 2) spellMastered += 1;
+      if (m > 0) trickyWords.push({ word: String(wKey).toUpperCase(), correct: c, misses: m });
+    });
+    trickyWords.sort((a, b) => (b.misses - a.misses) || (a.correct - b.correct));
+    const spellAttempts = spellCorrect + spellMisses;
+    const spelling = {
+      subjectMode: rawSpell.subjectMode || 'mix',
+      totalAnswered: Math.max(Number(rawSpell.totalAnswered) || 0, spellCorrect),
+      attempts: spellAttempts,
+      correct: spellCorrect,
+      misses: spellMisses,
+      accuracyPct: spellAttempts > 0 ? Math.round((spellCorrect / spellAttempts) * 100) : null,
+      wordsPracticed: Object.keys(wordStats).length,
+      masteredCount: spellMastered,
+      trickyWords: trickyWords.slice(0, 8),
+    };
+
     return {
       totalPlaySeconds: parent.totalPlaySeconds || 0,
       playTimeFormatted: formatDuration(parent.totalPlaySeconds || 0),
@@ -257,6 +289,7 @@ window.StarlightParent = (function () {
         sub: buildAddSubSummary('sub'),
       },
       weakFacts: weakFacts.slice(0, 10),
+      spelling,
       unlockAll: !!sessProg.unlockAll,
     };
   }

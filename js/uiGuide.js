@@ -614,20 +614,14 @@
         markGuideSeen('battle');
         if (activeGuide === 'battle') hideSpotlight();
       } else if (eventName === 'album_closed') {
-        if (activeGuide === 'album') {
-          sessionDismissed.album = true;
-          hideSpotlight();
-        }
+        sessionDismissed.album = true;
+        if (activeGuide === 'album') hideSpotlight();
       } else if (eventName === 'shop_closed') {
-        if (activeGuide === 'shop') {
-          sessionDismissed.shop = true;
-          hideSpotlight();
-        }
+        sessionDismissed.shop = true;
+        if (activeGuide === 'shop') hideSpotlight();
       } else if (eventName === 'quest_closed') {
-        if (activeGuide === 'quest') {
-          sessionDismissed.quest = true;
-          hideSpotlight();
-        }
+        sessionDismissed.quest = true;
+        if (activeGuide === 'quest') hideSpotlight();
       }
     }
 
@@ -642,6 +636,10 @@
         markGuideSeen(activeGuide);
         if (Audio && Audio.hintChime) Audio.hintChime();
       }
+      // Prevent another secondary spotlight from immediately chaining right after Skip
+      sessionDismissed.album = true;
+      sessionDismissed.shop = true;
+      sessionDismissed.quest = true;
       hideSpotlight();
     }
 

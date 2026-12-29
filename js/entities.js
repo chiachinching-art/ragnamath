@@ -330,6 +330,7 @@ window.StarlightEntities = (function () {
     const state = {
       time: 0,
       hitStopTimer: 0,
+      bossSlowMo: null,
       biomeId: activeBiome ? activeBiome.id : resolvedBiomeId,
       biome: activeBiome,
       mission,
@@ -1199,6 +1200,22 @@ window.StarlightEntities = (function () {
       if (simDt <= 0.0001) return;
     }
 
+    if (state.bossSlowMo && state.bossSlowMo.timer > 0) {
+      const sm = state.bossSlowMo;
+      const realDt = simDt;
+      sm.timer = Math.max(0, sm.timer - realDt);
+      const maxT = sm.maxTimer || 1.15;
+      const progress = 1 - sm.timer / maxT;
+      const minScale = sm.minScale || 0.24;
+      let slowScale = minScale;
+      if (progress > 0.62) {
+        const t = Math.min(1, (progress - 0.62) / 0.38);
+        slowScale = minScale + (1 - minScale) * (t * t * (3 - 2 * t));
+      }
+      simDt = realDt * slowScale;
+      if (sm.timer <= 0) state.bossSlowMo = null;
+    }
+
     state.time += simDt;
     const h = state.hero;
 
@@ -1577,7 +1594,7 @@ window.StarlightEntities = (function () {
     }
 
     // Check if the current stage's squad is completely cleared!
-    if (state.mission.phase === 'battle') {
+    if (state.mission.phase === 'battle' && !(state.bossSlowMo && state.bossSlowMo.timer > 0)) {
       const aliveCount = state.monsters.filter((m) => m.alive).length;
       if (aliveCount === 0) {
         state.engagedMonsterId = null;

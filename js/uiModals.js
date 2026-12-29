@@ -1997,6 +1997,19 @@
           <div class="parent-addsub-pill"><strong>➖ Subtraction (−):</strong> ★ ${subInfo.stars}/${subInfo.maxStars} · ${subInfo.completedLevels}/10 lv · Acc ${fmtAcc(subInfo)}</div>
         `;
       }
+
+      if (els.parentSpellingRow && rep.spelling) {
+        const sp = rep.spelling;
+        const accStr = sp.attempts > 0 && sp.accuracyPct != null ? `${sp.accuracyPct}%` : '—';
+        const modeLabel = sp.subjectMode === 'spelling' ? 'Spelling Only' : sp.subjectMode === 'math' ? 'Math Only' : 'Mix (Math + Spelling)';
+        const trickyHtml = sp.trickyWords && sp.trickyWords.length > 0
+          ? `<div class="parent-weak-list" style="margin-top:6px;">${sp.trickyWords.map((w) => `<span class="parent-weak-chip"><strong>${w.word}</strong> · ${w.misses} miss${w.misses === 1 ? '' : 'es'}</span>`).join('')}</div>`
+          : '';
+        els.parentSpellingRow.innerHTML = `
+          <div class="parent-addsub-pill"><strong>🇬🇧 Spelling (${modeLabel}):</strong> ${sp.correct}/${sp.attempts} correct (Acc ${accStr}) · ${sp.wordsPracticed} word${sp.wordsPracticed === 1 ? '' : 's'} practiced · ${sp.masteredCount} mastered</div>
+          ${trickyHtml}
+        `;
+      }
     }
 
     /* ---------- Printable Achievement Certificate Modal ---------- */

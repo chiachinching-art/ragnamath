@@ -58,7 +58,12 @@
     const options = opts || {};
     const loadSeq = ++sessionLoadSeq;
     UI.closeAllOverlays();
-    if (gameState && !options.skipHeroSync && Entities.syncHeroToStorage) {
+    if (
+      gameState &&
+      !options.skipHeroSync &&
+      Entities.syncHeroToStorage &&
+      (!Storage || !Storage.getActiveProfileId || gameState.profileId == null || gameState.profileId === Storage.getActiveProfileId())
+    ) {
       Entities.syncHeroToStorage(gameState);
     }
 
@@ -132,6 +137,8 @@
       ? { coopSeed: options.coopSeed, coopStageIndex: options.coopStageIndex || 0, partySize: window.StarlightCoop ? window.StarlightCoop.getPlayerCount() : 1 }
       : null;
     gameState = Entities.createGameState(safeMultiplier, biome ? biome.id : 'windmill_meadow', targetMode, resume, coopOpts);
+    gameState.profileId = Storage && Storage.getActiveProfileId ? Storage.getActiveProfileId() : 1;
+    if (UI && UI.updateHud) UI.updateHud(gameState);
     if (isCoopSession && Entities.syncRemotePlayers) {
       Entities.syncRemotePlayers(gameState);
       if (window.StarlightCoop && window.StarlightCoop.sendHeroState) window.StarlightCoop.sendHeroState(gameState.hero);
@@ -667,6 +674,9 @@
       }
 
       if (key === 'escape') {
+        if (UI.isSpotlightBlockingWorld && UI.isSpotlightBlockingWorld() && UI.skipActiveGuide) {
+          UI.skipActiveGuide();
+        }
         UI.closeAllOverlays();
         return;
       }
@@ -812,6 +822,7 @@
 
   function saveResumeNow() {
     if (!gameState || !Storage || !Storage.updateSection || !Entities.serializeResume) return;
+    if (Storage.getActiveProfileId && gameState.profileId != null && gameState.profileId !== Storage.getActiveProfileId()) return;
     Storage.updateSection('resume', Entities.serializeResume(gameState));
   }
 

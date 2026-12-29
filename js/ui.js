@@ -434,6 +434,7 @@ window.StarlightUI = (function () {
       parentWeakFactsList: document.getElementById('parentWeakFactsList'),
       parentTablesGrid: document.getElementById('parentTablesGrid'),
       parentAddSubRow: document.getElementById('parentAddSubRow'),
+      parentSpellingRow: document.getElementById('parentSpellingRow'),
       parentNewPinInput: document.getElementById('parentNewPinInput'),
       parentSavePinBtn: document.getElementById('parentSavePinBtn'),
       parentPinSaveStatus: document.getElementById('parentPinSaveStatus'),
@@ -883,7 +884,7 @@ window.StarlightUI = (function () {
       els.counterTimingHud.classList.toggle('hidden', !ct);
       if (ct) {
         const inLeadIn = (ct.leadInTimer || 0) > 0;
-        const inSweet = !inLeadIn && ct.progress >= (ct.sweetStart - 0.025) && ct.progress <= (ct.sweetEnd + 0.025);
+        const inSweet = !inLeadIn && ct.progress >= (ct.sweetStart - 0.045) && ct.progress <= (ct.sweetEnd + 0.045);
         els.counterTimingHud.classList.toggle('in-sweet', inSweet);
         els.counterTimingHud.classList.toggle('lead-in', inLeadIn);
         if (els.counterTimingSweet) {
@@ -1056,6 +1057,9 @@ window.StarlightUI = (function () {
     const totalStages = mission.totalStages || 10;
     const isHalf2 = totalStages > 5 && mission.stageIndex >= 5;
     const halfOffset = isHalf2 ? 5 : 0;
+    if (els.missionStagePips) {
+      els.missionStagePips.title = isHalf2 ? 'Half 2: Missions 6–10 of 10 (Final Boss at 10)' : 'Half 1: Missions 1–5 of 10 (Mini-Boss at 5)';
+    }
     const pips = els.missionStagePips.querySelectorAll('.stage-pip');
     pips.forEach((pip, idx) => {
       const stageNum = halfOffset + idx;
@@ -1197,7 +1201,11 @@ window.StarlightUI = (function () {
     updateSkillButton(els.skillHealBtn, els.cdHeal, h.cooldowns.heal);
     updateActionSkillButtons(state);
     updateHitActionButton(state);
-    if (Array.isArray(state.pendingCardDrops) && state.pendingCardDrops.length > 0) {
+    if (
+      Array.isArray(state.pendingCardDrops) &&
+      state.pendingCardDrops.length > 0 &&
+      !(state.bossSlowMo && state.bossSlowMo.timer > 0)
+    ) {
       openNextCardDrop(state);
     }
     updateTutorialCoach(state);
@@ -1848,6 +1856,12 @@ window.StarlightUI = (function () {
 
     // Manual HIT / Finisher + Class Skill (Q) + HEAL + Map-Unlocked Action Skills buttons
     els.hitActionBtn.addEventListener('click', () => callbacks.onHitAction());
+    if (els.counterTimingHud) {
+      els.counterTimingHud.addEventListener('click', (e) => {
+        e.stopPropagation();
+        callbacks.onHitAction();
+      });
+    }
     if (els.skillClassBtn) {
       els.skillClassBtn.addEventListener('click', () => {
         if (onClassSkillCb) onClassSkillCb();
