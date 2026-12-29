@@ -2500,6 +2500,184 @@
         ctx.stroke();
         ctx.restore();
       });
+
+      // Storybook-Ink Monster Attack Comic VFX & Clash Parry Bursts (crisp #4c2b1a outlines, zero 'lighter' blending!)
+      (state.monsterEffects || []).forEach((fx) => {
+        const p = World.worldToScreen(fx.x, fx.y);
+        const u = Math.max(0, Math.min(1, 1 - fx.life / fx.maxLife));
+        const alpha = Math.max(0, 1 - Math.pow(u, 1.55));
+        const bossMul = fx.isBoss ? 1.38 : 1.0;
+        const ink = '#4c2b1a';
+        const col = fx.color || '#ffd85c';
+        const acc = fx.accent || '#ffffff';
+
+        ctx.save();
+        ctx.globalCompositeOperation = 'source-over';
+        ctx.globalAlpha = alpha;
+        ctx.translate(p.x, p.y - 16 * scale);
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+
+        if (fx.kind === 'clash_parry') {
+          // Dramatic 8-point golden-white Clash cross-star + shock ring!
+          const rOuter = (22 + u * 36) * scale * bossMul;
+          const rInner = rOuter * 0.34;
+          ctx.strokeStyle = ink;
+          ctx.lineWidth = 6 * scale * (1 - u * 0.35);
+          ctx.beginPath();
+          ctx.arc(0, 0, (16 + u * 28) * scale * bossMul, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.strokeStyle = col;
+          ctx.lineWidth = 3.2 * scale * (1 - u * 0.35);
+          ctx.stroke();
+
+          ctx.rotate(u * 0.45);
+          ctx.beginPath();
+          for (let i = 0; i < 16; i++) {
+            const rad = i % 2 === 0 ? rOuter : rInner;
+            const a = (i * Math.PI) / 8;
+            if (i === 0) ctx.moveTo(Math.cos(a) * rad, Math.sin(a) * rad);
+            else ctx.lineTo(Math.cos(a) * rad, Math.sin(a) * rad);
+          }
+          ctx.closePath();
+          ctx.fillStyle = col;
+          ctx.fill();
+          ctx.strokeStyle = ink;
+          ctx.lineWidth = 2.6 * scale;
+          ctx.stroke();
+
+          ctx.beginPath();
+          ctx.arc(0, 0, (10 + (1 - u) * 7) * scale, 0, Math.PI * 2);
+          ctx.fillStyle = acc;
+          ctx.fill();
+          ctx.strokeStyle = ink;
+          ctx.lineWidth = 1.8 * scale;
+          ctx.stroke();
+        } else if (
+          fx.kind === 'bonk_arc' ||
+          fx.kind === 'icicle_swipe' ||
+          fx.kind === 'claw_dash' ||
+          fx.kind === 'sonic_arc' ||
+          fx.kind === 'iron_scratch' ||
+          fx.kind === 'starfire_slash'
+        ) {
+          // Sweeping directional comic arc / multi-streak slash!
+          ctx.rotate(fx.angle || 0);
+          const rad = (24 + u * 18) * scale * bossMul;
+          const span = fx.kind === 'starfire_slash' ? 1.45 : fx.kind === 'sonic_arc' ? 1.15 : 1.25;
+          const startA = -span * 0.6;
+          const endA = span * 0.6;
+
+          ctx.strokeStyle = ink;
+          ctx.lineWidth = (fx.kind === 'starfire_slash' ? 12 : 9.5) * scale * (1 - u * 0.4);
+          ctx.beginPath();
+          ctx.arc(0, 0, rad, startA, endA);
+          ctx.stroke();
+
+          ctx.strokeStyle = col;
+          ctx.lineWidth = (fx.kind === 'starfire_slash' ? 7.5 : 5.6) * scale * (1 - u * 0.4);
+          ctx.stroke();
+
+          ctx.strokeStyle = acc;
+          ctx.lineWidth = 2.6 * scale * (1 - u * 0.4);
+          ctx.beginPath();
+          ctx.arc(0, 0, rad * 0.88, startA * 0.82, endA * 0.82);
+          ctx.stroke();
+
+          if (fx.kind === 'claw_dash' || fx.kind === 'iron_scratch') {
+            for (let k = -1; k <= 1; k++) {
+              const oy = k * 8 * scale * bossMul;
+              const len = (18 + u * 16) * scale * bossMul;
+              ctx.strokeStyle = ink;
+              ctx.lineWidth = 4.6 * scale * (1 - u * 0.35);
+              ctx.beginPath();
+              ctx.moveTo(-len * 0.35, oy);
+              ctx.lineTo(len * 0.65, oy);
+              ctx.stroke();
+              ctx.strokeStyle = k === 0 ? acc : col;
+              ctx.lineWidth = 2.4 * scale * (1 - u * 0.35);
+              ctx.stroke();
+            }
+          } else if (fx.kind === 'sonic_arc') {
+            ctx.strokeStyle = acc;
+            ctx.lineWidth = 2.4 * scale * (1 - u * 0.3);
+            ctx.beginPath();
+            ctx.arc(0, 0, rad * 0.6, startA * 0.75, endA * 0.75);
+            ctx.stroke();
+          }
+        } else if (
+          fx.kind === 'snowball_puff' ||
+          fx.kind === 'lantern_zap' ||
+          fx.kind === 'flame_puff'
+        ) {
+          // Comic burst puff / lantern spark / flame plume!
+          const count = fx.kind === 'lantern_zap' ? 6 : 5;
+          const distR = (10 + u * 24) * scale * bossMul;
+          for (let i = 0; i < count; i++) {
+            const a = (fx.angle || 0) + ((i - (count - 1) * 0.5) * 0.55);
+            const px = Math.cos(a) * distR;
+            const py = Math.sin(a) * distR * 0.78;
+            const pr = (8.5 - u * 3.5 + (i % 2) * 2.5) * scale * bossMul;
+            ctx.fillStyle = i % 2 === 0 ? col : acc;
+            ctx.strokeStyle = ink;
+            ctx.lineWidth = 2.2 * scale;
+            ctx.beginPath();
+            ctx.arc(px, py, Math.max(2, pr), 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+          }
+          if (fx.kind === 'lantern_zap') {
+            ctx.strokeStyle = ink;
+            ctx.lineWidth = 4.5 * scale;
+            ctx.beginPath();
+            ctx.moveTo(-12 * scale, -6 * scale);
+            ctx.lineTo(0, -14 * scale);
+            ctx.lineTo(4 * scale, 2 * scale);
+            ctx.lineTo(15 * scale, -4 * scale);
+            ctx.stroke();
+            ctx.strokeStyle = col;
+            ctx.lineWidth = 2.4 * scale;
+            ctx.stroke();
+          }
+        } else {
+          // Ground ring / stomp / ram / slam / shield-bash / warhammer shockwave!
+          const rx = (22 + u * 30) * scale * bossMul;
+          const ry = rx * 0.56;
+          ctx.translate(0, 14 * scale);
+
+          ctx.strokeStyle = ink;
+          ctx.lineWidth = 7.5 * scale * (1 - u * 0.4);
+          ctx.beginPath();
+          ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
+          ctx.stroke();
+
+          ctx.strokeStyle = col;
+          ctx.lineWidth = 4.4 * scale * (1 - u * 0.4);
+          ctx.stroke();
+
+          ctx.strokeStyle = acc;
+          ctx.lineWidth = 2.2 * scale * (1 - u * 0.4);
+          ctx.beginPath();
+          ctx.ellipse(0, 0, rx * 0.68, ry * 0.68, 0, 0, Math.PI * 2);
+          ctx.stroke();
+
+          // Crisp radial comic impact ticks
+          const rays = fx.kind === 'amethyst_crack' || fx.kind === 'warhammer_wave' ? 6 : 4;
+          for (let r = 0; r < rays; r++) {
+            const a = (r * Math.PI * 2) / rays + 0.35;
+            ctx.strokeStyle = ink;
+            ctx.lineWidth = 3.2 * scale * (1 - u * 0.4);
+            ctx.beginPath();
+            ctx.moveTo(Math.cos(a) * rx * 0.72, Math.sin(a) * ry * 0.72);
+            ctx.lineTo(Math.cos(a) * rx * 1.12, Math.sin(a) * ry * 1.12);
+            ctx.stroke();
+            ctx.strokeStyle = acc;
+            ctx.lineWidth = 1.6 * scale * (1 - u * 0.4);
+            ctx.stroke();
+          }
+        }
+        ctx.restore();
+      });
     }
 
     return {
