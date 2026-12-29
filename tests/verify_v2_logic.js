@@ -6919,12 +6919,36 @@ test('v45 Richer Storybook Audio, Boss Energy, Voice Ducking & British Spelling 
   assert.strictEqual(rClue.source, 'speechSynthesis');
   assert.strictEqual(spokenFallback[spokenFallback.length - 1].lang, 'en-GB');
 
-  // sw.js v45 cache bump + strict lazy-load guard (0 MP3 clips in CORE_PRECACHE, Range 206 support)
+  // sw.js cache bump (>= v45) + strict lazy-load guard (0 MP3 clips in CORE_PRECACHE, Range 206 support)
   const swSrc = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
-  assert.ok(swSrc.includes("CACHE_NAME = 'starlight-meadows-v45'"), 'sw.js CACHE_NAME must be starlight-meadows-v45');
+  const cacheMatch = swSrc.match(/CACHE_NAME\s*=\s*'starlight-meadows-v(\d+)'/);
+  assert.ok(cacheMatch && Number(cacheMatch[1]) >= 45, 'sw.js CACHE_NAME must be starlight-meadows-v45 or newer');
   const precacheBlock = (swSrc.match(/const\s+CORE_PRECACHE\s*=\s*\[([\s\S]*?)\];/) || [])[1] || '';
   assert.ok(!precacheBlock.includes('.mp3'), 'Spelling MP3 clips must NEVER be added to CORE_PRECACHE');
   assert.ok(swSrc.includes('isAudioAsset') && swSrc.includes('206'), 'sw.js must runtime-cache lazy audio clips with Range 206 support');
+});
+
+test('v46 Mobile Landscape HUD Trim — Bag/Mission/Menu Drawers, Badge Sync & Desktop Parity', () => {
+  const htmlSrc = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+  const cssSrc = fs.readFileSync(path.join(root, 'css/style.css'), 'utf8');
+  const uiSrc = fs.readFileSync(path.join(root, 'js/ui.js'), 'utf8');
+  const swSrc = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
+
+  // Mobile-only drawer triggers & wrappers exist in index.html
+  ['id="hudBagToggleBtn"', 'id="hudBagBadge"', 'id="hudBagDrawer"', 'id="missionExpandBtn"', 'id="missionExpandBadge"', 'id="hudMenuToggleBtn"', 'id="hudMenuDrawer"'].forEach((tok) => {
+    assert.ok(htmlSrc.includes(tok), `index.html missing ${tok}`);
+  });
+
+  // Desktop preserves display: contents wrappers & hidden mobile toggles
+  assert.ok(cssSrc.includes('.hud-bag-toggle-btn,.mission-expand-btn,.hud-menu-toggle-btn {display: none;}'), 'Mobile drawer toggles must stay hidden on desktop');
+  assert.ok(cssSrc.includes('.hud-bag-drawer,.hud-menu-drawer {display: contents;}'), 'Drawer wrappers must use display: contents on desktop');
+
+  // js/ui.js wires mutual-exclusion closer, clue prefix span, and badge sync
+  assert.ok(uiSrc.includes('function closeMobileHudDrawers('), 'js/ui.js must define closeMobileHudDrawers');
+  assert.ok(uiSrc.includes('mission-clue-prefix'), 'js/ui.js must wrap signpost prefix in .mission-clue-prefix');
+  assert.ok(uiSrc.includes('els.hudBagBadge'), 'js/ui.js must sync Daily badge to #hudBagBadge');
+  assert.ok(uiSrc.includes('els.missionExpandBadge'), 'js/ui.js must sync Story badge to #missionExpandBadge');
+  assert.ok(swSrc.includes("CACHE_NAME = 'starlight-meadows-v46'"), 'sw.js CACHE_NAME must be starlight-meadows-v46');
 });
 
 Promise.all(asyncQueue).then(() => {

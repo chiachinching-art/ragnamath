@@ -101,7 +101,18 @@ window.StarlightUI = (function () {
       emoteTray: document.getElementById('emoteTray'),
       emoteStickerBtn: document.getElementById('emoteStickerBtn'),
       bossWarningBanner: document.getElementById('bossWarningBanner'),
+      hudTopLeft: document.querySelector('.hud-top-left'),
+      hudBagToggleBtn: document.getElementById('hudBagToggleBtn'),
+      hudBagCaret: document.getElementById('hudBagCaret'),
+      hudBagBadge: document.getElementById('hudBagBadge'),
+      hudBagDrawer: document.getElementById('hudBagDrawer'),
+      missionPlaque: document.getElementById('missionPlaque'),
+      missionExpandBtn: document.getElementById('missionExpandBtn'),
+      missionExpandCaret: document.getElementById('missionExpandCaret'),
+      missionExpandBadge: document.getElementById('missionExpandBadge'),
       hudTopRight: document.querySelector('.hud-top-right'),
+      hudMenuToggleBtn: document.getElementById('hudMenuToggleBtn'),
+      hudMenuDrawer: document.getElementById('hudMenuDrawer'),
       minimapToggleBtn: document.getElementById('minimapToggleBtn'),
       replayTutorialBtn: document.getElementById('replayTutorialBtn'),
       saveProfileDoneBtn: document.getElementById('saveProfileDoneBtn'),
@@ -625,7 +636,9 @@ window.StarlightUI = (function () {
       }
     }
     if (els.storyQuestBadge && window.StarlightStory) {
-      els.storyQuestBadge.classList.toggle('hidden', !window.StarlightStory.getState().canClaim);
+      const canClaimStory = !!window.StarlightStory.getState().canClaim;
+      els.storyQuestBadge.classList.toggle('hidden', !canClaimStory);
+      if (els.missionExpandBadge) els.missionExpandBadge.classList.toggle('hidden', !canClaimStory);
     }
   }
 
@@ -936,7 +949,9 @@ window.StarlightUI = (function () {
     if (els.hudDailyCount && els.dailyBtn && window.StarlightDaily) {
       const dSt = window.StarlightDaily.syncForToday();
       const starReady = !!(dSt.stars && dSt.stars.canClaimStar);
-      els.dailyBtn.classList.toggle('daily-ready', !!dSt.canClaim || starReady);
+      const dailyReady = !!dSt.canClaim || starReady;
+      els.dailyBtn.classList.toggle('daily-ready', dailyReady);
+      if (els.hudBagBadge) els.hudBagBadge.classList.toggle('hidden', !dailyReady);
       els.hudDailyCount.textContent = dSt.canClaim
         ? 'CLAIM!'
         : starReady
@@ -1017,7 +1032,11 @@ window.StarlightUI = (function () {
       if (els.missionClueText.dataset.clueKey !== clueKey) {
         els.missionClueText.dataset.clueKey = clueKey;
         els.missionClueText.textContent = '';
-        els.missionClueText.appendChild(document.createTextNode('🧭 Walk to Signpost: '));
+        els.missionClueText.appendChild(document.createTextNode('🧭 '));
+        const prefixSpan = document.createElement('span');
+        prefixSpan.className = 'mission-clue-prefix';
+        prefixSpan.textContent = 'Walk to Signpost: ';
+        els.missionClueText.appendChild(prefixSpan);
         const eqSpan = document.createElement('span');
         eqSpan.className = 'mission-clue-eq';
         eqSpan.textContent = mission.activeClue.prompt;
@@ -1095,6 +1114,7 @@ window.StarlightUI = (function () {
       els.hudLayer.classList.toggle('boss-active', bossAliveNow);
       if (inBattleFocus || bossAliveNow) {
         closeEmoteTray();
+        closeMobileHudDrawers();
         if (els.hudTopRight && els.hudTopRight.classList.contains('minimap-expanded')) {
           els.hudTopRight.classList.remove('minimap-expanded');
           if (els.minimapToggleBtn) els.minimapToggleBtn.setAttribute('aria-expanded', 'false');
@@ -1619,6 +1639,26 @@ window.StarlightUI = (function () {
     }
   }
 
+  function closeMobileHudDrawers(except) {
+    if (except !== 'bag' && els.hudTopLeft && els.hudTopLeft.classList.contains('bag-open')) {
+      els.hudTopLeft.classList.remove('bag-open');
+      if (els.hudBagToggleBtn) els.hudBagToggleBtn.setAttribute('aria-expanded', 'false');
+      if (els.hudBagCaret) els.hudBagCaret.textContent = '▾';
+    }
+    if (except !== 'mission' && els.missionPlaque && els.missionPlaque.classList.contains('mission-expanded')) {
+      els.missionPlaque.classList.remove('mission-expanded');
+      if (els.missionExpandBtn) els.missionExpandBtn.setAttribute('aria-expanded', 'false');
+      if (els.missionExpandCaret) els.missionExpandCaret.textContent = '▾';
+    }
+    if (except !== 'menu' && els.hudTopRight && els.hudTopRight.classList.contains('menu-open')) {
+      els.hudTopRight.classList.remove('menu-open');
+      if (els.hudMenuToggleBtn) {
+        els.hudMenuToggleBtn.setAttribute('aria-expanded', 'false');
+        els.hudMenuToggleBtn.textContent = '☰';
+      }
+    }
+  }
+
   function isBattleFocusActive(state) {
     if (!state || !state.hero || !state.mission || state.mission.phase !== 'battle') return false;
     const h = state.hero;
@@ -1794,6 +1834,7 @@ window.StarlightUI = (function () {
     if (els.emoteToggleBtn && els.emoteTray) {
       els.emoteToggleBtn.addEventListener('click', (e) => {
         e.stopPropagation();
+        closeMobileHudDrawers();
         const isHidden = els.emoteTray.classList.toggle('hidden');
         els.emoteToggleBtn.setAttribute('aria-expanded', String(!isHidden));
         els.emoteToggleBtn.classList.toggle('open', !isHidden);
@@ -1841,11 +1882,59 @@ window.StarlightUI = (function () {
       });
     }
 
+    // Mobile HUD drawers (Bag 🎒, Mission ▾, Menu ☰) — mutual exclusion & outside-tap dismiss
+    if (els.hudBagToggleBtn && els.hudTopLeft) {
+      els.hudBagToggleBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        closeEmoteTray();
+        closeMobileHudDrawers('bag');
+        const open = els.hudTopLeft.classList.toggle('bag-open');
+        els.hudBagToggleBtn.setAttribute('aria-expanded', String(open));
+        if (els.hudBagCaret) els.hudBagCaret.textContent = open ? '▴' : '▾';
+        Audio.hintChime();
+      });
+    }
+    if (els.missionExpandBtn && els.missionPlaque) {
+      els.missionExpandBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        closeEmoteTray();
+        closeMobileHudDrawers('mission');
+        const open = els.missionPlaque.classList.toggle('mission-expanded');
+        els.missionExpandBtn.setAttribute('aria-expanded', String(open));
+        if (els.missionExpandCaret) els.missionExpandCaret.textContent = open ? '▴' : '▾';
+        Audio.hintChime();
+      });
+    }
+    if (els.hudMenuToggleBtn && els.hudTopRight) {
+      els.hudMenuToggleBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        closeEmoteTray();
+        closeMobileHudDrawers('menu');
+        const open = els.hudTopRight.classList.toggle('menu-open');
+        els.hudMenuToggleBtn.setAttribute('aria-expanded', String(open));
+        els.hudMenuToggleBtn.textContent = open ? '✕' : '☰';
+        Audio.hintChime();
+      });
+    }
+    [els.albumBtn, els.dailyBtn, els.hudGearPill, els.clueHintBtn, els.storyQuestBtn, els.settingsBtn, els.devToolsBtn].forEach((btn) => {
+      if (btn) btn.addEventListener('click', () => closeMobileHudDrawers());
+    });
+    document.addEventListener('pointerdown', (e) => {
+      const inBag = els.hudTopLeft && els.hudTopLeft.classList.contains('bag-open') && els.hudTopLeft.contains(e.target);
+      const inMission = els.missionPlaque && els.missionPlaque.classList.contains('mission-expanded') && els.missionPlaque.contains(e.target);
+      const inMenu = els.hudTopRight && els.hudTopRight.classList.contains('menu-open') && els.hudTopRight.contains(e.target);
+      if (!inBag && !inMission && !inMenu) closeMobileHudDrawers();
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') closeMobileHudDrawers();
+    });
+
     // Minimap mobile collapse toggle & Big Map modal
     if (els.minimapToggleBtn && els.hudTopRight) {
       els.minimapToggleBtn.addEventListener('click', () => {
         const expanded = els.hudTopRight.classList.toggle('minimap-expanded');
         els.minimapToggleBtn.setAttribute('aria-expanded', String(expanded));
+        if (expanded) closeMobileHudDrawers();
         Audio.hintChime();
       });
     }
