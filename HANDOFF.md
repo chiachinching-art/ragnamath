@@ -1,6 +1,6 @@
-# Handoff — Starlight Meadows (`fix/combat-hit-reaction-spacing`)
+# Handoff — Starlight Meadows (`main`)
 
-- **Current Branch:** `fix/combat-hit-reaction-spacing` (v54 — Missed-Block Hero Hit Reaction, Monster Strike Follow-Through & Automatic Side-by-Side Duel Spacing)
+- **Current Branch:** `main` (merged `fix/combat-hit-reaction-spacing` — Missed-Block Hero Hit Reaction, Monster Strike Follow-Through & Automatic Side-by-Side Duel Spacing, `v54`)
 - **PWA Cache (`sw.js`):** `starlight-meadows-v54` (`CORE_PRECACHE`: `45 files, < 3 MB`, including `js/uiGuide.js`; all 5 `assets/hero_*_block.webp` poses, 5 Phase 2 monsters + `_atk.webp`, 145 British English spelling `.mp3` clips, 15 original monster `_atk.webp` sprites, Maps 2–5, extra heroes/pets, hero `_atk` poses, and Boss poses strictly lazy-loaded via `EXTRA_MANIFEST`; PeerJS lazy-loaded on demand)
 - **Save Schema (`js/storage.js`):** `schemaVersion: 10` (`starlight_save_v1`, 3 local player slots, forward migrations `v1 → v10`, per-profile `guidesSeen: { battle, album, shop, quest }`, `spelling: { subjectMode: 'mix', levelOverride: null, wordStats: {}, totalAnswered: 0 }`; Half 1/2 `stageIndex 0..9` + `half: 1 | 2` resume sanitization; all existing v1–v9 saves, coins, gear & math mastery preserved)
 - **Live Public URL:** `https://chiachinching-art.github.io/ragnamath/` (GitHub Pages from `main`)
@@ -110,4 +110,4 @@
 
 ## Known Issues & Next Steps
 - **Restrictive NAT / UDP-blocked networks (environmental limit of zero-backend P2P):** Co-op uses direct WebRTC DataChannels with Google + Cloudflare STUN; guests time out cleanly after `15s` when UDP/mDNS is blocked.
-- **Next:** Ready to review/merge `fix/combat-hit-reaction-spacing` (`starlight-meadows-v54`) into `main` once the user tests and confirms the updated hit reaction & duel spacing.
+- **Next:** Merged and pushed to `main` (`starlight-meadows-v54`, live on GitHub Pages) with missed-block hero flinch, monster strike follow-through, and automatic side-by-side duel spacing verified across logic, visual smoke, and live desktop + mobile browser E2E.
