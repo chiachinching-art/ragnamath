@@ -7236,6 +7236,116 @@ test('v47 Phase 1 Task 5: Exciting HP Tension, Catch Your Breath Retry & Lazy He
   assert.strictEqual(st.counterTiming, null, 'Catch Your Breath must clear active Timing Bar');
 });
 
+test('v47 Phase 1 Task 6: Timing Bar HUD, BLOCK! Button State, Low-HP HEAL Pulse & sw.js Bump', () => {
+  const htmlSrc = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+  const cssSrc = fs.readFileSync(path.join(root, 'css/style.css'), 'utf8');
+  const uiSrc = fs.readFileSync(path.join(root, 'js/ui.js'), 'utf8');
+  const swSrc = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
+  ['id="counterTimingHud"', 'id="counterTimingSweet"', 'id="counterTimingNeedle"', 'id="counterTimingLabel"'].forEach((tok) => {
+    assert.ok(htmlSrc.includes(tok), `index.html missing ${tok}`);
+  });
+  ['.counter-timing-hud', '.mode-block', '.hp-hit-flash', '.heal-low-pulse'].forEach((sel) => {
+    assert.ok(cssSrc.includes(sel), `css/style.css missing ${sel}`);
+  });
+  assert.ok(uiSrc.includes("els.hitBtnLabel.textContent = 'BLOCK!'"), 'js/ui.js must switch HIT! button to BLOCK! during Timing Bar');
+  assert.ok(uiSrc.includes('heal-low-pulse') && uiSrc.includes('hp-hit-flash'), 'js/ui.js must wire low-HP HEAL pulse and HP hit flash');
+  const m = swSrc.match(/CACHE_NAME\s*=\s*'starlight-meadows-v(\d+)'/);
+  assert.ok(m && Number(m[1]) >= 49, 'sw.js CACHE_NAME must be starlight-meadows-v49 or newer');
+});
+
+test('v49 Phase 2: 10 Missions per World (2 Halves), Mid-Map Mini-Boss & 5 New Monsters', () => {
+  const sb = createSandbox();
+  ['js/biomes.js', 'js/assets.js', 'js/audio.js', 'js/storage.js', 'js/collection.js', 'js/shop.js', 'js/mathEngine.js', 'js/world.js', 'js/missions.js', 'js/entities.js'].forEach((p) => loadScript(sb, p));
+  const B = sb.StarlightBiomes;
+  const A = sb.StarlightAssets;
+  const C = sb.StarlightCollection;
+  const MS = sb.StarlightMissions;
+  const E = sb.StarlightEntities;
+  const swSrc = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
+  const precacheBlock = (swSrc.match(/const\s+CORE_PRECACHE\s*=\s*\[([\s\S]*?)\];/) || [])[1] || '';
+
+  // 1. All 5 new monsters exist in BIOMES, Collection (25 total cards), EXTRA_MANIFEST (idle + _atk <80KB, never in CORE_PRECACHE)
+  const newMobs = [
+    { id: 'bramble_boar', biomeId: 'windmill_meadow', sprite: 'monster_bramble_boar' },
+    { id: 'yeti_cub', biomeId: 'arctic_pairs', sprite: 'monster_yeti_cub' },
+    { id: 'moss_beetle', biomeId: 'mushroom_forest', sprite: 'monster_moss_beetle' },
+    { id: 'quartz_crab', biomeId: 'crystal_cave', sprite: 'monster_quartz_crab' },
+    { id: 'ember_hound', biomeId: 'dragon_castle', sprite: 'monster_ember_hound' },
+  ];
+  assert.strictEqual(B.getAllMonsters().length, 25, 'All 5 worlds must now total 25 monsters (20 regular + 5 Bosses)');
+  assert.strictEqual(C.getCatalog().length, 25, 'Monster Card Album must list all 25 cards');
+  newMobs.forEach(({ id, biomeId, sprite }) => {
+    const cfg = B.getMonsterConfig(id, false);
+    assert.strictEqual(cfg.id, id);
+    assert.strictEqual(cfg.biomeId, biomeId);
+    assert.strictEqual(cfg.sprite, sprite);
+    assert.ok(C.getCardPerk(id), `Card perk missing for ${id}`);
+    [sprite, `${sprite}_atk`].forEach((k) => {
+      assert.ok(A.EXTRA_MANIFEST[k], `Missing ${k} in EXTRA_MANIFEST`);
+      assert.ok(!precacheBlock.includes(k), `${k} must NEVER be in CORE_PRECACHE`);
+      const fp = path.join(root, 'assets', `${k}.webp`);
+      assert.ok(fs.existsSync(fp), `Missing ${fp}`);
+      assert.ok(fs.statSync(fp).size < 80 * 1024, `${k}.webp must stay under 80 KB`);
+    });
+  });
+
+  // 2. Every biome has 10 waves: Mission 5 is Mid-Map Mini-Boss, Mission 10 is Final Boss
+  B.getBiomeList().forEach((b) => {
+    assert.strictEqual(b.waves.length, 10, `${b.id} must have 10 mission waves`);
+    assert.ok(b.waves[4].some((g) => g.isMiniBoss), `${b.id} Mission 5 must feature a Mid-Map Mini-Boss`);
+    assert.ok(b.waves[9].some((g) => g.isBoss), `${b.id} Mission 10 must feature the Final Boss`);
+  });
+
+  // 3. Full 10-mission playthrough across 2 halves (reusing 6 clearings with fresh Half 2 numbers)
+  const mission = MS.createMissionState(3, 'windmill_meadow', 'multiply', { seed: 4242 });
+  assert.strictEqual(mission.totalStages, 10);
+  assert.strictEqual(mission.half, 1);
+  assert.strictEqual(mission.zones.length, 6);
+
+  for (let s = 0; s < 9; s++) {
+    const res = MS.onSquadCleared(mission);
+    assert.strictEqual(res.phase, 'clue', `Clearing Mission ${s + 1} must reveal next signpost clue`);
+    if (s === 4) {
+      assert.strictEqual(res.halfTransition, true, 'Clearing Mission 5 must trigger Half 2 signpost refresh');
+      assert.strictEqual(mission.half, 2, 'mission.half must advance to 2 after Mission 5');
+      const half2Nums = new Set(mission.zones.map((z) => z.number));
+      assert.strictEqual(half2Nums.size, 6, 'All 6 refreshed Half 2 clearings must have distinct signpost numbers');
+      const bossZone = mission.zones.find((z) => z.stageIndex === 9);
+      assert.ok(bossZone && bossZone.id !== 'F', 'Mission 10 Final Boss must stay off extreme edge Zone F');
+    }
+    const target = mission.zones.find((z) => z.id === mission.targetZoneId);
+    assert.ok(target, `Target zone missing for Mission ${s + 2}`);
+    const ev = MS.checkHeroZoneEntry(mission, target.x, target.y);
+    assert.strictEqual(ev.event, 'unlock', `Walking to target clearing must unlock Mission ${s + 2}`);
+    assert.strictEqual(mission.stageIndex, s + 1);
+  }
+  const winRes = MS.onSquadCleared(mission);
+  assert.strictEqual(winRes.phase, 'victory', 'Clearing Mission 10 Final Boss must complete the world');
+
+  // 4. Mini-Boss spawn stats & Save/Resume in Half 2 (Mission 7)
+  const st = E.createGameState(2, 'arctic_pairs', 'multiply', null, { coopSeed: 777 });
+  const z5 = st.mission.zones.find((z) => z.stageIndex === 4);
+  st.mission.stageIndex = 4;
+  st.mission.activeZoneId = z5.id;
+  E.spawnStageSquad(st, z5, MS.getWaveTemplate(4, 'arctic_pairs'));
+  const mini = st.monsters.find((m) => m.isMiniBoss);
+  assert.ok(mini && mini.id && mini.type === 'yeti_cub', 'Arctic Mission 5 must spawn Yeti Cub Mini-Boss');
+  assert.strictEqual(E.getMonsterStrengthTier(mini, false), 3, 'Mini-Boss must be Tier 3 (2-round duel)');
+
+  // Resume Half 2 cleanly
+  MS.refreshZonesForHalfTwo(st.mission);
+  st.mission.stageIndex = 6;
+  const z7 = st.mission.zones.find((z) => z.stageIndex === 6);
+  z7.state = 'active';
+  st.mission.activeZoneId = z7.id;
+  const saved = E.serializeResume(st);
+  assert.strictEqual(saved.stageIndex, 6);
+  assert.strictEqual(saved.half, 2);
+  const stResumed = E.createGameState(2, 'arctic_pairs', 'multiply', saved);
+  assert.strictEqual(stResumed.mission.stageIndex, 6, 'Half 2 Mission 7 must resume cleanly');
+  assert.strictEqual(stResumed.mission.half, 2, 'Resumed Half 2 mission must preserve half=2');
+});
+
 Promise.all(asyncQueue).then(() => {
   console.log(`SUMMARY: ${passed} passed, ${failed} failed`);
   if (failed > 0) process.exit(1);

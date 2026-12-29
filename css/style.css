@@ -1254,4 +1254,106 @@ to {transform: translate(-50%,-50%) scale(1.05);}
 .skill-name {font-size: 9px;}
 .skill-sub {font-size: 8px;}
 .action-skills-rack {padding: 3px 5px;gap: 5px;}
+.counter-timing-hud {bottom: 84px;width: min(260px, 60vw);padding: 6px 10px 8px;}
+.counter-timing-label {font-size: 11px;}
+.counter-timing-track {height: 18px;}
+.counter-timing-star {font-size: 9px;}
+}
+
+/* ===== Phase 1: Close-Up Action Combat Timing Bar, Block Button & HP Tension ===== */
+.counter-timing-hud {
+  position: fixed;
+  left: 50%;
+  bottom: 112px;
+  transform: translateX(-50%);
+  width: min(320px, 72vw);
+  padding: 8px 12px 10px;
+  border-radius: 16px;
+  background: linear-gradient(180deg, #fff7dd 0%, #f5dfa8 100%);
+  border: 3px solid #4c2b1a;
+  box-shadow: 0 8px 22px rgba(48, 22, 8, 0.42), inset 0 2px 0 rgba(255, 255, 255, 0.85);
+  z-index: 42;
+  pointer-events: none;
+  text-align: center;
+}
+.counter-timing-header {
+  margin-bottom: 5px;
+}
+.counter-timing-label {
+  font-family: 'Fredoka', sans-serif;
+  font-weight: 800;
+  font-size: 13px;
+  color: #4c2b1a;
+  letter-spacing: 0.3px;
+}
+.counter-timing-track {
+  position: relative;
+  height: 22px;
+  border-radius: 12px;
+  background: linear-gradient(180deg, #5d3622 0%, #3b1f12 100%);
+  border: 2.5px solid #4c2b1a;
+  overflow: visible;
+  box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.45);
+}
+.counter-timing-sweet {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-radius: 9px;
+  background: linear-gradient(180deg, #ffe85c 0%, #78e86b 55%, #3dc452 100%);
+  border: 2px solid #fffbe0;
+  box-shadow: 0 0 12px rgba(255, 232, 92, 0.85);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.counter-timing-star {
+  font-family: 'Fredoka', sans-serif;
+  font-weight: 900;
+  font-size: 10.5px;
+  color: #361d09;
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.8);
+  white-space: nowrap;
+}
+.counter-timing-needle {
+  position: absolute;
+  top: -5px;
+  bottom: -5px;
+  width: 8px;
+  margin-left: -4px;
+  border-radius: 5px;
+  background: linear-gradient(180deg, #ffffff 0%, #ffef78 55%, #ff9922 100%);
+  border: 2px solid #4c2b1a;
+  box-shadow: 0 0 10px rgba(255, 240, 120, 0.95);
+}
+.skill-hit-main.mode-block {
+  background: radial-gradient(circle at 35% 28%, #fff6a8 0%, #4cd6ff 55%, #1d7cc4 100%) !important;
+  border-color: #ffe85c !important;
+  box-shadow: 0 0 18px rgba(108, 224, 255, 0.9), 0 6px 0 #1b4b7a !important;
+  animation: blockPulse 0.45s ease-in-out infinite alternate;
+}
+@keyframes blockPulse {
+  from { transform: scale(1); }
+  to { transform: scale(1.07); }
+}
+.hp-hit-flash {
+  animation: hpHitWobble 0.36s ease-out;
+  box-shadow: 0 0 12px rgba(255, 72, 72, 0.95) !important;
+}
+@keyframes hpHitWobble {
+  0%, 100% { transform: translateX(0); }
+  25% { transform: translateX(-4px); }
+  55% { transform: translateX(4px); }
+  80% { transform: translateX(-2px); }
+}
+.skill-heal.heal-low-pulse {
+  box-shadow: 0 0 16px rgba(114, 255, 140, 0.95), 0 5px 0 #1e6b35 !important;
+  animation: healLowPulse 0.75s ease-in-out infinite alternate;
+}
+@keyframes healLowPulse {
+  from { transform: scale(1); }
+  to { transform: scale(1.08); }
+}
+.skill-orb.skill-recharge-pop {
+  box-shadow: 0 0 14px rgba(255, 234, 102, 0.95) !important;
 }
