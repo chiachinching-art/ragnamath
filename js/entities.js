@@ -35,6 +35,8 @@ window.StarlightEntities = (function () {
     ensureStageStats,
     calculateAnswerCoinBonus,
     recordSessionAnswer,
+    getMonsterStrengthTier,
+    getMonsterHitCap,
     getGearStats,
     getEquippedCardInfo,
     getEquippedCardPerk,
@@ -61,6 +63,7 @@ window.StarlightEntities = (function () {
     serializeResume,
     getChargedMonster,
     findNearestUnchargedMonster,
+    setBossPose: (...a) => bossMod.setBossPose(...a),
     startBossCounterTurn: (...a) => bossMod.startBossCounterTurn(...a),
     spawnBossKoGhost: (...a) => bossMod.spawnBossKoGhost(...a),
     getBiomeHitColor: (bid) => (bossMod.BIOME_HIT_PARTICLE_COLORS && bossMod.BIOME_HIT_PARTICLE_COLORS[bid]) || '#fff099',
@@ -74,6 +77,10 @@ window.StarlightEntities = (function () {
     triggerEntityEmote: (...a) => combat.triggerEntityEmote(...a),
     advanceBossRound: (...a) => combat.advanceBossRound(...a),
     killMonster: (...a) => combat.killMonster(...a),
+    startMonsterAttack: (...a) => combat.startMonsterAttack(...a),
+    cancelMonsterAttack: (...a) => combat.cancelMonsterAttack(...a),
+    clearClashPopups: (...a) => combat.clearClashPopups(...a),
+    spawnMonsterAttackVfx: (...a) => combat.spawnMonsterAttackVfx(...a),
     awardCoins,
     syncHeroToStorage,
     serializeResume,
@@ -101,6 +108,8 @@ window.StarlightEntities = (function () {
     applyCoopSticker,
     applyCoopSealBreak,
     applyCoopTeamCombo,
+    applyCoopTeamClash,
+    applyCoopMonsterWindup,
     applyCoopSkillRipple,
     applyCoopZoneUnlock,
     applyCoopWorldSync,
@@ -112,6 +121,14 @@ window.StarlightEntities = (function () {
   } = bossMod;
 
   const {
+    MONSTER_ATK_TIMING,
+    MONSTER_VFX_MAP,
+    startMonsterAttack,
+    cancelMonsterAttack,
+    clearClashPopups,
+    spawnMonsterAttackVfx,
+    updateMonsterAttack,
+    applyChargedHit,
     triggerHeroAttackPose,
     triggerEntityEmote,
     triggerHeroEmote,
@@ -165,10 +182,12 @@ window.StarlightEntities = (function () {
     if (!state || !state.hero) return;
     state.autoRoute = null;
     state.encounterHold = { x: state.hero.x, y: state.hero.y, until: (state.time || 0) + 2.0 };
+    clearClashPopups(state);
     (state.monsters || []).forEach((m) => {
       if (!m.alive) return;
       m.engageCooldown = Math.max(m.engageCooldown || 0, 1.5);
       m.atkCooldown = Math.max(m.atkCooldown || 0, 2.5);
+      cancelMonsterAttack(m);
       if (m.chargeState === 'telegraph' || m.chargeState === 'charge') {
         m.chargeState = 'idle';
         m.chargeTimer = Math.max(m.chargeTimer || 0, 2.5);
@@ -409,6 +428,7 @@ window.StarlightEntities = (function () {
       popups: [],
       slashes: [],
       classEffects: [],
+      monsterEffects: [],
       bursts: [],
       beams: [],
       skillBeams: [],
@@ -718,6 +738,22 @@ window.StarlightEntities = (function () {
       knockX: 0,
       knockY: 0,
       atkCooldown: 1.8,
+      atkState: 'idle',
+      atkMode: 'world',
+      atkTimer: 0,
+      atkWindupDur: MONSTER_ATK_TIMING.windupSec,
+      atkDirX: 1,
+      atkDirY: 0,
+      atkApplied: false,
+      lungeX: 0,
+      lungeY: 0,
+      atkScaleX: 1,
+      atkScaleY: 1,
+      atkRot: 0,
+      hitTilt: 0,
+      recoilHop: 0,
+      pendingClashTimer: 0,
+      clashesUsed: 0,
       engageCooldown: 0.4,
       aggro: true,
       stolenCoins: 0,
@@ -1662,9 +1698,25 @@ window.StarlightEntities = (function () {
       if (m.hitFlash > 0) m.hitFlash = Math.max(0, m.hitFlash - simDt);
       if (m.hitSquash > 0) m.hitSquash = Math.max(0, m.hitSquash - simDt * 2.6);
       if (m.turnSquish > 0) m.turnSquish = Math.max(0, m.turnSquish - simDt * 5);
+      if (Math.abs(m.hitTilt || 0) > 0.001) {
+        m.hitTilt *= Math.pow(0.002, simDt);
+        if (Math.abs(m.hitTilt) < 0.002) m.hitTilt = 0;
+      }
+      if ((m.recoilHop || 0) > 0.0005) {
+        m.recoilHop *= Math.pow(0.001, simDt);
+        if (m.recoilHop < 0.0005) m.recoilHop = 0;
+      }
       if (m.atkCooldown > 0) m.atkCooldown = Math.max(0, m.atkCooldown - simDt);
       if (m.engageCooldown > 0) m.engageCooldown = Math.max(0, m.engageCooldown - simDt);
       if (m.slowTimer > 0) m.slowTimer = Math.max(0, m.slowTimer - simDt);
+      const wasStunned = (m.stunTimer || 0) > 0;
+      if (wasStunned) {
+        m.stunTimer = Math.max(0, m.stunTimer - simDt);
+        if (m.stunTimer <= 0 && m.chargeState === 'dizzy') {
+          m.chargeState = 'idle';
+          m.chargeTimer = 3.0;
+        }
+      }
       if (m.emote) {
         m.emote.timer -= simDt;
         if (m.emote.timer <= 0) m.emote = null;
@@ -1685,21 +1737,42 @@ window.StarlightEntities = (function () {
         m.knockY *= Math.pow(0.08, simDt);
       }
 
-      // While a monster is charged and awaiting the child's manual HIT! taps, it stays calmly poised!
+      // While a monster is charged and awaiting the child's manual HIT! taps, it stays poised
+      // (and Medium/Heavy/Boss monsters can trigger their interactive Back-and-Forth Clash!)
       if (m.charged) {
-        m.facing = h.x >= m.x ? 1 : -1;
+        if (m.atkState && m.atkState !== 'idle' && m.atkMode === 'world') {
+          cancelMonsterAttack(m);
+        }
+        if ((m.pendingClashTimer || 0) > 0) {
+          m.pendingClashTimer = Math.max(0, m.pendingClashTimer - simDt);
+          if (m.pendingClashTimer <= 0 && (!m.atkState || m.atkState === 'idle')) {
+            if (startMonsterAttack(state, m, h, { mode: 'clash' })) {
+              m.clashesUsed = (m.clashesUsed || 0) + 1;
+            } else {
+              m.pendingClashTimer = 0.08;
+            }
+          }
+        } else if (m.atkState && m.atkState !== 'idle') {
+          updateMonsterAttack(state, m, simDt, hitHero, bumpSafe, activeCharged);
+        } else {
+          m.facing = h.x >= m.x ? 1 : -1;
+        }
         m.animPhase += simDt * 4.5;
         continue;
       }
 
       // Also keep sibling monsters calm and respectful while child is tapping HIT! on another monster
       if (activeCharged) {
+        if ((m.atkState && m.atkState !== 'idle') || (m.pendingClashTimer || 0) > 0) {
+          cancelMonsterAttack(m);
+        }
         m.animPhase += simDt * 3.0;
         continue;
       }
 
       // Boss stays poised during its invulnerable _skill counter-turn
       if (m.isBoss && (m.counterTurnTimer || 0) > 0) {
+        if (m.atkState && m.atkState !== 'idle') cancelMonsterAttack(m);
         m.facing = h.x >= m.x ? 1 : -1;
         m.animPhase += simDt * 5.0;
         m.zHeight *= Math.pow(0.05, simDt);
@@ -1707,13 +1780,15 @@ window.StarlightEntities = (function () {
       }
 
       if (m.stunTimer > 0) {
-        m.stunTimer = Math.max(0, m.stunTimer - simDt);
+        if (m.atkState && m.atkState !== 'idle') cancelMonsterAttack(m);
         m.animPhase += simDt * 7;
-        if (m.stunTimer <= 0) {
-          m.chargeState = 'idle';
-          m.chargeTimer = 3.0;
-        }
         continue;
+      }
+
+      if (m.atkState && m.atkState !== 'idle') {
+        if (updateMonsterAttack(state, m, simDt, hitHero, bumpSafe, activeCharged)) {
+          continue;
+        }
       }
 
       const dHero = dist(m.x, m.y, h.x, h.y);
@@ -1732,6 +1807,7 @@ window.StarlightEntities = (function () {
             m.chargeTimer = 0.85;
             if (m.isBoss) setBossPose(m, 'atk', 0.85, true);
             spawnDustPuff(state, m.x, m.y, 3, 0.015);
+            spawnMonsterAttackVfx(state, m, m.x + m.chargeDirX * 0.03, m.y + m.chargeDirY * 0.02);
             Audio.swordSwing();
           }
           continue;
@@ -1830,10 +1906,9 @@ window.StarlightEntities = (function () {
         m.zHeight *= 0.85;
       }
 
-      const contactR = m.isBoss ? 0.052 : 0.036;
-      if (!bumpSafe && !h.bounceArc && dHero < contactR && m.atkCooldown <= 0) {
-        m.atkCooldown = 2.2;
-        hitHero(state, m.atk, m);
+      const triggerR = m.isBoss ? 0.068 : 0.052;
+      if (!bumpSafe && !h.bounceArc && dHero < triggerR && m.atkCooldown <= 0 && (!m.atkState || m.atkState === 'idle') && m.chargeState === 'idle') {
+        startMonsterAttack(state, m, h, { mode: 'world' });
       }
     }
   }
@@ -1879,7 +1954,7 @@ window.StarlightEntities = (function () {
       }
       return;
     }
-    if (sourceMonster && sourceMonster.isBoss && !o.isHazard) {
+    if (sourceMonster && sourceMonster.isBoss && !o.isHazard && !o.fromMonsterStrike) {
       setBossPose(sourceMonster, 'atk', 0.4);
     }
     const rawDmg = Math.max(1, Math.round(dmg));
@@ -2526,26 +2601,58 @@ window.StarlightEntities = (function () {
       renderList.push({
         y: m.y,
         draw: () => {
+          const basePos = World.worldToScreen(m.x, m.y);
+
           // Golden "Wanted" Critter shimmering aura underneath!
           if (m.isGoldenWanted) {
-            const p = World.worldToScreen(m.x, m.y);
             const gp = 0.5 + 0.5 * Math.sin(state.time * 6 + m.id);
             ctx.save();
             ctx.fillStyle = `rgba(255, 224, 72, ${(0.22 + gp * 0.12).toFixed(2)})`;
             ctx.beginPath();
-            ctx.ellipse(p.x, p.y - 14 * scale, (36 + gp * 5) * scale, (26 + gp * 4) * scale, 0, 0, Math.PI * 2);
+            ctx.ellipse(basePos.x, basePos.y - 14 * scale, (36 + gp * 5) * scale, (26 + gp * 4) * scale, 0, 0, Math.PI * 2);
             ctx.fill();
             ctx.strokeStyle = `rgba(255, 214, 48, ${(0.78 + gp * 0.22).toFixed(2)})`;
             ctx.lineWidth = 3.2 * scale;
             ctx.beginPath();
-            ctx.ellipse(p.x, p.y + 2 * scale, (33 + gp * 5) * scale, (17 + gp * 2.5) * scale, 0, 0, Math.PI * 2);
+            ctx.ellipse(basePos.x, basePos.y + 2 * scale, (33 + gp * 5) * scale, (17 + gp * 2.5) * scale, 0, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.restore();
+          }
+
+          // Pale frost chill ring when slowed (source-over, crisp #4c2b1a rim!)
+          if (m.slowTimer > 0) {
+            const fp = 0.5 + 0.5 * Math.sin(state.time * 7 + m.id);
+            ctx.save();
+            ctx.strokeStyle = '#4c2b1a';
+            ctx.lineWidth = 4.8 * scale;
+            ctx.beginPath();
+            ctx.ellipse(basePos.x, basePos.y + 2 * scale, (31 + fp * 3) * scale, (16 + fp * 1.5) * scale, 0, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.strokeStyle = '#8ef4ff';
+            ctx.lineWidth = 2.6 * scale;
+            ctx.stroke();
+            ctx.restore();
+          }
+
+          // Pulsing amber-gold Clash warning ring during interactive mid-combo Clash windup!
+          if (m.atkState === 'windup' && m.atkMode === 'clash') {
+            const cp = 0.5 + 0.5 * Math.sin(state.time * 16);
+            ctx.save();
+            ctx.fillStyle = `rgba(255, 196, 48, ${(0.20 + cp * 0.14).toFixed(2)})`;
+            ctx.beginPath();
+            ctx.ellipse(basePos.x, basePos.y + 2 * scale, (44 + cp * 8) * scale, (23 + cp * 4) * scale, 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.strokeStyle = '#4c2b1a';
+            ctx.lineWidth = 6.2 * scale;
+            ctx.stroke();
+            ctx.strokeStyle = cp > 0.5 ? '#fff3a6' : '#ffae19';
+            ctx.lineWidth = 3.4 * scale;
             ctx.stroke();
             ctx.restore();
           }
 
           // Charged target ring underneath monster!
           if (m.charged) {
-            const p = World.worldToScreen(m.x, m.y);
             const isFin = m.hitsTotal - m.hitsDone === 1;
             const pulse = 0.5 + 0.5 * Math.sin(state.time * (isFin ? 10 : 5));
             ctx.save();
@@ -2554,7 +2661,7 @@ window.StarlightEntities = (function () {
               : `rgba(255, 232, 92, ${(0.65 + pulse * 0.35).toFixed(2)})`;
             ctx.lineWidth = (isFin ? 4.5 : 3.2) * scale;
             ctx.beginPath();
-            ctx.ellipse(p.x, p.y + 2 * scale, (36 + pulse * 6) * scale, (19 + pulse * 3) * scale, 0, 0, Math.PI * 2);
+            ctx.ellipse(basePos.x, basePos.y + 2 * scale, (36 + pulse * 6) * scale, (19 + pulse * 3) * scale, 0, 0, Math.PI * 2);
             ctx.stroke();
             ctx.restore();
           }
@@ -2572,6 +2679,10 @@ window.StarlightEntities = (function () {
             sy = 1 - stomp * 0.05;
             if (m.chargeState === 'telegraph') rot = Math.sin(state.time * 32) * 0.06;
           }
+          if (m.charged && (!m.atkState || m.atkState === 'idle')) {
+            const wiggleGate = Math.sin(state.time * 1.9 + m.id) > 0.72 ? Math.sin(state.time * 18) * 0.045 : 0;
+            rot += Math.sin(state.time * 2.2 + m.id) * 0.03 + wiggleGate;
+          }
           if (m.turnSquish > 0) {
             sx *= 1 - m.turnSquish * 0.2;
             sy *= 1 + m.turnSquish * 0.08;
@@ -2580,12 +2691,19 @@ window.StarlightEntities = (function () {
             sx *= 1 + m.hitSquash * 0.45;
             sy *= 1 - m.hitSquash * 0.35;
           }
-          if (m.stunTimer > 0) rot = Math.sin(state.time * 14) * 0.13;
+          sx *= (m.atkScaleX || 1);
+          sy *= (m.atkScaleY || 1);
+          rot += (m.atkRot || 0) + (m.hitTilt || 0);
+          if (m.slowTimer > 0) rot += Math.sin(state.time * 26 + m.id) * 0.035;
+          if (m.stunTimer > 0 && (!m.atkState || m.atkState === 'idle')) rot += Math.sin(state.time * 14) * 0.13;
 
           const drawKey = getMonsterDrawSpriteKey(m);
-          const info = drawAnimatedSprite(ctx, drawKey, m.x, m.y, m.size, {
+          const drawXPos = m.x + (m.lungeX || 0);
+          const drawYPos = m.y + (m.lungeY || 0);
+          const drawZ = (m.zHeight || 0) + (m.recoilHop || 0);
+          const info = drawAnimatedSprite(ctx, drawKey, drawXPos, drawYPos, m.size, {
             facing: m.facing,
-            zHeight: m.zHeight,
+            zHeight: drawZ,
             scaleX: sx,
             scaleY: sy,
             rotation: rot,
@@ -2597,8 +2715,8 @@ window.StarlightEntities = (function () {
             drawClampedPillLabel(
               ctx,
               '⭐ WANTED · 2×🪙',
-              info.pos.x,
-              info.pos.y - info.size * (m.charged ? 1.24 : 1.12) - info.zPx,
+              basePos.x,
+              basePos.y - info.size * (m.charged ? 1.24 : 1.12) - info.zPx,
               {
                 fontSize: Math.max(9.5, Math.round(11 * scale)),
                 fill: '#4c2205',
@@ -2620,8 +2738,8 @@ window.StarlightEntities = (function () {
             drawClampedPillLabel(
               ctx,
               `${gems} ${m.sealsBroken || 0}/${m.sealsTotal} Seals`,
-              info.pos.x,
-              info.pos.y - info.size * (m.isBoss ? 1.12 : 1.22) - info.zPx,
+              basePos.x,
+              basePos.y - info.size * (m.isBoss ? 1.12 : 1.22) - info.zPx,
               {
                 fontSize: Math.max(9.5, Math.round(11 * scale)),
                 fill: '#e6fbff',
@@ -2691,10 +2809,10 @@ window.StarlightEntities = (function () {
             ctx.restore();
           }
 
-          // Charged Monster: Unified Hit Pips + Counter right above monster (placed BEFORE boss taunt so priority stays crisp!)
+          // Charged Monster: Unified Hit Pips + Counter right above monster (grounded X so pills never jitter during lunges!)
           if (m.charged) {
             ctx.save();
-            const topY = info.pos.y - info.size * 0.96 - info.zPx;
+            const topY = basePos.y - info.size * 0.96 - info.zPx;
             const isFin = m.hitsTotal - m.hitsDone === 1;
 
             // Always show Hit X of Y (e.g. Hit 0 of 3, Hit 1 of 3, Hit 2 of 3 · FINISH!)
@@ -2706,7 +2824,7 @@ window.StarlightEntities = (function () {
             drawClampedPillLabel(
               ctx,
               pillText,
-              info.pos.x,
+              basePos.x,
               topY - 22 * scale,
               {
                 fontSize: Math.max(11, Math.round(12.5 * scale)),
@@ -2725,7 +2843,7 @@ window.StarlightEntities = (function () {
             // Hit pips row
             const pipCount = Math.min(10, m.hitsTotal);
             const spacing = 11 * scale;
-            const startX = info.pos.x - ((pipCount - 1) * spacing) * 0.5;
+            const startX = basePos.x - ((pipCount - 1) * spacing) * 0.5;
             for (let p = 0; p < pipCount; p++) {
               const px = startX + p * spacing;
               const py = topY - 4 * scale;
@@ -2750,11 +2868,11 @@ window.StarlightEntities = (function () {
             // Only the nearest uncharged critter shows the prompt; while auto-battle hold
             // is active, show "⚔️ Tap FIGHT!" so the player always knows they can engage immediately.
             const heldNow = isEncounterHeld(state);
-            const topY = info.pos.y - info.size * 0.94 - info.zPx + Math.sin(state.time * 3 + m.id) * 2.5 * scale;
+            const topY = basePos.y - info.size * 0.94 - info.zPx + Math.sin(state.time * 3 + m.id) * 2.5 * scale;
             drawClampedPillLabel(
               ctx,
               heldNow ? '⚔️ Tap FIGHT!' : '❓ Meet to Battle!',
-              info.pos.x,
+              basePos.x,
               topY,
               {
                 fontSize: Math.max(10.5, Math.round(12 * scale)),
@@ -2775,7 +2893,7 @@ window.StarlightEntities = (function () {
             drawClampedPillLabel(
               ctx,
               m.taunt.text,
-              info.pos.x,
+              basePos.x,
               bossTopY - (m.charged ? 58 : 26) * scale,
               {
                 fontSize: Math.max(10, Math.round(11.5 * scale)),
@@ -2999,6 +3117,8 @@ window.StarlightEntities = (function () {
 
   return {
     HERO_ATTACK_POSE_DURATION,
+    MONSTER_ATK_TIMING,
+    MONSTER_VFX_MAP,
     ACTION_SKILLS,
     CLASS_SKILLS,
     HERO_EMOTES,
@@ -3022,6 +3142,10 @@ window.StarlightEntities = (function () {
     triggerHeroEmote,
     triggerStarfallSurprise,
     hitHero,
+    isPlayerSafeFromBump,
+    startMonsterAttack,
+    cancelMonsterAttack,
+    applyChargedHit,
     syncHeroToStorage,
     spawnStageSquad,
     scaleWaveForCoop,
@@ -3036,6 +3160,8 @@ window.StarlightEntities = (function () {
     applyCoopSticker,
     applyCoopSealBreak,
     applyCoopTeamCombo,
+    applyCoopTeamClash,
+    applyCoopMonsterWindup,
     applyCoopSkillRipple,
     applyCoopBossSync,
     applyCoopZoneUnlock,
@@ -3043,6 +3169,8 @@ window.StarlightEntities = (function () {
     handleCoopEnded,
     calculateAnswerCoinBonus,
     recordSessionAnswer,
+    getMonsterStrengthTier,
+    getMonsterHitCap,
     awardCoins,
     awardStarCards,
     collectRemainingLoot,

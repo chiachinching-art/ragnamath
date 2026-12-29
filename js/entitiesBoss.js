@@ -80,7 +80,7 @@
     monster.poseTimer = pose === 'idle' ? 0 : Math.max(monster.poseTimer || 0, dur);
     preloadBossPoses(monster);
     if (syncToCoop && typeof window !== 'undefined' && window.StarlightCoop && window.StarlightCoop.isHost && window.StarlightCoop.isHost() && window.StarlightCoop.sendBossSync) {
-      window.StarlightCoop.sendBossSync({ bossPhase: monster.bossPhase || 1, poseState: monster.poseState, summonedMinions: !!monster.minionsSummoned, hazards: [] });
+      window.StarlightCoop.sendBossSync({ bossPhase: monster.bossPhase || 1, poseState: monster.poseState, poseDuration: dur, summonedMinions: !!monster.minionsSummoned, hazards: [] });
     }
   }
 
@@ -292,6 +292,7 @@
       boss.pantTimer = 0;
       boss.stunTimer = 0;
       boss.chargeState = 'idle';
+      if (deps.cancelMonsterAttack) deps.cancelMonsterAttack(boss);
       boss.engageCooldown = Math.max(boss.engageCooldown || 0, 2.8);
       setBossPose(boss, 'skill', 1.95);
 
@@ -360,7 +361,12 @@
       if (pkt.summonedMinions && !boss.minionsSummoned && hooks && hooks.createMonster) {
         summonBossMinions(state, boss, hooks.createMonster);
       }
-      if (pkt.poseState) setBossPose(boss, pkt.poseState, pkt.poseState === 'skill' ? 1.95 : 0.65);
+      if (pkt.poseState) {
+        const poseDur = Number.isFinite(Number(pkt.poseDuration))
+          ? Number(pkt.poseDuration)
+          : (pkt.poseState === 'skill' ? 1.95 : 0.90);
+        setBossPose(boss, pkt.poseState, poseDur);
+      }
       if (Array.isArray(pkt.hazards) && pkt.hazards.length > 0) {
         if (!Array.isArray(state.hazards)) state.hazards = [];
         const waveId = nextId();
@@ -541,6 +547,46 @@
       deps.addPopup(state, state.hero.x, state.hero.y - 0.11, `🌈 TEAM COMBO! +${bonus}🪙`, '#ff9ef0', 1.38);
       state.pendingToast = `🌈 TEAM COMBO! +${bonus}🪙 — Party spell sync!`;
       if (Audio && Audio.critFanfare) Audio.critFanfare();
+      return true;
+    }
+
+    function applyCoopTeamClash(state, pkt) {
+      if (!state || !state.hero || !pkt) return false;
+      const m = (state.monsters || []).find(
+        (x) => x.alive && (x.coopUid === pkt.monsterUid || (x.isBoss && String(pkt.monsterUid || '').includes('_boss')))
+      );
+      if (m && deps.cancelMonsterAttack) {
+        deps.cancelMonsterAttack(m);
+      }
+      if (deps.clearClashPopups) deps.clearClashPopups(state);
+      const cx = m ? m.x : (Number.isFinite(pkt.x) ? pkt.x : state.hero.x);
+      const cy = m ? m.y : (Number.isFinite(pkt.y) ? pkt.y : state.hero.y);
+      if (m && deps.spawnMonsterAttackVfx) {
+        deps.spawnMonsterAttackVfx(state, m, cx, cy, 'clash_parry');
+      }
+      deps.addBurst(state, cx, cy, 'bounce', 0.12);
+      deps.spawnSparkles(state, cx, cy, '#ffe85c', 20, 0.12);
+      const bonus = Math.max(1, Math.min(5, Math.round(Number(pkt.bonusCoins) || 3)));
+      deps.awardCoins(state, bonus, 'team_clash');
+      deps.addPopup(state, state.hero.x, state.hero.y - 0.10, `🤝 TEAM CLASH! +${bonus}🪙`, '#ffe85c', 1.35);
+      state.pendingToast = `🤝 TEAM CLASH! +${bonus}🪙 — Teammate blocked the monster swing!`;
+      if (Audio && Audio.critFanfare) Audio.critFanfare();
+      return true;
+    }
+
+    function applyCoopMonsterWindup(state, pkt) {
+      if (!state || !pkt) return false;
+      const m = (state.monsters || []).find(
+        (x) => x.alive && (x.coopUid === pkt.monsterUid || (x.isBoss && String(pkt.monsterUid || '').includes('_boss')))
+      );
+      if (!m || (m.isBoss && (m.counterTurnTimer || 0) > 0)) return false;
+      const dur = Math.max(0.3, Math.min(2.0, Number(pkt.duration) || 0.95));
+      if ((!m.atkState || m.atkState === 'idle') && m.charged && deps.startMonsterAttack && state.hero) {
+        deps.startMonsterAttack(state, m, state.hero, { mode: 'clash', windupDur: dur, fromCoopSync: true });
+      } else {
+        m.emote = { text: '⚔️!', timer: Math.min(0.95, dur), color: '#ff9800' };
+        if (m.isBoss) setBossPose(m, 'atk', dur + 0.5, false);
+      }
       return true;
     }
 
@@ -890,6 +936,8 @@
       applyCoopSticker,
       applyCoopSealBreak,
       applyCoopTeamCombo,
+      applyCoopTeamClash,
+      applyCoopMonsterWindup,
       applyCoopSkillRipple,
       applyCoopZoneUnlock,
       applyCoopWorldSync,

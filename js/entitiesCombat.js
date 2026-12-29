@@ -20,6 +20,7 @@
       serializeResume,
       getChargedMonster,
       findNearestUnchargedMonster,
+      setBossPose,
       startBossCounterTurn,
       spawnBossKoGhost,
       getBiomeHitColor,
@@ -34,6 +35,8 @@
       ensureSessionStats,
       ensureStageStats,
       recordSessionAnswer,
+      getMonsterStrengthTier,
+      getMonsterHitCap,
       buildHitMilestones,
       getActiveHeroClass,
       getClassSkill,
@@ -46,6 +49,278 @@
       getHeroVfxOrigin,
       getEquippedWeaponTint,
     } = data;
+
+    const MONSTER_ATK_TIMING = {
+      windupSec: 0.38,
+      clashWindupSec: 0.95,
+      clashDelaySec: 0.50,
+      strikeSec: 0.16,
+      recoverSec: 0.34,
+      totalSec: 0.88,
+      hitCooldownSec: 2.4,
+    };
+
+    const MONSTER_VFX_MAP = {
+      acorn: { kind: 'bonk_arc', color: '#c98a4b', accent: '#ffe699', icon: '🪵', label: 'Twig Bonk' },
+      turnip: { kind: 'vine_stomp', color: '#7ed96c', accent: '#f0c4ff', icon: '🌿', label: 'Vine Stomp' },
+      tortoise: { kind: 'horn_ram', color: '#f5b841', accent: '#fff2b0', icon: '🪨', label: 'Amber Ram' },
+      elder_tortoise: { kind: 'horn_ram', color: '#f5b841', accent: '#fff2b0', icon: '🪨', label: 'Crystal Shock' },
+      penguin: { kind: 'icicle_swipe', color: '#76e8ff', accent: '#ffffff', icon: '❄️', label: 'Icicle Swipe' },
+      seal: { kind: 'snowball_puff', color: '#c8f4ff', accent: '#7cd8ff', icon: '⛄', label: 'Snowball Toss' },
+      fox: { kind: 'claw_dash', color: '#64d8ff', accent: '#e8fcff', icon: '🐾', label: 'Frost Claw' },
+      polar_bear: { kind: 'paw_slam', color: '#76e8ff', accent: '#e6fbff', icon: '❄️', label: 'Glacier Slam' },
+      firefly: { kind: 'lantern_zap', color: '#ffe159', accent: '#fff7b8', icon: '✨', label: 'Lantern Zap' },
+      frog: { kind: 'belly_ring', color: '#8be878', accent: '#ffe07a', icon: '🐸', label: 'Belly Bounce' },
+      snail: { kind: 'spore_ring', color: '#c782ff', accent: '#f2d8ff', icon: '🍄', label: 'Spore Puff' },
+      boss_mushroom_king: { kind: 'cap_slam', color: '#d482ff', accent: '#ffe87a', icon: '🍄', label: 'Royal Cap Slam' },
+      cave_bat: { kind: 'sonic_arc', color: '#c78cff', accent: '#8ef4ff', icon: '🦇', label: 'Sonic Echo' },
+      crystal_mole: { kind: 'iron_scratch', color: '#ffd066', accent: '#b8d8ff', icon: '⛏️', label: 'Iron Scratch' },
+      crystal_golem: { kind: 'amethyst_crack', color: '#b86cff', accent: '#72f0ff', icon: '💎', label: 'Amethyst Slam' },
+      boss_crystal_wyrm: { kind: 'amethyst_crack', color: '#b86cff', accent: '#72f0ff', icon: '💎', label: 'Prism Slam' },
+      knight_slime: { kind: 'shield_bash', color: '#66b8ff', accent: '#e8f4ff', icon: '🛡️', label: 'Shield Bash' },
+      baby_wyvern: { kind: 'flame_puff', color: '#ff9c38', accent: '#ffe866', icon: '🔥', label: 'Flame Puff' },
+      stone_guardian: { kind: 'warhammer_wave', color: '#ffae42', accent: '#9aa7bd', icon: '🔨', label: 'Rune Hammer' },
+      boss_dragon_lord: { kind: 'starfire_slash', color: '#ff8c38', accent: '#ffe45c', icon: '☄️', label: 'Starfire Slash' },
+    };
+
+    function clearClashPopups(state) {
+      if (!state || !Array.isArray(state.popups)) return;
+      for (let i = state.popups.length - 1; i >= 0; i--) {
+        if (state.popups[i] && String(state.popups[i].text || '').includes('CLASH! Tap HIT!')) {
+          state.popups.splice(i, 1);
+        }
+      }
+    }
+
+    function cancelMonsterAttack(m) {
+      if (!m) return;
+      m.atkState = 'idle';
+      m.atkMode = 'world';
+      m.atkTimer = 0;
+      m.atkApplied = false;
+      m.lungeX = 0;
+      m.lungeY = 0;
+      m.atkRot = 0;
+      m.atkScaleX = 1;
+      m.atkScaleY = 1;
+      m.pendingClashTimer = 0;
+      if (m.emote && (m.emote.text === '⚔️!' || m.emote.text === '!')) {
+        m.emote = null;
+      }
+      if (m.isBoss && m.poseState === 'atk') {
+        m.poseState = 'idle';
+        m.poseTimer = 0;
+      }
+    }
+
+    function spawnMonsterAttackVfx(state, m, impactX, impactY, overrideKind) {
+      if (!state || !m) return null;
+      if (!Array.isArray(state.monsterEffects)) state.monsterEffects = [];
+      const key = m.monsterId || m.type || 'acorn';
+      const spec = MONSTER_VFX_MAP[key] || MONSTER_VFX_MAP.acorn;
+      const isClash = overrideKind === 'clash_parry';
+      const maxLife = isClash ? 0.44 : (m.isBoss ? 0.44 : 0.38);
+      const fx = {
+        id: nextId(),
+        kind: overrideKind || spec.kind,
+        color: isClash ? '#ffe85c' : spec.color,
+        accent: isClash ? '#ffffff' : spec.accent,
+        icon: isClash ? '⚔️' : spec.icon,
+        x: impactX != null ? impactX : m.x,
+        y: impactY != null ? impactY : m.y,
+        dirX: m.atkDirX != null ? m.atkDirX : (m.facing || 1),
+        dirY: m.atkDirY != null ? m.atkDirY : 0,
+        angle: Math.atan2(m.atkDirY || 0, m.atkDirX || m.facing || 1),
+        isBoss: !!m.isBoss,
+        life: maxLife,
+        maxLife,
+      };
+      if (state.monsterEffects.length >= 16) state.monsterEffects.shift();
+      state.monsterEffects.push(fx);
+      return fx;
+    }
+
+    function startMonsterAttack(state, m, hero, opts) {
+      if (!state || !m || !m.alive || !hero) return false;
+      const mode = opts && opts.mode === 'clash' ? 'clash' : 'world';
+      if (m.chargeState && m.chargeState !== 'idle') return false;
+      if (m.isBoss && (m.counterTurnTimer || 0) > 0) return false;
+      if (mode === 'world' && (m.stunTimer || 0) > 0) return false;
+      if (mode === 'clash' && isHeroProtectedFromClash(state, m)) return false;
+
+      const dx = hero.x - m.x;
+      const dy = hero.y - m.y;
+      const d = Math.hypot(dx, dy);
+      const ux = d > 0.0001 ? dx / d : (m.facing || 1);
+      const uy = d > 0.0001 ? dy / d : 0;
+
+      const chillBonus = mode === 'clash' && (m.slowTimer || 0) > 0 ? 0.25 : 0;
+      const windupDur = (opts && Number(opts.windupDur)) || (mode === 'clash'
+        ? MONSTER_ATK_TIMING.clashWindupSec + chillBonus
+        : MONSTER_ATK_TIMING.windupSec);
+
+      m.atkDirX = ux;
+      m.atkDirY = uy;
+      m.facing = ux >= 0 ? 1 : -1;
+      m.atkMode = mode;
+      m.atkState = 'windup';
+      m.atkWindupDur = windupDur;
+      m.atkTimer = windupDur;
+      m.atkApplied = false;
+      m.atkCooldown = MONSTER_ATK_TIMING.hitCooldownSec;
+      m.pendingClashTimer = 0;
+
+      if (mode === 'clash' || !(m.taunt && m.taunt.timer > 0)) {
+        m.emote = {
+          text: mode === 'clash' ? '⚔️!' : '!',
+          timer: Math.min(0.95, windupDur),
+          color: mode === 'clash' ? '#ff9800' : '#ff5252',
+        };
+      }
+      if (mode === 'clash') {
+        addPopup(state, m.x, m.y - 0.09, '⚔️ CLASH! Tap HIT!', '#ffe066', 1.18);
+      }
+      spawnDustPuff(state, m.x, m.y, 2, 0.012);
+
+      if (m.isBoss && setBossPose) {
+        const poseDur = windupDur + MONSTER_ATK_TIMING.strikeSec + MONSTER_ATK_TIMING.recoverSec;
+        setBossPose(m, 'atk', poseDur, !(opts && opts.fromCoopSync));
+      }
+      if (mode === 'clash' && !(opts && opts.fromCoopSync)) {
+        const Coop = typeof window !== 'undefined' ? window.StarlightCoop : null;
+        if (Coop && Coop.isInCoop && Coop.isInCoop() && Coop.sendMonsterWindup) {
+          Coop.sendMonsterWindup({
+            monsterUid: m.coopUid || String(m.id),
+            monsterId: m.monsterId || m.type,
+            duration: windupDur,
+          });
+        }
+      }
+      return true;
+    }
+
+    function isHeroProtectedFromClash(state, m) {
+      if (!state || !state.hero) return true;
+      const h = state.hero;
+      if (h.bounceArc || (h.safeSpawnTimer || 0) > 0) return true;
+      if (h.isThinking || (h.thinkingShieldTimer || 0) > 0) return true;
+      if (state.autoRoute || (state.time || 0) < (state.goShieldUntil || 0)) return true;
+      if (state.pendingCardDrops && state.pendingCardDrops.length > 0) return true;
+      if (m && m.pausedProblem) return true;
+      if ((state.monsters || []).some((x) => x.alive && x.pausedProblem)) return true;
+      return false;
+    }
+
+    function updateMonsterAttack(state, m, simDt, hitHeroFn, bumpSafe, activeCharged) {
+      if (!m || !m.atkState || m.atkState === 'idle') return false;
+      const h = state.hero;
+      const isClash = m.atkMode === 'clash';
+
+      if (isClash) {
+        if (
+          !m.alive ||
+          !m.charged ||
+          (activeCharged && activeCharged.id !== m.id) ||
+          (m.isBoss && (m.counterTurnTimer || 0) > 0) ||
+          isHeroProtectedFromClash(state, m)
+        ) {
+          cancelMonsterAttack(m);
+          clearClashPopups(state);
+          return false;
+        }
+      } else {
+        if (
+          bumpSafe ||
+          !m.alive ||
+          m.charged ||
+          !!activeCharged ||
+          (m.stunTimer || 0) > 0 ||
+          (m.chargeState && m.chargeState !== 'idle') ||
+          (m.isBoss && (m.counterTurnTimer || 0) > 0)
+        ) {
+          cancelMonsterAttack(m);
+          return false;
+        }
+      }
+
+      m.atkTimer -= simDt;
+      const dirX = m.atkDirX != null ? m.atkDirX : (m.facing || 1);
+      const dirY = m.atkDirY != null ? m.atkDirY : 0;
+
+      if (m.atkState === 'windup') {
+        const dur = Math.max(0.05, m.atkWindupDur || MONSTER_ATK_TIMING.windupSec);
+        const u = Math.max(0, Math.min(1, 1 - m.atkTimer / dur));
+        const ease = 1 - Math.pow(1 - u, 2);
+        m.lungeX = -dirX * 0.012 * ease;
+        m.lungeY = -dirY * 0.009 * ease;
+        m.atkScaleX = 1 + 0.18 * ease;
+        m.atkScaleY = 1 - 0.16 * ease;
+        m.atkRot = -0.16 * (m.facing || 1) * ease;
+
+        if (m.atkTimer <= 0) {
+          m.atkState = 'strike';
+          m.atkTimer = MONSTER_ATK_TIMING.strikeSec;
+          if (isClash) clearClashPopups(state);
+          spawnDustPuff(state, m.x, m.y, 3, 0.014);
+          spawnMonsterAttackVfx(state, m, m.x + dirX * 0.028, m.y + dirY * 0.02);
+          if (Audio && Audio.swordSwing) Audio.swordSwing();
+        }
+        return true;
+      }
+
+      if (m.atkState === 'strike') {
+        const dur = MONSTER_ATK_TIMING.strikeSec;
+        const u = Math.max(0, Math.min(1, 1 - m.atkTimer / dur));
+        const peak = Math.sin(u * Math.PI);
+        const reachAmt = m.isBoss ? 0.032 : 0.025;
+        m.lungeX = dirX * reachAmt * peak;
+        m.lungeY = dirY * 0.018 * peak;
+        m.atkScaleX = 1 - 0.08 * peak;
+        m.atkScaleY = 1 + 0.14 * peak;
+        m.atkRot = 0.22 * (m.facing || 1) * peak;
+
+        if (u >= 0.45 && !m.atkApplied) {
+          m.atkApplied = true;
+          const dNow = h ? dist(m.x, m.y, h.x, h.y) : 99;
+          const impactReach = isClash ? 0.12 : (m.isBoss ? 0.072 : 0.056);
+          const blocked = isClash ? isHeroProtectedFromClash(state, m) : (bumpSafe || (h && h.bounceArc));
+          if (!blocked && h && dNow <= impactReach && hitHeroFn) {
+            const dmg = isClash ? Math.max(1, Math.round((m.atk || 4) * 0.5)) : (m.atk || 4);
+            hitHeroFn(state, dmg, m, { fromMonsterStrike: true, bypassEncounterHold: isClash });
+          } else if (!isClash && h && dNow > impactReach) {
+            spawnDustPuff(state, m.x + dirX * 0.03, m.y + dirY * 0.02, 3, 0.014);
+            addPopup(state, h.x, h.y - 0.065, '💨 MISS!', '#8ef5ff', 1.02);
+          }
+        }
+
+        if (m.atkTimer <= 0) {
+          m.atkState = 'recover';
+          m.atkTimer = MONSTER_ATK_TIMING.recoverSec;
+        }
+        return true;
+      }
+
+      if (m.atkState === 'recover') {
+        const dur = MONSTER_ATK_TIMING.recoverSec;
+        const u = Math.max(0, Math.min(1, 1 - m.atkTimer / dur));
+        const rem = 1 - u;
+        const settle = Math.sin(u * Math.PI) * 0.06;
+        m.lungeX *= rem;
+        m.lungeY *= rem;
+        m.atkRot *= rem;
+        m.atkScaleX = 1 + settle;
+        m.atkScaleY = 1 - settle;
+
+        if (m.atkTimer <= 0) {
+          cancelMonsterAttack(m);
+          return false;
+        }
+        return true;
+      }
+
+      cancelMonsterAttack(m);
+      return false;
+    }
 
     function triggerHeroAttackPose(state, duration = HERO_ATTACK_POSE_DURATION) {
       if (!state || !state.hero) return;
@@ -121,6 +396,7 @@
       if (!isDivide && !isAddSub && problem.answer % step !== 0 && Number(problem.a) > 0 && problem.answer % Number(problem.a) === 0) {
         step = Number(problem.a);
       }
+      const maxTaps = getMonsterHitCap(monster, monster.isBoss);
       let milestones;
       let totalGroups;
       if (isAddSub) {
@@ -128,30 +404,40 @@
         if (ans <= 1) {
           milestones = [ans];
           totalGroups = 1;
-        } else if (ans <= 3) {
+        } else if (ans <= maxTaps) {
           milestones = [];
           for (let i = 1; i <= ans; i++) milestones.push(i);
           totalGroups = ans;
         } else {
-          const m1 = Math.max(1, Math.floor(ans / 3));
-          const m2 = Math.max(m1 + 1, Math.floor((ans * 2) / 3));
-          milestones = [m1, m2, ans];
-          totalGroups = 3;
+          milestones = [];
+          let prev = 0;
+          for (let i = 1; i < maxTaps; i++) {
+            const cut = Math.max(prev + 1, Math.min(ans - (maxTaps - i), Math.floor((ans * i) / maxTaps)));
+            milestones.push(cut);
+            prev = cut;
+          }
+          milestones.push(ans);
+          totalGroups = maxTaps;
         }
       } else {
         totalGroups = isDivide
           ? Math.max(1, Math.round(problem.answer))
           : Math.max(1, Math.round(problem.answer / step));
-        milestones = buildHitMilestones(step, totalGroups, problem.answer);
+        milestones = buildHitMilestones(step, totalGroups, problem.answer, maxTaps);
       }
       const totalTaps = milestones.length;
 
-      // Clear any prior charge
+      // Clear any prior charge and any stale world attack / clash timers
       state.monsters.forEach((other) => {
         if (other.id !== monster.id) other.charged = false;
+        if (other.atkState && other.atkState !== 'idle') cancelMonsterAttack(other);
+        other.pendingClashTimer = 0;
       });
 
       monster.charged = true;
+      monster.clashesUsed = 0;
+      monster.pendingClashTimer = 0;
+      state.hitStopTimer = 0;
       monster.pausedProblem = null;
       monster.pausedProblemKey = null;
       monster.pausedState = null;
@@ -396,6 +682,52 @@
         h.turnSquish = 0.7;
       }
 
+      // Check interactive Back-and-Forth Clash parry BEFORE clearing monster attack state!
+      let wasClashed = false;
+      if (m.atkState === 'windup') {
+        wasClashed = true;
+        cancelMonsterAttack(m);
+        clearClashPopups(state);
+        const midX = (h.x + m.x) * 0.5;
+        const midY = (h.y + m.y) * 0.5;
+        spawnMonsterAttackVfx(state, m, midX, midY, 'clash_parry');
+        addBurst(state, midX, midY, 'bounce', 0.11);
+        spawnSparkles(state, midX, midY, '#ffe85c', 20, 0.12);
+        spawnSparkles(state, midX, midY, '#ffffff', 12, 0.08);
+        state.hitStopTimer = Math.max(state.hitStopTimer || 0, 0.05);
+        World.triggerShake(5, 0.18);
+        if (Audio && Audio.critFanfare) Audio.critFanfare();
+        const CoopClash = typeof window !== 'undefined' ? window.StarlightCoop : null;
+        const inCoopParty = !!(
+          CoopClash &&
+          CoopClash.isInCoop &&
+          CoopClash.isInCoop() &&
+          (!CoopClash.getPlayerCount || CoopClash.getPlayerCount() > 1)
+        );
+        const sentTeamClash = !!(
+          inCoopParty &&
+          CoopClash.sendTeamClash &&
+          CoopClash.sendTeamClash({
+            monsterUid: m.coopUid || String(m.id),
+            monsterId: m.monsterId || m.type,
+            x: m.x,
+            y: m.y,
+            bonusCoins: 3,
+          })
+        );
+        if (sentTeamClash) {
+          awardCoins(state, 3, 'team_clash');
+          addPopup(state, midX, midY - 0.075, '⚔️ TEAM CLASH! +3🪙', '#ffe85c', 1.35);
+        } else {
+          awardCoins(state, 2, 'clash');
+          addPopup(state, midX, midY - 0.075, '⚔️ CLASH! +2🪙', '#ffe85c', 1.32);
+        }
+      } else if (m.atkState && m.atkState !== 'idle') {
+        cancelMonsterAttack(m);
+        clearClashPopups(state);
+      }
+      m.pendingClashTimer = 0;
+
       const hitSteps = Math.max(1, opts.hitSteps || 1);
       const milestones = Array.isArray(m.hitMilestones) && m.hitMilestones.length === m.hitsTotal
         ? m.hitMilestones
@@ -423,8 +755,10 @@
         }
         m.hitFlash = 0.18;
         m.hitSquash = 0.24;
+        m.hitTilt = -0.22 * (m.x >= h.x ? -1 : 1);
+        m.recoilHop = 0.016;
         const swordPower = getGearStats().swordPower || 0;
-        const knock = opts.knockScale || 0.032 + swordPower * 0.01;
+        const knock = opts.knockScale != null ? opts.knockScale : (m.isBoss ? 0.006 : 0.009);
         m.knockX = Math.cos(ang) * knock;
         m.knockY = Math.sin(ang) * knock;
         m.stunTimer = Math.max(m.stunTimer || 0, opts.stunSec || swordPower * 0.18);
@@ -472,9 +806,17 @@
           addPopup(state, h.x, h.y - 0.085, hype, '#7cf5ff', 1.2);
         }
 
+        // Schedule interactive Back-and-Forth Clash on Medium (1x), Heavy (2x), or Boss (2x/round) when hits remain
+        const tier = getMonsterStrengthTier(m, m.isBoss);
+        const maxClashes = m.isBoss ? 2 : tier >= 3 ? 2 : tier === 2 ? 1 : 0;
+        if (maxClashes > 0 && (m.hitsTotal - m.hitsDone) >= 1 && (m.clashesUsed || 0) < maxClashes) {
+          m.pendingClashTimer = MONSTER_ATK_TIMING.clashDelaySec;
+        }
+
         return {
           hit: true,
           isFinisher: false,
+          clashed: wasClashed,
           currentCount,
           hitsDone: m.hitsDone,
           hitsTotal: m.hitsTotal,
@@ -507,6 +849,7 @@
         return {
           hit: true,
           isFinisher: true,
+          clashed: wasClashed,
           coopSent: true,
           currentCount,
           hitsDone: m.hitsTotal,
@@ -518,7 +861,9 @@
       // ================= BOSS PHASE TRANSITIONS (Map-Scaled 3/3/4/4/5 Boss Duel!) =================
       const bossMaxP = m.bossMaxPhases || 3;
       if (m.isBoss && m.bossPhase < bossMaxP) {
-        return advanceBossRound(state, m, Object.assign({ currentCount, ang }, opts));
+        const roundRes = advanceBossRound(state, m, Object.assign({ currentCount, ang }, opts));
+        if (roundRes && wasClashed) roundRes.clashed = true;
+        return roundRes;
       }
 
       // ================= FANCY SKILL FINISHER (Normal Mob OR Boss Phase 2 KO!) =================
@@ -577,6 +922,7 @@
       return {
         hit: true,
         isFinisher: true,
+        clashed: wasClashed,
         bossDefeated: wasBoss,
         finisherStyle: style.key,
         currentCount,
@@ -595,6 +941,8 @@
       m.bossPhase = nextPhase;
       m.shieldActive = false;
       m.charged = false;
+      m.clashesUsed = 0;
+      cancelMonsterAttack(m);
       m.pausedProblem = null;
       m.pausedProblemKey = null;
       m.pausedState = null;
@@ -603,6 +951,8 @@
       m.hp = Math.max(1, Math.round(m.maxHp * ((bossMaxP - nextPhase + 1) / bossMaxP)));
       m.hitFlash = 0.25;
       m.hitSquash = 0.3;
+      m.hitTilt = -0.24 * (m.x >= h.x ? -1 : 1);
+      m.recoilHop = 0.018;
       m.engageCooldown = 2.8;
       const tSet = m.taunts || BOSS_TAUNTS;
       m.taunt = {
@@ -750,8 +1100,8 @@
           if (!mob.alive || (m && mob.id === m.id)) return;
           const d = dist(h.x, h.y, mob.x, mob.y);
           if (d < 0.16 && d > 0.001) {
-            mob.knockX = ((mob.x - h.x) / d) * 0.05;
-            mob.knockY = ((mob.y - h.y) / d) * 0.05;
+            mob.knockX = ((mob.x - h.x) / d) * 0.022;
+            mob.knockY = ((mob.y - h.y) / d) * 0.022;
             mob.stunTimer = Math.max(mob.stunTimer || 0, 0.9);
           }
         });
@@ -878,7 +1228,7 @@
             label: '🌟 STAR VOLLEY!',
             color: '#ffb838',
             emote: '🌟',
-            knockScale: 0.045,
+            knockScale: 0.014,
             skipDefaultSlash: true,
           });
           return Object.assign({ ok: true, classSkill: sk.id }, res);
@@ -901,8 +1251,8 @@
         if (!mob.alive || (m && mob.id === m.id)) return;
         const d = dist(h.x, h.y, mob.x, mob.y);
         if (d < 0.23 && d > 0.001) {
-          mob.knockX = ((mob.x - h.x) / d) * 0.08;
-          mob.knockY = ((mob.y - h.y) / d) * 0.08;
+          mob.knockX = ((mob.x - h.x) / d) * 0.032;
+          mob.knockY = ((mob.y - h.y) / d) * 0.032;
           mob.stunTimer = Math.max(mob.stunTimer || 0, 1.4);
         }
       });
@@ -912,7 +1262,7 @@
           color: '#56e88d',
           emote: '💥',
           stunSec: 1.5,
-          knockScale: 0.065,
+          knockScale: 0.018,
           skipDefaultSlash: true,
         });
         return Object.assign({ ok: true, classSkill: sk.id }, res);
@@ -996,7 +1346,7 @@
             color: '#78f0ff',
             emote: '❄️',
             stunSec: 1.4,
-            knockScale: 0.042,
+            knockScale: 0.012,
             finisherStyle: { key: 'strike', title: '❄️ GLACIAL FROST FINISHER!', color: '#78f0ff', beam: '#78f0ff' },
           });
           return Object.assign({ ok: true, skillId, bonusCoins: m.isBoss ? 2 : 0 }, res);
@@ -1028,8 +1378,8 @@
           if (!mob.alive || (m && mob.id === m.id)) return;
           const d = dist(h.x, h.y, mob.x, mob.y);
           if (d < 0.20 && d > 0.001) {
-            mob.knockX = ((mob.x - h.x) / d) * 0.065;
-            mob.knockY = ((mob.y - h.y) / d) * 0.065;
+            mob.knockX = ((mob.x - h.x) / d) * 0.026;
+            mob.knockY = ((mob.y - h.y) / d) * 0.026;
             mob.stunTimer = Math.max(mob.stunTimer || 0, 1.1);
           }
         });
@@ -1042,7 +1392,7 @@
             color: '#7cff9b',
             emote: '💫',
             stunSec: 1.0,
-            knockScale: 0.05,
+            knockScale: 0.015,
             skipDefaultSlash: true,
             finisherStyle: { key: 'rainbow', title: '🌪️ STARLIGHT TORNADO FINISHER!', color: '#7cff9b', beam: '#7cff9b' },
           });
@@ -1095,7 +1445,7 @@
             label: '💎 BEAM ×2!',
             color: '#e29eff',
             emote: '✨',
-            knockScale: 0.045,
+            knockScale: 0.014,
             skipDefaultSlash: true,
             finisherStyle: { key: 'strike', title: '💎 PRISM SNIPER FINISHER!', color: '#e29eff', beam: '#d48aff' },
           });
@@ -1150,7 +1500,7 @@
             color: '#ffae38',
             emote: '🔥',
             stunSec: 1.8,
-            knockScale: 0.07,
+            knockScale: 0.018,
             skipDefaultSlash: true,
             finisherStyle: { key: 'bash', title: '☄️ DRAGON METEOR FINISHER!', color: '#ffae38', beam: '#ff8c38' },
           });
@@ -1646,6 +1996,12 @@
         for (let i = state.classEffects.length - 1; i >= 0; i--) {
           state.classEffects[i].life -= simDt;
           if (state.classEffects[i].life <= 0) state.classEffects.splice(i, 1);
+        }
+      }
+      if (Array.isArray(state.monsterEffects)) {
+        for (let i = state.monsterEffects.length - 1; i >= 0; i--) {
+          state.monsterEffects[i].life -= simDt;
+          if (state.monsterEffects[i].life <= 0) state.monsterEffects.splice(i, 1);
         }
       }
       for (let i = state.bursts.length - 1; i >= 0; i--) {
@@ -2168,9 +2524,194 @@
         ctx.stroke();
         ctx.restore();
       });
+
+      // Storybook-Ink Monster Attack Comic VFX & Clash Parry Bursts (crisp #4c2b1a outlines, zero 'lighter' blending!)
+      (state.monsterEffects || []).forEach((fx) => {
+        const p = World.worldToScreen(fx.x, fx.y);
+        const u = Math.max(0, Math.min(1, 1 - fx.life / fx.maxLife));
+        const alpha = Math.max(0, 1 - Math.pow(u, 1.55));
+        const bossMul = fx.isBoss ? 1.38 : 1.0;
+        const ink = '#4c2b1a';
+        const col = fx.color || '#ffd85c';
+        const acc = fx.accent || '#ffffff';
+
+        ctx.save();
+        ctx.globalCompositeOperation = 'source-over';
+        ctx.globalAlpha = alpha;
+        ctx.translate(p.x, p.y - 16 * scale);
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+
+        if (fx.kind === 'clash_parry') {
+          // Dramatic 8-point golden-white Clash cross-star + shock ring!
+          const rOuter = (22 + u * 36) * scale * bossMul;
+          const rInner = rOuter * 0.34;
+          ctx.strokeStyle = ink;
+          ctx.lineWidth = 6 * scale * (1 - u * 0.35);
+          ctx.beginPath();
+          ctx.arc(0, 0, (16 + u * 28) * scale * bossMul, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.strokeStyle = col;
+          ctx.lineWidth = 3.2 * scale * (1 - u * 0.35);
+          ctx.stroke();
+
+          ctx.rotate(u * 0.45);
+          ctx.beginPath();
+          for (let i = 0; i < 16; i++) {
+            const rad = i % 2 === 0 ? rOuter : rInner;
+            const a = (i * Math.PI) / 8;
+            if (i === 0) ctx.moveTo(Math.cos(a) * rad, Math.sin(a) * rad);
+            else ctx.lineTo(Math.cos(a) * rad, Math.sin(a) * rad);
+          }
+          ctx.closePath();
+          ctx.fillStyle = col;
+          ctx.fill();
+          ctx.strokeStyle = ink;
+          ctx.lineWidth = 2.6 * scale;
+          ctx.stroke();
+
+          ctx.beginPath();
+          ctx.arc(0, 0, (10 + (1 - u) * 7) * scale, 0, Math.PI * 2);
+          ctx.fillStyle = acc;
+          ctx.fill();
+          ctx.strokeStyle = ink;
+          ctx.lineWidth = 1.8 * scale;
+          ctx.stroke();
+        } else if (
+          fx.kind === 'bonk_arc' ||
+          fx.kind === 'icicle_swipe' ||
+          fx.kind === 'claw_dash' ||
+          fx.kind === 'sonic_arc' ||
+          fx.kind === 'iron_scratch' ||
+          fx.kind === 'starfire_slash'
+        ) {
+          // Sweeping directional comic arc / multi-streak slash!
+          ctx.rotate(fx.angle || 0);
+          const rad = (24 + u * 18) * scale * bossMul;
+          const span = fx.kind === 'starfire_slash' ? 1.45 : fx.kind === 'sonic_arc' ? 1.15 : 1.25;
+          const startA = -span * 0.6;
+          const endA = span * 0.6;
+
+          ctx.strokeStyle = ink;
+          ctx.lineWidth = (fx.kind === 'starfire_slash' ? 12 : 9.5) * scale * (1 - u * 0.4);
+          ctx.beginPath();
+          ctx.arc(0, 0, rad, startA, endA);
+          ctx.stroke();
+
+          ctx.strokeStyle = col;
+          ctx.lineWidth = (fx.kind === 'starfire_slash' ? 7.5 : 5.6) * scale * (1 - u * 0.4);
+          ctx.stroke();
+
+          ctx.strokeStyle = acc;
+          ctx.lineWidth = 2.6 * scale * (1 - u * 0.4);
+          ctx.beginPath();
+          ctx.arc(0, 0, rad * 0.88, startA * 0.82, endA * 0.82);
+          ctx.stroke();
+
+          if (fx.kind === 'claw_dash' || fx.kind === 'iron_scratch') {
+            for (let k = -1; k <= 1; k++) {
+              const oy = k * 8 * scale * bossMul;
+              const len = (18 + u * 16) * scale * bossMul;
+              ctx.strokeStyle = ink;
+              ctx.lineWidth = 4.6 * scale * (1 - u * 0.35);
+              ctx.beginPath();
+              ctx.moveTo(-len * 0.35, oy);
+              ctx.lineTo(len * 0.65, oy);
+              ctx.stroke();
+              ctx.strokeStyle = k === 0 ? acc : col;
+              ctx.lineWidth = 2.4 * scale * (1 - u * 0.35);
+              ctx.stroke();
+            }
+          } else if (fx.kind === 'sonic_arc') {
+            ctx.strokeStyle = acc;
+            ctx.lineWidth = 2.4 * scale * (1 - u * 0.3);
+            ctx.beginPath();
+            ctx.arc(0, 0, rad * 0.6, startA * 0.75, endA * 0.75);
+            ctx.stroke();
+          }
+        } else if (
+          fx.kind === 'snowball_puff' ||
+          fx.kind === 'lantern_zap' ||
+          fx.kind === 'flame_puff'
+        ) {
+          // Comic burst puff / lantern spark / flame plume!
+          const count = fx.kind === 'lantern_zap' ? 6 : 5;
+          const distR = (10 + u * 24) * scale * bossMul;
+          for (let i = 0; i < count; i++) {
+            const a = (fx.angle || 0) + ((i - (count - 1) * 0.5) * 0.55);
+            const px = Math.cos(a) * distR;
+            const py = Math.sin(a) * distR * 0.78;
+            const pr = (8.5 - u * 3.5 + (i % 2) * 2.5) * scale * bossMul;
+            ctx.fillStyle = i % 2 === 0 ? col : acc;
+            ctx.strokeStyle = ink;
+            ctx.lineWidth = 2.2 * scale;
+            ctx.beginPath();
+            ctx.arc(px, py, Math.max(2, pr), 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+          }
+          if (fx.kind === 'lantern_zap') {
+            ctx.strokeStyle = ink;
+            ctx.lineWidth = 4.5 * scale;
+            ctx.beginPath();
+            ctx.moveTo(-12 * scale, -6 * scale);
+            ctx.lineTo(0, -14 * scale);
+            ctx.lineTo(4 * scale, 2 * scale);
+            ctx.lineTo(15 * scale, -4 * scale);
+            ctx.stroke();
+            ctx.strokeStyle = col;
+            ctx.lineWidth = 2.4 * scale;
+            ctx.stroke();
+          }
+        } else {
+          // Ground ring / stomp / ram / slam / shield-bash / warhammer shockwave!
+          const rx = (22 + u * 30) * scale * bossMul;
+          const ry = rx * 0.56;
+          ctx.translate(0, 14 * scale);
+
+          ctx.strokeStyle = ink;
+          ctx.lineWidth = 7.5 * scale * (1 - u * 0.4);
+          ctx.beginPath();
+          ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
+          ctx.stroke();
+
+          ctx.strokeStyle = col;
+          ctx.lineWidth = 4.4 * scale * (1 - u * 0.4);
+          ctx.stroke();
+
+          ctx.strokeStyle = acc;
+          ctx.lineWidth = 2.2 * scale * (1 - u * 0.4);
+          ctx.beginPath();
+          ctx.ellipse(0, 0, rx * 0.68, ry * 0.68, 0, 0, Math.PI * 2);
+          ctx.stroke();
+
+          // Crisp radial comic impact ticks
+          const rays = fx.kind === 'amethyst_crack' || fx.kind === 'warhammer_wave' ? 6 : 4;
+          for (let r = 0; r < rays; r++) {
+            const a = (r * Math.PI * 2) / rays + 0.35;
+            ctx.strokeStyle = ink;
+            ctx.lineWidth = 3.2 * scale * (1 - u * 0.4);
+            ctx.beginPath();
+            ctx.moveTo(Math.cos(a) * rx * 0.72, Math.sin(a) * ry * 0.72);
+            ctx.lineTo(Math.cos(a) * rx * 1.12, Math.sin(a) * ry * 1.12);
+            ctx.stroke();
+            ctx.strokeStyle = acc;
+            ctx.lineWidth = 1.6 * scale * (1 - u * 0.4);
+            ctx.stroke();
+          }
+        }
+        ctx.restore();
+      });
     }
 
     return {
+      MONSTER_ATK_TIMING,
+      MONSTER_VFX_MAP,
+      startMonsterAttack,
+      cancelMonsterAttack,
+      clearClashPopups,
+      spawnMonsterAttackVfx,
+      updateMonsterAttack,
       triggerHeroAttackPose,
       addClassHitVfx,
       triggerEntityEmote,
