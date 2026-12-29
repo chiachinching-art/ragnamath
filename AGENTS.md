@@ -19,7 +19,11 @@ These rules apply to **every session** working in this repository.
 
 ## 2. Architecture & Asset Hygiene
 - **Vanilla stack only:** Pure HTML, CSS, and JS (`window.Starlight*` modules), **zero build step**, initial `CORE_PRECACHE` shell `< 3 MB`.
-- **WebP sprites & budgets:** Convert all art/props to compressed, transparent `.webp` (`512×512`, `< 80 KB` per sprite/prop; `< 600 KB` per biome map) and delete raw source `.png` files before committing.
+- **WebP sprites & budgets:** Convert all art/props to compressed, transparent `.webp` (`512×512`, `< 80 KB` per sprite/prop; `< 600 KB` per biome map) and delete raw source `.png`/`.jpg` files before committing.
+- **Image generation workflow (User Preference):** Whenever new or edited art/sprites are needed, do NOT burn built-in image-generator quota first. Instead:
+  1. **Primary (zero drag-and-drop):** Use the user's Windows User `GEMINI_API_KEY` (`google-genai` Python SDK, `client.interactions.create(model='gemini-nano-banana-2.1', ...)` passing the existing sprite as PNG reference) to automatically generate exact-match artwork, remove backgrounds, and convert to transparent `512×512` `< 80 KB` `.webp`.
+  2. **Fallback (if `GEMINI_API_KEY` is unavailable):** Export temporary `.png` reference sprite(s) into `assets/ref_png/` and give the user ready-to-paste Gemini web chat prompt(s) specifying the `.png` to attach and target path in `My Drive/ragnamath/assets/`.
+  3. **Mandatory visual QA & cleanup:** Always visually inspect a side-by-side comparison against the original sprite before committing, and delete any temporary `assets/ref_png/` folder and raw `.jpg`/`.png` source files before committing.
 - **Precache vs. lazy-load:** Keep only Map 1, `hero_swordsman.webp`, and core props in `sw.js` `CORE_PRECACHE`; lazy-load Maps 2–5, extra heroes, `_atk` poses, and extra pets via `StarlightAssets.EXTRA_MANIFEST`. Never precache external CDN scripts.
 - **PWA cache freshness:** Bump `CACHE_NAME` and update `CORE_PRECACHE` in `sw.js` whenever core JS/CSS/WebP files are added or changed.
 - **Save compatibility:** Preserve existing child progress and coins across updates; bump `SCHEMA_VERSION` and add a forward migration in `js/storage.js` whenever save shape changes.
