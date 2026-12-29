@@ -5392,9 +5392,9 @@ test('Boss idle WebPs, footY pose sync, STORYBOOK_SVGS removal & Start Hero 620m
   assert.ok(uiStartSrc.includes('startHeroAtkKey === atkKey'), 'js/uiStart.js must preserve active _atk flash across background updateHud ticks');
   assert.ok(!uiStartSrc.includes('}, 350);'), 'Legacy 350ms Start Page _atk flash timer must be removed');
 
-  // 4. sw.js header updated to <3MB and cache bumped to v38
+  // 4. sw.js header updated to <3MB and cache bumped to v39
   assert.ok(swSrc.includes('(<3MB)'), 'sw.js header comment must reflect (<3MB)');
-  assert.ok(/CACHE_NAME = 'starlight-meadows-v38'/.test(swSrc), 'sw.js CACHE_NAME must be starlight-meadows-v38');
+  assert.ok(/CACHE_NAME = 'starlight-meadows-v39'/.test(swSrc), 'sw.js CACHE_NAME must be starlight-meadows-v39');
 
   // 5. Monster bios refreshed (no legacy cute mismatches on fierce sprites)
   const M = sb.StarlightBiomes.MONSTERS;
@@ -5474,6 +5474,23 @@ test('Hero VFX/anchor sync, Boss Elder Tortoise idle WebP, offline Picture Guide
     totalBytes += fs.statSync(path.join(root, clean)).size;
   });
   assert.ok(totalBytes < 3 * 1024 * 1024, `CORE_PRECACHE total ${(totalBytes / 1024 / 1024).toFixed(2)} MB exceeds 3 MB budget`);
+
+  // 7. All 10 unified hero idle + _atk WebPs exist, stay < 80 KB, and only hero_swordsman is precached
+  [
+    'hero_swordsman', 'hero_swordsman_atk',
+    'hero_silk_ranger', 'hero_silk_ranger_atk',
+    'hero_astral_mystic', 'hero_astral_mystic_atk',
+    'hero_sunstone_artificer', 'hero_sunstone_artificer_atk',
+    'hero_jade_brawler', 'hero_jade_brawler_atk',
+  ].forEach((hk) => {
+    const p = path.join(root, 'assets', `${hk}.webp`);
+    assert.ok(fs.existsSync(p), `Missing unified hero sprite ${hk}.webp`);
+    const sz = fs.statSync(p).size;
+    assert.ok(sz > 15 * 1024 && sz < 80 * 1024, `${hk}.webp size ${(sz / 1024).toFixed(1)} KB out of <80 KB budget`);
+    if (hk !== 'hero_swordsman') {
+      assert.ok(!swSrc.includes(`./assets/${hk}.webp`), `${hk}.webp must remain lazy-loaded, not in CORE_PRECACHE`);
+    }
+  });
 });
 
 Promise.all(asyncQueue).then(() => {

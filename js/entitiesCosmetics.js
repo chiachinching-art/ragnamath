@@ -619,7 +619,7 @@
     ctx.scale(facing === -1 ? -1 : 1, 1);
 
     const hx = size * 0.21;
-    const hy = -size * 0.43;
+    const hy = -size * 0.41;
     ctx.translate(hx, hy);
     ctx.rotate(-0.78);
 
@@ -1706,35 +1706,35 @@
   // golden gauntlets, silk ribbons & crystal fists stay 100% intact while legs stride!
   const HERO_WALK_RIGS = {
     hero_swordsman: {
-      hipL: [0.38, 0.72],
-      hipR: [0.56, 0.73],
-      ankleL: [0.36, 0.84],
+      hipL: [0.36, 0.72],
+      hipR: [0.56, 0.72],
+      ankleL: [0.33, 0.85],
       ankleR: [0.58, 0.84],
-      legL: [[0.23, 0.69], [0.44, 0.69], [0.48, 0.77], [0.48, 0.96], [0.22, 0.96]],
-      legR: [[0.48, 0.72], [0.69, 0.69], [0.70, 0.96], [0.48, 0.96]],
+      legL: [[0.23, 0.71], [0.43, 0.71], [0.44, 0.80], [0.44, 0.95], [0.22, 0.95]],
+      legR: [[0.51, 0.72], [0.68, 0.72], [0.68, 0.94], [0.48, 0.94], [0.48, 0.80]],
       strideAmp: 0.34,
       shiftAmp: 1.9,
       liftAmp: 5.0,
     },
     hero_silk_ranger: {
-      hipL: [0.42, 0.69],
-      hipR: [0.55, 0.69],
-      ankleL: [0.39, 0.85],
-      ankleR: [0.56, 0.85],
-      legL: [[0.33, 0.68], [0.49, 0.68], [0.49, 0.97], [0.32, 0.97]],
-      legR: [[0.49, 0.68], [0.66, 0.68], [0.66, 0.97], [0.49, 0.97]],
+      hipL: [0.42, 0.70],
+      hipR: [0.55, 0.70],
+      ankleL: [0.40, 0.85],
+      ankleR: [0.55, 0.84],
+      legL: [[0.36, 0.70], [0.49, 0.70], [0.49, 0.95], [0.34, 0.95]],
+      legR: [[0.49, 0.70], [0.63, 0.70], [0.63, 0.94], [0.49, 0.94]],
       strideAmp: 0.44,
       shiftAmp: 2.6,
       liftAmp: 5.4,
     },
     hero_astral_mystic: {
-      hipL: [0.45, 0.75],
+      hipL: [0.44, 0.75],
       hipR: [0.56, 0.75],
-      ankleL: [0.43, 0.86],
-      ankleR: [0.57, 0.86],
-      // Carefully hugs inside the flowing starry cloak tails (left cloak x<=0.41, right cloak x>=0.64)
-      legL: [[0.43, 0.74], [0.51, 0.74], [0.51, 0.96], [0.35, 0.96], [0.35, 0.85], [0.41, 0.81]],
-      legR: [[0.51, 0.74], [0.62, 0.74], [0.65, 0.84], [0.65, 0.96], [0.51, 0.96]],
+      ankleL: [0.41, 0.85],
+      ankleR: [0.56, 0.85],
+      // Carefully hugs inside the flowing starry cloak tails
+      legL: [[0.43, 0.74], [0.51, 0.74], [0.51, 0.96], [0.34, 0.96], [0.34, 0.85], [0.40, 0.80]],
+      legR: [[0.51, 0.74], [0.62, 0.74], [0.64, 0.84], [0.64, 0.95], [0.51, 0.95]],
       strideAmp: 0.42,
       shiftAmp: 2.4,
       liftAmp: 5.0,
