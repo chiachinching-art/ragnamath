@@ -830,7 +830,7 @@
     const Coop = window.StarlightCoop;
     const inCoop = !!(Coop && Coop.isInCoop && Coop.isInCoop());
     // Solo pauses on math/modals; Co-op keeps world ticking during math while Thinking Shield protects the hero!
-    const modalPaused = UI.isModalOpen() || mathSlowMo;
+    const modalPaused = UI.isModalOpen() || mathSlowMo || (UI.isSpotlightBlockingWorld && UI.isSpotlightBlockingWorld());
     const coopMathLive = inCoop && mathSlowMo && !UI.isModalOpen();
     const timeScale = modalPaused && !coopMathLive ? 0 : 1.0;
     const simDt = rawDt * timeScale;

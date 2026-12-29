@@ -5,7 +5,7 @@
    ============================================================================ */
 'use strict';
 
-const CACHE_NAME = 'starlight-meadows-v50';
+const CACHE_NAME = 'starlight-meadows-v51';
 
 const CORE_PRECACHE = [
   './',

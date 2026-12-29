@@ -2564,9 +2564,9 @@ window.StarlightEntities = (function () {
     });
     placedLabels.push({
       l: 0,
-      r: labelBounds.compact ? 228 : 284,
+      r: labelBounds.compact ? 236 : 292,
       t: 0,
-      b: labelBounds.compact ? 88 : 114,
+      b: labelBounds.compact ? 106 : 186,
     });
     // Reserve bottom-right action/HIT cluster so reward popups never clip or overlap buttons.
     placedLabels.push({
@@ -3027,9 +3027,35 @@ window.StarlightEntities = (function () {
             }
             ctx.restore();
           } else if (
+            state.counterTiming &&
+            !state.counterTiming.resolved &&
+            state.counterTiming.monsterId === m.id
+          ) {
+            const topY = basePos.y - info.size * 0.94 - info.zPx + Math.sin(state.time * 3 + m.id) * 2.5 * scale;
+            drawClampedPillLabel(
+              ctx,
+              '🛡️ BLOCK NOW!',
+              basePos.x,
+              topY,
+              {
+                fontSize: Math.max(10.5, Math.round(12 * scale)),
+                fill: '#fff7cc',
+                stroke: '#3f1c07',
+                bg: 'rgba(182, 54, 18, 0.88)',
+                border: '#ffe066',
+                borderWidth: 1.8,
+                strokeWidth: 2.5,
+              },
+              placedLabels,
+              labelBounds
+            );
+          } else if (
             !m.finishingFromBlock &&
             !(m.tumbleTimer > 0) &&
-            !(state.monsters || []).some((x) => x.alive && x.charged) &&
+            !state.pendingBlockFinisher &&
+            !(state.hero && (state.hero.blockTimer || 0) > 0) &&
+            !(state.counterTiming && !state.counterTiming.resolved) &&
+            !(state.monsters || []).some((x) => x.alive && (x.charged || x.finishingFromBlock || (x.tumbleTimer || 0) > 0)) &&
             m === (state.monsters || []).filter((x) => x.alive && !x.charged)
               .filter((x) => !x.finishingFromBlock && !(x.tumbleTimer > 0))
               .filter((x) => !(x.isBoss && ((x.counterTurnTimer || 0) > 0 || x.minionShieldActive)))
@@ -3042,11 +3068,7 @@ window.StarlightEntities = (function () {
             const topY = basePos.y - info.size * 0.94 - info.zPx + Math.sin(state.time * 3 + m.id) * 2.5 * scale;
             drawClampedPillLabel(
               ctx,
-              (state.counterTiming && !state.counterTiming.resolved && state.counterTiming.monsterId === m.id)
-                ? '🛡️ BLOCK NOW!'
-                : heldNow
-                ? '⚔️ Tap FIGHT!'
-                : '❓ Meet to Battle!',
+              heldNow ? '⚔️ Tap FIGHT!' : '❓ Meet to Battle!',
               basePos.x,
               topY,
               {

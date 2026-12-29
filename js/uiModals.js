@@ -1695,6 +1695,7 @@
     function closeStoryModal() {
       ctx.holdEncountersAfterModal();
       if (els.storyModal) els.storyModal.classList.add('hidden');
+      if (ctx.notifyGuideEvent) ctx.notifyGuideEvent('quest_closed');
     }
 
     function renderStoryModal() {
@@ -1753,6 +1754,7 @@
     function closeDailyModal() {
       ctx.holdEncountersAfterModal();
       if (els.dailyModal) els.dailyModal.classList.add('hidden');
+      if (ctx.notifyGuideEvent) ctx.notifyGuideEvent('quest_closed');
     }
 
     function renderDailyModal() {
@@ -1798,6 +1800,7 @@
             if (res.ok) {
               Audio.levelUp();
               ctx.showToast(`🌟 ${m.label} claimed: +${m.coins}🪙 coins!`);
+              if (ctx.notifyGuideEvent) ctx.notifyGuideEvent('quest_claimed');
               renderDailyModal();
             } else if (res.error) {
               ctx.showToast(`⭐ ${res.error}`);

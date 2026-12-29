@@ -28,6 +28,8 @@
     let activeNoDim = false;
     let rafId = null;
     let nudgeTimer = null;
+    let replayBaselineDefeats = null;
+    let sessionDismissed = {};
 
     function getGuidesSeen() {
       const Store = window.StarlightStorage;
@@ -61,7 +63,7 @@
       Store.updateSection('profile', patch);
     }
 
-    function resetAllGuides() {
+    function resetAllGuides(state) {
       const Store = window.StarlightStorage;
       if (Store && Store.updateSection) {
         Store.updateSection('profile', {
@@ -71,6 +73,8 @@
           guidesSeen: getDefaultGuidesSeen(),
         });
       }
+      replayBaselineDefeats = state && state.hero ? (state.hero.defeatedCount || 0) : null;
+      sessionDismissed = {};
       hideSpotlight();
     }
 
@@ -155,6 +159,10 @@
           els.sgHole.style.top = `${top}px`;
           els.sgHole.style.width = `${w}px`;
           els.sgHole.style.height = `${h}px`;
+          const isRound =
+            activeTargetEl === els.hitActionBtn ||
+            (activeTargetEl.classList && activeTargetEl.classList.contains('skill-orb'));
+          els.sgHole.style.borderRadius = isRound ? '50%' : '16px';
         }
       }
 
@@ -319,13 +327,21 @@
 
       // ================= GUIDE 1: FIRST BATTLE =================
       if (!guides.battle) {
-        if ((state.hero && state.hero.defeatedCount > 0) || state.pendingBlockFinisher || (state.mission && state.mission.phase === 'clue')) {
+        const prof = (window.StarlightStorage.getSave().profile || {});
+        const isReplay = !!prof.tutorialReplay;
+        if (isReplay && replayBaselineDefeats === null) {
+          replayBaselineDefeats = (state.hero && state.hero.defeatedCount) || 0;
+        }
+        const baseline = isReplay ? (replayBaselineDefeats || 0) : 0;
+        const defeatedNewMob = !!(state.hero && state.hero.defeatedCount > baseline);
+        if (defeatedNewMob || state.pendingBlockFinisher || (!isReplay && state.mission && state.mission.phase === 'clue')) {
+          replayBaselineDefeats = null;
           markGuideSeen('battle');
           if (ctx.showToast) ctx.showToast('🎉 Awesome! You know how to battle & block!');
           return null;
         }
         if (mathOpen) {
-          const target = els.mathChoices || els.mathQuestion;
+          const target = els.mathAnswersRow || els.mathChoices || els.mathBar || els.mathQuestion;
           return target ? {
             guide: 'battle',
             stepKey: 'battle_answer',
@@ -349,11 +365,13 @@
           } : null;
         }
         if (charged) {
+          const liveLabel = els.hitBtnLabel && els.hitBtnLabel.textContent ? els.hitBtnLabel.textContent.trim() : '';
+          const btnVerb = liveLabel || ((charged.hitsTotal - charged.hitsDone) <= 1 ? 'FINISH!' : 'HIT!');
           return els.hitActionBtn ? {
             guide: 'battle',
             stepKey: 'battle_hit',
             badge: '⚔️ FIRST BATTLE · 3/4',
-            text: 'Nice! Now tap HIT! to strike!',
+            text: `Nice! Now tap ${btnVerb} to strike!`,
             sub: 'Watch closely — the monster will swing back!',
             targetEl: els.hitActionBtn,
           } : null;
@@ -364,7 +382,7 @@
             guide: 'battle',
             stepKey: 'battle_go',
             badge: '🦉 FIRST BATTLE · 1/4',
-            text: 'Tap GO! to meet your first monster!',
+            text: isReplay ? 'Tap GO! to start your next battle!' : 'Tap GO! to meet your first monster!',
             sub: 'Your hero will walk right over automatically.',
             targetEl: els.questGoBtn,
           };
@@ -376,7 +394,7 @@
       if (inBattle || mathOpen) return null;
 
       // ================= GUIDE 2: FIRST MONSTER CARD ALBUM =================
-      if (!guides.album && window.StarlightCollection && window.StarlightCollection.getSummary) {
+      if (!guides.album && !sessionDismissed.album && window.StarlightCollection && window.StarlightCollection.getSummary) {
         const stats = window.StarlightCollection.getSummary();
         const equipped = window.StarlightCollection.getEquippedCard ? window.StarlightCollection.getEquippedCard() : null;
         if (equipped) {
@@ -427,7 +445,7 @@
       }
 
       // ================= GUIDE 3: FIRST AFFORDABLE COIN SHOP GEAR =================
-      if (!guides.shop && window.StarlightShop && window.StarlightShop.getNextEquipment) {
+      if (!guides.shop && !sessionDismissed.shop && window.StarlightShop && window.StarlightShop.getNextEquipment) {
         const nextGear = window.StarlightShop.getNextEquipment(state);
         if (nextGear && nextGear.affordable) {
           if (shopOpen) {
@@ -461,11 +479,15 @@
       }
 
       // ================= GUIDE 4: FIRST CLAIMABLE QUEST REWARD =================
-      if (!guides.quest) {
+      if (!guides.quest && !sessionDismissed.quest) {
         const storySt = window.StarlightStory && window.StarlightStory.getStatus ? window.StarlightStory.getStatus() : null;
-        const dailySt = window.StarlightDaily && window.StarlightDaily.getStatus ? window.StarlightDaily.getStatus() : null;
+        const dailySt = window.StarlightDaily && window.StarlightDaily.syncForToday
+          ? window.StarlightDaily.syncForToday()
+          : (window.StarlightDaily && window.StarlightDaily.getStatus ? window.StarlightDaily.getStatus() : null);
         const storyReady = !!(storySt && storySt.canClaim);
-        const dailyReady = !!(dailySt && dailySt.canClaim);
+        const dailyQuestReady = !!(dailySt && dailySt.canClaim);
+        const dailyStarReady = !!(dailySt && dailySt.stars && dailySt.stars.canClaimStar);
+        const dailyReady = dailyQuestReady || dailyStarReady;
 
         if (storyReady || dailyReady) {
           if (storyOpen && storyReady && els.claimStoryBtn && !els.claimStoryBtn.disabled) {
@@ -478,15 +500,31 @@
               targetEl: els.claimStoryBtn,
             };
           }
-          if (dailyOpen && dailyReady && els.claimDailyBtn && !els.claimDailyBtn.disabled) {
-            return {
-              guide: 'quest',
-              stepKey: 'quest_claim_daily',
-              badge: '🌟 DAILY REWARD!',
-              text: 'Tap Claim to grab your Daily prize!',
-              sub: 'Come back each day to keep your star streak growing!',
-              targetEl: els.claimDailyBtn,
-            };
+          if (dailyOpen && dailyReady) {
+            if (dailyQuestReady && els.claimDailyBtn && !els.claimDailyBtn.disabled) {
+              return {
+                guide: 'quest',
+                stepKey: 'quest_claim_daily',
+                badge: '🌟 DAILY REWARD!',
+                text: 'Tap Claim to grab your Daily prize!',
+                sub: 'Come back each day to keep your star streak growing!',
+                targetEl: els.claimDailyBtn,
+              };
+            }
+            if (dailyStarReady && els.dailyStarsRow) {
+              const starBtn = els.dailyStarsRow.querySelector('.daily-star-card.can-claim:not([disabled])');
+              if (starBtn) {
+                return {
+                  guide: 'quest',
+                  stepKey: 'quest_claim_daily_star',
+                  badge: '⭐ DAILY STAR!',
+                  text: 'Tap to Claim your Daily Star prize!',
+                  sub: 'Collect bonus coins as you solve spells each day!',
+                  targetEl: starBtn,
+                  scrollIntoView: true,
+                };
+              }
+            }
           }
           if (!anyModalOpen) {
             if (storyReady) {
@@ -572,9 +610,31 @@
           hideSpotlight();
         }
       } else if (eventName === 'battle_complete') {
+        replayBaselineDefeats = null;
         markGuideSeen('battle');
         if (activeGuide === 'battle') hideSpotlight();
+      } else if (eventName === 'album_closed') {
+        if (activeGuide === 'album') {
+          sessionDismissed.album = true;
+          hideSpotlight();
+        }
+      } else if (eventName === 'shop_closed') {
+        if (activeGuide === 'shop') {
+          sessionDismissed.shop = true;
+          hideSpotlight();
+        }
+      } else if (eventName === 'quest_closed') {
+        if (activeGuide === 'quest') {
+          sessionDismissed.quest = true;
+          hideSpotlight();
+        }
       }
+    }
+
+    function isSpotlightBlockingWorld() {
+      if (!els.spotlightGuide || els.spotlightGuide.classList.contains('hidden')) return false;
+      if (activeNoDim) return false;
+      return activeStepKey === 'battle_go' || activeGuide === 'album' || activeGuide === 'shop' || activeGuide === 'quest';
     }
 
     function skipActiveGuide() {
@@ -629,6 +689,7 @@
       resetAllGuides,
       skipActiveGuide,
       hideSpotlight,
+      isSpotlightBlockingWorld,
       getActiveGuideState,
       getGuidesSeen,
     };
