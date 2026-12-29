@@ -285,6 +285,23 @@
       });
     }
 
+    function pickBossFightBackKind(boss) {
+      if (!boss) return 'skill';
+      const last = boss.lastFightBackKind || null;
+      const streak = boss.fightBackStreak || 0;
+      let kind;
+      if (last && streak >= 2) {
+        kind = last === 'strike' ? 'skill' : 'strike';
+      } else if (!last) {
+        kind = Math.random() < 0.5 ? 'strike' : 'skill';
+      } else {
+        kind = Math.random() < 0.65 ? (last === 'strike' ? 'skill' : 'strike') : last;
+      }
+      boss.fightBackStreak = kind === last ? streak + 1 : 1;
+      boss.lastFightBackKind = kind;
+      return kind;
+    }
+
     function startBossCounterTurn(state, boss, opts) {
       if (!state || !boss || !boss.alive || !boss.isBoss) return [];
       const h = state.hero;
@@ -946,6 +963,7 @@
       isHeroProtectedFromHazards,
       canTriggerPeriodicBossSkill,
       launchBossSignatureAttack,
+      pickBossFightBackKind,
       startBossCounterTurn,
       summonBossMinions,
       applyCoopBossSync,

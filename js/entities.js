@@ -67,6 +67,8 @@ window.StarlightEntities = (function () {
     startBossCounterTurn: (...a) => bossMod.startBossCounterTurn(...a),
     spawnBossKoGhost: (...a) => bossMod.spawnBossKoGhost(...a),
     getBiomeHitColor: (bid) => (bossMod.BIOME_HIT_PARTICLE_COLORS && bossMod.BIOME_HIT_PARTICLE_COLORS[bid]) || '#fff099',
+    hitHero: (...a) => hitHero(...a),
+    pickBossFightBackKind: (...a) => bossMod.pickBossFightBackKind && bossMod.pickBossFightBackKind(...a),
   });
 
   const bossMod = parts.createBoss({
@@ -97,6 +99,7 @@ window.StarlightEntities = (function () {
     setBossPose,
     getMonsterDrawSpriteKey,
     launchBossSignatureAttack,
+    pickBossFightBackKind,
     startBossCounterTurn,
     summonBossMinions,
     applyCoopBossSync: applyBossSyncInner,
@@ -129,6 +132,10 @@ window.StarlightEntities = (function () {
     spawnMonsterAttackVfx,
     updateMonsterAttack,
     applyChargedHit,
+    startCounterTiming,
+    attemptCounterTiming,
+    updateCounterTiming,
+    shaveSkillCooldowns,
     triggerHeroAttackPose,
     triggerEntityEmote,
     triggerHeroEmote,
@@ -1185,6 +1192,13 @@ window.StarlightEntities = (function () {
     if (h.attackWindup > 0) h.attackWindup = Math.max(0, h.attackWindup - simDt);
     if (h.attackLunge > 0) h.attackLunge = Math.max(0, h.attackLunge - simDt);
     if (h.attackPoseTimer > 0) h.attackPoseTimer = Math.max(0, h.attackPoseTimer - simDt);
+    if (h.blockTimer > 0) h.blockTimer = Math.max(0, h.blockTimer - simDt);
+    if (h.hpFlashTimer > 0) h.hpFlashTimer = Math.max(0, h.hpFlashTimer - simDt);
+    if (h.skillRechargeFlash > 0) h.skillRechargeFlash = Math.max(0, h.skillRechargeFlash - simDt);
+    if (h.timingSlowTimer > 0) h.timingSlowTimer = Math.max(0, h.timingSlowTimer - simDt);
+    if (h.timingWideTimer > 0) h.timingWideTimer = Math.max(0, h.timingWideTimer - simDt);
+    if ((state.catchBreathTimer || 0) > 0) state.catchBreathTimer = Math.max(0, state.catchBreathTimer - simDt);
+    updateCounterTiming(state, simDt);
     if (h.spinTimer > 0) h.spinTimer = Math.max(0, h.spinTimer - simDt);
     if (h.dashTimer > 0) h.dashTimer = Math.max(0, h.dashTimer - simDt);
     if (h.turnSquish > 0) h.turnSquish = Math.max(0, h.turnSquish - simDt * 5.0);
@@ -1984,7 +1998,7 @@ window.StarlightEntities = (function () {
     if (
       (!o.bypassEncounterHold && isEncounterHeld(state)) ||
       (!o.bypassEncounterHold && (h.idleSafeTimer || 0) >= 1.8) ||
-      (state.pendingCardDrops && state.pendingCardDrops.length > 0) ||
+      (!o.fromDuelCounter && state.pendingCardDrops && state.pendingCardDrops.length > 0) ||
       (state.monsters || []).some((m) => m.alive && m.pausedProblem)
     ) {
       return;
@@ -3195,6 +3209,11 @@ window.StarlightEntities = (function () {
     startMonsterAttack,
     cancelMonsterAttack,
     applyChargedHit,
+    startCounterTiming,
+    attemptCounterTiming,
+    updateCounterTiming,
+    shaveSkillCooldowns,
+    createMonster,
     syncHeroToStorage,
     spawnStageSquad,
     scaleWaveForCoop,
@@ -3249,6 +3268,7 @@ window.StarlightEntities = (function () {
     setBossPose,
     getMonsterDrawSpriteKey,
     launchBossSignatureAttack,
+    pickBossFightBackKind,
     startBossCounterTurn,
     summonBossMinions,
     spawnBossKoGhost,

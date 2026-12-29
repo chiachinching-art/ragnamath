@@ -6993,6 +6993,129 @@ test('v47 Phase 1 Task 1: Close-Up Combat Camera with Boss Skill Ease-Out', () =
   assert.strictEqual(cleared.mult, 1.0);
 });
 
+test('v47 Phase 1 Task 2: Tiered 1-Hit/2-Hit Duels & Timing Bar Counter Engine', () => {
+  const sb = createSandbox();
+  ['js/biomes.js', 'js/audio.js', 'js/storage.js', 'js/collection.js', 'js/shop.js', 'js/mathEngine.js', 'js/world.js', 'js/missions.js', 'js/entities.js'].forEach((p) => loadScript(sb, p));
+  const E = sb.StarlightEntities;
+  const M = sb.StarlightMath;
+  assert.strictEqual(typeof E.attemptCounterTiming, 'function', 'StarlightEntities.attemptCounterTiming must exist');
+
+  // Tier 1 monster: 1 round, hitsTotal === 1
+  const st = E.createGameState(2, 'windmill_meadow');
+  const acorn = st.monsters[0];
+  acorn.x = st.hero.x + 0.05;
+  acorn.y = st.hero.y;
+  E.chargeMonsterEncounter(st, acorn, M.generateSessionProblem(2, 3));
+  assert.strictEqual(acorn.hitsTotal, 1, 'Tier 1 monster must charge with 1 big hit');
+  assert.strictEqual(acorn.monsterMaxRounds, 1, 'Tier 1 monster must be 1 round');
+
+  // 1 Big Strike opens state.counterTiming with graceTimer >= 0.14
+  const strike = E.performManualHit(st);
+  assert.strictEqual(strike.hit, true);
+  assert.ok(st.counterTiming, 'Hero 1 Big Strike must open state.counterTiming');
+  assert.ok(st.counterTiming.graceTimer >= 0.14, 'Timing bar must guard rapid double-taps with graceTimer');
+
+  // Rapid double-tap during graceTimer must not register as a miss
+  const graceRes = E.attemptCounterTiming(st);
+  assert.strictEqual(graceRes.outcome, 'grace', 'Tap during graceTimer must return grace');
+  assert.ok(st.counterTiming, 'Timing bar must stay active after grace tap');
+
+  // Nice Timing inside [sweetStart, sweetEnd] blocks, tumbles monster, awards +2 coins, and defeats Tier 1 monster
+  st.counterTiming.graceTimer = 0;
+  st.counterTiming.progress = (st.counterTiming.sweetStart + st.counterTiming.sweetEnd) * 0.5;
+  const coinsBefore = st.hero.coins;
+  const niceRes = E.attemptCounterTiming(st);
+  assert.strictEqual(niceRes.outcome, 'nice', 'Tap inside sweet spot must succeed');
+  assert.strictEqual(niceRes.bonusCoins, 2, 'Nice counter must award 2 bonus coins');
+  assert.ok(st.hero.coins >= coinsBefore + 2, 'Coins must include +2 counter bonus (plus monster defeat coins)');
+  assert.ok(st.hero.blockTimer > 0, 'Hero must enter block pose timer');
+  assert.strictEqual(acorn.alive, false, 'Nice counter on Tier 1 monster must finish it cleanly');
+  assert.strictEqual(st.counterTiming, null, 'Timing bar must clear after resolving');
+
+  // Missed Timing on Tier 1 monster drops HP and leaves sliverFinish=true for 1 quick HIT! (no extra question)
+  const acorn2 = st.monsters[1];
+  acorn2.x = st.hero.x + 0.05;
+  acorn2.y = st.hero.y;
+  st.hero.hitCooldown = 0;
+  st.hero.safeSpawnTimer = 0;
+  E.chargeMonsterEncounter(st, acorn2, M.generateSessionProblem(2, 4));
+  E.performManualHit(st);
+  assert.ok(st.counterTiming);
+  st.counterTiming.graceTimer = 0;
+  st.counterTiming.progress = 0.10; // too early -> miss
+  const hpBefore = st.hero.hp;
+  const missRes = E.attemptCounterTiming(st);
+  assert.strictEqual(missRes.outcome, 'miss', 'Early tap outside sweet spot must miss');
+  assert.ok(st.hero.hp < hpBefore, 'Missed counter must drop hero HP');
+  assert.strictEqual(acorn2.alive, true);
+  assert.strictEqual(acorn2.sliverFinish, true, 'Missed Tier 1 counter must leave sliverFinish=true');
+  st.hero.hitCooldown = 0;
+  const finRes = E.performManualHit(st);
+  assert.strictEqual(finRes.isFinisher, true);
+  assert.strictEqual(acorn2.alive, false, '1 quick follow-up HIT! must finish sliver monster');
+
+  // Tier 3 heavy monster (tortoise): 2 rounds!
+  const stHeavy = E.createGameState(2, 'windmill_meadow');
+  const heavy = E.createMonster('tortoise', stHeavy.hero.x + 0.05, stHeavy.hero.y, false);
+  stHeavy.monsters = [heavy];
+  E.chargeMonsterEncounter(stHeavy, heavy, M.generateSessionProblem(2, 5));
+  assert.strictEqual(heavy.monsterMaxRounds, 2, 'Tier 3 heavy monster must take 2 rounds');
+  assert.strictEqual(heavy.hitsTotal, 1);
+  E.performManualHit(stHeavy);
+  stHeavy.counterTiming.graceTimer = 0;
+  stHeavy.counterTiming.progress = (stHeavy.counterTiming.sweetStart + stHeavy.counterTiming.sweetEnd) * 0.5;
+  E.attemptCounterTiming(stHeavy);
+  assert.strictEqual(heavy.alive, true, 'Heavy monster must survive Round 1');
+  assert.strictEqual(heavy.monsterRound, 2, 'Heavy monster must advance to Round 2');
+});
+
+test('v47 Phase 1 Task 3: Boss Fight-Back After Every Hit (Strike vs Skill Alternation)', () => {
+  const sb = createSandbox();
+  ['js/biomes.js', 'js/audio.js', 'js/storage.js', 'js/collection.js', 'js/shop.js', 'js/mathEngine.js', 'js/world.js', 'js/missions.js', 'js/entities.js'].forEach((p) => loadScript(sb, p));
+  const E = sb.StarlightEntities;
+  const M = sb.StarlightMath;
+  assert.strictEqual(typeof E.pickBossFightBackKind, 'function', 'StarlightEntities.pickBossFightBackKind must exist');
+
+  // Never repeats 'strike' or 'skill' 3 times consecutively
+  const fakeBoss = { id: 99, isBoss: true, lastFightBackKind: null, fightBackStreak: 0 };
+  let streak = 0;
+  let prev = null;
+  const seen = new Set();
+  for (let i = 0; i < 20; i++) {
+    const k = E.pickBossFightBackKind(fakeBoss);
+    assert.ok(k === 'strike' || k === 'skill', `Unexpected fight-back kind: ${k}`);
+    seen.add(k);
+    streak = k === prev ? streak + 1 : 1;
+    assert.ok(streak <= 2, `Boss repeated ${k} ${streak} times in a row`);
+    prev = k;
+  }
+  assert.ok(seen.has('strike') && seen.has('skill'), 'Boss must mix both strikes and skills');
+
+  // Non-final Boss hit triggers either counterTiming ('strike') or hazards+counterTurnTimer ('skill')
+  const st = E.createGameState(2, 'windmill_meadow');
+  const boss = E.createMonster('elder_tortoise', st.hero.x + 0.08, st.hero.y, true);
+  st.monsters = [boss];
+  st.boss = boss;
+  boss.lastFightBackKind = 'skill';
+  boss.fightBackStreak = 2; // forces next to be 'strike'
+  E.chargeMonsterEncounter(st, boss, M.generateSessionProblem(2, 3));
+  E.performManualHit(st);
+  assert.ok(st.counterTiming && st.counterTiming.isBoss, 'Boss strike fight-back must open Boss Timing Bar');
+  st.counterTiming.graceTimer = 0;
+  st.counterTiming.progress = (st.counterTiming.sweetStart + st.counterTiming.sweetEnd) * 0.5;
+  E.attemptCounterTiming(st);
+  assert.strictEqual(boss.bossPhase, 2, 'Countering Boss strike must advance Boss to Phase 2');
+
+  // Next hit forced to 'skill' opens dodgeable hazards
+  boss.lastFightBackKind = 'strike';
+  boss.fightBackStreak = 2; // forces next to be 'skill'
+  st.hero.hitCooldown = 0;
+  E.chargeMonsterEncounter(st, boss, M.generateSessionProblem(2, 4));
+  E.performManualHit(st);
+  assert.strictEqual(st.counterTiming, null, 'Boss skill fight-back must not open Timing Bar');
+  assert.ok((st.hazards || []).length > 0 && boss.counterTurnTimer > 0, 'Boss skill fight-back must launch dodgeable hazards');
+});
+
 Promise.all(asyncQueue).then(() => {
   console.log(`SUMMARY: ${passed} passed, ${failed} failed`);
   if (failed > 0) process.exit(1);
