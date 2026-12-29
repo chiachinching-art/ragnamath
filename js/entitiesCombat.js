@@ -810,7 +810,7 @@
           spawnSparkles(state, m.x, m.y - 0.015, biomeHitCol, 6, 0.08);
         }
         Audio.swordSwing();
-        Audio.hitPop();
+        Audio.hitPop(m.hitsDone);
         triggerPetBattleAssist(state, m, false);
 
         const prefix = opts.label ? `${opts.label} ` : '';
@@ -910,9 +910,22 @@
 
       m.hp = 0;
       m.hitFlash = 0.25;
+      m.recoilHop = Math.max(m.recoilHop || 0, 0.036);
       m.taunt = null;
+      h.finisherHopTimer = 0.42;
       state.engagedMonsterId = null;
       state.hitStopTimer = 0.08;
+
+      if (World && World.triggerCinematicZoom) {
+        World.triggerCinematicZoom({
+          kind: 'finisher',
+          focusX: (h.x + m.x) * 0.5,
+          focusY: (h.y + m.y) * 0.5,
+          holdSec: m.isBoss ? 0.95 : 0.68,
+          zoomBoostDesktop: m.isBoss ? 0.115 : 0.10,
+          zoomBoostMobile: m.isBoss ? 0.075 : 0.065,
+        });
+      }
 
       state.beams.push({ x: m.x, y: m.y, color: style.beam, life: 0.78, maxLife: 0.78 });
       if (m.isBoss) {
@@ -930,7 +943,8 @@
       World.triggerShake((m.isBoss ? 12 : 10) + (finHeroCls.extraShake || 0), 0.42);
 
       Audio.skillBlast(style.key === 'bash' ? 'bash' : 'strike');
-      Audio.critFanfare();
+      if (Audio.finisherFanfare) Audio.finisherFanfare(!!m.isBoss);
+      else Audio.critFanfare();
       const petBonus = triggerPetBattleAssist(state, m, true) || 0;
 
       addPopup(state, m.x, m.y - 0.085, `${finalCallout || `${currentCount}!`} ${style.title}`, style.color, m.isBoss ? 1.42 : 1.32);

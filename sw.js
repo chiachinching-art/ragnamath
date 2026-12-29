@@ -5,7 +5,7 @@
    ============================================================================ */
 'use strict';
 
-const CACHE_NAME = 'starlight-meadows-v44';
+const CACHE_NAME = 'starlight-meadows-v45';
 
 const CORE_PRECACHE = [
   './',
@@ -86,6 +86,60 @@ self.addEventListener('fetch', (event) => {
   if (url.origin !== self.location.origin) return;
 
   const isAssetImage = /\.(?:webp|png|jpg|jpeg|svg)$/i.test(url.pathname);
+  const isAudioAsset = /\.(?:mp3|ogg|wav|m4a)$/i.test(url.pathname);
+
+  if (isAudioAsset) {
+    // Lazy-loaded spelling audio: cache-first after first play with proper Range 206 support for mobile/Safari
+    const rangeHeader = req.headers ? req.headers.get('range') : null;
+    const cacheKey = new Request(url.href, { method: 'GET' });
+    event.respondWith(
+      caches.open(CACHE_NAME).then((cache) =>
+        cache.match(cacheKey).then((cached) => {
+          if (cached) {
+            if (!rangeHeader) return cached;
+            return cached.arrayBuffer().then((buf) => {
+              const total = buf.byteLength;
+              const match = /bytes=(\d*)-(\d*)/i.exec(rangeHeader);
+              const start = match && match[1] ? Math.min(total - 1, Number(match[1])) : 0;
+              const end = match && match[2] ? Math.min(total - 1, Number(match[2])) : total - 1;
+              const slice = buf.slice(start, end + 1);
+              return new Response(slice, {
+                status: 206,
+                statusText: 'Partial Content',
+                headers: {
+                  'Content-Type': cached.headers.get('Content-Type') || 'audio/mpeg',
+                  'Content-Range': `bytes ${start}-${end}/${total}`,
+                  'Content-Length': String(slice.byteLength),
+                  'Accept-Ranges': 'bytes',
+                },
+              });
+            });
+          }
+
+          return fetch(req)
+            .then((resp) => {
+              if (resp && resp.ok && resp.status === 200) {
+                cache.put(cacheKey, resp.clone()).catch(() => {});
+              } else if (rangeHeader) {
+                event.waitUntil(
+                  fetch(cacheKey)
+                    .then((fullResp) => {
+                      if (fullResp && fullResp.ok && fullResp.status === 200) {
+                        return cache.put(cacheKey, fullResp.clone());
+                      }
+                      return null;
+                    })
+                    .catch(() => null)
+                );
+              }
+              return resp;
+            })
+            .catch(() => new Response('', { status: 404 }));
+        })
+      )
+    );
+    return;
+  }
 
   if (isAssetImage) {
     // Stale-while-revalidate: serve cached image instantly and refresh in background so replaced art never stays stale

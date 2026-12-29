@@ -121,6 +121,9 @@
     if (Audio && Audio.setBiomeBgm && biome) {
       Audio.setBiomeBgm(biome.id);
     }
+    if (Audio && Audio.setBossMode) {
+      Audio.setBossMode(false);
+    }
 
     const resume = !isCoopSession && options.resume && options.resume.biomeId === (biome ? biome.id : 'windmill_meadow') &&
       options.resume.multiplier === safeMultiplier && options.resume.questMode === targetMode
@@ -881,6 +884,19 @@
             Coop.sendHeroState(gameState.hero);
           }
         }
+      }
+
+      const activeBossAlive = !!(gameState.boss && gameState.boss.alive);
+      if (Audio && Audio.setBossMode) {
+        Audio.setBossMode(activeBossAlive);
+      }
+      // Always ease back to normal zoom before dodging Boss attacks, spotting minions, or solving a battle card
+      const mustClearZoom =
+        mathSlowMo ||
+        (gameState.hazards && gameState.hazards.length > 0) ||
+        (activeBossAlive && ((gameState.boss.counterTurnTimer || 0) > 0 || gameState.boss.minionShieldActive));
+      if (mustClearZoom && World.clearCinematicZoom) {
+        World.clearCinematicZoom();
       }
 
       const cssW = window.innerWidth;

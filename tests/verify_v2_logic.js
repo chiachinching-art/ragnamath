@@ -6659,9 +6659,272 @@ test('v44 UX, Equipment & Combat Polish: Light monsters clash promptly & post-mo
   assert.strictEqual(hit2.clashed, true, 'Second HIT! during Light monster windup must trigger Clash');
   assert.strictEqual(lightMob.alive, false, 'Light monster must be defeated on Hit 2');
 
-  // Verify sw.js CACHE_NAME is v44
+  // Verify sw.js CACHE_NAME >= v44
   const swSrc = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
-  assert.ok(swSrc.includes("CACHE_NAME = 'starlight-meadows-v44'"), 'sw.js CACHE_NAME must be starlight-meadows-v44');
+  assert.ok(Number((swSrc.match(/starlight-meadows-v(\d+)/) || [])[1]) >= 44, 'sw.js CACHE_NAME must be >= starlight-meadows-v44');
+});
+
+test('v45 Storybook 2.5D Depth Scale, Directional Airborne Shadows & Cinematic Camera Zoom', () => {
+  const s = createSandbox();
+  s.StarlightAudio = {
+    swordSwing(){}, hitPop(){}, boing(){}, bounceLaunch(){}, coin(){}, apple(){}, starCard(){}, skillOpen(){},
+    skillBlast(){}, critFanfare(){}, finisherFanfare(){}, wrongBonk(){}, hintChime(){}, chestOpen(){},
+    bossWarning(){}, bossRoar(){}, levelUp(){}, petAttack(){}, petChirp(){}, frostDash(){}, whirlwind(){},
+    prismBeam(){}, meteorCrash(){}, setBossMode(){}, setVoiceDucking(){},
+  };
+  loadScript(s, 'js/biomes.js');
+  loadScript(s, 'js/storage.js');
+  loadScript(s, 'js/collection.js');
+  loadScript(s, 'js/shop.js');
+  loadScript(s, 'js/mathEngine.js');
+  loadScript(s, 'js/world.js');
+  loadScript(s, 'js/missions.js');
+  loadScript(s, 'js/entities.js');
+
+  const W = s.StarlightWorld;
+  const E = s.StarlightEntities;
+
+  // 1. Subtle Y-depth scaling (~0.92x top to 1.06x bottom, monotonically increasing)
+  assert.ok(Math.abs(W.getDepthScale(0.08) - 0.92) < 0.001, 'Top depth scale must be 0.92');
+  assert.ok(Math.abs(W.getDepthScale(0.92) - 1.06) < 0.001, 'Bottom depth scale must be 1.06');
+  assert.ok(W.getDepthScale(0.50) > W.getDepthScale(0.20) && W.getDepthScale(0.80) > W.getDepthScale(0.50), 'Depth scale must increase smoothly from top to bottom');
+
+  // 2. Dynamic directional shadow shrinks, softens, and shifts down-right when airborne (never pure black)
+  const recordShadow = (zHeight) => {
+    const calls = [];
+    const mockCtx = {
+      globalAlpha: 1,
+      fillStyle: '',
+      save() {},
+      restore() {},
+      beginPath() {},
+      ellipse(x, y, rx, ry, rot) { calls.push({ x, y, rx, ry, rot, fillStyle: this.fillStyle, alpha: this.globalAlpha }); },
+      fill() {},
+    };
+    W.drawEntityShadow(mockCtx, 400, 300, 30, 12, 1.0, zHeight, 1.0);
+    return calls;
+  };
+  const groundSh = recordShadow(0);
+  const airSh = recordShadow(0.20);
+  assert.strictEqual(groundSh.length, 2, 'Directional shadow must render soft penumbra + inner core');
+  assert.ok(groundSh[0].fillStyle !== '#000' && groundSh[0].fillStyle !== '#000000', 'Ground shadow must be warm-tinted, never harsh black');
+  assert.ok(airSh[0].rx < groundSh[0].rx, 'Airborne shadow must shrink dynamically');
+  assert.ok(airSh[0].x > groundSh[0].x && airSh[0].y > groundSh[0].y, 'Airborne shadow must shift down-right matching top-left sun angle');
+  assert.ok(airSh[0].alpha < groundSh[0].alpha, 'Airborne shadow must soften dynamically');
+
+  // 3. Gentle cinematic zoom within desktop (+8%..+12%) & mobile (+5%..+8%), clamped safely, cleared on Boss attacks
+  W.updateCamera(1280, 720, 0.5, 0.5, 0.016, 0, 0);
+  const baseDeskZoom = W.camera.zoom;
+  const zDesk = W.triggerCinematicZoom({ kind: 'finisher', focusX: 0.55, focusY: 0.52, holdSec: 0.7 });
+  assert.ok(zDesk.targetMult >= 1.08 && zDesk.targetMult <= 1.12, `Desktop zoom mult ${zDesk.targetMult} must be in 1.08..1.12`);
+  for (let i = 0; i < 30; i++) W.updateCamera(1280, 720, 0.5, 0.5, 0.016, 0, 0);
+  assert.ok(W.camera.zoom > baseDeskZoom * 1.05, 'Camera must smoothly zoom in on desktop');
+  assert.ok(W.camera.viewX <= 0 && W.camera.viewX >= 1280 - W.camera.mapW, 'Desktop viewX must stay clamped inside map bounds');
+  assert.ok(W.camera.viewY <= 0 && W.camera.viewY >= 720 - W.camera.mapH, 'Desktop viewY must stay clamped inside map bounds');
+
+  W.snapCamera(0.5, 0.5);
+  W.updateCamera(844, 390, 0.5, 0.5, 0.016, 0, 0);
+  const zMob = W.triggerCinematicZoom({ kind: 'boss_intro', focusX: 0.55, focusY: 0.52, holdSec: 1.0 });
+  assert.ok(zMob.targetMult >= 1.05 && zMob.targetMult <= 1.08, `Mobile zoom mult ${zMob.targetMult} must be in 1.05..1.08`);
+  for (let i = 0; i < 20; i++) W.updateCamera(844, 390, 0.5, 0.5, 0.016, 0, 0);
+  assert.ok(W.camera.viewX <= 0 && W.camera.viewX >= 844 - W.camera.mapW, 'Mobile viewX must stay clamped inside map bounds');
+  assert.ok(W.camera.viewY <= 0 && W.camera.viewY >= 390 - W.camera.mapH, 'Mobile viewY must stay clamped inside map bounds');
+
+  // Boss counter-turn clears zoom immediately so player has full view before dodging
+  const st = E.createGameState(5, 'dragon_castle', 'multiply');
+  const bossZone = st.mission.zones[4];
+  E.spawnStageSquad(st, bossZone, [{ type: 'boss_dragon_lord', count: 1, isBoss: true }]);
+  assert.strictEqual(W.getCinematicZoomState().active, true, 'Boss intro must trigger gentle cinematic zoom');
+  E.startBossCounterTurn(st, st.boss, { fromRoundBreak: true });
+  assert.strictEqual(W.getCinematicZoomState().active, false, 'Boss counter-turn must clear cinematic zoom immediately for safe dodging');
+  assert.strictEqual(W.getCinematicZoomState().targetMult, 1.0, 'Target zoom must return to 1.0x before Boss attack');
+
+  // Flying critters hover airborne for dynamic ground shadow
+  const caveSt = E.createGameState(4, 'crystal_cave', 'multiply');
+  const bat = caveSt.monsters.find((m) => m.type === 'cave_bat');
+  assert.ok(bat, 'Crystal Cave stage 1 must include Echo Star-Bat');
+  E.update(caveSt, 0.1, { moveX: 0, moveY: 0 }, {});
+  assert.ok(bat.zHeight > 0.014, `Flying bat must hover above ground for dynamic shadow (zHeight=${bat.zHeight})`);
+
+  // Hero finisher triggers finisherHopTimer + cinematic zoom
+  const m1 = caveSt.monsters[0];
+  m1.x = caveSt.hero.x + 0.04;
+  m1.y = caveSt.hero.y;
+  E.chargeMonsterEncounter(caveSt, m1, { a: 4, b: 1, answer: 4, prompt: '4 × 1 = ?' });
+  m1.hitsDone = m1.hitsTotal - 1;
+  caveSt.hero.hitCooldown = 0;
+  const finRes = E.performManualHit(caveSt);
+  assert.strictEqual(finRes.isFinisher, true);
+  assert.ok(caveSt.hero.finisherHopTimer > 0.2, 'Hero finisher must trigger celebratory airborne hop');
+  assert.strictEqual(W.getCinematicZoomState().active, true, 'Hero finisher must trigger gentle cinematic zoom');
+  assert.strictEqual(W.getCinematicZoomState().kind, 'finisher');
+
+  // Clarity guard: zero additive 'lighter' blending anywhere in js/
+  const jsFiles = fs.readdirSync(path.join(root, 'js')).filter((f) => f.endsWith('.js'));
+  jsFiles.forEach((f) => {
+    const src = fs.readFileSync(path.join(root, 'js', f), 'utf8');
+    assert.ok(!/globalCompositeOperation\s*=\s*['"]lighter['"]/.test(src), `${f} must never use additive 'lighter' blending`);
+  });
+});
+
+test('v45 Richer Storybook Audio, Boss Energy, Voice Ducking & British Spelling MP3 Clips', () => {
+  const s = createSandbox();
+  const gainTargets = [];
+  const createParam = (init) => ({
+    value: init,
+    setValueAtTime() {},
+    linearRampToValueAtTime() {},
+    exponentialRampToValueAtTime() {},
+    setTargetAtTime(val) { gainTargets.push(val); },
+  });
+  const makeNode = (initGain) => ({
+    gain: createParam(initGain != null ? initGain : 1),
+    frequency: createParam(440),
+    Q: createParam(1),
+    threshold: createParam(-15),
+    knee: createParam(16),
+    ratio: createParam(5),
+    attack: createParam(0.004),
+    release: createParam(0.14),
+    type: 'sine',
+    connect() {},
+    start() {},
+    stop() {},
+  });
+  s.AudioContext = function MockAudioContext() {
+    this.state = 'running';
+    this.currentTime = 1.0;
+    this.sampleRate = 44100;
+    this.destination = {};
+    this.resume = () => Promise.resolve();
+    this.createDynamicsCompressor = () => makeNode();
+    this.createGain = () => makeNode(1);
+    this.createBiquadFilter = () => makeNode();
+    this.createOscillator = () => makeNode();
+    this.createBufferSource = () => makeNode();
+    this.createBuffer = (ch, len) => ({ sampleRate: 44100, getChannelData: () => new Float32Array(len) });
+  };
+  s.setTimeout = () => 1;
+  s.clearTimeout = () => {};
+  loadScript(s, 'js/audio.js');
+  const A = s.StarlightAudio;
+
+  // Multi-layered BGM, Boss energy toggle, voice ducking, and enriched SFX execute cleanly
+  A.unlock();
+  assert.strictEqual(A.isBossMode(), false);
+  assert.strictEqual(A.setBossMode(true), true);
+  assert.strictEqual(A.isBossMode(), true);
+  assert.strictEqual(A.setVoiceDucking(true), true);
+  assert.strictEqual(A.isVoiceDucking(), true);
+  assert.ok(gainTargets.some((v) => v > 0.01 && v < 0.04), 'Voice ducking must gently lower BGM gain');
+  assert.strictEqual(A.setVoiceDucking(false), false);
+  assert.strictEqual(A.setBossMode(false), false);
+
+  ['battleStart', 'swordSwing', 'hitPop', 'petChirp', 'boing', 'bounceLaunch', 'coin', 'answerCorrect', 'bossRoar', 'bossWarning', 'finisherFanfare', 'critFanfare', 'levelUp'].forEach((fn) => {
+    assert.strictEqual(typeof A[fn], 'function', `StarlightAudio.${fn} must exist`);
+    A[fn](2);
+  });
+
+  // Verify all 140 spelling words + 5 British confirmation clips exist on disk and are compact non-empty MP3s
+  const sb = createSandbox();
+  const createdAudios = [];
+  const spokenFallback = [];
+  let audioMuted = false;
+  let duckState = false;
+  sb.setTimeout = () => 1;
+  sb.clearTimeout = () => {};
+  sb.Audio = function MockHtmlAudio(src) {
+    this.src = src;
+    this.preload = '';
+    this.volume = 1;
+    this.currentTime = 0;
+    this.readyState = 4;
+    this.paused = true;
+    this.onended = null;
+    this.onerror = null;
+    this.onplaying = null;
+    this.play = () => {
+      this.paused = false;
+      if (this.src.includes('failword')) {
+        return Promise.reject(new Error('load failed'));
+      }
+      return Promise.resolve();
+    };
+    this.pause = () => { this.paused = true; };
+    createdAudios.push(this);
+  };
+  sb.SpeechSynthesisUtterance = function MockUtt(text) { this.text = text; this.lang = ''; };
+  sb.speechSynthesis = {
+    getVoices() { return [{ name: 'Google UK English Female', lang: 'en-GB' }]; },
+    cancel() {},
+    speak(u) { spokenFallback.push(u); },
+  };
+  sb.StarlightAudio = {
+    isMuted: () => audioMuted,
+    setVoiceDucking: (v) => { duckState = !!v; },
+  };
+  loadScript(sb, 'js/storage.js');
+  loadScript(sb, 'js/spellingEngine.js');
+  loadScript(sb, 'js/voice.js');
+
+  const Sp = sb.StarlightSpelling;
+  const V = sb.StarlightVoice;
+  const allWords = Sp.getAllWords();
+  assert.strictEqual(allWords.length, 140, 'Must have all 140 spelling words');
+  const clipDir = path.join(root, 'assets', 'audio', 'spelling');
+  let totalMp3Bytes = 0;
+  allWords.forEach((entry) => {
+    const mp3 = path.join(clipDir, `${entry.word.toLowerCase()}.mp3`);
+    assert.ok(fs.existsSync(mp3), `Missing British voice clip for ${entry.word}: ${mp3}`);
+    const sz = fs.statSync(mp3).size;
+    assert.ok(sz > 1000 && sz < 40000, `Unexpected MP3 size for ${entry.word}: ${sz} bytes`);
+    totalMp3Bytes += sz;
+  });
+  V.CONFIRM_CLIPS.forEach((cid) => {
+    const mp3 = path.join(clipDir, `${cid}.mp3`);
+    assert.ok(fs.existsSync(mp3), `Missing British confirmation clip: ${mp3}`);
+    const sz = fs.statSync(mp3).size;
+    assert.ok(sz > 1000 && sz < 40000, `Unexpected MP3 size for ${cid}: ${sz} bytes`);
+    totalMp3Bytes += sz;
+  });
+  assert.ok(totalMp3Bytes > 500000 && totalMp3Bytes < 4 * 1024 * 1024, `Total spelling audio size ${(totalMp3Bytes / 1024).toFixed(1)} KB looks reasonable`);
+
+  // Pre-recorded clip plays first with BGM ducking, then restores BGM on ended
+  const pCat = Sp.generateSpellingProblem(1, { forcedWord: 'CAT' });
+  const r1 = V.speakSpelling(pCat);
+  assert.strictEqual(r1.spoken, true);
+  assert.strictEqual(r1.source, 'audio');
+  assert.strictEqual(r1.url, './assets/audio/spelling/cat.mp3');
+  assert.strictEqual(duckState, true, 'BGM must duck while British spelling clip plays');
+  createdAudios[createdAudios.length - 1].onended();
+  assert.strictEqual(duckState, false, 'BGM ducking must clear once clip finishes');
+
+  // Confirmation plays cheerful British praise clip + chains word clip
+  const rConf = V.speakSpellingConfirm(pCat);
+  assert.strictEqual(rConf.spoken, true);
+  assert.strictEqual(rConf.source, 'audio');
+  assert.ok(rConf.url.includes('confirm_'), `Expected confirmation clip URL, got ${rConf.url}`);
+
+  // Mute guard blocks pre-recorded clip cleanly
+  audioMuted = true;
+  const rMute = V.speakSpelling(pCat);
+  assert.strictEqual(rMute.spoken, false);
+  assert.strictEqual(rMute.reason, 'muted');
+  audioMuted = false;
+
+  // Seamless fallback to en-GB speechSynthesis on error & for longer clue sentences
+  V.speakSpelling({ subject: 'spelling', word: 'FAILWORD', speechText: 'Failword' });
+  const rClue = V.speakSpellingClue(pCat);
+  assert.strictEqual(rClue.spoken, true);
+  assert.strictEqual(rClue.source, 'speechSynthesis');
+  assert.strictEqual(spokenFallback[spokenFallback.length - 1].lang, 'en-GB');
+
+  // sw.js v45 cache bump + strict lazy-load guard (0 MP3 clips in CORE_PRECACHE, Range 206 support)
+  const swSrc = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
+  assert.ok(swSrc.includes("CACHE_NAME = 'starlight-meadows-v45'"), 'sw.js CACHE_NAME must be starlight-meadows-v45');
+  const precacheBlock = (swSrc.match(/const\s+CORE_PRECACHE\s*=\s*\[([\s\S]*?)\];/) || [])[1] || '';
+  assert.ok(!precacheBlock.includes('.mp3'), 'Spelling MP3 clips must NEVER be added to CORE_PRECACHE');
+  assert.ok(swSrc.includes('isAudioAsset') && swSrc.includes('206'), 'sw.js must runtime-cache lazy audio clips with Range 206 support');
 });
 
 Promise.all(asyncQueue).then(() => {

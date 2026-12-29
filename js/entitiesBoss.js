@@ -309,6 +309,7 @@
       boss.pantTimer = 0;
       boss.stunTimer = 0;
       boss.chargeState = 'idle';
+      if (World && World.clearCinematicZoom) World.clearCinematicZoom();
       if (deps.cancelMonsterAttack) deps.cancelMonsterAttack(boss);
       boss.engageCooldown = Math.max(boss.engageCooldown || 0, 2.8);
       setBossPose(boss, 'skill', 1.95);
@@ -329,6 +330,7 @@
 
       boss.minionsSummoned = true;
       boss.minionShieldActive = true;
+      if (World && World.clearCinematicZoom) World.clearCinematicZoom();
       setBossPose(boss, 'atk', 0.55);
       boss.taunt = { text: '🛡️ Minion Guard! Clear my 2 helpers!', timer: 4.2 };
       if (Audio && Audio.bossWarning) Audio.bossWarning();
@@ -902,7 +904,8 @@
         const spin = u * Math.PI * 4 * (g.facing || 1);
         const shrink = Math.max(0.2, 1 - u * 0.55);
         const alpha = Math.max(0, 1 - u);
-        const info = drawAnimatedSprite(ctx, g.sprite, g.x, g.y, g.size * bossCharScale, {
+        const ghostDepth = World && World.getDepthScale ? World.getDepthScale(g.y) : 1;
+        const info = drawAnimatedSprite(ctx, g.sprite, g.x, g.y, g.size * bossCharScale * ghostDepth, {
           facing: g.facing,
           rotation: spin,
           scaleX: shrink,

@@ -27,6 +27,7 @@ const MIME_TYPES = {
   '.webp': 'image/webp',
   '.png': 'image/png',
   '.svg': 'image/svg+xml',
+  '.mp3': 'audio/mpeg',
   '.ico': 'image/x-icon',
 };
 

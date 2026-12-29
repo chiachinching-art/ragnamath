@@ -138,7 +138,7 @@ html,body {margin: 0;padding: 0;width: 100%;height: 100%;overflow: hidden;backgr
 .skill-key {position: absolute;top: 4px;left: 50%;transform: translateX(-50%);font-size: 9px;font-weight: 900;background: rgba(35,16,6,0.55);padding: 0 5px;border-radius: 999px;}
 .skill-emoji {font-size: 22px;line-height: 1;margin-top: 8px;text-shadow: 0 2px 0 rgba(0,0,0,0.45);}
 .skill-name {font-size: 11px;line-height: 1.05;font-weight: 900;letter-spacing: 0.3px;text-shadow: 0 2px 0 rgba(0,0,0,0.75);}
-.skill-sub {font-size: 9.5px;line-height: 1.05;font-weight: 800;opacity: 0.94;max-width: 86%;white-space: nowrap;}
+.skill-sub {font-size: 9.5px;line-height: 1.05;font-weight: 800;opacity: 0.94;max-width: 86%;white-space: nowrap;overflow: hidden;text-overflow: ellipsis;}
 .skill-cd-mask {position: absolute;inset: 0;background: rgba(20,12,6,0.65);display: none;align-items: center;justify-content: center;font-size: 22px;font-weight: 900;color: #fff;text-shadow: 0 2px 4px #000;}
 .skill-orb.on-cooldown {filter: grayscale(0.45) brightness(0.85);}
 .skill-orb.on-cooldown .skill-cd-mask {display: flex;}
@@ -193,9 +193,10 @@ html,body {margin: 0;padding: 0;width: 100%;height: 100%;overflow: hidden;backgr
 .spell-letter {display: inline-block;margin: 0 1px;}
 .spell-blank {display: inline-block;min-width: 1.05ch;margin: 0 2px;padding: 0 3px;border-bottom: 4px solid #c9680e;color: #c9680e;text-align: center;line-height: 1.02;}
 .voice-speak-btn.is-spelling {width: auto;height: 32px;padding: 0 11px;gap: 4px;font-family: var(--font-display);font-size: 12.5px;font-weight: 900;color: #103e5e;white-space: nowrap;box-shadow: 0 2px 0 #1e5f8a;}
-.math-overlay-stack.is-spelling {width: min(760px,calc(100% - 20px));}
+.math-overlay-stack.is-spelling {width: min(820px,calc(100% - 20px));}
 .math-bar.is-spelling .math-skill-badge {max-width: 178px;}
 .math-bar.is-spelling .math-prompt-wrap {flex-wrap: nowrap;}
+.math-bar.is-spelling-word .math-prompt-text {font-size: clamp(18px,2.3vw,24px);}
 .math-bar.is-spelling-word .answer-btn {font-size: clamp(13px,1.85vw,19px);padding: 4px 6px 0;letter-spacing: 0.3px;}
 .math-bar.is-spelling-word .ans-val {display: block;max-width: 100%;overflow: hidden;text-overflow: ellipsis;white-space: nowrap;padding-top: 6px;}
 .math-bar.is-spelling-word .ans-key {top: 3px;left: 5px;font-size: 9.5px;padding: 0 5px;}
