@@ -5392,9 +5392,9 @@ test('Boss idle WebPs, footY pose sync, STORYBOOK_SVGS removal & Start Hero 620m
   assert.ok(uiStartSrc.includes('startHeroAtkKey === atkKey'), 'js/uiStart.js must preserve active _atk flash across background updateHud ticks');
   assert.ok(!uiStartSrc.includes('}, 350);'), 'Legacy 350ms Start Page _atk flash timer must be removed');
 
-  // 4. sw.js header updated to <3MB and cache bumped to v37
+  // 4. sw.js header updated to <3MB and cache bumped to v39
   assert.ok(swSrc.includes('(<3MB)'), 'sw.js header comment must reflect (<3MB)');
-  assert.ok(/CACHE_NAME = 'starlight-meadows-v37'/.test(swSrc), 'sw.js CACHE_NAME must be starlight-meadows-v37');
+  assert.ok(/CACHE_NAME = 'starlight-meadows-v39'/.test(swSrc), 'sw.js CACHE_NAME must be starlight-meadows-v39');
 
   // 5. Monster bios refreshed (no legacy cute mismatches on fierce sprites)
   const M = sb.StarlightBiomes.MONSTERS;
@@ -5403,15 +5403,94 @@ test('Boss idle WebPs, footY pose sync, STORYBOOK_SVGS removal & Start Hero 620m
   assert.ok(!/fluffy white fox/i.test(M.fox.bio), 'Frost Fox bio must match fierce sprite');
   assert.ok(!/cozy scarf-wearing/i.test(M.penguin.bio), 'Waddle Penguin bio must match fierce sprite');
 
-  // 6. Battle-focus auto-hide for Mission Plaque, Emote Tray/Dock, Tutorial Coach & Dev Lab
+  // 6. Battle-focus auto-fold for Mission Plaque, Emote Tray/Dock, Tutorial Coach & Dev Lab
   const cssSrc = fs.readFileSync(path.join(root, 'css/style.css'), 'utf8');
   const uiSrc = fs.readFileSync(path.join(root, 'js/ui.js'), 'utf8');
-  assert.ok(cssSrc.includes('.hud-layer.battle-focus #missionPlaque'), 'CSS must hide #missionPlaque during .battle-focus');
+  assert.ok(cssSrc.includes('.hud-layer.battle-focus #missionPlaque'), 'CSS must fold #missionPlaque during .battle-focus');
+  assert.ok(cssSrc.includes('.hud-layer.boss-active #missionPlaque'), 'CSS must fold secondary chips on #missionPlaque while #bossHud is active');
   assert.ok(cssSrc.includes('.hud-layer.battle-focus .emote-dock'), 'CSS must hide .emote-dock during .battle-focus');
   assert.ok(cssSrc.includes('.hud-layer.battle-focus .dev-hud-btn'), 'CSS must hide .dev-hud-btn during .battle-focus');
   assert.ok(cssSrc.includes('env(safe-area-inset-left)) + 122px'), 'Mobile .emote-dock must account for safe-area-inset-left so it clears joystick');
   assert.ok(uiSrc.includes('function isBattleFocusActive') && uiSrc.includes('closeEmoteTray'), 'js/ui.js must toggle battle-focus and auto-close emote tray');
   assert.ok(uiStartSrc.includes('hideForBattle'), 'js/uiStart.js must auto-hide tutorial coach during boss/active battles');
+});
+
+test('Hero VFX/anchor sync, Boss Elder Tortoise idle WebP, offline Picture Guide & HUD declutter (v38)', () => {
+  const sb = createSandbox();
+  loadScript(sb, 'js/assets.js');
+  loadScript(sb, 'js/biomes.js');
+  loadScript(sb, 'js/entitiesData.js');
+  const A = sb.StarlightAssets;
+  const B = sb.StarlightBiomes;
+  const ED = sb._StarlightEntitiesParts.data;
+  const swSrc = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
+  const assetsSrc = fs.readFileSync(path.join(root, 'js/assets.js'), 'utf8');
+  const cosmeticsSrc = fs.readFileSync(path.join(root, 'js/entitiesCosmetics.js'), 'utf8');
+  const entitiesSrc = fs.readFileSync(path.join(root, 'js/entities.js'), 'utf8');
+  const worldSrc = fs.readFileSync(path.join(root, 'js/world.js'), 'utf8');
+  const htmlSrc = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+  const manifestJson = JSON.parse(fs.readFileSync(path.join(root, 'manifest.json'), 'utf8'));
+
+  // 1. Boss Elder Tortoise idle WebP registered lazily (< 80 KB, synced footY, raw PNG deleted, wired in biomes.js)
+  assert.ok(!fs.existsSync(path.join(root, 'assets/boss_elder_tortoise.png')), 'Raw assets/boss_elder_tortoise.png must be deleted');
+  const btPath = path.join(root, 'assets/boss_elder_tortoise.webp');
+  assert.ok(fs.existsSync(btPath), 'assets/boss_elder_tortoise.webp must exist');
+  const btSize = fs.statSync(btPath).size;
+  assert.ok(btSize > 10 * 1024 && btSize < 80 * 1024, `boss_elder_tortoise.webp size ${(btSize / 1024).toFixed(1)} KB out of budget`);
+  assert.ok(!swSrc.includes('./assets/boss_elder_tortoise.webp'), 'boss_elder_tortoise.webp must stay lazy-loaded');
+  assert.ok(A.EXTRA_MANIFEST.boss_elder_tortoise, 'boss_elder_tortoise must be in EXTRA_MANIFEST');
+  assert.ok(Math.abs(A.EXTRA_MANIFEST.boss_elder_tortoise.anchor.footY - A.EXTRA_MANIFEST.boss_elder_tortoise_atk.anchor.footY) <= 0.004);
+  assert.strictEqual(B.MONSTERS.elder_tortoise.sprite, 'boss_elder_tortoise');
+  assert.ok(B.BIOMES.windmill_meadow.assets.keys.includes('boss_elder_tortoise'));
+  assert.ok(!entitiesSrc.includes("ctx.fillText('👑', info.pos.x, crownY)"), 'Redundant floating 👑 above painted-crown bosses must be hidden');
+
+  // 2. Hero VFX/Color sync (Silk Ranger rose-silk harmonizes with sprite & separates from Knight blue)
+  const silkCls = ED.HERO_CLASSES.find((c) => c.id === 'silk_ranger');
+  assert.strictEqual(silkCls.accentColor, '#f272ad', 'Silk Ranger accentColor must harmonize with sprite');
+  assert.strictEqual(ED.CLASS_SKILLS.silk_ranger.color, '#f272ad', 'Silk Trap color must match Silk Ranger');
+
+  // 3. Anchor & shield consistency
+  assert.strictEqual(A.getAnchor('hero_swordsman').footY, 0.922, 'hero_swordsman idle footY must match _atk (0.922)');
+  assert.strictEqual(A.getAnchor('hero_astral_mystic_atk').footY, 0.914, 'hero_astral_mystic_atk footY must match sprite toes');
+  assert.ok(Math.abs(A.getAnchor('prop_chest').footY - A.getAnchor('prop_chest_open').footY) <= 0.005, 'prop_chest vs prop_chest_open base must stay aligned');
+  assert.ok(!cosmeticsSrc.includes("classId === 'knight' ? 0.23 : base.shieldX"), 'Knight shieldX must be consistent between world and Shop Preview');
+
+  // 4. Offline Picture Guide, dead placeholder cleanup & manifest copy
+  assert.ok(!htmlSrc.includes('pet_owl_chick.webp'), 'Picture Guide must not reference lazy-loaded pet_owl_chick.webp');
+  assert.ok(!assetsSrc.includes('buildPlaceholderDataUrl') && !assetsSrc.includes('loadSvgPlaceholder') && !assetsSrc.includes('svgSpecs'), 'Unused placeholder helpers must be removed from js/assets.js');
+  assert.ok(!/cel-shaded/i.test(manifestJson.description) && /hand-painted storybook/i.test(manifestJson.description), 'manifest.json description must reflect hand-painted storybook style');
+
+  // 5. Canvas pill anti-overlap reserves hero, joystick & pad labels
+  assert.ok(worldSrc.includes('getLastPadLabelRects'), 'js/world.js must export getLastPadLabelRects');
+  assert.ok(entitiesSrc.includes('World.getLastPadLabelRects') && entitiesSrc.includes('bossHud'), 'js/entities.js must reserve pad labels, hero, joystick, and bossHud');
+
+  // 6. Total CORE_PRECACHE shell stays strictly < 3 MB
+  const precacheMatch = swSrc.match(/CORE_PRECACHE\s*=\s*\[([\s\S]*?)\]/);
+  assert.ok(precacheMatch, 'CORE_PRECACHE must be defined in sw.js');
+  const precachePaths = Array.from(precacheMatch[1].matchAll(/'(\.\/[^']+)'/g)).map((m) => m[1]);
+  let totalBytes = 0;
+  precachePaths.forEach((rel) => {
+    const clean = rel === './' ? 'index.html' : rel.replace(/^\.\//, '');
+    totalBytes += fs.statSync(path.join(root, clean)).size;
+  });
+  assert.ok(totalBytes < 3 * 1024 * 1024, `CORE_PRECACHE total ${(totalBytes / 1024 / 1024).toFixed(2)} MB exceeds 3 MB budget`);
+
+  // 7. All 10 unified hero idle + _atk WebPs exist, stay < 80 KB, and only hero_swordsman is precached
+  [
+    'hero_swordsman', 'hero_swordsman_atk',
+    'hero_silk_ranger', 'hero_silk_ranger_atk',
+    'hero_astral_mystic', 'hero_astral_mystic_atk',
+    'hero_sunstone_artificer', 'hero_sunstone_artificer_atk',
+    'hero_jade_brawler', 'hero_jade_brawler_atk',
+  ].forEach((hk) => {
+    const p = path.join(root, 'assets', `${hk}.webp`);
+    assert.ok(fs.existsSync(p), `Missing unified hero sprite ${hk}.webp`);
+    const sz = fs.statSync(p).size;
+    assert.ok(sz > 15 * 1024 && sz < 80 * 1024, `${hk}.webp size ${(sz / 1024).toFixed(1)} KB out of <80 KB budget`);
+    if (hk !== 'hero_swordsman') {
+      assert.ok(!swSrc.includes(`./assets/${hk}.webp`), `${hk}.webp must remain lazy-loaded, not in CORE_PRECACHE`);
+    }
+  });
 });
 
 Promise.all(asyncQueue).then(() => {

@@ -79,7 +79,7 @@
         maxLife,
       });
       if (classId === 'silk_ranger') {
-        spawnSparkles(state, tx, ty - 0.015, tint.color || '#c4f2ff', isBig ? 18 : 10, 0.08);
+        spawnSparkles(state, tx, ty - 0.015, tint.color || '#ffb3d9', isBig ? 18 : 10, 0.08);
       } else if (classId === 'astral_mystic') {
         spawnSparkles(state, tx, ty - 0.015, tint.color || '#ffe066', isBig ? 20 : 12, 0.09);
       } else if (classId === 'sunstone_artificer') {
@@ -802,14 +802,14 @@
         if (m && dist(h.x, h.y, m.x, m.y) <= 0.25) {
           const res = applyChargedHit(state, m, {
             label: '🕸️ SILK TRAP!',
-            color: '#78eeff',
+            color: '#ff8ac4',
             emote: '🕸️',
             stunSec: 1.2,
             skipDefaultSlash: true,
           });
           return Object.assign({ ok: true, classSkill: sk.id, slowedCount, pulled }, res);
         }
-        addPopup(state, cx, cy - 0.06, pulled > 0 ? '🕸️ SILK TRAP! +Coins!' : '🕸️ SILK TRAP!', '#8cf4ff', 1.28);
+        addPopup(state, cx, cy - 0.06, pulled > 0 ? '🕸️ SILK TRAP! +Coins!' : '🕸️ SILK TRAP!', '#ff9ad0', 1.28);
         return { ok: true, classSkill: sk.id, slowedCount, pulled, hit: false };
       }
 
@@ -1946,7 +1946,7 @@
           const ny = (p2.x - p1.x) * 0.35;
           const wave = Math.sin(u * Math.PI * 2) * (ef.isBig ? 1.35 : 0.95);
           ctx.lineCap = 'round';
-          ctx.strokeStyle = dynTint || '#7bd8ff';
+          ctx.strokeStyle = dynTint || '#f272ad';
           ctx.lineWidth = (ef.isBig ? 14 : 9) * scale * (1 - u * 0.35);
           ctx.beginPath();
           ctx.moveTo(p1.x, p1.y);
@@ -2033,7 +2033,7 @@
           ctx.fill();
         } else if (ef.kind === 'silk_trap') {
           const r = (24 + u * 66) * scale;
-          ctx.strokeStyle = '#8ef4ff';
+          ctx.strokeStyle = '#ff8ac4';
           ctx.lineWidth = 2.6 * scale;
           for (let ring = 1; ring <= 3; ring++) {
             ctx.beginPath();

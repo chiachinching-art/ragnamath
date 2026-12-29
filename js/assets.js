@@ -15,7 +15,7 @@ window.StarlightAssets = (function () {
     {
       key: 'hero_swordsman',
       exts: ['webp', 'png', 'jpg', 'jpeg'],
-      anchor: { cx: 0.5, footY: 0.922 },
+      anchor: { cx: 0.455, footY: 0.922 },
     },
     {
       key: 'pet_dragon',
@@ -234,12 +234,12 @@ window.StarlightAssets = (function () {
     hero_silk_ranger: {
       key: 'hero_silk_ranger',
       exts: ['webp', 'png'],
-      anchor: { cx: 0.47, footY: 0.922 },
+      anchor: { cx: 0.481, footY: 0.922 },
     },
     hero_astral_mystic: {
       key: 'hero_astral_mystic',
       exts: ['webp', 'png'],
-      anchor: { cx: 0.48, footY: 0.922 },
+      anchor: { cx: 0.472, footY: 0.922 },
     },
     hero_sunstone_artificer: {
       key: 'hero_sunstone_artificer',
@@ -256,38 +256,33 @@ window.StarlightAssets = (function () {
     hero_swordsman_atk: {
       key: 'hero_swordsman_atk',
       exts: ['webp', 'png'],
-      anchor: { cx: 0.48, footY: 0.922 },
+      anchor: { cx: 0.485, footY: 0.922 },
     },
     hero_silk_ranger_atk: {
       key: 'hero_silk_ranger_atk',
       exts: ['webp', 'png'],
-      anchor: { cx: 0.38, footY: 0.922 },
+      anchor: { cx: 0.415, footY: 0.922 },
     },
     hero_astral_mystic_atk: {
       key: 'hero_astral_mystic_atk',
       exts: ['webp', 'png'],
-      anchor: { cx: 0.45, footY: 0.914 },
+      anchor: { cx: 0.466, footY: 0.914 },
     },
     hero_sunstone_artificer_atk: {
       key: 'hero_sunstone_artificer_atk',
       exts: ['webp', 'png'],
-      anchor: { cx: 0.39, footY: 0.922 },
+      anchor: { cx: 0.452, footY: 0.922 },
     },
     hero_jade_brawler_atk: {
       key: 'hero_jade_brawler_atk',
       exts: ['webp', 'png'],
-      anchor: { cx: 0.42, footY: 0.922 },
+      anchor: { cx: 0.463, footY: 0.922 },
     },
 
     // ---- Boss Action & Signature Skill Pose Sprites (Lazy-loaded on biome/boss load; NEVER in CORE_PRECACHE) ----
     boss_elder_tortoise: {
       key: 'boss_elder_tortoise',
       exts: ['webp', 'png', 'jpg', 'jpeg'],
-      anchor: { cx: 0.5, footY: 0.91 },
-    },
-    boss_elder_tortoise: {
-      key: 'boss_elder_tortoise',
-      exts: ['webp', 'png'],
       anchor: { cx: 0.499, footY: 0.91 },
     },
     boss_elder_tortoise_atk: {
