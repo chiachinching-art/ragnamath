@@ -245,6 +245,7 @@
 </button>
 </div>
 <div id="toastBanner" class="toast-banner hidden"></div>
+<div id="spellingPopBanner" class="spelling-pop-banner hidden" aria-live="polite"></div>
 <div id="bossWarningBanner" class="boss-warning-banner hidden" role="status" aria-live="polite"></div>
 <div id="skillUnlockOverlay" class="skill-unlock-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="skillUnlockTitle">
 <div id="skillUnlockCard" class="skill-unlock-card">
@@ -364,6 +365,7 @@ Joystick / WASD / GO · Space / HIT! · Q Skill · 2 Heal · P Shop · B Book ·
 <div class="math-bar-top">
 <div id="mathSkillBadge" class="math-skill-badge badge-strike">✦ STAR STRIKE</div>
 <div class="math-prompt-wrap">
+<div id="spellingPictureBadge" class="spelling-picture-badge hidden" aria-hidden="true"></div>
 <div id="mathPromptText" class="math-prompt-text">1 × 4 = ?</div>
 <button id="voiceSpeakBtn" class="voice-speak-btn" type="button" title="Read question aloud (V)">
 🗣️
@@ -781,6 +783,30 @@ PRACTICE! ▶
 <span id="settingsVoiceLabel">🗣️ Voice Read-Aloud (EN)</span>
 <input type="checkbox" id="settingsVoiceToggle" />
 </label>
+<label class="toggle-row settings-select-row" for="settingsSubjectModeSelect">
+<span>📚 Subject Mode</span>
+<select id="settingsSubjectModeSelect" class="settings-select" aria-label="Subject Mode">
+<option value="mix">Mix (Math + Spelling)</option>
+<option value="math">Math Only</option>
+<option value="spelling">Spelling Only</option>
+</select>
+</label>
+<label class="toggle-row settings-select-row" for="settingsSpellingLevelSelect">
+<span>🔤 Spelling Level</span>
+<select id="settingsSpellingLevelSelect" class="settings-select" aria-label="Spelling Level">
+<option value="auto">Auto (Match Math)</option>
+<option value="1">Level 1 · CVC Vowels</option>
+<option value="2">Level 2 · 3-Letter Words</option>
+<option value="3">Level 3 · 4-Letter Words</option>
+<option value="4">Level 4 · Vowel Pairs &amp; sh</option>
+<option value="5">Level 5 · Blends &amp; Starlight</option>
+<option value="6">Level 6 · Double Letters</option>
+<option value="7">Level 7 · British Sight Words</option>
+<option value="8">Level 8 · Compounds &amp; Sounds</option>
+<option value="9">Level 9 · Silent Letters</option>
+<option value="10">Level 10 · Boss Words</option>
+</select>
+</label>
 <label class="toggle-row">
 <span>➕➖ Surprise + / − in Adventures</span>
 <input type="checkbox" id="settingsMixAddSubToggle" checked />
@@ -802,7 +828,7 @@ PRACTICE! ▶
 </div>
 </div>
 <div class="settings-section settings-backup">
-<h3 class="settings-heading">💾 Save Backup &amp; Transfer (v8)</h3>
+<h3 class="settings-heading">💾 Save Backup &amp; Transfer (v9)</h3>
 <div class="backup-btn-row">
 <button id="exportSaveFileBtn" class="glossy-btn btn-blue btn-small" type="button">⬇️ Download .json</button>
 <button id="importSaveFileBtn" class="glossy-btn btn-blue btn-small" type="button">⬆️ Load .json</button>
@@ -1067,6 +1093,7 @@ autocomplete="off"
 <script src="js/pwa.js"></script>
 <script src="js/coop.js"></script>
 <script src="js/mathEngine.js"></script>
+<script src="js/spellingEngine.js"></script>
 <script src="js/world.js"></script>
 <script src="js/missions.js"></script>
 <script src="js/entitiesData.js"></script>

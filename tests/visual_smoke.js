@@ -59,6 +59,8 @@ const SCREENS = [
   { id: '01d_picture_guide', label: 'Picture Guide Book — Deep Links', kind: 'modal', modalId: 'startHowPanel' },
   { id: '01e_daily_stars', label: 'Daily Stars 1/3/5', kind: 'modal', modalId: 'dailyModal' },
   { id: '01f_story_quests', label: 'Owl & Sparky Story Quests', kind: 'modal', modalId: 'storyModal' },
+  { id: '01g_spelling_missing', label: 'Spelling Battle — Missing Vowel (Picture + Say Again)', kind: 'spelling_modal', level: 1, word: 'CAT' },
+  { id: '01h_spelling_fullword', label: 'Spelling Battle — Level 10 Boss Word (4-Choice)', kind: 'spelling_modal', level: 10, word: 'STRAWBERRY' },
   { id: '02_shop_modal', label: 'Coin Shop Modal', kind: 'modal', modalId: 'shopModal' },
   { id: '02b_card_drop', label: 'Monster Card Drop Reveal', kind: 'modal', modalId: 'cardDropModal' },
   { id: '02c_victory_summary', label: 'Session Summary — Coins/Cards/Gear Goal', kind: 'modal', modalId: 'victoryModal' },
@@ -397,6 +399,38 @@ async function inspectScreenHealth(cdp, screen) {
             issues.push('Expected biome ' + expectedBiome + ', got ' + window.__STARLIGHT__.state.biomeId);
           }
         }
+      } else if (kind === 'spelling_modal') {
+        const bar = document.getElementById('mathBar');
+        const barRect = rectOf(bar);
+        if (!barRect) {
+          issues.push('Spelling battle modal #mathBar is not visible');
+        } else {
+          if (barRect.left < -2 || barRect.right > vw + 2 || barRect.top < -2 || barRect.bottom > vh + 2) {
+            issues.push('Spelling #mathBar overflows viewport (' + Math.round(barRect.left) + ',' + Math.round(barRect.top) + ' -> ' + Math.round(barRect.right) + ',' + Math.round(barRect.bottom) + ' in ' + vw + 'x' + vh + ')');
+          }
+          const badge = document.getElementById('spellingPictureBadge');
+          const badgeRect = rectOf(badge);
+          if (!badgeRect) issues.push('Spelling #spellingPictureBadge is not visible');
+          const speakBtn = document.getElementById('voiceSpeakBtn');
+          const speakRect = rectOf(speakBtn);
+          if (!speakRect) issues.push('Spelling Say Again #voiceSpeakBtn is not visible');
+          const btns = Array.from(document.querySelectorAll('#mathAnswersRow .answer-btn'));
+          if (btns.length !== 4) issues.push('Expected 4 spelling answer buttons, found ' + btns.length);
+          btns.forEach((btn, idx) => {
+            const br = rectOf(btn);
+            if (!br) {
+              issues.push('Spelling answer button #' + (idx + 1) + ' is not visible');
+              return;
+            }
+            if (br.right > barRect.right + 2 || br.left < barRect.left - 2) {
+              issues.push('Spelling answer button #' + (idx + 1) + ' overflows #mathBar');
+            }
+            const val = btn.querySelector('.ans-val');
+            if (val && val.scrollWidth > val.clientWidth + 2) {
+              issues.push('Spelling choice #' + (idx + 1) + ' text clipped: ' + val.textContent + ' (' + val.scrollWidth + ' > ' + val.clientWidth + ')');
+            }
+          });
+        }
       } else if (kind === 'modal' && modalId) {
         const backdrop = document.getElementById(modalId);
         if (!backdrop || backdrop.classList.contains('hidden')) {
@@ -545,6 +579,24 @@ async function captureViewport(cdp, baseUrl, viewport, outDir) {
           return true;
         })()`
       );
+    } else if (screen.kind === 'spelling_modal') {
+      await evaluate(
+        cdp,
+        `(() => {
+          window.StarlightUI.closeStartPage();
+          window.StarlightUI.closeAllOverlays();
+          const prob = window.StarlightSpelling.generateSpellingProblem(${JSON.stringify(screen.level)}, { forcedWord: ${JSON.stringify(screen.word)} });
+          window.StarlightUI.openMathChallenge({
+            context: 'encounter',
+            skillType: 'encounter',
+            badgeKey: 'encounter',
+            badgeText: '🔤 SPELL TO STRIKE!',
+            problem: prob,
+          });
+          return true;
+        })()`
+      );
+      await new Promise((r) => setTimeout(r, 260));
     } else if (screen.modalId === 'startHowPanel') {
       await evaluate(cdp, 'window.StarlightUI.openGuideBook(); true;');
     } else if (screen.modalId === 'dailyModal') {

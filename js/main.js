@@ -10,6 +10,7 @@
   const Audio = window.StarlightAudio;
   const Storage = window.StarlightStorage;
   const MathEngine = window.StarlightMath;
+  const Spelling = window.StarlightSpelling;
   const World = window.StarlightWorld;
   const Missions = window.StarlightMissions;
   const Entities = window.StarlightEntities;
@@ -182,6 +183,45 @@
     };
   }
 
+  function resolveAdventureProblem(mCtx, opts) {
+    const options = opts || {};
+    const subjectMode = Spelling && Spelling.getSubjectMode ? Spelling.getSubjectMode() : 'math';
+    const subject = Spelling && Spelling.pickNextSubject ? Spelling.pickNextSubject(subjectMode) : 'math';
+    if (subject === 'spelling' && Spelling && Spelling.generateSpellingProblem) {
+      if (Spelling.recordSubjectPick) Spelling.recordSubjectPick('spelling');
+      const spellLvl = Spelling.getEffectiveLevel ? Spelling.getEffectiveLevel(mCtx.multiplier) : mCtx.multiplier;
+      return Spelling.generateSpellingProblem(spellLvl);
+    }
+    if (Spelling && Spelling.recordSubjectPick) Spelling.recordSubjectPick('math');
+    const qMode = mCtx.questMode;
+    const mult = mCtx.multiplier;
+    const isDivide = qMode === 'divide';
+    const isAddSub = qMode === 'add' || qMode === 'sub';
+    if (options.isGoldenWanted && options.wantedFact && MathEngine.generateFactProblem) {
+      return MathEngine.generateFactProblem(options.wantedFact.a, options.wantedFact.b);
+    }
+    if (MathEngine.generateAdventureProblem) {
+      return MathEngine.generateAdventureProblem({
+        questMode: qMode,
+        multiplier: mult,
+        biomeId: mCtx.biomeId,
+        allowMix: options.allowMix !== false,
+      });
+    }
+    if (isAddSub && MathEngine.generateAddSubProblem) return MathEngine.generateAddSubProblem(qMode, mult);
+    if (isDivide && MathEngine.generateDivisionProblem) return MathEngine.generateDivisionProblem(mult);
+    return MathEngine.generateSessionProblem(mult);
+  }
+
+  function isPausedProblemStillAllowed(pausedProb, expectedKey, actualKey, mixAllowedNow) {
+    if (!pausedProb || actualKey !== expectedKey) return false;
+    if (pausedProb.isMixSurprise && !mixAllowedNow) return false;
+    const subjectMode = Spelling && Spelling.getSubjectMode ? Spelling.getSubjectMode() : 'math';
+    if (pausedProb.subject === 'spelling' && subjectMode === 'math') return false;
+    if (pausedProb.subject !== 'spelling' && subjectMode === 'spelling') return false;
+    return true;
+  }
+
   function openMonsterEncounter(monster, opts) {
     if (!gameState || !monster || !monster.alive || UI.isMathActive() || UI.isModalOpen()) return;
     if (monster.isBoss && monster.minionShieldActive) {
@@ -217,28 +257,34 @@
     const isBossP1 = monster.isBoss && bossPh === 1;
     const isBossMid = monster.isBoss && bossPh > 1 && bossPh < bossMaxP;
     const isBossFinal = monster.isBoss && bossPh >= bossMaxP;
+    const subjectMode = Spelling && Spelling.getSubjectMode ? Spelling.getSubjectMode() : 'math';
+    const spellLvl = Spelling && Spelling.getEffectiveLevel ? Spelling.getEffectiveLevel(mult) : mult;
     const problemKey = isGoldenWanted
-      ? `wanted:${monster.wantedFact.key}`
-      : `${qMode}:${mult}:${monster.isBoss ? monster.bossPhase : 0}`;
+      ? `wanted:${monster.wantedFact.key}:${subjectMode}:${spellLvl}`
+      : `${qMode}:${mult}:${monster.isBoss ? monster.bossPhase : 0}:${subjectMode}:${spellLvl}`;
     const mixAllowedNow = !MathEngine.getMixAddSub || MathEngine.getMixAddSub();
-    const reusePaused = !!(monster.pausedProblem && monster.pausedProblemKey === problemKey && !(monster.pausedProblem.isMixSurprise && !mixAllowedNow));
+    const reusePaused = isPausedProblemStillAllowed(monster.pausedProblem, problemKey, monster.pausedProblemKey, mixAllowedNow);
     const problem = reusePaused
       ? monster.pausedProblem
-      : isGoldenWanted
-      ? MathEngine.generateFactProblem(monster.wantedFact.a, monster.wantedFact.b)
-      : MathEngine.generateAdventureProblem
-      ? MathEngine.generateAdventureProblem({
-          questMode: qMode,
-          multiplier: mult,
-          biomeId: mCtx.biomeId,
+      : resolveAdventureProblem(mCtx, {
+          isGoldenWanted,
+          wantedFact: monster.wantedFact,
           allowMix: !isBossFinal,
-        })
-      : isAddSub && MathEngine.generateAddSubProblem
-      ? MathEngine.generateAddSubProblem(qMode, mult)
-      : isDivide && MathEngine.generateDivisionProblem
-      ? MathEngine.generateDivisionProblem(mult)
-      : MathEngine.generateSessionProblem(mult);
-    const stepText = isGoldenWanted
+        });
+    const isSpellingProb = !!(problem && problem.subject === 'spelling');
+    const stepText = isSpellingProb
+      ? problem.abstract && problem.clue
+        ? `💡 Clue: ${problem.clue}`
+        : isBossP1
+        ? `Boss Round 1/${bossMaxP}: Spell the word to shatter the Crystal Shield!`
+        : isBossMid
+        ? `Boss Round ${bossPh}/${bossMaxP}: Spell the word to crack the Royal Armor!`
+        : isBossFinal
+        ? `Boss Round ${bossMaxP}/${bossMaxP}: Spell the word for the Mega Crown Finisher!`
+        : problem.mode === 'missing'
+        ? '🔤 Listen & pick the missing letter(s) to charge your Star Finisher!'
+        : '🔤 Listen & tap the right British English spelling!'
+      : isGoldenWanted
       ? '⭐ Golden Wanted Critter! Defeat for 2× Coins & Lucky Card Boost!'
       : problem && problem.isMixSurprise
       ? `✨ Surprise ${problem.op === '+' ? 'Addition (+)' : 'Subtraction (−)'} Spell! Watch the sign and charge a 1–3 Hit Star Finisher!`
@@ -345,19 +391,17 @@
       return;
     }
     const mCtx = getActiveMathContext();
-    const healProblem = MathEngine.generateAdventureProblem({
-      questMode: mCtx.questMode,
-      multiplier: mCtx.multiplier,
-      biomeId: mCtx.biomeId,
-      allowMix: true,
-    });
+    const healProblem = resolveAdventureProblem(mCtx, { allowMix: true });
+    const isSpellingHeal = !!(healProblem && healProblem.subject === 'spelling');
     if (Entities.setHeroThinking) Entities.setHeroThinking(gameState, true);
     UI.openMathChallenge({
       context: 'heal',
       skillType: 'heal',
       badgeKey: 'heal',
       problem: healProblem,
-      subHintText: 'Solve to restore +40% HP and gain a golden shield!',
+      subHintText: isSpellingHeal
+        ? (healProblem.abstract && healProblem.clue ? `💡 Clue: ${healProblem.clue}` : '🔤 Spell to restore +40% HP and gain a golden shield!')
+        : 'Solve to restore +40% HP and gain a golden shield!',
       onWrong: () => Missions.recordWrongMath(gameState.mission),
       onCancel: () => { if (Entities.setHeroThinking) Entities.setHeroThinking(gameState, false); },
       onSuccess: (answerMeta) => {
@@ -371,21 +415,14 @@
     if (!gameState || gameState.chest.opened || UI.isMathActive() || UI.isModalOpen()) return;
     Audio.unlock();
     const mCtx = getActiveMathContext();
-    const chestKey = `${mCtx.questMode}:${mCtx.multiplier}`;
+    const subjectMode = Spelling && Spelling.getSubjectMode ? Spelling.getSubjectMode() : 'math';
+    const spellLvl = Spelling && Spelling.getEffectiveLevel ? Spelling.getEffectiveLevel(mCtx.multiplier) : mCtx.multiplier;
+    const chestKey = `${mCtx.questMode}:${mCtx.multiplier}:${subjectMode}:${spellLvl}`;
     const mixAllowedNow = !MathEngine.getMixAddSub || MathEngine.getMixAddSub();
-    const reuseChest = !!(
-      gameState.chestPausedProblem &&
-      gameState.chestPausedProblemKey === chestKey &&
-      !(gameState.chestPausedProblem.isMixSurprise && !mixAllowedNow)
-    );
+    const reuseChest = isPausedProblemStillAllowed(gameState.chestPausedProblem, chestKey, gameState.chestPausedProblemKey, mixAllowedNow);
     const chestProblem = reuseChest
       ? gameState.chestPausedProblem
-      : MathEngine.generateAdventureProblem({
-          questMode: mCtx.questMode,
-          multiplier: mCtx.multiplier,
-          biomeId: mCtx.biomeId,
-          allowMix: true,
-        });
+      : resolveAdventureProblem(mCtx, { allowMix: true });
     if (Entities.setHeroThinking) Entities.setHeroThinking(gameState, true);
     UI.openMathChallenge({
       context: 'chest',
@@ -680,6 +717,10 @@
       }
 
       if (key === 'v' && !UI.isModalOpen()) {
+        if (UI.isSpellingChallengeActive && UI.isSpellingChallengeActive()) {
+          if (UI.speakActiveSpelling) UI.speakActiveSpelling();
+          return;
+        }
         if (window.StarlightVoice && window.StarlightVoice.isSupported()) {
           const on = window.StarlightVoice.toggle();
           UI.showToast(on ? '🗣️ Voice Read-Aloud ON' : '🗣️ Voice Read-Aloud OFF');
@@ -993,6 +1034,7 @@
       missions: Missions,
       assets: Assets,
       math: MathEngine,
+      spelling: Spelling,
       ui: UI,
     };
 

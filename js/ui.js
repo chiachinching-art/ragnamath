@@ -211,6 +211,7 @@ window.StarlightUI = (function () {
       muteBtn: document.getElementById('muteBtn'),
       fullscreenBtn: document.getElementById('fullscreenBtn'),
       toastBanner: document.getElementById('toastBanner'),
+      spellingPopBanner: document.getElementById('spellingPopBanner'),
       skillUnlockOverlay: document.getElementById('skillUnlockOverlay'),
       skillUnlockCard: document.getElementById('skillUnlockCard'),
       skillUnlockEmoji: document.getElementById('skillUnlockEmoji'),
@@ -252,6 +253,7 @@ window.StarlightUI = (function () {
 
       mathBar: document.getElementById('mathBar'),
       mathSkillBadge: document.getElementById('mathSkillBadge'),
+      spellingPictureBadge: document.getElementById('spellingPictureBadge'),
       mathPromptText: document.getElementById('mathPromptText'),
       hintToggleBtn: document.getElementById('hintToggleBtn'),
       cancelMathBtn: document.getElementById('cancelMathBtn'),
@@ -344,6 +346,8 @@ window.StarlightUI = (function () {
       settingsSoundToggle: document.getElementById('settingsSoundToggle'),
       settingsBgmToggle: document.getElementById('settingsBgmToggle'),
       settingsDebugToggle: document.getElementById('settingsDebugToggle'),
+      settingsSubjectModeSelect: document.getElementById('settingsSubjectModeSelect'),
+      settingsSpellingLevelSelect: document.getElementById('settingsSpellingLevelSelect'),
       settingsMixAddSubToggle: document.getElementById('settingsMixAddSubToggle'),
       settingsUnlockAllToggle: document.getElementById('settingsUnlockAllToggle'),
       settingsDevModeToggle: document.getElementById('settingsDevModeToggle'),
@@ -1937,6 +1941,8 @@ window.StarlightUI = (function () {
     closeSkillUnlockPopup,
     closeAllOverlays,
     isMathActive,
+    isSpellingChallengeActive: () => (modalsPart && modalsPart.isSpellingChallengeActive ? modalsPart.isSpellingChallengeActive() : false),
+    speakActiveSpelling: () => (modalsPart && modalsPart.speakActiveSpelling ? modalsPart.speakActiveSpelling() : false),
     isModalOpen,
   };
 })();

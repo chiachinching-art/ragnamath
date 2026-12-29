@@ -390,16 +390,26 @@
     function chargeMonsterEncounter(state, monster, problem, opts = {}) {
       if (!monster || !monster.alive || !problem) return null;
       const h = state.hero;
-      const isAddSub = problem.op === '+' || problem.op === '−' || (state.mission && (state.mission.questMode === 'add' || state.mission.questMode === 'sub'));
-      const isDivide = !isAddSub && (problem.op === '÷' || (state.mission && state.mission.questMode === 'divide'));
-      let step = isDivide || isAddSub ? 1 : Math.max(1, state.mission ? state.mission.multiplier : 1);
-      if (!isDivide && !isAddSub && problem.answer % step !== 0 && Number(problem.a) > 0 && problem.answer % Number(problem.a) === 0) {
+      const isSpelling = problem.subject === 'spelling';
+      const isAddSub = !isSpelling && (problem.op === '+' || problem.op === '−' || (state.mission && (state.mission.questMode === 'add' || state.mission.questMode === 'sub')));
+      const isDivide = !isSpelling && !isAddSub && (problem.op === '÷' || (state.mission && state.mission.questMode === 'divide'));
+      let step = isSpelling || isDivide || isAddSub ? 1 : Math.max(1, state.mission ? state.mission.multiplier : 1);
+      if (!isSpelling && !isDivide && !isAddSub && problem.answer % step !== 0 && Number(problem.a) > 0 && problem.answer % Number(problem.a) === 0) {
         step = Number(problem.a);
       }
       const maxTaps = getMonsterHitCap(monster, monster.isBoss);
       let milestones;
       let totalGroups;
-      if (isAddSub) {
+      let spellingCallouts = null;
+      if (isSpelling) {
+        const Spelling = typeof window !== 'undefined' ? window.StarlightSpelling : null;
+        const word = String(problem.word || problem.answer || 'STAR').toUpperCase();
+        spellingCallouts = Spelling && Spelling.buildSpellingHitCallouts
+          ? Spelling.buildSpellingHitCallouts(word, problem.syllables, maxTaps)
+          : [word + '!', word + '! ✨'];
+        milestones = spellingCallouts.map((_, idx) => idx + 1);
+        totalGroups = spellingCallouts.length;
+      } else if (isAddSub) {
         const ans = Math.max(0, Math.round(Number(problem.answer) || 0));
         if (ans <= 1) {
           milestones = [ans];
@@ -435,6 +445,8 @@
       });
 
       monster.charged = true;
+      monster.isSpellingCharge = isSpelling;
+      monster.hitCallouts = spellingCallouts;
       monster.clashesUsed = 0;
       monster.pendingClashTimer = 0;
       state.hitStopTimer = 0;
@@ -445,14 +457,16 @@
       monster.hitMilestones = milestones;
       monster.hitsTotal = totalTaps;
       monster.hitsDone = 0;
-      monster.targetValue = problem.answer;
+      monster.targetValue = isSpelling ? String(problem.word || problem.answer || '') : problem.answer;
       const coinBonus = Number.isFinite(Number(opts.coinBonus))
         ? Math.max(0, Math.round(Number(opts.coinBonus)))
         : opts.speedCrit ? 3 : 0;
       const speedCrit = typeof opts.speedCrit === 'boolean' ? opts.speedCrit : coinBonus >= 3;
       monster.speedCritCharged = speedCrit;
       monster.coinBonusCharged = coinBonus;
-      monster.questionLabel = `${problem.a} ${problem.op || '×'} ${problem.b} = ${problem.answer}`;
+      monster.questionLabel = isSpelling
+        ? String(problem.word || problem.answer || '')
+        : `${problem.a} ${problem.op || '×'} ${problem.b} = ${problem.answer}`;
       monster.chargeState = 'idle';
       monster.stunTimer = Math.max(monster.stunTimer, 0.6);
       state.engagedMonsterId = monster.id;
@@ -499,7 +513,9 @@
       }
 
       const groupSizes = milestones.map((v, i) => v - (i ? milestones[i - 1] : 0));
-      if (isAddSub) {
+      if (isSpelling) {
+        monster.hitExplanation = spellingCallouts.join(' → ');
+      } else if (isAddSub) {
         monster.hitExplanation =
           totalTaps === 1
             ? problem.answer === 0
@@ -511,7 +527,9 @@
           ? `${totalGroups} group${totalGroups === 1 ? '' : 's'} = ${totalTaps} tap${totalTaps === 1 ? '' : 's'}`
           : `Grouped ${groupSizes.join(' + ')} = ${problem.answer} in ${totalTaps} taps`;
       }
-      const tapMsg = totalTaps === 1
+      const tapMsg = isSpelling
+        ? `🔤 TAP HIT ${totalTaps}× → ${monster.targetValue}!`
+        : totalTaps === 1
         ? `✨ 1 HIT FINISHER! (${monster.hitExplanation})`
         : `⚔️ TAP HIT ${totalTaps}× → ${problem.answer}! ${monster.hitExplanation}`;
       addPopup(state, monster.x, monster.y - 0.075, tapMsg, '#8ef5ff', 1.2);
@@ -791,10 +809,15 @@
         triggerPetBattleAssist(state, m, false);
 
         const prefix = opts.label ? `${opts.label} ` : '';
-        const stepLabel =
-          stepDelta === 1 && currentCount === 1
-            ? `${prefix}${currentCount}!`
-            : `${prefix}+${stepDelta} → ${currentCount}!`;
+        const spellCallout =
+          m.isSpellingCharge && Array.isArray(m.hitCallouts) && m.hitCallouts.length > 0
+            ? m.hitCallouts[Math.min(m.hitCallouts.length - 1, Math.max(0, m.hitsDone - 1))]
+            : null;
+        const stepLabel = spellCallout
+          ? `${prefix}${spellCallout}`
+          : stepDelta === 1 && currentCount === 1
+          ? `${prefix}${currentCount}!`
+          : `${prefix}+${stepDelta} → ${currentCount}!`;
         addPopup(state, m.x, m.y - 0.055, stepLabel, opts.color || '#ffe85c', opts.label ? 1.32 : 1.25);
 
         if (m.hitsTotal - m.hitsDone === 1) {
@@ -817,6 +840,7 @@
           hit: true,
           isFinisher: false,
           clashed: wasClashed,
+          callout: spellCallout || stepLabel,
           currentCount,
           hitsDone: m.hitsDone,
           hitsTotal: m.hitsTotal,
@@ -858,10 +882,15 @@
         };
       }
 
+      const finalCallout =
+        m.isSpellingCharge && Array.isArray(m.hitCallouts) && m.hitCallouts.length > 0
+          ? m.hitCallouts[m.hitCallouts.length - 1]
+          : null;
+
       // ================= BOSS PHASE TRANSITIONS (Map-Scaled 3/3/4/4/5 Boss Duel!) =================
       const bossMaxP = m.bossMaxPhases || 3;
       if (m.isBoss && m.bossPhase < bossMaxP) {
-        const roundRes = advanceBossRound(state, m, Object.assign({ currentCount, ang }, opts));
+        const roundRes = advanceBossRound(state, m, Object.assign({ currentCount, callout: finalCallout, ang }, opts));
         if (roundRes && wasClashed) roundRes.clashed = true;
         return roundRes;
       }
@@ -899,7 +928,7 @@
       Audio.critFanfare();
       const petBonus = triggerPetBattleAssist(state, m, true) || 0;
 
-      addPopup(state, m.x, m.y - 0.085, `${currentCount}! ${style.title}`, style.color, m.isBoss ? 1.42 : 1.32);
+      addPopup(state, m.x, m.y - 0.085, `${finalCallout || `${currentCount}!`} ${style.title}`, style.color, m.isBoss ? 1.42 : 1.32);
 
       const swordBonus = getGearStats().swordPower || 0;
       const cardPerk = getEquippedCardPerk();
@@ -925,6 +954,7 @@
         clashed: wasClashed,
         bossDefeated: wasBoss,
         finisherStyle: style.key,
+        callout: finalCallout || `${currentCount}!`,
         currentCount,
         hitsDone: m.hitsDone,
         hitsTotal: m.hitsTotal,
@@ -976,11 +1006,12 @@
 
       Audio.skillBlast('strike');
       Audio.critFanfare();
+      const leadTag = opts.callout || `${currentCount}!`;
       const breakBanner = nextPhase === 2
-        ? `${currentCount}! 🛡️ SHIELD SHATTERED!`
+        ? `${leadTag} 🛡️ SHIELD SHATTERED!`
         : nextPhase >= bossMaxP
-        ? `${currentCount}! ⚡ FINAL ROUND READY!`
-        : `${currentCount}! ⚡ ARMOR CRACKED!`;
+        ? `${leadTag} ⚡ FINAL ROUND READY!`
+        : `${leadTag} ⚡ ARMOR CRACKED!`;
       addPopup(state, m.x, m.y - 0.09, breakBanner, '#70f0ff', 1.45);
       state.pendingToast = nextPhase >= bossMaxP
         ? `👑 FINAL ROUND ${bossMaxP}/${bossMaxP}! Dodge the Boss skill, then cast the Mega Finisher!`
@@ -995,7 +1026,7 @@
       if (startBossCounterTurn && !(opts && opts.skipCounterTurn)) {
         startBossCounterTurn(state, m, { fromRoundBreak: true });
       }
-      return { hit: true, isFinisher: true, phaseTransition: true, newPhase: nextPhase, currentCount, hitsDone: m.hitsTotal, hitsTotal: m.hitsTotal, monster: m };
+      return { hit: true, isFinisher: true, phaseTransition: true, newPhase: nextPhase, callout: leadTag, currentCount, hitsDone: m.hitsTotal, hitsTotal: m.hitsTotal, monster: m };
     }
 
     function performManualHit(state) {

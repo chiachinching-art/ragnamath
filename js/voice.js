@@ -48,8 +48,43 @@ window.StarlightVoice = (function () {
       .trim();
   }
 
+  function pickBritishVoice() {
+    if (!isSupported()) return null;
+    try {
+      if (typeof window.speechSynthesis.getVoices !== 'function') return null;
+      const voices = window.speechSynthesis.getVoices() || [];
+      if (!Array.isArray(voices) || voices.length === 0) return null;
+      const gbExact = voices.find((v) => v && /^en[-_]GB$/i.test(String(v.lang || '')));
+      if (gbExact) return gbExact;
+      const gbNamed = voices.find(
+        (v) => v && /^en/i.test(String(v.lang || '')) && /(british|united kingdom|uk|daniel|serena|martha|kate|arthur)/i.test(String(v.name || ''))
+      );
+      if (gbNamed) return gbNamed;
+      const anyEn = voices.find((v) => v && /^en/i.test(String(v.lang || '')));
+      return anyEn || null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function isAudioMuted() {
+    try {
+      return !!(
+        typeof window !== 'undefined' &&
+        window.StarlightAudio &&
+        typeof window.StarlightAudio.isMuted === 'function' &&
+        window.StarlightAudio.isMuted()
+      );
+    } catch (_) {
+      return false;
+    }
+  }
+
   function formatProblemForSpeech(problem) {
     if (!problem) return '';
+    if (problem.subject === 'spelling') {
+      return stripEmojis(problem.speechText || problem.word || '');
+    }
     if (problem.a != null && problem.b != null) {
       const opWord =
         problem.op === '+'
@@ -85,6 +120,9 @@ window.StarlightVoice = (function () {
     if (!isSupported()) {
       return { spoken: false, reason: 'unsupported' };
     }
+    if (options.respectMute && isAudioMuted()) {
+      return { spoken: false, reason: 'muted' };
+    }
     if (!options.force && !enabled) {
       return { spoken: false, reason: 'disabled' };
     }
@@ -96,18 +134,64 @@ window.StarlightVoice = (function () {
     try {
       window.speechSynthesis.cancel();
       const utt = new window.SpeechSynthesisUtterance(clean);
-      utt.lang = options.lang || 'en-US';
+      const wantBritish = !!options.preferBritish || /^en[-_]GB$/i.test(String(options.lang || ''));
+      utt.lang = options.lang || (wantBritish ? 'en-GB' : 'en-US');
+      if (wantBritish) {
+        const gbVoice = pickBritishVoice();
+        if (gbVoice) {
+          utt.voice = gbVoice;
+          if (gbVoice.lang) utt.lang = gbVoice.lang;
+        }
+      }
       utt.rate = typeof options.rate === 'number' ? options.rate : 0.92;
       utt.pitch = typeof options.pitch === 'number' ? options.pitch : 1.06;
       utt.volume = typeof options.volume === 'number' ? options.volume : 1.0;
       window.speechSynthesis.speak(utt);
-      return { spoken: true, text: clean };
+      return { spoken: true, text: clean, lang: utt.lang };
     } catch (_) {
       return { spoken: false, reason: 'error' };
     }
   }
 
+  function speakSpelling(problem, opts) {
+    if (!problem) return { spoken: false, reason: 'empty' };
+    const phrase = stripEmojis(problem.speechText || problem.word || '');
+    return speak(
+      phrase,
+      Object.assign(
+        { force: true, lang: 'en-GB', preferBritish: true, respectMute: true, rate: 0.88, pitch: 1.05 },
+        opts || {}
+      )
+    );
+  }
+
+  function speakSpellingConfirm(problem, opts) {
+    if (!problem) return { spoken: false, reason: 'empty' };
+    const phrase = stripEmojis(problem.confirmSpeech || problem.word || '');
+    return speak(
+      phrase,
+      Object.assign(
+        { force: true, lang: 'en-GB', preferBritish: true, respectMute: true, rate: 0.94, pitch: 1.08 },
+        opts || {}
+      )
+    );
+  }
+
+  function speakSpellingClue(problem, opts) {
+    if (!problem || !problem.clue) return { spoken: false, reason: 'empty' };
+    return speak(
+      problem.clue,
+      Object.assign(
+        { force: true, lang: 'en-GB', preferBritish: true, respectMute: true, rate: 0.9, pitch: 1.05 },
+        opts || {}
+      )
+    );
+  }
+
   function speakProblem(problem, opts) {
+    if (problem && problem.subject === 'spelling') {
+      return speakSpelling(problem, opts);
+    }
     const phrase = formatProblemForSpeech(problem);
     return speak(phrase, opts);
   }
@@ -134,6 +218,10 @@ window.StarlightVoice = (function () {
     stop,
     speak,
     speakProblem,
+    speakSpelling,
+    speakSpellingConfirm,
+    speakSpellingClue,
     speakHint,
+    pickBritishVoice,
   };
 })();

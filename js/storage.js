@@ -1,5 +1,5 @@
 /* ============================================================================
-   js/storage.js — Schema-Versioned LocalStorage Save Engine (v7)
+   js/storage.js — Schema-Versioned LocalStorage Save Engine (v9)
    Handles legacy 2-key migration, sanitization, atomic export/import & reset
    ============================================================================ */
 window.StarlightStorage = (function () {
@@ -9,7 +9,7 @@ window.StarlightStorage = (function () {
   const ACTIVE_PROFILE_KEY = 'starlight_active_profile_v1';
   const LEGACY_MASTERY_KEY = 'starlight_math_mastery_v1';
   const LEGACY_SESSION_KEY = 'starlight_session_progress_v2';
-  const SCHEMA_VERSION = 8;
+  const SCHEMA_VERSION = 9;
   const PROFILE_IDS = [1, 2, 3];
   const HERO_CLASSES = ['knight', 'silk_ranger', 'astral_mystic', 'sunstone_artificer', 'jade_brawler'];
 
@@ -68,6 +68,12 @@ window.StarlightStorage = (function () {
           mixAddSub: true,
           starsBySession: {},
         },
+      },
+      spelling: {
+        subjectMode: 'mix',
+        levelOverride: null,
+        wordStats: {},
+        totalAnswered: 0,
       },
       collection: {
         monsters: {},
@@ -234,9 +240,46 @@ window.StarlightStorage = (function () {
   }
 
   const QUEST_MODES = ['multiply', 'divide', 'add', 'sub'];
+  const SUBJECT_MODES = ['mix', 'math', 'spelling'];
 
   function sanitizeQuestMode(mode) {
     return QUEST_MODES.includes(mode) ? mode : 'multiply';
+  }
+
+  function sanitizeSpelling(raw) {
+    const out = {
+      subjectMode: 'mix',
+      levelOverride: null,
+      wordStats: {},
+      totalAnswered: 0,
+    };
+    if (!isPlainObject(raw)) return out;
+    if (SUBJECT_MODES.includes(raw.subjectMode)) {
+      out.subjectMode = raw.subjectMode;
+    }
+    if (raw.levelOverride != null && raw.levelOverride !== '') {
+      const lvl = Number(raw.levelOverride);
+      if (Number.isInteger(lvl) && lvl >= 1 && lvl <= 10) {
+        out.levelOverride = lvl;
+      }
+    }
+    if (isPlainObject(raw.wordStats)) {
+      const ws = {};
+      Object.keys(raw.wordStats).slice(0, 300).forEach((k) => {
+        const cleanKey = String(k).toUpperCase().trim();
+        if (!/^[A-Z]{2,24}$/.test(cleanKey)) return;
+        const entry = raw.wordStats[k];
+        if (!isPlainObject(entry)) return;
+        ws[cleanKey] = {
+          correct: clampInt(entry.correct, 0, null, 0),
+          misses: clampInt(entry.misses, 0, null, 0),
+          streak: clampInt(entry.streak, 0, null, 0),
+        };
+      });
+      out.wordStats = ws;
+    }
+    out.totalAnswered = clampInt(raw.totalAnswered, 0, null, 0);
+    return out;
   }
 
   function sanitizeResume(raw) {
@@ -433,6 +476,10 @@ window.StarlightStorage = (function () {
           : null;
     }
 
+    if (isPlainObject(raw.spelling)) {
+      base.spelling = sanitizeSpelling(raw.spelling);
+    }
+
     base.resume = sanitizeResume(raw.resume);
     return base;
   }
@@ -542,6 +589,23 @@ window.StarlightStorage = (function () {
         next.math.sessions.mixAddSub = true;
       }
       next.schemaVersion = 8;
+      return next;
+    },
+    8: function migrateV8ToV9(raw) {
+      const next = JSON.parse(JSON.stringify(raw));
+      if (!isPlainObject(next.spelling)) next.spelling = {};
+      if (!SUBJECT_MODES.includes(next.spelling.subjectMode)) {
+        next.spelling.subjectMode = 'mix';
+      }
+      if (
+        next.spelling.levelOverride !== null &&
+        !(Number.isInteger(Number(next.spelling.levelOverride)) && Number(next.spelling.levelOverride) >= 1 && Number(next.spelling.levelOverride) <= 10)
+      ) {
+        next.spelling.levelOverride = null;
+      }
+      if (!isPlainObject(next.spelling.wordStats)) next.spelling.wordStats = {};
+      if (!Number.isFinite(Number(next.spelling.totalAnswered))) next.spelling.totalAnswered = 0;
+      next.schemaVersion = 9;
       return next;
     },
   };
@@ -698,7 +762,7 @@ window.StarlightStorage = (function () {
 
   // Object patches are shallow-merged; use an updater callback for nested fields like shop.equipped.
   function updateSection(sectionKey, patchOrUpdater) {
-    if (!['collection', 'shop', 'daily', 'parent', 'profile', 'resume', 'story'].includes(sectionKey)) {
+    if (!['collection', 'shop', 'daily', 'parent', 'profile', 'resume', 'story', 'spelling'].includes(sectionKey)) {
       throw new Error(`Unsupported save section: ${sectionKey}`);
     }
     const save = getSave();
@@ -807,6 +871,7 @@ window.StarlightStorage = (function () {
       (Number(hero.level) || 1) > 1 || (Number(hero.xp) || 0) > 0 ||
       (Number(hero.coins) || 0) > 0 || (Number(hero.starCards) || 0) > 0 ||
       (Number(math.totalAnswered) || 0) > 0 || stars > 0 ||
+      (isPlainObject(s.spelling) && (Number(s.spelling.totalAnswered) || 0) > 0) ||
       (Number(sessions.unlockedMax) || 1) > 1 || monsters > 0 || s.resume ||
       (isPlainObject(s.parent) && (Number(s.parent.sessionsCompleted) || 0) > 0)
     );
