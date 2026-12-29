@@ -1070,7 +1070,7 @@ window.StarlightEntities = (function () {
       h.hp = h.maxHp;
       h.mp = h.maxMp;
       Audio.levelUp();
-      addPopup(state, h.x, h.y - 0.06, `LEVEL UP! Lv ${h.level}!`, '#ffe84d', 1.45);
+      addPopup(state, h.x, h.y - 0.06, `LEVEL UP! Lv ${h.level}!`, '#ffe84d', 1.45, { banner: true });
       addBurst(state, h.x, h.y, 'heal', 0.1);
       spawnSparkles(state, h.x, h.y, '#ffe857', 24, 0.11);
       const store = typeof window !== 'undefined' && window.StarlightStorage ? window.StarlightStorage : null;
@@ -1533,7 +1533,6 @@ window.StarlightEntities = (function () {
           state.pendingToast = summaryMsg;
           state.pendingStageSummaryToast = summaryMsg;
           state.pendingStageSummary = null;
-          addPopup(state, h.x, h.y - 0.10, `🎉 Stage ${clearedStageNum}/5 Clear!`, '#ffe85c', 1.42);
           state.stageStats = { critters: 0, coins: 0, cards: 0 };
           if (typeof window !== 'undefined' && window.StarlightCoop && window.StarlightCoop.isHost && window.StarlightCoop.isHost()) {
             window.StarlightCoop.sendWorldSync({ stageIndex: state.mission.stageIndex, phase: 'clue', targetZoneId: state.mission.targetZoneId });
@@ -2701,7 +2700,8 @@ window.StarlightEntities = (function () {
           const drawXPos = m.x + (m.lungeX || 0);
           const drawYPos = m.y + (m.lungeY || 0);
           const drawZ = (m.zHeight || 0) + (m.recoilHop || 0);
-          const info = drawAnimatedSprite(ctx, drawKey, drawXPos, drawYPos, m.size, {
+          const mobCharScale = World.getCharacterScaleMultiplier ? World.getCharacterScaleMultiplier(!!m.isBoss) : 1;
+          const info = drawAnimatedSprite(ctx, drawKey, drawXPos, drawYPos, m.size * mobCharScale, {
             facing: m.facing,
             zHeight: drawZ,
             scaleX: sx,
@@ -2956,7 +2956,8 @@ window.StarlightEntities = (function () {
         const petScaleMul = (petSpec && petSpec.scale) || 1.0;
 
         const petFlipRot = p.happyFlipTimer > 0 ? (p.happyFlipTimer / 0.65) * Math.PI * 2 * p.facing : 0;
-        const info = drawAnimatedSprite(ctx, drawKey, p.x, p.y, 56 * evolution.scale * petScaleMul, {
+        const petCharScale = World.getCharacterScaleMultiplier ? World.getCharacterScaleMultiplier(false) : 1;
+        const info = drawAnimatedSprite(ctx, drawKey, p.x, p.y, 56 * evolution.scale * petScaleMul * petCharScale, {
           facing: p.facing,
           zHeight: p.zHeight,
           rotation: Math.sin(p.hoverPhase) * 0.09 + petFlipRot,
@@ -2973,7 +2974,7 @@ window.StarlightEntities = (function () {
             info.pos.x,
             info.pos.y - info.size * 0.44 - info.zPx,
             info.size,
-            scale,
+            scale * petCharScale,
             state.time,
             sparkySkin,
             sparkySkinId
@@ -3076,11 +3077,12 @@ window.StarlightEntities = (function () {
     // above/outside the center instead of covering the hero.
     if (state.hero && state.popups.length > 0) {
       const hp = World.worldToScreen(state.hero.x, state.hero.y);
+      const heroCharScale = World.getCharacterScaleMultiplier ? World.getCharacterScaleMultiplier(false) : 1;
       placedLabels.push({
-        l: hp.x - 54,
-        r: hp.x + 54,
-        t: hp.y - 76,
-        b: hp.y + 14,
+        l: hp.x - 54 * heroCharScale,
+        r: hp.x + 54 * heroCharScale,
+        t: hp.y - 76 * heroCharScale,
+        b: hp.y + 14 * heroCharScale,
       });
     }
 
@@ -3089,7 +3091,7 @@ window.StarlightEntities = (function () {
       const u = 1 - pop.life / pop.maxLife;
       const bounce = u < 0.18 ? 0.78 + (u / 0.18) * 0.34 : 1.12 - (u - 0.18) * 0.14;
       const baseFont = Math.max(12, Math.round(14.5 * pop.scale * bounce * scale));
-      const isBanner = pop.text && pop.text.length > 14;
+      const isBanner = !!pop.banner;
       drawClampedPillLabel(
         ctx,
         pop.text,
@@ -3099,7 +3101,7 @@ window.StarlightEntities = (function () {
           fontSize: Math.min(baseFont, labelBounds.compact ? 15 : 20),
           fill: pop.color || '#ffffff',
           stroke: '#3b1907',
-          strokeWidth: Math.max(2.6, 3.6 * scale),
+          strokeWidth: Math.max(2.8, 3.8 * scale),
           bg: isBanner ? 'rgba(42, 18, 7, 0.78)' : null,
           border: isBanner ? 'rgba(255, 232, 138, 0.78)' : null,
           borderWidth: 1.8,

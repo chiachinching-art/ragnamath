@@ -3507,14 +3507,14 @@ test('Checkpoint B: No Ground Tap, Option B Hold, Zero Mid-Run Modals, Boss Sign
   st.hero.x += 0.06;
   assert.strictEqual(E.isEncounterHeld(st), false, 'Hold must clear immediately once hero walks >= 0.055 away');
 
-  // 3. No Stage 1-4 pop-out modal (pendingStageSummary stays null; toast + floating popup emitted)
+  // 3. No Stage 1-4 pop-out modal (pendingStageSummary stays null; top toast strip only, no duplicate hero popup)
   const stClear = E.createGameState(1, 'windmill_meadow');
   stClear.monsters.forEach((m) => { m.alive = false; });
   E.update(stClear, 0.05, { moveX: 0, moveY: 0 }, {});
   assert.strictEqual(stClear.mission.phase, 'clue');
   assert.strictEqual(stClear.pendingStageSummary, null, 'Stage 1-4 clear must NOT queue #stageSummaryModal');
   assert.ok(stClear.pendingToast && stClear.pendingToast.includes('Stage 1/5 Clear'), 'Stage 1-4 clear must show crisp toast');
-  assert.ok(stClear.popups.some((p) => p.text.includes('Stage 1/5 Clear')), 'Stage 1-4 clear must show floating banner popup');
+  assert.ok(!stClear.popups.some((p) => p.text.includes('Stage 1/5 Clear')), 'Stage 1-4 clear must NOT duplicate Stage Clear as a hero popup');
 
   // 4. Dramatic Stage 5 Boss spawn sets 2.0s bossWarningBanner + Boss clear auto-stamps active sticker
   const stBoss = E.createGameState(1, 'windmill_meadow');
@@ -5400,9 +5400,9 @@ test('Boss idle WebPs, footY pose sync, STORYBOOK_SVGS removal & Start Hero 620m
   assert.ok(uiStartSrc.includes('startHeroAtkKey === atkKey'), 'js/uiStart.js must preserve active _atk flash across background updateHud ticks');
   assert.ok(!uiStartSrc.includes('}, 350);'), 'Legacy 350ms Start Page _atk flash timer must be removed');
 
-  // 4. sw.js header updated to <3MB and cache bumped to v40
+  // 4. sw.js header updated to <3MB and cache bumped to v41
   assert.ok(swSrc.includes('(<3MB)'), 'sw.js header comment must reflect (<3MB)');
-  assert.ok(/CACHE_NAME = 'starlight-meadows-v40'/.test(swSrc), 'sw.js CACHE_NAME must be starlight-meadows-v40');
+  assert.ok(/CACHE_NAME = 'starlight-meadows-v41'/.test(swSrc), 'sw.js CACHE_NAME must be starlight-meadows-v41');
 
   // 5. Monster bios refreshed (no legacy cute mismatches on fierce sprites)
   const M = sb.StarlightBiomes.MONSTERS;
@@ -5604,7 +5604,10 @@ test('Monster 3-beat attacks, 20-monster VFX map, early boss _atk & Back-and-For
 
   // 1. All 20 monsters mapped in MONSTER_VFX_MAP
   assert.ok(E.MONSTER_VFX_MAP && typeof E.MONSTER_VFX_MAP === 'object', 'MONSTER_VFX_MAP must be exported');
-  assert.ok(E.MONSTER_ATK_TIMING && E.MONSTER_ATK_TIMING.clashDelaySec > 0.38, 'clashDelaySec must exceed hero hitCooldown (0.38s)');
+  assert.ok(
+    E.MONSTER_ATK_TIMING && E.MONSTER_ATK_TIMING.clashDelaySec >= 0.10 && E.MONSTER_ATK_TIMING.clashDelaySec < 0.38,
+    'clashDelaySec must be fast-tap friendly (0.10s <= clashDelaySec < 0.38s hero hitCooldown)'
+  );
   const allMonsters = B.getAllMonsters();
   assert.strictEqual(allMonsters.length, 20);
   allMonsters.forEach((cfg) => {
@@ -5730,16 +5733,36 @@ test('Monster 3-beat attacks, 20-monster VFX map, early boss _atk & Back-and-For
   med.x = stC.hero.x + 0.05; med.y = stC.hero.y;
   const p2x7 = M.generateSessionProblem(2, 7);
 
-  // Blind rapid mash test (t = 0.40s < clashDelaySec 0.50s)
+  // Fast-tap friendly Clash test (Option A: clashDelaySec 0.14s < 0.38s hero hitCooldown)
   E.chargeMonsterEncounter(stC, med, p2x7, { speedCrit: false });
   stC.hero.hitCooldown = 0;
   E.performManualHit(stC);
-  assert.ok(med.pendingClashTimer > 0.45, 'Medium monster must schedule Clash after Hit 1');
+  assert.ok(
+    med.pendingClashTimer >= 0.10 && med.pendingClashTimer < 0.38,
+    `Medium monster must schedule fast-tap Clash (0.10-0.37s) after Hit 1, got ${med.pendingClashTimer}`
+  );
   E.update(stC, 0.40, { moveX: 0, moveY: 0 }, {});
-  assert.strictEqual(med.atkState, 'idle', 'Clash windup must NOT be open yet at 0.40s');
-  const mashRes = E.performManualHit(stC);
-  assert.strictEqual(mashRes.hit, true);
-  assert.ok(!mashRes.clashed, 'Blind mashing right after hitCooldown must NOT auto-win Clash');
+  assert.strictEqual(med.atkState, 'windup', 'Clash windup must already be open at 0.40s for fast-tap kids');
+  assert.strictEqual(med.atkMode, 'clash', 'Monster attack mode must be clash at 0.40s');
+  const fastTapCoins0 = stC.hero.coins;
+  const fastTapRes = E.performManualHit(stC);
+  assert.strictEqual(fastTapRes.hit, true);
+  assert.strictEqual(fastTapRes.clashed, true, 'Rapid tapping HIT! right after hitCooldown must trigger CLASH!');
+  assert.strictEqual(med.atkState, 'idle');
+  assert.strictEqual(med.hitsDone, 2);
+  assert.ok(stC.hero.coins >= fastTapCoins0 + 2, 'Fast-tap Clash must award +2 bonus coins');
+
+  // Light monster guard: Tier 1 (acorn, 2 hits) has maxClashes=0 and never opens Clash windup
+  const lightMon = stC.monsters[0];
+  lightMon.monsterId = 'acorn'; lightMon.type = 'acorn'; lightMon.isBoss = false;
+  E.chargeMonsterEncounter(stC, lightMon, p2x7, { speedCrit: false });
+  stC.hero.hitCooldown = 0;
+  E.performManualHit(stC);
+  assert.strictEqual(lightMon.pendingClashTimer, 0, 'Light monster must not schedule pendingClashTimer');
+  E.update(stC, 0.40, { moveX: 0, moveY: 0 }, {});
+  assert.strictEqual(lightMon.atkState, 'idle', 'Light monster must never open Clash windup');
+  // Restore med as turnip for remaining Clash checks
+  med.monsterId = 'turnip'; med.type = 'turnip'; med.isBoss = false;
 
   // Watch-for-! Clash win with Tier 5 sword stun active
   E.chargeMonsterEncounter(stC, med, p2x7, { speedCrit: false });
@@ -6075,6 +6098,186 @@ test('Final-review regressions: hitTilt preserved under stun, protected Clash gu
 
   sbG.StarlightCoop.leaveParty();
   sbH.StarlightCoop.leaveParty();
+});
+
+test('Unobstructed floating combat popups, max-3 cap preserving banners & Stage 1-4 clear deduplication (v41)', () => {
+  const s = createSandbox();
+  s.StarlightAssets = { get: () => null, getAnchor: () => ({ cx: 0.5, footY: 0.9 }), getWhiteFlash: () => null, loadKeys: () => Promise.resolve([]) };
+  s.StarlightAudio = {
+    swordSwing(){}, hitPop(){}, boing(){}, coin(){}, apple(){}, starCard(){}, skillOpen(){},
+    skillBlast(){}, critFanfare(){}, wrongBonk(){}, hintChime(){}, chestOpen(){}, bossWarning(){},
+    levelUp(){}, petAttack(){}, petChirp(){}, frostDash(){}, whirlwind(){}, prismBeam(){}, meteorCrash(){},
+  };
+  loadScript(s, 'js/biomes.js');
+  loadScript(s, 'js/storage.js');
+  loadScript(s, 'js/collection.js');
+  loadScript(s, 'js/shop.js');
+  loadScript(s, 'js/mathEngine.js');
+  loadScript(s, 'js/world.js');
+  loadScript(s, 'js/missions.js');
+  loadScript(s, 'js/entities.js');
+
+  const E = s.StarlightEntities;
+  const st = E.createGameState(2, 'windmill_meadow');
+  st.popups = [];
+
+  // 1. Default addPopup -> banner: false, maxLife === 1.15
+  E.addPopup(st, 0.5, 0.5, '+2 → 4!', '#ffe85c', 1.25);
+  assert.strictEqual(st.popups.length, 1);
+  assert.strictEqual(st.popups[0].banner, false, 'Default popup must have banner === false');
+  assert.strictEqual(st.popups[0].maxLife, 1.15, 'Default popup maxLife must be 1.15s');
+
+  // 2. Explicit banner: true -> banner: true, maxLife === 1.35
+  st.popups = [];
+  E.addPopup(st, 0.5, 0.5, 'LEVEL UP! Lv 2!', '#ffe84d', 1.45, { banner: true });
+  assert.strictEqual(st.popups[0].banner, true, 'Banner popup must have banner === true');
+  assert.strictEqual(st.popups[0].maxLife, 1.35, 'Banner popup maxLife must be 1.35s');
+
+  // 3. Rapid burst of 5 popups (1 banner + 4 plain) caps at 3 and preserves the banner popup
+  E.addPopup(st, 0.51, 0.5, '+2 → 4!', '#ffe85c', 1.2);
+  E.addPopup(st, 0.52, 0.5, '6! 🔥 PHOENIX FIRE FINISHER!', '#ff944d', 1.32);
+  E.addPopup(st, 0.53, 0.5, '🪙 +5🪙', '#ffe97d', 1.04);
+  E.addPopup(st, 0.54, 0.5, '+1 ⭐', '#ffe866', 1.1);
+  assert.strictEqual(st.popups.length, 3, `Popups must cap at 3, got ${st.popups.length}`);
+  assert.ok(
+    st.popups.some((p) => p.banner === true && p.text.includes('LEVEL UP!')),
+    'Max-3 cap must never evict a banner:true popup in favor of plain popups'
+  );
+
+  // 4. Coalesced coin popup updates in-place when already at cap 3 without evicting others
+  st.popups = [];
+  E.addPopup(st, 0.5, 0.5, 'LEVEL UP! Lv 2!', '#ffe84d', 1.45, { banner: true });
+  E.addPopup(st, 0.5, 0.5, '+2 🪙', '#ffe97d', 1.04, {
+    coalesceKey: 'coin_pickup',
+    coinAmount: 2,
+    formatCoalesced: (amt) => `+${amt} 🪙`,
+  });
+  E.addPopup(st, 0.5, 0.5, '+2 → 4!', '#ffe85c', 1.2);
+  assert.strictEqual(st.popups.length, 3);
+  E.addPopup(st, 0.5, 0.5, '+3 🪙', '#ffe97d', 1.04, {
+    coalesceKey: 'coin_pickup',
+    coinAmount: 3,
+    formatCoalesced: (amt) => `+${amt} 🪙`,
+  });
+  assert.strictEqual(st.popups.length, 3, 'Coalescing at cap 3 must keep length 3');
+  assert.ok(st.popups.some((p) => p.text === '+5 🪙'), 'Coalesced popup must sum coins in place');
+  assert.ok(st.popups.some((p) => p.text === '+2 → 4!'), 'Coalescing must not evict sibling popups');
+
+  // 5. Stage 1 clear sets pendingToast/pendingStageSummaryToast without duplicate hero Stage Clear popup
+  const stClear = E.createGameState(2, 'windmill_meadow');
+  stClear.mission.phase = 'battle';
+  stClear.mission.stageIndex = 0;
+  stClear.monsters.forEach((m) => { m.alive = false; });
+  stClear.popups = [];
+  E.update(stClear, 0.05, { moveX: 0, moveY: 0 }, {});
+  assert.ok(
+    String(stClear.pendingToast || '').includes('Stage 1/5 Clear!') &&
+      String(stClear.pendingStageSummaryToast || '').includes('Stage 1/5 Clear!'),
+    'Stage 1 clear must still set top toast banner'
+  );
+  assert.ok(
+    !stClear.popups.some((p) => String(p.text || '').includes('Stage 1/5 Clear!')),
+    'Stage 1 clear must NOT push a duplicate Stage 1/5 Clear! hero popup'
+  );
+});
+
+test('Responsive character scale multiplier & phone landscape camera zoom boost (v41)', () => {
+  const s = createSandbox();
+  loadScript(s, 'js/biomes.js');
+  loadScript(s, 'js/world.js');
+  const W = s.StarlightWorld;
+
+  assert.strictEqual(typeof W.getCharacterScaleMultiplier, 'function', 'World.getCharacterScaleMultiplier must be exported');
+
+  // Desktop 1280x720
+  W.updateCamera(1280, 720, 0.5, 0.5, 1);
+  assert.strictEqual(W.getCharacterScaleMultiplier(false), 1.28, 'Desktop regular character scale must be 1.28');
+  assert.strictEqual(W.getCharacterScaleMultiplier(true), 1.20, 'Desktop boss scale must be 1.20');
+
+  // Compact / split window 900x520
+  W.updateCamera(900, 520, 0.5, 0.5, 1);
+  assert.strictEqual(W.getCharacterScaleMultiplier(false), 1.34, 'Compact regular character scale must be 1.34');
+  assert.strictEqual(W.getCharacterScaleMultiplier(true), 1.22, 'Compact boss scale must be 1.22');
+
+  // Phone landscape 844x390 (aspect ~2.164 > 2.1 -> desiredZoom 1.30)
+  for (let i = 0; i < 10; i++) W.updateCamera(844, 390, 0.5, 0.5, 0.5);
+  assert.strictEqual(W.getCharacterScaleMultiplier(false), 1.46, 'Phone regular character scale must be 1.46');
+  assert.strictEqual(W.getCharacterScaleMultiplier(true), 1.26, 'Phone boss scale must be 1.26');
+  assert.ok(W.camera.zoom >= 1.29, `Phone landscape camera zoom must settle >= 1.29, got ${W.camera.zoom}`);
+});
+
+test('Final-review fix: walking hero & Co-op teammate boots scale with cosmeticScale (v41)', () => {
+  const s = createSandbox();
+  const fakeImg = { width: 512, height: 512, naturalWidth: 512, naturalHeight: 512, complete: true };
+  s.StarlightAssets = {
+    get: () => fakeImg,
+    getAnchor: () => ({ cx: 0.5, footY: 0.9 }),
+    getWhiteFlash: () => null,
+    loadKeys: () => Promise.resolve([]),
+  };
+  s.StarlightAudio = {
+    swordSwing(){}, hitPop(){}, boing(){}, coin(){}, apple(){}, starCard(){}, skillOpen(){},
+    skillBlast(){}, critFanfare(){}, wrongBonk(){}, hintChime(){}, chestOpen(){}, bossWarning(){},
+    levelUp(){}, petAttack(){}, petChirp(){}, frostDash(){}, whirlwind(){}, prismBeam(){}, meteorCrash(){},
+  };
+  loadScript(s, 'js/biomes.js');
+  loadScript(s, 'js/storage.js');
+  loadScript(s, 'js/collection.js');
+  loadScript(s, 'js/shop.js');
+  loadScript(s, 'js/mathEngine.js');
+  loadScript(s, 'js/world.js');
+  loadScript(s, 'js/missions.js');
+  loadScript(s, 'js/entities.js');
+
+  s.StarlightWorld.updateCamera(844, 390, 0.5, 0.5, 1);
+  const scale = s.StarlightWorld.getScale();
+  const charScale = s.StarlightWorld.getCharacterScaleMultiplier(false);
+  const cosmeticScale = scale * charScale;
+
+  function makeMockCtx() {
+    const widths = [];
+    const ctx = {
+      save(){}, restore(){}, translate(){}, rotate(){}, scale(){},
+      beginPath(){}, closePath(){}, moveTo(){}, lineTo(){}, quadraticCurveTo(){},
+      bezierCurveTo(){}, arc(){}, ellipse(){}, rect(){},
+      roundRect(x, y, w){ widths.push(Math.abs(w)); },
+      fill(){}, stroke(){}, clip(){}, drawImage(){},
+      createLinearGradient(){ return { addColorStop(){} }; },
+      createRadialGradient(){ return { addColorStop(){} }; },
+      _widths: widths,
+    };
+    return ctx;
+  }
+
+  const bootsVis = { id: 'boots_star', color: '#ffd54f', accent: '#ffffff', tier: 4, wings: true };
+  const ctxPlain = makeMockCtx();
+  const ctxScaled = makeMockCtx();
+  const drawWalk = s._StarlightEntitiesParts.cosmetics.drawWalkingHeroSprite;
+
+  drawWalk(ctxPlain, 0.5, 0.5, 78, 0.4, {
+    spriteKey: 'hero_swordsman', facing: 1, zHeight: 0, rotation: 0,
+    scaleX: 1, scaleY: 1, bootsVis, time: 1.0, cosmeticScale: scale,
+  });
+  drawWalk(ctxScaled, 0.5, 0.5, 78, 0.4, {
+    spriteKey: 'hero_swordsman', facing: 1, zHeight: 0, rotation: 0,
+    scaleX: 1, scaleY: 1, bootsVis, time: 1.0, cosmeticScale,
+  });
+
+  const maxPlain = Math.max(0, ...ctxPlain._widths);
+  const maxScaled = Math.max(0, ...ctxScaled._widths);
+  assert.ok(maxPlain > 0, 'Expected boot draw calls to record positive geometry width');
+  assert.ok(
+    maxScaled > maxPlain * 1.25,
+    `Walking boot geometry must scale with cosmeticScale (plain max=${maxPlain.toFixed(2)}, scaled max=${maxScaled.toFixed(2)})`
+  );
+
+  // Also verify both drawHeroWorld and drawRemotePlayerWorld pass cosmeticScale into drawWalkingHeroSprite
+  const cosSrc = fs.readFileSync(path.join(__dirname, '..', 'js/entitiesCosmetics.js'), 'utf8');
+  const walkCalls = cosSrc.match(/\?\s*drawWalkingHeroSprite\([\s\S]*?\}\)/g) || [];
+  assert.strictEqual(walkCalls.length, 2, 'Expected 2 drawWalkingHeroSprite call sites (drawHeroWorld + drawRemotePlayerWorld)');
+  walkCalls.forEach((snippet, idx) => {
+    assert.ok(snippet.includes('cosmeticScale'), `drawWalkingHeroSprite call #${idx + 1} must pass cosmeticScale`);
+  });
 });
 
 Promise.all(asyncQueue).then(() => {

@@ -337,7 +337,7 @@ window.StarlightWorld = (function () {
     const screenAspect = canvasW / Math.max(1, canvasH);
     let desiredZoom;
     if (canvasH < 460) {
-      desiredZoom = screenAspect > 2.1 ? 1.16 : 1.28;
+      desiredZoom = screenAspect > 2.1 ? 1.30 : 1.38;
     } else if (canvasW < 920 || canvasH < 560) {
       desiredZoom = 1.42;
     } else {
@@ -411,6 +411,18 @@ window.StarlightWorld = (function () {
 
   function getScale() {
     return Number.isFinite(camera.mapW) && camera.mapW > 0 ? camera.mapW / 2048 : 0.5;
+  }
+
+  function getCharacterScaleMultiplier(isBoss = false) {
+    const canvasW = camera.canvasW || 1280;
+    const canvasH = camera.canvasH || 720;
+    if (canvasH < 460) {
+      return isBoss ? 1.26 : 1.46;
+    }
+    if (canvasW < 920 || canvasH < 560) {
+      return isBoss ? 1.22 : 1.34;
+    }
+    return isBoss ? 1.20 : 1.28;
   }
 
   function updateAmbient(simDt) {
@@ -1669,6 +1681,7 @@ window.StarlightWorld = (function () {
     worldToScreen,
     screenToWorld,
     getScale,
+    getCharacterScaleMultiplier,
     updateAmbient,
     drawBackground,
     drawBiomeToy,

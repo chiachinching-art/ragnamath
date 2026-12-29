@@ -568,7 +568,7 @@
       deps.spawnSparkles(state, cx, cy, '#ffe85c', 20, 0.12);
       const bonus = Math.max(1, Math.min(5, Math.round(Number(pkt.bonusCoins) || 3)));
       deps.awardCoins(state, bonus, 'team_clash');
-      deps.addPopup(state, state.hero.x, state.hero.y - 0.10, `🤝 TEAM CLASH! +${bonus}🪙`, '#ffe85c', 1.35);
+      deps.addPopup(state, state.hero.x, state.hero.y - 0.10, `🤝 TEAM CLASH! +${bonus}🪙`, '#ffe85c', 1.35, { banner: true });
       state.pendingToast = `🤝 TEAM CLASH! +${bonus}🪙 — Teammate blocked the monster swing!`;
       if (Audio && Audio.critFanfare) Audio.critFanfare();
       return true;
@@ -879,12 +879,13 @@
 
     function drawBossKoGhosts(ctx, state, scale, drawAnimatedSprite) {
       if (!state || !Array.isArray(state.koGhosts) || state.koGhosts.length === 0) return;
+      const bossCharScale = World && World.getCharacterScaleMultiplier ? World.getCharacterScaleMultiplier(true) : 1;
       state.koGhosts.forEach((g) => {
         const u = Math.max(0, Math.min(1, 1 - g.life / Math.max(0.05, g.maxLife)));
         const spin = u * Math.PI * 4 * (g.facing || 1);
         const shrink = Math.max(0.2, 1 - u * 0.55);
         const alpha = Math.max(0, 1 - u);
-        const info = drawAnimatedSprite(ctx, g.sprite, g.x, g.y, g.size, {
+        const info = drawAnimatedSprite(ctx, g.sprite, g.x, g.y, g.size * bossCharScale, {
           facing: g.facing,
           rotation: spin,
           scaleX: shrink,

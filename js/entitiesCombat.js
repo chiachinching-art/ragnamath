@@ -53,7 +53,7 @@
     const MONSTER_ATK_TIMING = {
       windupSec: 0.38,
       clashWindupSec: 0.95,
-      clashDelaySec: 0.50,
+      clashDelaySec: 0.14,
       strikeSec: 0.16,
       recoverSec: 0.34,
       totalSec: 0.88,
@@ -178,7 +178,7 @@
         };
       }
       if (mode === 'clash') {
-        addPopup(state, m.x, m.y - 0.09, '⚔️ CLASH! Tap HIT!', '#ffe066', 1.18);
+        addPopup(state, m.x, m.y - 0.09, '⚔️ CLASH! Tap HIT!', '#ffe066', 1.18, { banner: true });
       }
       spawnDustPuff(state, m.x, m.y, 2, 0.012);
 
@@ -717,10 +717,10 @@
         );
         if (sentTeamClash) {
           awardCoins(state, 3, 'team_clash');
-          addPopup(state, midX, midY - 0.075, '⚔️ TEAM CLASH! +3🪙', '#ffe85c', 1.35);
+          addPopup(state, midX, midY - 0.075, '⚔️ TEAM CLASH! +3🪙', '#ffe85c', 1.35, { banner: true });
         } else {
           awardCoins(state, 2, 'clash');
-          addPopup(state, midX, midY - 0.075, '⚔️ CLASH! +2🪙', '#ffe85c', 1.32);
+          addPopup(state, midX, midY - 0.075, '⚔️ CLASH! +2🪙', '#ffe85c', 1.32, { banner: true });
         }
       } else if (m.atkState && m.atkState !== 'idle') {
         cancelMonsterAttack(m);
@@ -1532,9 +1532,11 @@
 
     function addPopup(state, x, y, text, color, scale = 1.0, opts) {
       const options = opts || {};
+      const isBanner = !!options.banner;
+      const life = Number(options.life) > 0 ? Number(options.life) : (isBanner ? 1.35 : 1.15);
       if (options.coalesceKey) {
         const existing = (state.popups || []).find(
-          (p) => p.coalesceKey === options.coalesceKey && p.life > 0.65
+          (p) => p.coalesceKey === options.coalesceKey && p.life > 0.45
         );
         if (existing) {
           existing.coinAmount = (existing.coinAmount || 0) + (options.coinAmount || 0);
@@ -1543,14 +1545,20 @@
             : text;
           existing.x = x;
           existing.y = y;
-          existing.life = Math.max(existing.life, 1.35);
-          existing.maxLife = Math.max(existing.maxLife, 1.35);
+          existing.life = Math.max(existing.life, life);
+          existing.maxLife = Math.max(existing.maxLife, life);
           return;
         }
       }
+      if (!Array.isArray(state.popups)) state.popups = [];
+      const MAX_ACTIVE_POPUPS = 3;
+      while (state.popups.length >= MAX_ACTIVE_POPUPS) {
+        const evictIdx = state.popups.findIndex((p) => !p.banner);
+        state.popups.splice(evictIdx >= 0 ? evictIdx : 0, 1);
+      }
       // Stack simultaneous popups in lanes so coin breakdowns never overlap.
-      const near = (state.popups || []).filter((p) => Math.abs(p.x - x) < 0.09 && p.life > 0.35).length;
-      const laneY = y - Math.min(near, 4) * 0.022;
+      const near = state.popups.filter((p) => Math.abs(p.x - x) < 0.09 && p.life > 0.35).length;
+      const laneY = y - Math.min(near, 3) * 0.024;
       state.popups.push({
         x,
         y: laneY,
@@ -1558,8 +1566,9 @@
         text,
         color: color || '#ffffff',
         scale,
-        life: 1.5,
-        maxLife: 1.5,
+        banner: isBanner,
+        life,
+        maxLife: life,
         coalesceKey: options.coalesceKey || null,
         coinAmount: options.coinAmount || 0,
       });
