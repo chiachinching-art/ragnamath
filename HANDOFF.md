@@ -1,6 +1,6 @@
-# Handoff — Starlight Meadows (`feat/storybook-25d-and-audio-v45`)
+# Handoff — Starlight Meadows (`main`)
 
-- **Current Branch:** `feat/storybook-25d-and-audio-v45` (branched from `main` after v44)
+- **Current Branch:** `main` (merged `feat/storybook-25d-and-audio-v45` (v45) + `feat/ux-combat-mobile-polish-v44` (v44) + `feat/spelling-mix-mode-v43` (v43))
 - **PWA Cache (`sw.js`):** `starlight-meadows-v45` (`CORE_PRECACHE`: `44 files, < 3 MB`; all 145 British English spelling/confirmation `.mp3` clips in `assets/audio/spelling/` strictly lazy-loaded on demand and runtime-cached with Range `206` support after first play; all 15 regular monster `_atk.webp` sprites, Maps 2–5, extra heroes/pets, all hero `_atk` poses, and all 5 Boss idle/`_atk`/`_skill` sprites lazy-loaded via `EXTRA_MANIFEST`; PeerJS lazy-loaded on demand)
 - **Save Schema (`js/storage.js`):** `schemaVersion: 9` (`starlight_save_v1`, 3 local player slots, forward migrations `v1 → v9`, per-profile `spelling: { subjectMode: 'mix', levelOverride: null, wordStats: {}, totalAnswered: 0 }`; all existing v1–v8 saves, coins, gear & math mastery preserved)
 - **Live Public URL:** `https://chiachinching-art.github.io/ragnamath/` (GitHub Pages from `main`)
