@@ -7188,6 +7188,54 @@ test('v47 Phase 1 Task 4: Meaningful Class & Biome Skills + Counter Cooldown Rec
   assert.ok(st6.hero.cooldowns.frost_dash <= 1.51, `Nice Counter must shave 2s off frost_dash CD, got ${st6.hero.cooldowns.frost_dash}`);
 });
 
+test('v47 Phase 1 Task 5: Exciting HP Tension, Catch Your Breath Retry & Lazy Hero Block Poses', () => {
+  const sb = createSandbox();
+  ['js/biomes.js', 'js/assets.js', 'js/audio.js', 'js/storage.js', 'js/collection.js', 'js/shop.js', 'js/mathEngine.js', 'js/world.js', 'js/missions.js', 'js/entities.js'].forEach((p) => loadScript(sb, p));
+  const E = sb.StarlightEntities;
+  const A = sb.StarlightAssets;
+  const swSrc = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
+  const precacheBlock = (swSrc.match(/const\s+CORE_PRECACHE\s*=\s*\[([\s\S]*?)\];/) || [])[1] || '';
+
+  // 1. All 5 hero_*_block sprites exist in EXTRA_MANIFEST, on disk (<80KB), and NEVER in CORE_PRECACHE
+  ['hero_swordsman_block', 'hero_astral_mystic_block', 'hero_jade_brawler_block', 'hero_silk_ranger_block', 'hero_sunstone_artificer_block'].forEach((k) => {
+    assert.ok(A.EXTRA_MANIFEST[k], `Missing ${k} in StarlightAssets.EXTRA_MANIFEST`);
+    assert.ok(!precacheBlock.includes(k), `${k} must NEVER be in sw.js CORE_PRECACHE`);
+    const filePath = path.join(root, 'assets', `${k}.webp`);
+    assert.ok(fs.existsSync(filePath), `Missing compressed sprite ${filePath}`);
+    assert.ok(fs.statSync(filePath).size < 80 * 1024, `${k}.webp must stay under 80 KB`);
+  });
+  assert.strictEqual(typeof E.getActiveHeroBlockSpriteKey, 'function', 'getActiveHeroBlockSpriteKey must exist');
+
+  // 2. Wandering non-duel bump clamps HP >= 1 and NEVER triggers Catch Your Breath
+  const st = E.createGameState(2, 'windmill_meadow');
+  st.hero.safeSpawnTimer = 0;
+  st.hero.hp = 5;
+  const mob = st.monsters[0];
+  E.hitHero(st, 30, mob, { fromMonsterStrike: false });
+  assert.strictEqual(st.hero.hp, 1, 'Wandering non-duel bump must clamp hero HP at 1');
+  assert.ok(!(st.catchBreathTimer > 0), 'Wandering bump must NOT trigger Catch Your Breath');
+
+  // 3. Duel / Boss hazard damage drops HP all the way to 0 -> triggers Catch Your Breath (resets ONLY current fight, keeps coins/stage!)
+  st.hero.coins = 77;
+  st.mission.stageIndex = 2;
+  const boss = E.createMonster('elder_tortoise', st.hero.x + 0.08, st.hero.y, true);
+  boss.bossPhase = 2;
+  boss.hp = Math.round(boss.maxHp * 0.4);
+  st.monsters = [boss];
+  st.boss = boss;
+  st.hazards = [{ id: 1, x: st.hero.x, y: st.hero.y, radius: 0.06, timer: 1.0 }];
+  st.hero.hp = 20;
+  E.hitHero(st, 40, boss, { fromDuelCounter: true, bypassEncounterHold: true });
+  assert.ok(st.catchBreathTimer > 0, 'Reaching 0 HP in duel must trigger Catch Your Breath');
+  assert.strictEqual(st.hero.hp, st.hero.maxHp, 'Catch Your Breath must refill hero HP to 100%');
+  assert.strictEqual(st.hero.coins, 77, 'Catch Your Breath must preserve all coins');
+  assert.strictEqual(st.mission.stageIndex, 2, 'Catch Your Breath must preserve mission stage');
+  assert.strictEqual(boss.bossPhase, 1, 'Catch Your Breath must reset ONLY the current Boss back to Phase 1');
+  assert.strictEqual(boss.hp, boss.maxHp, 'Catch Your Breath must reset current Boss HP');
+  assert.strictEqual(st.hazards.length, 0, 'Catch Your Breath must clear active hazards');
+  assert.strictEqual(st.counterTiming, null, 'Catch Your Breath must clear active Timing Bar');
+});
+
 Promise.all(asyncQueue).then(() => {
   console.log(`SUMMARY: ${passed} passed, ${failed} failed`);
   if (failed > 0) process.exit(1);

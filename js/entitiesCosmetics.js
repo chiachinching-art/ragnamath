@@ -2094,11 +2094,16 @@
     const charScale = World && World.getCharacterScaleMultiplier ? World.getCharacterScaleMultiplier(false) : 1;
     const depthScale = World && World.getDepthScale ? World.getDepthScale(h.y) : 1;
     const cosmeticScale = scale * charScale * depthScale;
-    const heroSpriteKey = usingAtkPose ? data.getActiveHeroAttackSpriteKey() : data.getActiveHeroSpriteKey();
+    const usingBlockPose = (h.blockTimer || 0) > 0;
+    const heroSpriteKey = usingBlockPose
+      ? (data.getActiveHeroBlockSpriteKey ? data.getActiveHeroBlockSpriteKey() : data.getActiveHeroSpriteKey())
+      : usingAtkPose
+      ? data.getActiveHeroAttackSpriteKey()
+      : data.getActiveHeroSpriteKey();
     const sporeHopZ = h.sporeHopTimer > 0 ? Math.sin((h.sporeHopTimer / 0.42) * Math.PI) * 0.055 : 0;
     const finisherHopZ = h.finisherHopTimer > 0 ? Math.sin((h.finisherHopTimer / 0.42) * Math.PI) * 0.038 : 0;
     const isArticulatedWalk =
-      !usingAtkPose && !!HERO_WALK_RIGS[heroSpriteKey] && moving && !h.bounceArc && h.spinTimer <= 0 && h.attackLunge <= 0;
+      !usingBlockPose && !usingAtkPose && !!HERO_WALK_RIGS[heroSpriteKey] && moving && !h.bounceArc && h.spinTimer <= 0 && h.attackLunge <= 0;
     const smoothWalkBob =
       !usingAtkPose && !isArticulatedWalk && moving && !h.bounceArc && h.spinTimer <= 0
         ? Math.abs(Math.cos(h.walkPhase)) * 0.0085
@@ -2182,15 +2187,27 @@
     if (info && !isArticulatedWalk && shopVis && shopVis.boots) {
       drawHeroBootsOverlay(ctx, info.pos.x, info.pos.y - info.zPx, info.size, cosmeticScale, drawFacing, drawRot, state.time, shopVis.boots, activeHeroCls.sprite);
     }
-    if (info && shopVis && shopVis.shield) {
+    if (info && !usingBlockPose && shopVis && shopVis.shield) {
       const atkWorldSpread = usingAtkPose
         ? Object.assign({}, worldSpread, { shieldX: (worldSpread.shieldX != null ? worldSpread.shieldX : -0.25) - 0.04, shieldY: (worldSpread.shieldY != null ? worldSpread.shieldY : -0.31) + 0.02 })
         : worldSpread;
       drawHeroShieldOverlay(ctx, info.pos.x, info.pos.y - info.zPx, info.size, cosmeticScale, drawFacing, drawRot, state.time, shopVis.shield, atkWorldSpread);
     }
+    if (info && usingBlockPose) {
+      ctx.save();
+      const bx = info.pos.x + drawFacing * info.size * 0.28;
+      const by = info.pos.y - info.zPx - info.size * 0.42;
+      ctx.strokeStyle = '#ffe85c';
+      ctx.lineWidth = Math.max(2.5, 3.5 * cosmeticScale);
+      ctx.globalAlpha = Math.min(0.92, (h.blockTimer || 0) * 1.8);
+      ctx.beginPath();
+      ctx.arc(bx, by, info.size * 0.34, drawFacing > 0 ? -1.1 : Math.PI - 1.1, drawFacing > 0 ? 1.1 : Math.PI + 1.1);
+      ctx.stroke();
+      ctx.restore();
+    }
 
-    // Draw Persistent Elemental Weapon Overlay (or attacking elemental weapon aura during _atk frames!)
-    if (info && hasCustomSword) {
+    // Draw Persistent Elemental Weapon Overlay (hidden during _block so the guard pose shines cleanly!)
+    if (info && !usingBlockPose && hasCustomSword) {
       if (usingAtkPose) {
         drawHeroAttackWeaponAura(
           ctx,

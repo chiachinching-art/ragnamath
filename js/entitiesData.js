@@ -453,8 +453,10 @@
     const atkKey = `${cls.sprite}_atk`;
     if (Assets && Assets.loadKeys) {
       const toLoad = [];
+      const blockKey = `${cls.sprite}_block`;
       if (cls.sprite !== 'hero_swordsman' && !Assets.get(cls.sprite)) toLoad.push(cls.sprite);
       if (!Assets.get(atkKey)) toLoad.push(atkKey);
+      if (!Assets.get(blockKey)) toLoad.push(blockKey);
       if (toLoad.length > 0) Assets.loadKeys(toLoad);
     }
     return cls.sprite && Assets && Assets.get(cls.sprite) ? cls.sprite : 'hero_swordsman';
@@ -468,6 +470,16 @@
       Assets.loadKeys([atkKey]);
     }
     return Assets && Assets.get(atkKey) ? atkKey : getActiveHeroSpriteKey();
+  }
+
+  function getActiveHeroBlockSpriteKey() {
+    const Assets = typeof window !== 'undefined' ? window.StarlightAssets : null;
+    const cls = getActiveHeroClass();
+    const blockKey = `${cls.sprite}_block`;
+    if (Assets && !Assets.get(blockKey) && Assets.loadKeys) {
+      Assets.loadKeys([blockKey]);
+    }
+    return Assets && Assets.get(blockKey) ? blockKey : getActiveHeroSpriteKey();
   }
 
   function getHeroVfxOrigin(classId, hero) {
@@ -533,6 +545,7 @@
     getActivePetFriendship,
     getActiveHeroSpriteKey,
     getActiveHeroAttackSpriteKey,
+    getActiveHeroBlockSpriteKey,
     getHeroVfxOrigin,
     getEquippedWeaponTint,
   };
