@@ -8871,7 +8871,7 @@ test('v64: Battle Guide Pass-Through, Guided Gold Pause, Next Station, Mobile Sh
   assert.ok(mainSrc.includes("ag.stepKey === 'battle_hit'") && mainSrc.includes('isCombatInputBlocked(allowGuideTap)'), 'handleHitAction must allow battle_hit/battle_block/battle_go during spotlight');
   assert.ok(uiSrc.includes('showNextStationBanner') && cssSrc.includes('.next-station-banner'), 'Next Station pop-out banner must be wired');
   assert.ok(cssSrc.includes('grid-template-columns: 34% minmax(0, 1fr)') && cssSrc.includes('.sg-bubble.sg-docked-shop'), 'Mobile 2-col Shop & docked guide bubble CSS must exist');
-  assert.ok(swSrc.includes('starlight-meadows-v64'), 'sw.js must bump to starlight-meadows-v64');
+  assert.ok(swSrc.includes('starlight-meadows-v65'), 'sw.js must bump to starlight-meadows-v65');
 });
 
 test('Pet Combat Perks & Friendship Power-Ups: 8-pet perk table and tier scaling (0 / 3 / 5 treats)', () => {
