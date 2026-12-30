@@ -13,6 +13,7 @@ window.StarlightUI = (function () {
 
   const els = {};
   let toastTimer = null;
+  let prevModalOpenForToast = false;
   let onSwitchSessionCb = null;
   let onDebugToggledCb = null;
   let onClassSkillCb = null;
@@ -485,6 +486,7 @@ window.StarlightUI = (function () {
     isPortrait,
     isModalOpen,
     isMathActive: () => modalsPart.isMathActive(),
+    isHintOpen,
     isBattleFocusActive,
     isStartPageOpen: () => startPart.isStartPageOpen(),
     syncHeroPortraitArt: () => startPart.syncHeroPortraitArt(),
@@ -1256,6 +1258,16 @@ window.StarlightUI = (function () {
       }
     }
 
+    const modalOpenNow = isModalOpen();
+    if (modalOpenNow && !prevModalOpenForToast && els.toastBanner && !els.toastBanner.classList.contains('hidden')) {
+      els.toastBanner.classList.add('hidden');
+      if (toastTimer) {
+        clearTimeout(toastTimer);
+        toastTimer = null;
+      }
+    }
+    prevModalOpenForToast = modalOpenNow;
+
     updateClassSkillButton(state);
     updateSkillButton(els.skillHealBtn, els.cdHeal, h.cooldowns.heal);
     updateActionSkillButtons(state);
@@ -1263,7 +1275,10 @@ window.StarlightUI = (function () {
     if (
       Array.isArray(state.pendingCardDrops) &&
       state.pendingCardDrops.length > 0 &&
-      !(state.bossSlowMo && state.bossSlowMo.timer > 0)
+      !(state.bossSlowMo && state.bossSlowMo.timer > 0) &&
+      !(state.actionSlowMo && state.actionSlowMo.timer > 0) &&
+      !state.pendingBlockFinisher &&
+      (h.attackPoseTimer || 0) <= 0.15
     ) {
       openNextCardDrop(state);
     }
@@ -1308,11 +1323,12 @@ window.StarlightUI = (function () {
     }
 
     if (state && state.pendingBlockFinisher) {
+      const inCounter = state.pendingBlockFinisher.phase === 'counter';
       els.hitActionBtn.classList.add('mode-finisher');
-      els.hitBtnBadge.textContent = 'BLOCKED!';
-      els.hitBtnEmoji.textContent = '✨';
-      els.hitBtnLabel.textContent = 'NICE!';
-      els.hitBtnSub.textContent = 'Finishing...';
+      els.hitBtnBadge.textContent = inCounter ? 'COUNTER!' : 'BLOCKED!';
+      els.hitBtnEmoji.textContent = inCounter ? '⚡' : '🛡️';
+      els.hitBtnLabel.textContent = inCounter ? 'STRIKE!' : 'NICE!';
+      els.hitBtnSub.textContent = inCounter ? 'Finishing...' : 'Countering...';
       return;
     }
 
@@ -1597,7 +1613,14 @@ window.StarlightUI = (function () {
     const MathEngine = window.StarlightMath;
     const prog = MathEngine && MathEngine.getSessionProgress ? MathEngine.getSessionProgress() : null;
     const isBulkDevUnlock = !!((prog && prog.unlockAll) || (Entities.isDevUnlockAllSkills && Entities.isDevUnlockAllSkills()));
-    if (unlockedIds.length > 0 && !isBulkDevUnlock && !isModalOpen() && !isMathActive()) {
+    const inActiveDuelBeat = !!(
+      (state.counterTiming && !state.counterTiming.resolved) ||
+      state.pendingBlockFinisher ||
+      state.pendingCounterStart ||
+      (state.boss && state.boss.alive && (state.boss.counterTurnTimer || 0) > 0) ||
+      (Array.isArray(state.hazards) && state.hazards.length > 0)
+    );
+    if (unlockedIds.length > 0 && !isBulkDevUnlock && !isModalOpen() && !isMathActive() && !inActiveDuelBeat) {
       const seen = getSeenSkillsForProfile();
       const unseen = unlockedIds.filter((id) => !seen.has(id));
       if (unseen.length > 0) {
@@ -1905,9 +1928,11 @@ window.StarlightUI = (function () {
   function positionToastBelowHud() {
     if (!els.toastBanner) return;
     if (isModalOpen()) {
-      els.toastBanner.style.top = '10px';
+      els.toastBanner.style.top = 'auto';
+      els.toastBanner.style.bottom = '12px';
       return;
     }
+    els.toastBanner.style.bottom = 'auto';
     const bossVisible = els.bossHud && !els.bossHud.classList.contains('hidden');
     const plaque = document.getElementById('missionPlaque');
     const battleFocus = !!(els.hudLayer && (els.hudLayer.classList.contains('battle-focus') || els.hudLayer.classList.contains('boss-active')));
@@ -1929,9 +1954,14 @@ window.StarlightUI = (function () {
   }
 
   function showToast(msg) {
+    if (!els.toastBanner) return;
+    if (isStartPageOpen()) {
+      els.toastBanner.classList.add('hidden');
+      return;
+    }
     els.toastBanner.textContent = msg;
-    // Always position the toast cleanly below the Mission Plaque (and Boss bar)
-    // so it NEVER covers the GO, STORY, or Boss HP bars.
+    // Always position the toast cleanly below the Mission Plaque (or at bottom when a modal is open)
+    // so it NEVER covers Start Page, modal titles/tabs, GO, STORY, or Boss HP bars.
     positionToastBelowHud();
     els.toastBanner.classList.remove('hidden');
     if (toastTimer) clearTimeout(toastTimer);
