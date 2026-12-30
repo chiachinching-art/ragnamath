@@ -386,20 +386,35 @@
       return false;
     }
 
-    function triggerHeroAttackPose(state, duration = HERO_ATTACK_POSE_DURATION) {
+    function triggerHeroAttackPose(state, duration = HERO_ATTACK_POSE_DURATION, comboStep = 1) {
       if (!state || !state.hero) return;
+      const h = state.hero;
       const dur = Math.max(0.25, Number(duration) || HERO_ATTACK_POSE_DURATION);
-      state.hero.attackPoseTimer = Math.max(state.hero.attackPoseTimer || 0, dur);
-      state.hero.attackLunge = Math.max(state.hero.attackLunge || 0, dur);
+      const step = Math.max(1, Math.min(3, Number(comboStep) || 1));
+      const wasActive = (h.attackPoseTimer || 0) > 0.06;
+      h.attackComboStep = step;
+      h.attackChained = wasActive && step >= 2;
+      h.attackPoseDuration = dur;
+      h.attackPoseTimer = dur;
+      h.attackLunge = Math.max(h.attackLunge || 0, dur);
       getActiveHeroAttackSpriteKey();
     }
 
-    function addClassHitVfx(state, classId, hx, hy, tx, ty, angle, isBig) {
+    function addClassHitVfx(state, classId, hx, hy, tx, ty, angle, isBig, comboStep) {
       if (!state || !Array.isArray(state.classEffects)) return;
       const origin = getHeroVfxOrigin(classId, state.hero || { x: hx, y: hy, facing: tx >= hx ? 1 : -1 });
       const tint = getEquippedWeaponTint(state.time);
+      const step = Math.max(1, Math.min(3, Number(comboStep) || (isBig ? 3 : 1)));
       if (classId === 'knight') {
-        addSlash(state, origin.x, origin.y + 0.02, angle, isBig ? 0.135 : 0.088 + (getGearStats().swordPower || 0) * 0.008, state.hero.feverTimer > 0 || isBig, isBig);
+        const sx = hx + (tx - hx) * 0.42;
+        const sy = hy + (ty - hy) * 0.42;
+        const rad = isBig ? 0.074 : 0.052 + (getGearStats().swordPower || 0) * 0.004;
+        const isRainbow = state.hero.feverTimer > 0 || isBig;
+        const dir = step === 2 ? -1 : 1;
+        addSlash(state, sx, sy, angle, rad, isRainbow, isBig, { tx, ty: ty - 0.02, swingDir: dir, comboStep: step });
+        if (isBig || step >= 3) {
+          addSlash(state, sx, sy, angle + (dir > 0 ? -0.35 : 0.35), rad * 0.92, isRainbow, true, { tx, ty: ty - 0.02, swingDir: -dir, comboStep: step });
+        }
         return;
       }
       const maxLife = isBig ? 0.74 : 0.56;
@@ -672,7 +687,96 @@
       return { petName: name, friendship };
     }
 
-    function triggerPetBattleAssist(state, monster, isFinisher) {
+    function spawnPetStrikeImpact(state, monster, cfg) {
+      if (!state || !state.pet || !monster || !monster.alive) return;
+      const p = state.pet;
+      const kind = (cfg && cfg.kind) || 'bolt';
+      const col = (cfg && cfg.col) || '#78eaff';
+      const moveName = (cfg && cfg.moveName) || 'Starfire Bolt';
+      const isCrowned = !!(cfg && cfg.isCrowned);
+      const isFinisher = !!(cfg && cfg.isFinisher);
+
+      p.attackTimer = 0.56;
+      p.attackTargetX = monster.x;
+      p.attackTargetY = monster.y;
+      p.facing = monster.x >= p.x ? 1 : -1;
+      p.zHeight = Math.max(p.zHeight || 0.025, kind === 'stomp' ? 0.095 : 0.06);
+
+      if (Audio.petAttack) Audio.petAttack(kind);
+
+      // Independent visible monster flinch & impact sparks when pet strikes!
+      if (!isFinisher) {
+        monster.hitFlash = Math.max(monster.hitFlash || 0, 0.20);
+        monster.hitSquash = Math.max(monster.hitSquash || 0, 0.26);
+        monster.hitTilt = (monster.x >= p.x ? -1 : 1) * 0.22;
+        monster.recoilHop = Math.max(monster.recoilHop || 0, 0.022);
+        World.triggerShake(3.2, 0.12);
+        addBurst(state, monster.x, monster.y, 'strike', 0.09);
+        spawnSparkles(state, monster.x, monster.y - 0.02, col, 16, 0.10);
+      }
+
+      // Custom storybook pet attack VFX originating right from the pet's close-up position!
+      if (kind === 'stomp') {
+        addBurst(state, monster.x, monster.y, 'bounce', 0.13);
+        spawnSparkles(state, monster.x, monster.y, col, 18, 0.11);
+        state.petProjectiles.push({
+          sx: p.x,
+          sy: p.y - 0.02,
+          tx: monster.x,
+          ty: monster.y,
+          color: col,
+          kind: 'stomp',
+          isCrowned,
+          life: 0.44,
+          maxLife: 0.44,
+        });
+      } else if (kind === 'heal') {
+        state.petProjectiles.push({
+          sx: p.x,
+          sy: p.y - 0.02,
+          tx: monster.x,
+          ty: monster.y - 0.02,
+          color: col,
+          kind: 'heal',
+          isCrowned,
+          life: 0.42,
+          maxLife: 0.42,
+        });
+      } else if (kind === 'star' || kind === 'foxfire' || kind === 'magic') {
+        for (let i = 0; i < 3; i++) {
+          state.petProjectiles.push({
+            sx: p.x,
+            sy: p.y - 0.02 + (i - 1) * 0.012,
+            tx: monster.x,
+            ty: monster.y - 0.02,
+            color: col,
+            kind,
+            index: i,
+            isCrowned,
+            life: 0.34 + i * 0.07,
+            maxLife: 0.34 + i * 0.07,
+          });
+        }
+      } else {
+        state.petProjectiles.push({
+          sx: p.x,
+          sy: p.y - 0.02,
+          tx: monster.x,
+          ty: monster.y - 0.02,
+          color: col,
+          kind,
+          isCrowned,
+          life: kind === 'bolt' ? 0.36 : 0.40,
+          maxLife: kind === 'bolt' ? 0.36 : 0.40,
+        });
+      }
+
+      if (!isFinisher) {
+        p.cheer = { text: `${moveName}!`, timer: 1.05 };
+      }
+    }
+
+    function triggerPetBattleAssist(state, monster, isFinisher, opts) {
       if (!state || !state.pet || !monster) return;
       const p = state.pet;
       const h = state.hero;
@@ -701,16 +805,10 @@
       const kind = perk.kind || (petSpec && petSpec.attackKind) || 'bolt';
       const col = perk.color || (petSpec && petSpec.attackColor) || '#78eaff';
       const moveName = perk.moveName || (petSpec && petSpec.battleMove) || 'Starfire Bolt';
-
-      p.attackTimer = 0.62;
-      p.attackTargetX = monster.x;
-      p.attackTargetY = monster.y;
-      p.facing = monster.x >= p.x ? 1 : -1;
-      p.zHeight = Math.max(p.zHeight || 0.02, kind === 'stomp' ? 0.085 : 0.052);
-
-      if (Audio.petAttack) Audio.petAttack(kind);
+      const isCrowned = !!(perk.isCrowned || (friendship && friendship.hasCrown));
 
       // Per-round perk dedup: gameplay perk triggers once per combat round/phase
+      // (applied right away so Slow Bar / Wide Gold / Ember Guard are active before any Counter-Block opens)
       const roundKey = `${monster.id}:${monster.isBoss ? (monster.bossPhase || 1) : (monster.monsterRound || 1)}`;
       const applyPerkNow = monster._petPerkRoundKey !== roundKey;
       if (applyPerkNow) {
@@ -770,62 +868,26 @@
         }
       }
 
-      // Custom storybook pet attack VFX!
-      const isCrowned = !!(perk.isCrowned || (friendship && friendship.hasCrown));
-      if (kind === 'stomp') {
-        addBurst(state, monster.x, monster.y, 'bounce', 0.13);
-        spawnSparkles(state, monster.x, monster.y, col, 18, 0.11);
-        state.petProjectiles.push({
-          sx: p.x,
-          sy: p.y - 0.02,
-          tx: monster.x,
-          ty: monster.y,
-          color: col,
-          kind: 'stomp',
-          isCrowned,
-          life: 0.44,
-          maxLife: 0.44,
-        });
-      } else if (kind === 'heal') {
-        state.petProjectiles.push({
-          sx: p.x,
-          sy: p.y - 0.02,
-          tx: monster.x,
-          ty: monster.y - 0.02,
-          color: col,
-          kind: 'heal',
-          isCrowned,
-          life: 0.42,
-          maxLife: 0.42,
-        });
-      } else if (kind === 'star' || kind === 'foxfire' || kind === 'magic') {
-        for (let i = 0; i < 3; i++) {
-          state.petProjectiles.push({
-            sx: p.x,
-            sy: p.y - 0.02 + (i - 1) * 0.012,
-            tx: monster.x,
-            ty: monster.y - 0.02,
-            color: col,
-            kind,
-            index: i,
-            isCrowned,
-            life: 0.34 + i * 0.07,
-            maxLife: 0.34 + i * 0.07,
-          });
-        }
-      } else {
-        state.petProjectiles.push({
-          sx: p.x,
-          sy: p.y - 0.02,
-          tx: monster.x,
-          ty: monster.y - 0.02,
-          color: col,
+      // Option A Tag-Team Dash-and-Hit: brief beat after Hero Tap 1, then pet visibly darts right up beside the monster!
+      if (opts && opts.tagTeam && !isFinisher) {
+        p.assist = {
+          phase: 'delay',
+          timer: 0.14,
+          monsterId: monster.id,
           kind,
+          col,
+          moveName,
           isCrowned,
-          life: kind === 'bolt' ? 0.32 : 0.38,
-          maxLife: kind === 'bolt' ? 0.32 : 0.38,
-        });
+          isFinisher: false,
+          trailTimer: 0,
+          flankSide: h && h.x <= monster.x ? 1 : -1,
+          flankYOffset: -0.014,
+        };
+        return 0;
       }
+
+      // Immediate strike for Finisher / Co-op / direct calls
+      spawnPetStrikeImpact(state, monster, { kind, col, moveName, isCrowned, isFinisher });
 
       if (isFinisher) {
         p.happyFlipTimer = 0.7;
@@ -851,7 +913,6 @@
         }
         return Math.max(1, getGearStats().petPower || 1);
       }
-      p.cheer = { text: `${moveName}!`, timer: 1.1 };
       return 0;
     }
 
@@ -1541,13 +1602,13 @@
         World.triggerShake(isHit2 ? 4.8 : 3.0, isHit2 ? 0.15 : 0.11);
 
         if (!opts.skipDefaultSlash) {
-          addClassHitVfx(state, heroCls.id, h.x, h.y, m.x, m.y, slashAng, isHit2);
+          addClassHitVfx(state, heroCls.id, h.x, h.y, m.x, m.y, slashAng, isHit2, nextHitNum);
         }
         spawnDustPuff(state, h.x, h.y, isHit2 ? 5 : 3, 0.014);
         spawnSparkles(state, m.x, m.y, hitSpkColor, isHit2 ? 22 : 14, isHit2 ? 0.11 : 0.09);
         Audio.swordSwing();
         Audio.hitPop(nextHitNum);
-        if (nextHitNum === 1) triggerPetBattleAssist(state, m, false);
+        if (nextHitNum === 1) triggerPetBattleAssist(state, m, false, { tagTeam: true });
 
         const stepCallout =
           m.isSpellingCharge && Array.isArray(m.hitCallouts) && m.hitCallouts[nextHitNum - 1]
@@ -1774,9 +1835,10 @@
 
       const m = getChargedMonster(state);
       if (m) {
+        const nextStep = Math.max(1, Math.min(3, (m.hitsDone || 0) + 1));
         h.hitCooldown = 0.16;
         h.attackWindup = 0.08;
-        triggerHeroAttackPose(state, HERO_ATTACK_POSE_DURATION);
+        triggerHeroAttackPose(state, HERO_ATTACK_POSE_DURATION, nextStep);
 
         // Gently pull Hero into range (Sunstone Artificer has longer ranged beam reach!)
         const dx = m.x - h.x;
@@ -2413,16 +2475,21 @@
       });
     }
 
-    function addSlash(state, x, y, angle, radius, isRainbow, isBig) {
+    function addSlash(state, x, y, angle, radius, isRainbow, isBig, opts) {
+      const o = opts || {};
       state.slashes.push({
         x,
         y,
+        tx: typeof o.tx === 'number' ? o.tx : null,
+        ty: typeof o.ty === 'number' ? o.ty : null,
         angle,
         radius,
+        swingDir: o.swingDir === -1 ? -1 : 1,
+        comboStep: Math.max(1, Math.min(3, Number(o.comboStep) || (isBig ? 3 : 1))),
         isRainbow: !!isRainbow,
         isBig: !!isBig,
-        life: isBig ? 0.92 : 0.76,
-        maxLife: isBig ? 0.92 : 0.76,
+        life: isBig ? 0.76 : 0.58,
+        maxLife: isBig ? 0.76 : 0.58,
       });
     }
 
@@ -3437,32 +3504,131 @@
         shopSwordInfo.equipped.sword !== 'default'
       );
       state.slashes.forEach((s) => {
-        const p = World.worldToScreen(s.x, s.y - 0.02);
-        const u = 1 - s.life / s.maxLife;
+        const p = World.worldToScreen(s.x, s.y - 0.025);
+        const u = Math.max(0, Math.min(1, 1 - s.life / s.maxLife));
         const r = s.radius * World.camera.mapW;
-        ctx.save();
-        ctx.translate(p.x, p.y);
-        ctx.rotate(s.angle);
-        ctx.globalAlpha = Math.max(0, 1 - u);
-        ctx.lineWidth = (s.isBig ? 20 : 12) * scale * (1 - u * 0.35);
-        ctx.lineCap = 'round';
-        ctx.strokeStyle =
+        const dir = s.swingDir === -1 ? -1 : 1;
+        const slashFill =
           hasCustomSwordSlash && swordVis && swordVis.rainbow
-            ? `hsl(${Math.floor((state.time * 360) % 360)}, 96%, 64%)`
+            ? `hsl(${Math.floor((state.time * 360) % 360)}, 96%, 62%)`
             : hasCustomSwordSlash && swordVis && swordVis.slashColor
             ? swordVis.slashColor
             : s.isRainbow
-            ? `hsl(${Math.floor((state.time * 360) % 360)}, 96%, 64%)`
-            : '#fff8c7';
-        ctx.beginPath();
-        ctx.arc(0, 0, r, -1.1 + u * 0.35, 1.1 + u * 0.35);
-        ctx.stroke();
-        ctx.lineWidth = (s.isBig ? 8 : 5) * scale;
-        ctx.strokeStyle = (swordVis && swordVis.coreColor) || '#ffffff';
-        ctx.beginPath();
-        ctx.arc(0, 0, r * 0.94, -0.95 + u * 0.35, 0.95 + u * 0.35);
-        ctx.stroke();
-        ctx.restore();
+            ? `hsl(${Math.floor((state.time * 360) % 360)}, 96%, 62%)`
+            : s.comboStep === 2
+            ? '#70e8ff'
+            : '#ffd43b';
+        const coreCol = (swordVis && swordVis.coreColor) || '#fffdf2';
+
+        // Dynamic sweeping tapered crescent blade with crisp #4c2b1a storybook outline
+        const leadEase = 1 - Math.pow(1 - Math.min(1, u * 2.4), 3);
+        const tailEase = Math.pow(Math.max(0, (u - 0.14) / 0.86), 1.6);
+        const a0 = (-1.15 + tailEase * 1.95) * dir;
+        const a1 = (-1.15 + leadEase * 2.35) * dir;
+        const span = Math.abs(a1 - a0);
+        if (span > 0.08) {
+          const maxThick = (s.isBig ? 22 : s.comboStep === 2 ? 17 : 14) * scale * (1 - u * 0.35);
+          const steps = 14;
+          const outerPts = [];
+          const innerPts = [];
+          for (let i = 0; i <= steps; i++) {
+            const t = i / steps;
+            const ang = a0 + (a1 - a0) * t;
+            const taper = Math.sin(t * Math.PI);
+            const thick = maxThick * Math.pow(taper, 0.72);
+            const rOut = r + thick * 0.32;
+            const rIn = Math.max(4, r - thick * 0.88);
+            outerPts.push([Math.cos(ang) * rOut, Math.sin(ang) * rOut]);
+            innerPts.push([Math.cos(ang) * rIn, Math.sin(ang) * rIn]);
+          }
+          ctx.save();
+          ctx.translate(p.x, p.y);
+          ctx.rotate(s.angle);
+          ctx.globalAlpha = Math.max(0, Math.min(1, (1 - u) * 1.35));
+
+          // Main crescent body + crisp storybook dark-ink border
+          ctx.beginPath();
+          ctx.moveTo(outerPts[0][0], outerPts[0][1]);
+          for (let i = 1; i <= steps; i++) ctx.lineTo(outerPts[i][0], outerPts[i][1]);
+          for (let i = steps; i >= 0; i--) ctx.lineTo(innerPts[i][0], innerPts[i][1]);
+          ctx.closePath();
+          ctx.fillStyle = slashFill;
+          ctx.fill();
+          ctx.lineWidth = Math.max(1.8, 2.6 * scale);
+          ctx.lineJoin = 'round';
+          ctx.strokeStyle = '#4c2b1a';
+          ctx.stroke();
+
+          // Bright white inner blade shine ribbon
+          ctx.beginPath();
+          for (let i = 1; i < steps; i++) {
+            const t = i / steps;
+            const ang = a0 + (a1 - a0) * t;
+            const rMid = r + maxThick * 0.08 * Math.sin(t * Math.PI);
+            const px = Math.cos(ang) * rMid;
+            const py = Math.sin(ang) * rMid;
+            if (i === 1) ctx.moveTo(px, py);
+            else ctx.lineTo(px, py);
+          }
+          ctx.strokeStyle = coreCol;
+          ctx.lineCap = 'round';
+          ctx.lineWidth = Math.max(2, (s.isBig ? 6 : 4) * scale * (1 - u * 0.4));
+          ctx.stroke();
+
+          // 3 crisp 4-point star glints trailing along the crescent ridge
+          for (let k = 0; k < 3; k++) {
+            const kt = 0.25 + k * 0.28;
+            const kang = a0 + (a1 - a0) * kt;
+            const sx = Math.cos(kang) * (r + (k % 2 === 0 ? 4 : -3) * scale);
+            const sy = Math.sin(kang) * (r + (k % 2 === 0 ? 4 : -3) * scale);
+            const sr = (s.isBig ? 7.5 : 5.5) * scale * (1 - u * 0.6);
+            if (sr > 1.2) {
+              ctx.save();
+              ctx.translate(sx, sy);
+              ctx.rotate(u * 3 + k);
+              ctx.fillStyle = coreCol;
+              ctx.strokeStyle = '#4c2b1a';
+              ctx.lineWidth = 1.4 * scale;
+              ctx.beginPath();
+              for (let j = 0; j < 8; j++) {
+                const rr = j % 2 === 0 ? sr : sr * 0.34;
+                const ja = (j / 8) * Math.PI * 2;
+                if (j === 0) ctx.moveTo(Math.cos(ja) * rr, Math.sin(ja) * rr);
+                else ctx.lineTo(Math.cos(ja) * rr, Math.sin(ja) * rr);
+              }
+              ctx.closePath();
+              ctx.fill();
+              ctx.stroke();
+              ctx.restore();
+            }
+          }
+          ctx.restore();
+        }
+
+        // Crisp 4-point impact star directly on the monster's body!
+        if (s.tx != null && s.ty != null && u < 0.68) {
+          const hitP = World.worldToScreen(s.tx, s.ty);
+          const iu = u / 0.68;
+          const starR = (s.isBig ? 24 : 16) * scale * (0.55 + Math.sin(iu * Math.PI) * 0.65);
+          ctx.save();
+          ctx.translate(hitP.x, hitP.y);
+          ctx.rotate(s.angle + (dir > 0 ? 0.35 : -0.35) + iu * 0.4);
+          ctx.globalAlpha = Math.max(0, 1 - iu);
+          ctx.fillStyle = coreCol;
+          ctx.strokeStyle = '#4c2b1a';
+          ctx.lineWidth = Math.max(1.8, 2.4 * scale);
+          ctx.beginPath();
+          for (let j = 0; j < 8; j++) {
+            const rr = j % 2 === 0 ? starR : starR * 0.32;
+            const ja = (j / 8) * Math.PI * 2;
+            if (j === 0) ctx.moveTo(Math.cos(ja) * rr, Math.sin(ja) * rr);
+            else ctx.lineTo(Math.cos(ja) * rr, Math.sin(ja) * rr);
+          }
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+          ctx.restore();
+        }
       });
 
       // Class-specific signature HIT VFX + Class Skill (Q) VFX tinted by equipped weapon tier!
@@ -3480,15 +3646,18 @@
         if (ef.kind === 'silk_ranger') {
           const mx = (p1.x + p2.x) * 0.5;
           const my = (p1.y + p2.y) * 0.5;
-          const nx = -(p2.y - p1.y) * 0.35;
-          const ny = (p2.x - p1.x) * 0.35;
-          const wave = Math.sin(u * Math.PI * 2) * (ef.isBig ? 1.35 : 0.95);
+          const nx = -(p2.y - p1.y) * 0.38;
+          const ny = (p2.x - p1.x) * 0.38;
+          const wave = Math.sin(u * Math.PI * 2) * (ef.isBig ? 1.4 : 1.0);
           ctx.lineCap = 'round';
-          ctx.strokeStyle = dynTint || '#f272ad';
-          ctx.lineWidth = (ef.isBig ? 14 : 9) * scale * (1 - u * 0.35);
+          ctx.strokeStyle = '#4c2b1a';
+          ctx.lineWidth = (ef.isBig ? 19 : 13.5) * scale * (1 - u * 0.35);
           ctx.beginPath();
           ctx.moveTo(p1.x, p1.y);
           ctx.bezierCurveTo(mx + nx * wave, my + ny * wave, mx - nx * wave, my - ny * wave, p2.x, p2.y);
+          ctx.stroke();
+          ctx.strokeStyle = dynTint || '#f272ad';
+          ctx.lineWidth = (ef.isBig ? 14 : 9.5) * scale * (1 - u * 0.35);
           ctx.stroke();
           ctx.strokeStyle = coreC;
           ctx.lineWidth = (ef.isBig ? 5.5 : 3.5) * scale;
@@ -3496,10 +3665,13 @@
         } else if (ef.kind === 'astral_mystic') {
           const col = dynTint || '#ffd94d';
           const r = (ef.isBig ? 36 : 24) * scale * (0.65 + u * 0.6);
-          ctx.strokeStyle = col;
-          ctx.lineWidth = 3 * scale;
+          ctx.strokeStyle = '#4c2b1a';
+          ctx.lineWidth = 5.5 * scale;
           ctx.beginPath();
           ctx.arc(p2.x, p2.y, r, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.strokeStyle = col;
+          ctx.lineWidth = 3.2 * scale;
           ctx.stroke();
           ctx.beginPath();
           for (let k = 0; k < 6; k++) {
@@ -3514,35 +3686,47 @@
           const bx = p1.x + (p2.x - p1.x) * Math.min(1, u * 1.6);
           const by = p1.y + (p2.y - p1.y) * Math.min(1, u * 1.6);
           ctx.fillStyle = coreC;
-          ctx.strokeStyle = col;
-          ctx.lineWidth = 2.5 * scale;
+          ctx.strokeStyle = '#4c2b1a';
+          ctx.lineWidth = 4.2 * scale;
           ctx.beginPath();
-          ctx.arc(bx, by, (ef.isBig ? 12 : 8.5) * scale, 0, Math.PI * 2);
+          ctx.arc(bx, by, (ef.isBig ? 13 : 9.5) * scale, 0, Math.PI * 2);
           ctx.fill();
+          ctx.stroke();
+          ctx.strokeStyle = col;
+          ctx.lineWidth = 2.4 * scale;
           ctx.stroke();
         } else if (ef.kind === 'sunstone_artificer') {
           const col = dynTint || '#ff9c24';
           ctx.lineCap = 'round';
-          ctx.strokeStyle = col;
-          ctx.lineWidth = (ef.isBig ? 18 : 11) * scale * (1 - u * 0.3);
+          ctx.strokeStyle = '#4c2b1a';
+          ctx.lineWidth = (ef.isBig ? 23 : 15.5) * scale * (1 - u * 0.3);
           ctx.beginPath();
           ctx.moveTo(p1.x, p1.y);
           ctx.lineTo(p2.x, p2.y);
+          ctx.stroke();
+          ctx.strokeStyle = col;
+          ctx.lineWidth = (ef.isBig ? 18 : 11.5) * scale * (1 - u * 0.3);
           ctx.stroke();
           ctx.strokeStyle = coreC;
           ctx.lineWidth = (ef.isBig ? 7 : 4.5) * scale;
           ctx.stroke();
           ctx.fillStyle = col;
+          ctx.strokeStyle = '#4c2b1a';
+          ctx.lineWidth = 2.2 * scale;
           ctx.beginPath();
           ctx.arc(p2.x, p2.y, (ef.isBig ? 22 : 14) * scale * (1 - u * 0.4), 0, Math.PI * 2);
           ctx.fill();
+          ctx.stroke();
         } else if (ef.kind === 'jade_brawler') {
           const col = dynTint || '#38d97c';
           const r = (ef.isBig ? 42 : 28) * scale * (0.45 + u * 0.9);
-          ctx.strokeStyle = col;
-          ctx.lineWidth = (ef.isBig ? 6 : 4) * scale;
+          ctx.strokeStyle = '#4c2b1a';
+          ctx.lineWidth = (ef.isBig ? 9.5 : 6.8) * scale;
           ctx.beginPath();
           ctx.ellipse(p2.x, p2.y + 8 * scale, r, r * 0.56, 0, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.strokeStyle = col;
+          ctx.lineWidth = (ef.isBig ? 6 : 4) * scale;
           ctx.stroke();
           ctx.fillStyle = col;
           ctx.strokeStyle = '#255c37';
@@ -3905,6 +4089,7 @@
       killMonster,
       addTapRipple,
       petTheCompanion,
+      spawnPetStrikeImpact,
       triggerPetBattleAssist,
       applyChargedHit,
       getCounterBlockChance,

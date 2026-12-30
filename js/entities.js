@@ -367,6 +367,9 @@ window.StarlightEntities = (function () {
         attackWindup: 0,
         attackLunge: 0,
         attackPoseTimer: 0,
+        attackPoseDuration: 0.72,
+        attackComboStep: 1,
+        attackChained: false,
         finisherPoseTimer: 0,
         finisherPoseDuration: 0.72,
         spinTimer: 0,
@@ -423,6 +426,7 @@ window.StarlightEntities = (function () {
         attackTimer: 0,
         attackTargetX: null,
         attackTargetY: null,
+        assist: null,
         happyFlipTimer: 0,
         cheer: null,
       },
@@ -1703,7 +1707,7 @@ window.StarlightEntities = (function () {
 
     state.owlNpc.bobPhase += simDt * 2.2;
     updateRemotePlayers(state, simDt);
-    updatePet(state, simDt);
+    updatePet(state, simDt, rawDt);
     updateMonsters(state, simDt);
     updateBossSystems(state, simDt, { createMonster, hitHero, getChargedMonster });
 
@@ -1744,7 +1748,7 @@ window.StarlightEntities = (function () {
     }
   }
 
-  function updatePet(state, simDt) {
+  function updatePet(state, simDt, dtReal) {
     const h = state.hero;
     const p = state.pet;
     p.hoverPhase += simDt * 2.9;
@@ -1786,27 +1790,113 @@ window.StarlightEntities = (function () {
     }
 
     let goalX, goalY, spd;
-    if (p.attackTimer > 0.14 && p.attackTargetX != null) {
-      // Swoop forward toward the monster during Pet Battle Assist!
-      goalX = h.x + (p.attackTargetX - h.x) * 0.55;
-      goalY = h.y + (p.attackTargetY - h.y) * 0.55;
-      spd = 0.28;
-    } else if (targetLoot) {
-      goalX = targetLoot.x;
-      goalY = targetLoot.y;
-      spd = 0.19;
-      if (dist(p.x, p.y, targetLoot.x, targetLoot.y) < 0.032) targetLoot.magnetized = true;
-    } else {
-      goalX = h.x - h.facing * 0.044;
-      goalY = h.y - 0.018 + Math.sin(p.hoverPhase * 0.6) * 0.008;
-      spd = 0.14;
+    const assist = p.assist;
+    const assistDt = Math.max(simDt, (typeof dtReal === 'number' ? dtReal : simDt) * 0.9);
+    if (assist) {
+      const targetMob = (state.monsters || []).find((m) => m.id === assist.monsterId) || null;
+      const mobStillAlive = !!(targetMob && targetMob.alive && !targetMob.finishingFromBlock);
+
+      if (assist.phase === 'delay') {
+        if (!mobStillAlive) {
+          p.assist = null;
+          p.happyFlipTimer = Math.max(p.happyFlipTimer || 0, 0.52);
+        } else {
+          assist.timer -= assistDt;
+          // Stay poised and perk up slightly before dashing out
+          p.facing = targetMob.x >= p.x ? 1 : -1;
+          p.zHeight = Math.max(p.zHeight, 0.036);
+          if (assist.timer <= 0) {
+            assist.phase = 'dash';
+            assist.timer = 0.34;
+            assist.trailTimer = 0;
+          }
+        }
+      } else if (assist.phase === 'dash') {
+        if (!mobStillAlive) {
+          // Monster defeated before arrival -> cheerful victory hop instead of hitting empty air!
+          p.assist = null;
+          p.happyFlipTimer = Math.max(p.happyFlipTimer || 0, 0.52);
+        } else {
+          assist.timer -= assistDt;
+          goalX = targetMob.x + assist.flankSide * 0.046;
+          goalY = targetMob.y + (assist.flankYOffset || -0.014);
+          spd = 0.96;
+          p.zHeight = Math.max(p.zHeight, 0.052);
+          p.facing = targetMob.x >= p.x ? 1 : -1;
+
+          // Bright glowing speed-trail sparkles so the pet's dash is unmistakable!
+          assist.trailTimer = (assist.trailTimer || 0) - assistDt;
+          if (assist.trailTimer <= 0) {
+            assist.trailTimer = 0.026;
+            state.particles.push({
+              x: p.x,
+              y: p.y - p.zHeight * 0.45,
+              vx: (Math.random() - 0.5) * 0.014,
+              vy: -0.012 - Math.random() * 0.01,
+              color: assist.col || '#78eaff',
+              size: 4.4,
+              life: 0.34,
+              maxLife: 0.34,
+            });
+          }
+
+          const dToGoal = Math.hypot(goalX - p.x, goalY - p.y);
+          if (dToGoal <= 0.026 || assist.timer <= 0) {
+            if (combat && combat.spawnPetStrikeImpact) {
+              combat.spawnPetStrikeImpact(state, targetMob, assist);
+            }
+            assist.phase = 'strike';
+            assist.timer = 0.50;
+          }
+        }
+      } else if (assist.phase === 'strike') {
+        assist.timer -= assistDt;
+        if (mobStillAlive) {
+          goalX = targetMob.x + assist.flankSide * 0.044;
+          goalY = targetMob.y + (assist.flankYOffset || -0.014);
+          spd = 0.32;
+          p.facing = targetMob.x >= p.x ? 1 : -1;
+          p.zHeight = Math.max(p.zHeight, 0.044);
+        }
+        if (!mobStillAlive || assist.timer <= 0) {
+          assist.phase = 'return';
+          assist.timer = 0.34;
+        }
+      } else if (assist.phase === 'return') {
+        assist.timer -= assistDt;
+        goalX = h.x - h.facing * 0.044;
+        goalY = h.y - 0.018;
+        spd = 0.44;
+        if (Math.hypot(goalX - p.x, goalY - p.y) <= 0.02 || assist.timer <= 0) {
+          p.assist = null;
+        }
+      }
+    }
+
+    if (goalX == null) {
+      if (p.attackTimer > 0.14 && p.attackTargetX != null) {
+        // Swoop forward toward the monster during Finisher / Co-op Pet Battle Assist!
+        goalX = h.x + (p.attackTargetX - h.x) * 0.72;
+        goalY = h.y + (p.attackTargetY - h.y) * 0.72 - 0.018;
+        spd = 0.42;
+      } else if (targetLoot) {
+        goalX = targetLoot.x;
+        goalY = targetLoot.y;
+        spd = 0.19;
+        if (dist(p.x, p.y, targetLoot.x, targetLoot.y) < 0.032) targetLoot.magnetized = true;
+      } else {
+        goalX = h.x - h.facing * 0.044;
+        goalY = h.y - 0.018 + Math.sin(p.hoverPhase * 0.6) * 0.008;
+        spd = 0.14;
+      }
     }
 
     const dx = goalX - p.x;
     const dy = goalY - p.y;
     const d = Math.hypot(dx, dy);
+    const moveDt = p.assist ? assistDt : simDt;
     if (d > 0.006) {
-      const step = Math.min(d, spd * simDt);
+      const step = Math.min(d, spd * moveDt);
       p.x += (dx / d) * step;
       p.y += (dy / d) * step;
       if (Math.abs(dx) > 0.004) {
@@ -3421,22 +3511,28 @@ window.StarlightEntities = (function () {
         } else if (!Assets.get(petAtkKey) && Assets.loadKeys) {
           Assets.loadKeys([petAtkKey]);
         }
-        const isPetAttacking = (p.attackTimer || 0) > 0;
+        const assistPhase = p.assist ? p.assist.phase : null;
+        const isPetDashing = assistPhase === 'dash';
+        const isPetAttacking = (p.attackTimer || 0) > 0 || assistPhase === 'strike' || isPetDashing;
         const drawKey = isPetAttacking && Assets.get(petAtkKey)
           ? petAtkKey
           : (Assets.get(petSpriteKey) ? petSpriteKey : 'pet_dragon');
         const petScaleMul = (petSpec && petSpec.scale) || 1.0;
 
         const petFlipRot = p.happyFlipTimer > 0 ? (p.happyFlipTimer / 0.65) * Math.PI * 2 * p.facing : 0;
-        const petAtkBoost = isPetAttacking ? Math.sin(Math.min(1, p.attackTimer / 0.62) * Math.PI) : 0;
+        const petAtkBoost = (p.attackTimer || 0) > 0
+          ? Math.sin(Math.min(1, p.attackTimer / 0.56) * Math.PI)
+          : isPetDashing
+          ? 0.55
+          : 0;
         const petCharScale = World.getCharacterScaleMultiplier ? World.getCharacterScaleMultiplier(false) : 1;
         const petDepth = World.getDepthScale ? World.getDepthScale(p.y) : 1;
-        const info = drawAnimatedSprite(ctx, drawKey, p.x, p.y, 56 * evolution.scale * petScaleMul * (1 + petAtkBoost * 0.14) * petCharScale * petDepth, {
+        const info = drawAnimatedSprite(ctx, drawKey, p.x, p.y, 56 * evolution.scale * petScaleMul * (1 + petAtkBoost * 0.26) * petCharScale * petDepth, {
           facing: p.facing,
-          zHeight: p.zHeight + petAtkBoost * 0.018,
-          rotation: Math.sin(p.hoverPhase) * 0.09 + petFlipRot + petAtkBoost * 0.12 * p.facing,
-          scaleX: 1 - p.turnSquish * 0.2 + petAtkBoost * 0.08,
-          scaleY: 1 + p.turnSquish * 0.08 + petAtkBoost * 0.06,
+          zHeight: p.zHeight + petAtkBoost * 0.024,
+          rotation: Math.sin(p.hoverPhase) * 0.09 + petFlipRot + petAtkBoost * 0.16 * p.facing,
+          scaleX: 1 - p.turnSquish * 0.2 + petAtkBoost * 0.10,
+          scaleY: 1 + p.turnSquish * 0.08 + petAtkBoost * 0.08,
           shadowWidth: 0.28,
         });
         const sparkySkin = shopVis && shopVis.sparky ? shopVis.sparky : null;
@@ -3516,13 +3612,13 @@ window.StarlightEntities = (function () {
           }
         }
 
-        // Pet Cheer / Battle Move Bubble!
+        // Pet Cheer / Battle Move Bubble! (raised cleanly above pet head so it never covers hero feet)
         if (info && p.cheer && p.cheer.text) {
           drawClampedPillLabel(
             ctx,
             p.cheer.text,
             info.pos.x,
-            info.pos.y - info.size * 1.1 - info.zPx,
+            info.pos.y - info.size * 1.24 - info.zPx,
             {
               fontSize: Math.max(10.5, Math.round(11.5 * scale)),
               fill: '#4a2008',
