@@ -1298,9 +1298,10 @@
             m.monsterRound = round + 1;
             m.hp = Math.max(1, Math.round(m.maxHp * 0.5));
             m.charged = false;
+            m.engageCooldown = 0;
             state.engagedMonsterId = null;
             state.round2DuelMobId = m.id;
-            setEncounterHold(state);
+            state.pendingAutoEncounter = { monsterId: m.id, timer: 1.15 };
             addPopup(state, midX, midY - 0.085, `🛡️ NICE BLOCK! +${bonusCoins}🪙 · ROUND ${m.monsterRound}!`, '#ffe85c', 1.38, { banner: true });
           }
         } else {
@@ -1359,10 +1360,11 @@
           m.monsterRound = round + 1;
           m.hp = Math.max(1, Math.round(m.maxHp * 0.55));
           m.charged = false;
+          m.engageCooldown = 0;
           state.engagedMonsterId = null;
           state.round2DuelMobId = m.id;
-          setEncounterHold(state);
-          addPopup(state, m.x, m.y - 0.06, `⚔️ ROUND ${m.monsterRound}! Tap FIGHT!`, '#ffe85c', 1.22);
+          state.pendingAutoEncounter = { monsterId: m.id, timer: 0.85 };
+          addPopup(state, m.x, m.y - 0.06, `⚔️ ROUND ${m.monsterRound}!`, '#ffe85c', 1.22);
         }
       } else {
         finalizeBossStrikeRound(state, m);
@@ -1732,16 +1734,17 @@
         return advanceBossRound(state, m, Object.assign({ currentCount, callout: finalCallout, ang }, opts));
       }
 
-      // Final tap on Round 1 of a 2-round Heavy monster -> advance to Round 2!
+      // Final tap on Round 1 of a 2-round Heavy monster -> advance to Round 2 and auto-enter!
       const round = m.monsterRound || 1;
       const maxRounds = m.monsterMaxRounds || 1;
       if (!m.isBoss && round < maxRounds) {
         m.monsterRound = round + 1;
         m.hp = Math.max(1, Math.round(m.maxHp * 0.5));
         m.charged = false;
+        m.engageCooldown = 0;
         state.engagedMonsterId = null;
         state.round2DuelMobId = m.id;
-        setEncounterHold(state);
+        state.pendingAutoEncounter = { monsterId: m.id, timer: 0.85 };
         h.finisherPoseDuration = 0.65;
         h.finisherPoseTimer = 0.65;
         spawnClassSignatureFinisher(state, heroCls.id, h, m, ang, true);
