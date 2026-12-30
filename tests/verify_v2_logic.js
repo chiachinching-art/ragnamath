@@ -94,7 +94,7 @@ function resolveNiceCounter(E, state) {
     state.counterTiming.progress = (state.counterTiming.sweetStart + state.counterTiming.sweetEnd) * 0.5;
     const res = E.attemptCounterTiming(state);
     if (state.pendingBlockFinisher && typeof E.updateCounterTiming === 'function') {
-      E.updateCounterTiming(state, 0.75);
+      E.updateCounterTiming(state, 1.30);
     }
     return res;
   }
@@ -3372,14 +3372,14 @@ test('Checkpoint A: 5 Attack-Pose WebPs, Unique Class Skills (Q), Upgraded Biome
   const stMob = st.monsters[0];
   E.chargeMonsterEncounter(st, stMob, M.generateSessionProblem(1, 3), { speedCrit: false });
   E.performManualHit(st);
-  assert.strictEqual(st.hero.attackPoseTimer, 0.72, 'Charged HIT must set attackPoseTimer to 0.72s');
+  assert.strictEqual(st.hero.attackPoseTimer, 0.95, 'Charged HIT must set attackPoseTimer to 0.95s');
   st.counterTiming = null;
   stMob.charged = false;
   st.hero.attackPoseTimer = 0;
   st.hero.hitCooldown = 0;
   st.monsters.forEach((m) => { m.x = 0.9; m.y = 0.9; });
   E.performManualHit(st);
-  assert.strictEqual(st.hero.attackPoseTimer, 0.72, 'Dry swing HIT must set attackPoseTimer to 0.72s');
+  assert.strictEqual(st.hero.attackPoseTimer, 0.95, 'Dry swing HIT must set attackPoseTimer to 0.95s');
 
   // 3. All 5 Hero Class Skills (Q) unlock from Map 1, switch cleanly, and execute unique effects
   const expectedSkills = [
@@ -3405,7 +3405,7 @@ test('Checkpoint A: 5 Attack-Pose WebPs, Unique Class Skills (Q), Upgraded Biome
     const res = E.performClassSkill(st);
     assert.strictEqual(res.ok, true, `${cls} class skill must succeed from Map 1`);
     assert.strictEqual(res.classSkill, id);
-    assert.strictEqual(st.hero.attackPoseTimer, 0.72, `${cls} class skill must trigger 0.72s attack pose`);
+    assert.strictEqual(st.hero.attackPoseTimer, 0.95, `${cls} class skill must trigger 0.95s attack pose`);
     assert.ok(st.hero.cooldowns.class_skill > 0, `${cls} class skill must enter cooldown`);
     if (cls === 'knight') assert.ok(st.hero.shieldTimer >= 4.0, 'Star Guard must grant golden shield');
     if (cls === 'silk_ranger') assert.strictEqual(testCoin.magnetized, true, 'Silk Trap must magnetize nearby coins');
@@ -4903,7 +4903,7 @@ test('Persistent On-Hero Equipment (All 5 Classes + Walking Boots) & Kid-Readabl
   const agentsMd = fs.readFileSync(path.join(root, 'AGENTS.md'), 'utf8');
   assert.ok(agentsMd.includes('persistent, unmistakable visual effect directly on the hero'), 'AGENTS.md must codify persistent on-hero equipment rule');
   assert.ok(agentsMd.includes('0.62s'), 'AGENTS.md must document kid-readable 0.62s attack pose timing');
-  assert.strictEqual(E.HERO_ATTACK_POSE_DURATION, 0.72, 'HERO_ATTACK_POSE_DURATION must be 0.72s');
+  assert.strictEqual(E.HERO_ATTACK_POSE_DURATION, 0.95, 'HERO_ATTACK_POSE_DURATION must be 0.95s');
 
   // 2. 3-beat attack motion curve: anticipation wind-up -> forward lunge -> readable follow-through hold
   const idleM = cosmetics.computeHeroAttackMotion(0, 0.62);
@@ -4991,7 +4991,7 @@ test('Persistent On-Hero Equipment (All 5 Classes + Walking Boots) & Kid-Readabl
   const mob = st.monsters[0];
   E.chargeMonsterEncounter(st, mob, M.generateSessionProblem(2, 3), { speedCrit: false });
   E.performManualHit(st);
-  assert.strictEqual(st.hero.attackPoseTimer, 0.72, 'Astral Mystic charged HIT must hold 0.72s attack pose');
+  assert.strictEqual(st.hero.attackPoseTimer, 0.95, 'Astral Mystic charged HIT must hold 0.95s attack pose');
   assert.ok(st.hero.hitCooldown >= 0.38, 'hitCooldown must be >= 0.38s so kids can see the swing');
   const lastFx = st.classEffects[st.classEffects.length - 1];
   assert.ok(lastFx && lastFx.maxLife >= 0.55, 'Regular non-Knight hit VFX must last >= 0.55s');
@@ -7003,7 +7003,7 @@ test('v47 Phase 1 Task 2: Tiered 1-Hit/2-Hit Duels & Timing Bar Counter Engine',
   assert.strictEqual(acorn.finishingFromBlock, true, 'Monster must be flagged finishingFromBlock while tumbling');
   assert.ok(st.pendingBlockFinisher && st.pendingBlockFinisher.timer > 0, 'Pending block finisher timer must be queued');
   assert.strictEqual(st.counterTiming, null, 'Timing bar must clear after resolving');
-  E.updateCounterTiming(st, 0.75);
+  E.updateCounterTiming(st, 1.30);
   assert.strictEqual(acorn.alive, false, 'Monster must finish cleanly after the block-and-tumble showcase beat');
   assert.strictEqual(st.pendingBlockFinisher, null, 'Pending block finisher must clear after firing');
 
@@ -7139,9 +7139,9 @@ test('v47 Phase 1 Task 4: Meaningful Class & Biome Skills + Counter Cooldown Rec
   E.performClassSkill(st5);
   assert.ok(st5.counterTiming && st5.counterTiming.autoBlock, 'Knight Star Guard must arm auto-block on Timing Bar');
   // Tick until midpoint -> auto-blocks cleanly, then finishes after the Block-and-Tumble showcase beat!
-  for (let i = 0; i < 65 && st5.counterTiming; i++) E.updateCounterTiming(st5, 0.05);
+  for (let i = 0; i < 100 && st5.counterTiming; i++) E.updateCounterTiming(st5, 0.05);
   assert.strictEqual(st5.counterTiming, null, 'Auto-block must resolve Timing Bar automatically');
-  if (st5.pendingBlockFinisher) E.updateCounterTiming(st5, 0.75);
+  if (st5.pendingBlockFinisher) E.updateCounterTiming(st5, 1.30);
   assert.strictEqual(m5.alive, false, 'Auto-block Nice Counter must finish Tier 1 monster');
 
   // 6. Sunstone Artificer Star Volley heals +15% maxHp
@@ -7781,8 +7781,8 @@ test('v53 Retest QA Fixes: BLOCK world-damage immunity + GET READY, single-tap F
   // Tap during GET READY -> must return grace (NOT early miss!)
   const earlyTap = E.attemptCounterTiming(st1);
   assert.strictEqual(earlyTap.outcome, 'grace', 'Tapping during GET READY must return grace, never auto-miss');
-  // Simulate 1.5s of live world frames (crossing Hero Showcase + GET READY + into sweep) -> hero MUST take ZERO damage before tap!
-  for (let i = 0; i < 30; i++) {
+  // Simulate 2.0s of live world frames (crossing Hero Showcase + GET READY + into sweep) -> hero MUST take ZERO damage before tap!
+  for (let i = 0; i < 40; i++) {
     E.update(st1, 0.05, { moveX: 0, moveY: 0 }, {});
   }
   assert.strictEqual(st1.hero.hp, hpBefore, 'Hero must NOT take world attack or sibling bump damage before tapping BLOCK');
@@ -7923,7 +7923,7 @@ test('v54: Missed timing bar plays monster strike + hero hurt reaction, and duel
 
   // 3. Ticking forward must animate strike -> recover -> idle cleanly without dealing double damage!
   const hpAfterMiss = st.hero.hp;
-  for (let i = 0; i < 20; i++) {
+  for (let i = 0; i < 45; i++) {
     E.update(st, 0.05, { moveX: 0, moveY: 0 }, {});
   }
   assert.strictEqual(st.hero.hp, hpAfterMiss, 'Monster strike follow-through must NOT deal double damage');
@@ -8102,7 +8102,7 @@ test('Hero Action Showcase beat, mini impact slow-mo, extended skill durations &
   loadScript(s, 'js/entities.js');
 
   const E = s.StarlightEntities;
-  assert.strictEqual(E.HERO_ATTACK_POSE_DURATION, 0.72, 'HERO_ATTACK_POSE_DURATION must be 0.72s for clear eye tracking');
+  assert.strictEqual(E.HERO_ATTACK_POSE_DURATION, 0.95, 'HERO_ATTACK_POSE_DURATION must be 0.95s for clear eye tracking');
 
   const st = E.createGameState(1, 1);
   st.biomeId = 'dragon_castle';
@@ -8132,10 +8132,10 @@ test('Hero Action Showcase beat, mini impact slow-mo, extended skill durations &
   assert.strictEqual(mob.slowTimer, slowBefore, 'mob.slowTimer must pause during showcaseTimer');
   assert.strictEqual(st.hero.timingSlowTimer, tSlowBefore, 'hero.timingSlowTimer must pause during showcaseTimer');
 
-  // 3. Advancing past showcase beat opens the Timing Bar with crisp 0.42s leadInTimer
-  for (let i = 0; i < 12; i++) E.update(st, 0.06, { moveX: 0, moveY: 0 }, {});
+  // 3. Advancing past showcase beat opens the Timing Bar with crisp 0.72s leadInTimer
+  for (let i = 0; i < 25; i++) E.update(st, 0.06, { moveX: 0, moveY: 0 }, {});
   assert.strictEqual(st.counterTiming.showcaseTimer, 0, 'showcaseTimer must reach 0 after showcase beat');
-  assert.ok(st.counterTiming.leadInTimer <= 0.60, `Showcase-preceded Timing Bar leadInTimer must be <= 0.60s, got ${st.counterTiming.leadInTimer}`);
+  assert.ok(st.counterTiming.leadInTimer <= 0.72, `Showcase-preceded Timing Bar leadInTimer must be <= 0.72s, got ${st.counterTiming.leadInTimer}`);
 
   // 4. Nice Block triggers mini impact slow-mo
   st.counterTiming.leadInTimer = 0;

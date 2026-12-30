@@ -128,7 +128,7 @@
       const key = m.monsterId || m.type || 'acorn';
       const spec = MONSTER_VFX_MAP[key] || MONSTER_VFX_MAP.acorn;
       const isClash = overrideKind === 'clash_parry';
-      const maxLife = isClash ? 0.44 : (m.isBoss ? 0.44 : 0.38);
+      const maxLife = isClash ? 0.78 : (m.isBoss ? 0.72 : 0.65);
       const fx = {
         id: nextId(),
         kind: overrideKind || spec.kind,
@@ -879,7 +879,7 @@
       const wideActive = (h.timingWideTimer || 0) > 0 || (m.dizzyTimer || 0) > 0;
       const slowMult = slowActive ? 0.55 : 1.0;
       const wideMult = wideActive ? 1.40 : 1.0;
-      const baseDur = m.isBoss ? 2.20 : 2.45;
+      const baseDur = m.isBoss ? 2.80 : 3.15;
       const duration = Number((baseDur / slowMult).toFixed(3));
       const baseWidth = m.isBoss ? 0.35 : 0.38;
       const width = Math.min(0.58, baseWidth * wideMult);
@@ -890,7 +890,7 @@
       const slowKind = slowActive ? (m.slowKind || 'frost') : null;
 
       const showcaseSec = Math.max(0, Number(opts && opts.showcaseSec) || 0);
-      const leadInSec = showcaseSec > 0 ? 0.60 : 0.65;
+      const leadInSec = showcaseSec > 0 ? 0.72 : 0.75;
       ensureDuelSpacing(state, m, { instant: true });
       if (showcaseSec <= 0) {
         m.atkState = 'windup';
@@ -966,12 +966,12 @@
         h.attackPoseTimer = 0;
         h.attackWindup = 0;
         h.attackLunge = 0;
-        h.blockDuration = 1.05;
-        h.blockTimer = 1.05;
-        h.guardFlash = 0.85;
+        h.blockDuration = 1.35;
+        h.blockTimer = 1.35;
+        h.guardFlash = 0.95;
         h.facing = m.x >= h.x ? 1 : -1;
-        m.tumbleDuration = 0.80;
-        m.tumbleTimer = 0.80;
+        m.tumbleDuration = 1.15;
+        m.tumbleTimer = 1.15;
         m.hitFlash = 0.28;
         m.hitSquash = 0.36;
         m.hitTilt = -0.38 * (m.x >= h.x ? -1 : 1);
@@ -988,9 +988,9 @@
         addBurst(state, h.x + h.facing * 0.02, h.y - 0.01, 'bounce', 0.11);
         spawnSparkles(state, midX, midY, '#ffe85c', 26, 0.15);
         spawnSparkles(state, midX, midY, '#ffffff', 16, 0.10);
-        state.hitStopTimer = Math.max(state.hitStopTimer || 0, 0.13);
-        triggerActionSlowMo(state, 0.44, 0.46);
-        World.triggerShake(9.5, 0.28);
+        state.hitStopTimer = Math.max(state.hitStopTimer || 0, 0.16);
+        triggerActionSlowMo(state, 0.78, 0.35);
+        World.triggerShake(9.5, 0.32);
         if (Audio && Audio.shieldBlock) Audio.shieldBlock();
         else if (Audio && Audio.critFanfare) Audio.critFanfare();
 
@@ -1007,7 +1007,7 @@
             m.charged = false;
             m.hp = Math.max(1, Math.round(m.maxHp * 0.08));
             state.engagedMonsterId = null;
-            state.pendingBlockFinisher = { monsterId: m.id, timer: 0.60, ang };
+            state.pendingBlockFinisher = { monsterId: m.id, timer: 1.15, ang };
             const blockCallout = ct.autoBlock ? `🛡️ STAR GUARD BLOCKED IT! +${bonusCoins}🪙` : `🛡️ NICE BLOCK! +${bonusCoins}🪙`;
             addPopup(state, midX, midY - 0.085, blockCallout, '#ffe85c', 1.42, { banner: true });
           } else {
@@ -1038,15 +1038,15 @@
       m.atkDirY = suy;
       m.atkMode = 'counter_miss';
       m.atkState = 'strike';
-      m.atkStrikeDur = 0.24;
-      m.atkTimer = 0.24;
+      m.atkStrikeDur = 0.56;
+      m.atkTimer = 0.56;
       m.atkApplied = true;
       m.pendingClashTimer = 0;
       if (m.emote && (m.emote.text === '⚔️!' || m.emote.text === '!')) m.emote = null;
-      if (m.isBoss && setBossPose) setBossPose(m, 'atk', 0.60, true);
+      if (m.isBoss && setBossPose) setBossPose(m, 'atk', 0.95, true);
       spawnDustPuff(state, m.x, m.y, 4, 0.018);
       spawnMonsterAttackVfx(state, m, midX, midY);
-      triggerActionSlowMo(state, 0.40, 0.48);
+      triggerActionSlowMo(state, 0.72, 0.38);
       if (Audio && Audio.swordSwing) Audio.swordSwing();
 
       const dmg = Math.max(8, Math.round((h.maxHp || 120) * (m.isBoss ? 0.26 : 0.22)));
@@ -1097,8 +1097,9 @@
     }
 
     function updateCounterTiming(state, simDt, rawDt) {
+      const dtReal = rawDt != null ? rawDt : simDt;
       if (state && state.pendingBlockFinisher) {
-        state.pendingBlockFinisher.timer -= simDt;
+        state.pendingBlockFinisher.timer -= dtReal;
         if (state.pendingBlockFinisher.timer <= 0) {
           const pf = state.pendingBlockFinisher;
           state.pendingBlockFinisher = null;
@@ -1111,7 +1112,6 @@
       }
       const ct = state && state.counterTiming;
       if (!ct || ct.resolved) return;
-      const dtReal = rawDt != null ? rawDt : simDt;
       if ((ct.showcaseTimer || 0) > 0) {
         ct.showcaseTimer = Math.max(0, ct.showcaseTimer - dtReal);
         if (ct.graceTimer > 0) ct.graceTimer = Math.max(0, ct.graceTimer - dtReal);
@@ -1273,8 +1273,8 @@
       addPopup(state, m.x, m.y - 0.065, strikePopup, opts.color || '#ffe85c', 1.32);
 
       const isSkillStrike = !!opts.label;
-      const showcaseSec = isSkillStrike ? 0.72 : 0.55;
-      triggerActionSlowMo(state, isSkillStrike ? 0.44 : 0.38, 0.48);
+      const showcaseSec = isSkillStrike ? 1.25 : 1.00;
+      triggerActionSlowMo(state, isSkillStrike ? 0.78 : 0.65, 0.36);
 
       // Boss non-final hit: play Hero showcase beat, then Boss fights back (Strike vs Skill alternation!)
       if (m.isBoss) {
@@ -2019,8 +2019,8 @@
         radius,
         isRainbow: !!isRainbow,
         isBig: !!isBig,
-        life: isBig ? 0.75 : 0.58,
-        maxLife: isBig ? 0.75 : 0.58,
+        life: isBig ? 0.92 : 0.76,
+        maxLife: isBig ? 0.92 : 0.76,
       });
     }
 
