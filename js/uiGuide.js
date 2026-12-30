@@ -486,8 +486,13 @@
         return null;
       }
 
-      // Secondary guides only run out of active battle and out of math cards
-      if (inBattle || mathOpen || state.pendingCounterStart) return null;
+      // Secondary guides only run out of active battle, math cards, standalone hints, and Boss dodge phases
+      const inBossDodge = !!(
+        (state.boss && state.boss.alive && (state.boss.counterTurnTimer || 0) > 0) ||
+        (Array.isArray(state.hazards) && state.hazards.length > 0)
+      );
+      const hintOpen = !!(ctx.isHintOpen && ctx.isHintOpen());
+      if (inBattle || mathOpen || state.pendingCounterStart || inBossDodge || hintOpen) return null;
 
       // ================= GUIDE 1B: HEAL SKILL (FIRST TIME HP < 75%) =================
       if (!guides.heal && !sessionDismissed.heal && !anyModalOpen && state.hero) {
