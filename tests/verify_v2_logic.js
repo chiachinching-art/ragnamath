@@ -2337,8 +2337,8 @@ test('Full-run fixes: encounter hold, GO shield, labels, HUD flash, tutorial GO'
   // Arctic clearing / FROST text
   assert.ok(ui.includes('Mission ${mission.stageIndex + 1}/${totalStages} · Signpost #${zNum}'),
     'Plaque must separate mission from signpost number');
-  assert.ok(ui.includes("sub.textContent = unlocked ? 'Ready!'"),
-    'Unlocked skill must not still say Map 2');
+  assert.ok(ui.includes("sub.textContent = 'Ready!'") && ui.includes('sub.textContent = `Map ${sk.unlockMap}`'),
+    'Unlocked skill must show Ready! when off cooldown and Map N when locked');
   // Tutorial GO timing
   assert.ok(main.includes('tutorialStep') && main.includes('manual'),
     'Auto-battle must not pre-empt Tutorial Step 1 GO');
@@ -7609,8 +7609,9 @@ test('Onboarding v51 regression fixes: mathAnswersRow, FINISH caption, Replay To
   guide.resetAllGuides(st);
   step = guide.resolveActiveGuideStep(st);
   assert.strictEqual(step && step.stepKey, 'battle_go', 'Replay Tour must restart at Step 1/4 (battle_go) even after prior kills');
+  assert.strictEqual(step.nodim, true, 'World-view battle_go spotlight must not obscure the hero and world with a dim veil');
   guide.updateSpotlightGuide(st);
-  assert.strictEqual(guide.isSpotlightBlockingWorld(), true, 'Dimmed HUD spotlight must pause roaming monsters so kids have unlimited reading time');
+  assert.strictEqual(guide.isSpotlightBlockingWorld(), false, 'Non-dimmed world spotlight must not freeze movement or obscure the world');
 
   // 4. Closing Album X dismisses Album guide for session (no nag-loop)
   guide.notifyGuideEvent('battle_complete');
@@ -8164,6 +8165,190 @@ test('Hero Action Showcase beat, mini impact slow-mo, extended skill durations &
   E.triggerCatchYourBreath(st);
   assert.strictEqual(st.counterTiming, null, 'Catch-Your-Breath must clear counterTiming');
   assert.strictEqual(st.actionSlowMo, null, 'Catch-Your-Breath must clear actionSlowMo');
+});
+
+test('v58 Muse QA Fixes: bridge GO pathing, idempotent Story Claim, mastery star map unlock, Settings Parent safety, non-repeating skill intros, Q guards, Dev Lab isolation & Co-op/copy polish', () => {
+  const sb = createSandbox();
+  sb.StarlightAssets = { get: () => null, getAnchor: () => ({ cx: 0.5, footY: 0.9 }), getWhiteFlash: () => null, loadKeys: () => Promise.resolve([]) };
+  sb.StarlightAudio = {
+    swordSwing() {}, hitPop() {}, boing() {}, bounceLaunch() {}, coin() {}, apple() {},
+    starCard() {}, chestOpen() {}, hintChime() {}, wrongBonk() {}, levelUp() {},
+    critFanfare() {}, bossWarning() {}, skillBlast() {}, shieldBlock() {}, frostDash() {},
+    whirlwind() {}, prismBeam() {}, meteorCrash() {}, footstep() {},
+  };
+  loadScript(sb, 'js/biomes.js');
+  loadScript(sb, 'js/storage.js');
+  loadScript(sb, 'js/collection.js');
+  loadScript(sb, 'js/shop.js');
+  loadScript(sb, 'js/daily.js');
+  loadScript(sb, 'js/story.js');
+  loadScript(sb, 'js/parentReport.js');
+  loadScript(sb, 'js/coop.js');
+  loadScript(sb, 'js/mathEngine.js');
+  loadScript(sb, 'js/world.js');
+  loadScript(sb, 'js/missions.js');
+  loadScript(sb, 'js/entitiesData.js');
+  loadScript(sb, 'js/entitiesCosmetics.js');
+  loadScript(sb, 'js/entitiesCombat.js');
+  loadScript(sb, 'js/entitiesBoss.js');
+  loadScript(sb, 'js/entities.js');
+  loadScript(sb, 'js/uiGuide.js');
+
+  const B = sb.StarlightBiomes;
+  const W = sb.StarlightWorld;
+  const E = sb.StarlightEntities;
+  const M = sb.StarlightMath;
+  const S = sb.StarlightStorage;
+  const Story = sb.StarlightStory;
+  const Parent = sb.StarlightParent;
+  const Coop = sb.StarlightCoop;
+
+  // 1. All zone-to-zone and spawn-to-zone GO paths across every biome arrive cleanly without bridge soft-lock
+  B.getBiomeList().forEach((b) => {
+    W.setBiome(b.id);
+    const starts = [b.landmarks.heroSpawn, ...b.missionZones];
+    starts.forEach((src) => {
+      b.missionZones.forEach((dst) => {
+        if (src.x === dst.x && src.y === dst.y) return;
+        const path = W.findWalkablePath(src.x, src.y, dst.x, dst.y);
+        assert.ok(path && path.length > 0, `Walkable path must exist in ${b.id} -> ${dst.id}`);
+        let x = src.x;
+        let y = src.y;
+        const wps = path.map((p) => Object.assign({}, p));
+        for (let step = 0; step < 1200 && wps.length > 0; step++) {
+          const wp = wps[0];
+          const dx = wp.x - x;
+          const dy = wp.y - y;
+          const d = Math.hypot(dx, dy);
+          if (d < 0.016) { wps.shift(); continue; }
+          const spd = 0.22 * 0.016;
+          const res = W.resolveMovement(x, y, x + (dx / d) * spd, y + (dy / d) * spd, 0.009);
+          x = res.x;
+          y = res.y;
+        }
+        assert.strictEqual(wps.length, 0, `${b.id} route (${src.x},${src.y}) -> ${dst.id} must finish without stalling`);
+        assert.ok(Math.hypot(x - dst.x, y - dst.y) <= 0.04, `${b.id} route must reach ${dst.id}`);
+      });
+    });
+  });
+
+  // 2. Story Quest Claim is strictly idempotent (double-tap / expectedQuestId cannot duplicate rewards)
+  S.resetSave();
+  // Satisfy first two story quests (3 solves & 3 defeats) so double-click would otherwise chain!
+  S.updateMath({ totalAnswered: 5 });
+  S.updateSection('collection', { monsters: { acorn: { defeated: 4, cardOwned: true, copies: 1, shiny: false, masteredFacts: [] } } });
+  const stStory = E.createGameState(1, 'windmill_meadow', 'multiply');
+  const coinsBefore = stStory.hero.coins;
+  const starsBefore = stStory.hero.starCards;
+  const firstQuest = Story.getState().current;
+  assert.ok(firstQuest && firstQuest.canClaim, 'First story quest must be ready to claim');
+  const c1 = Story.claimCurrent(stStory, firstQuest.id);
+  const c2 = Story.claimCurrent(stStory, firstQuest.id); // simulated rapid double-click on same button
+  assert.strictEqual(c1.ok, true, 'First claim must succeed');
+  assert.strictEqual(c2.ok, false, 'Duplicate claim for same quest ID must be rejected');
+  assert.strictEqual(stStory.hero.coins, coinsBefore + firstQuest.coins, 'Coins must increase exactly once');
+  assert.strictEqual(stStory.hero.starCards, starsBefore + firstQuest.starCards, 'Stars must increase exactly once');
+  assert.strictEqual(Story.getState().claimedCount, 1, 'Exactly one story quest step must advance');
+
+  // 3. Mastery Star Map Unlock consistency (existing save with >= required stars unlocks Dragon map)
+  S.resetSave();
+  const dragonBiome = B.getBiomeList().find((b) => b.id === 'dragon_castle');
+  assert.ok(dragonBiome && dragonBiome.unlockStars > 0);
+  // Case A: 3 stars earned in mastery on first 3 tables (loaded from an existing save!)
+  S.updateMath({
+    mastery: {
+      x1: { correct: 14, misses: 0, stars: 3 },
+      x2: { correct: 14, misses: 0, stars: 3 },
+      x3: { correct: 14, misses: 0, stars: 3 },
+    },
+    sessions: { activeSession: 1, activeBiome: 'windmill_meadow', questMode: 'multiply', unlockedMax: 3, unlockAll: false, starsBySession: { 1: 3, 2: 3 } },
+  });
+  M.reloadFromStorage();
+  assert.ok(M.getTotalMasteryStars() >= dragonBiome.unlockStars, 'Mastery stars must reflect table mastery');
+  assert.strictEqual(M.isBiomeUnlocked(dragonBiome.id), true, 'Save with enough mastery stars must unlock Dragon map');
+  // Case B: Stars earned in Addition mode also unlock biomes consistently (tested via save import!)
+  const importedAddSave = S.getSave();
+  importedAddSave.math.mastery = {};
+  importedAddSave.math.sessions = { activeSession: 1, activeBiome: 'windmill_meadow', questMode: 'add', unlockedMax: 1, unlockAll: false, starsBySession: {} };
+  importedAddSave.math.addSubProgress = { add: { unlockedMax: 4, starsBySession: { 1: 3, 2: 3, 3: 3 } }, sub: { unlockedMax: 1, starsBySession: {} } };
+  assert.strictEqual(S.importSaveString(JSON.stringify(importedAddSave)).ok, true);
+  assert.ok(M.getTotalMasteryStars() >= dragonBiome.unlockStars);
+  assert.strictEqual(M.isBiomeUnlocked(dragonBiome.id), true, 'Imported save with enough Addition stars must unlock Dragon map');
+
+  // 4. Parent safety & hardened Forgot PIN reset challenge
+  const resetCh = Parent.generatePinResetChallenge();
+  assert.ok(resetCh && resetCh.isReset && resetCh.prompt.includes('−'), 'PIN reset challenge must be multi-step grown-up arithmetic');
+  assert.strictEqual(Parent.verifyPinResetConfirmation(resetCh, String(resetCh.answer), '', true).ok, false, 'Must require RESET PIN phrase');
+  assert.strictEqual(Parent.verifyPinResetConfirmation(resetCh, String(resetCh.answer), 'RESET PIN', false).ok, false, 'Must require confirmation checkbox');
+  assert.strictEqual(Parent.verifyPinResetConfirmation(resetCh, String(resetCh.answer), 'reset pin', true).ok, true, 'Valid calculation + phrase + confirmation must pass');
+
+  // 5. All map skill introductions mark seen persistently on use & never repeat after reload
+  S.resetSave();
+  M.setUnlockAll(true);
+  const mockRect = () => ({ left: 100, top: 100, right: 160, bottom: 160, width: 60, height: 60 });
+  const makeBtn = () => ({ classList: { contains: () => false, add() {}, remove() {}, toggle() {} }, disabled: false, getBoundingClientRect: mockRect, style: {}, addEventListener() {} });
+  const fakeEls = {
+    spotlightGuide: { classList: { contains: () => false, add() {}, remove() {}, toggle() {} } },
+    sgHole: { style: {} }, sgPointer: { style: {} }, sgBubble: { style: {}, getBoundingClientRect: () => ({ width: 220, height: 70 }) },
+    sgBadge: {}, sgText: {}, sgSub: { classList: { add() {}, remove() {} } },
+    skillFrostBtn: makeBtn(), skillSpinBtn: makeBtn(), skillBeamBtn: makeBtn(), skillMeteorBtn: makeBtn(),
+    skillClassBtn: makeBtn(), skillHealBtn: makeBtn(),
+  };
+  const guideCtx = { els: fakeEls, isStartPageOpen: () => false, isPortrait: () => false, isMathActive: () => false, isModalOpen: () => false, showToast() {} };
+  const guide = sb._StarlightUIParts.createGuide(guideCtx);
+  guide.notifyGuideEvent('battle_complete');
+  guide.notifyGuideEvent('class_skill_used');
+  const stSkill = E.createGameState(5, 'dragon_castle', 'multiply');
+  E.ACTION_SKILLS.forEach((sk) => {
+    const step = guide.resolveActiveGuideStep(stSkill);
+    assert.ok(step && step.guide === 'mapSkill' && step.skillId === sk.id, `Must introduce unlocked skill ${sk.id}`);
+    assert.strictEqual(step.nodim, true, `Skill intro for ${sk.id} must not obscure the world`);
+    const useRes = E.performActionSkill(stSkill, sk.id);
+    assert.strictEqual(useRes.ok, true, `Skill ${sk.id} must execute cleanly`);
+    guide.notifyGuideEvent('map_skill_used', { skillId: sk.id });
+    assert.strictEqual(guide.getGuidesSeen().mapSkills[sk.id], true, `${sk.id} must persist as seen after use`);
+    assert.strictEqual(guide.getGuidesSeen().mapSkillPopups[sk.id], true, `${sk.id} popup must persist as seen after use`);
+  });
+  assert.strictEqual(guide.resolveActiveGuideStep(stSkill), null, 'No skill intro may repeat once all unlocked skills are used');
+
+  // 6. Class skill Q blocked during Boss dodge phase & never smashes world crates during battle/dodge
+  S.resetSave();
+  const stBoss = E.createGameState(1, 'windmill_meadow', 'multiply');
+  stBoss.mission.stageIndex = stBoss.mission.totalStages - 1;
+  stBoss.mission.phase = 'battle';
+  E.spawnStageSquad(stBoss, sb.StarlightMissions.getActiveZone(stBoss.mission), sb.StarlightMissions.getWaveTemplate(stBoss.mission.stageIndex, 'windmill_meadow'));
+  stBoss.boss.counterTurnTimer = 2.0;
+  stBoss.crates[0].x = stBoss.hero.x + 0.02;
+  stBoss.crates[0].y = stBoss.hero.y;
+  stBoss.crates[0].alive = true;
+  const crateHpBefore = stBoss.crates[0].hp;
+  const qDodgeRes = E.performClassSkill(stBoss);
+  assert.strictEqual(qDodgeRes.ok, false, 'Class skill Q must not fire during Boss dodge phase');
+  assert.strictEqual(qDodgeRes.reason, 'boss_dodge');
+  assert.strictEqual(stBoss.crates[0].hp, crateHpBefore, 'Q during Boss dodge must never smash world crates');
+
+  // 7. Dev Sandbox Boss KO never mutates normal mission progression or awards stars
+  S.resetSave();
+  const stDev = E.createGameState(1, 'windmill_meadow', 'multiply');
+  stDev.devSandboxBoss = true;
+  stDev.mission.stageIndex = stDev.mission.totalStages - 1;
+  stDev.mission.phase = 'battle';
+  stDev.monsters = [];
+  let victoryFired = false;
+  E.update(stDev, 0.05, { moveX: 0, moveY: 0 }, { onMissionVictory: () => { victoryFired = true; } });
+  assert.strictEqual(victoryFired, false, 'Dev Sandbox Boss KO must not trigger real Mission Victory');
+  assert.strictEqual(M.getTotalMasteryStars(), 0, 'Dev Sandbox Boss KO must not mutate real mastery stars');
+
+  // 8 & 9. Co-op wording, Picture Guide buttons, British English & no "Ready! 4s" cooldown overlap
+  const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+  const uiSrc = readUiSource();
+  const coopSrc = fs.readFileSync(path.join(root, 'js/coop.js'), 'utf8');
+  assert.strictEqual(/4-letter\s+(room\s+)?code/i.test(html + coopSrc + uiSrc), false, 'Co-op copy must not say 4-letter room code when codes contain digits');
+  assert.strictEqual(Coop.normalizeRoomCode('').error.includes('4-character'), true);
+  assert.ok(html.includes('STRIKE!') && html.includes('FINISH!') && html.includes('BLOCK!'), 'Picture Guide must match live battle button names');
+  assert.strictEqual(/Royal Armor|iron-armored|prism armor|Hero leveled up|words practiced/i.test(fs.readFileSync(path.join(root, 'js/main.js'), 'utf8') + fs.readFileSync(path.join(root, 'js/biomes.js'), 'utf8') + uiSrc), false, 'Visible copy must use consistent British English');
+  assert.ok(uiSrc.includes('notifyGuideEvent: (ev, payload) => guidePart && guidePart.notifyGuideEvent(ev, payload)'), 'UI facade must forward guide event payloads');
+  assert.strictEqual(uiSrc.includes('guideApi'), false, 'closeSkillUnlockPopup must not reference undefined guideApi');
 });
 
 Promise.all(asyncQueue).then(() => {

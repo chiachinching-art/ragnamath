@@ -403,6 +403,11 @@ window.StarlightUI = (function () {
       devFeverBtn: document.getElementById('devFeverBtn'),
       devFullHealBtn: document.getElementById('devFullHealBtn'),
       devSpawnBossBtn: document.getElementById('devSpawnBossBtn'),
+      devExitBossBtn: document.getElementById('devExitBossBtn'),
+      devConfirmBar: document.getElementById('devConfirmBar'),
+      devConfirmText: document.getElementById('devConfirmText'),
+      devConfirmGoBtn: document.getElementById('devConfirmGoBtn'),
+      devConfirmCancelBtn: document.getElementById('devConfirmCancelBtn'),
       devClearStageBtn: document.getElementById('devClearStageBtn'),
       devLevelUpBtn: document.getElementById('devLevelUpBtn'),
       devUnlockAllMapsBtn: document.getElementById('devUnlockAllMapsBtn'),
@@ -430,11 +435,17 @@ window.StarlightUI = (function () {
       parentForgotPinBtn: document.getElementById('parentForgotPinBtn'),
       parentPinError: document.getElementById('parentPinError'),
       parentSetupGate: document.getElementById('parentSetupGate'),
+      parentSetupTitle: document.getElementById('parentSetupTitle'),
+      parentResetWarning: document.getElementById('parentResetWarning'),
       parentAdultPrompt: document.getElementById('parentAdultPrompt'),
       parentAdultAnswerInput: document.getElementById('parentAdultAnswerInput'),
+      parentResetConfirmBox: document.getElementById('parentResetConfirmBox'),
+      parentResetPhraseInput: document.getElementById('parentResetPhraseInput'),
+      parentResetConfirmCheck: document.getElementById('parentResetConfirmCheck'),
       parentSetupPinInput: document.getElementById('parentSetupPinInput'),
       parentSetupUnlockBtn: document.getElementById('parentSetupUnlockBtn'),
       parentSetupError: document.getElementById('parentSetupError'),
+      sessionsMasteryStarsPill: document.getElementById('sessionsMasteryStarsPill'),
       parentDashboard: document.getElementById('parentDashboard'),
       parentLastPlayed: document.getElementById('parentLastPlayed'),
       parentExportBtn: document.getElementById('parentExportBtn'),
@@ -499,7 +510,7 @@ window.StarlightUI = (function () {
     openCoopModal: (opts) => coopPart && coopPart.openCoopModal(opts),
     closeCoopModal: () => coopPart && coopPart.closeCoopModal(),
     updateSpotlightGuide: (st) => guidePart && guidePart.updateSpotlightGuide(st),
-    notifyGuideEvent: (ev) => guidePart && guidePart.notifyGuideEvent(ev),
+    notifyGuideEvent: (ev, payload) => guidePart && guidePart.notifyGuideEvent(ev, payload),
     resetAllGuides: (st) => guidePart && guidePart.resetAllGuides(st),
     isSpotlightBlockingWorld: () => !!(guidePart && guidePart.isSpotlightBlockingWorld && guidePart.isSpotlightBlockingWorld()),
   };
@@ -688,6 +699,9 @@ window.StarlightUI = (function () {
   }
 
   function goToQuest() {
+    if (els.questGoBtn && typeof els.questGoBtn.blur === 'function') {
+      els.questGoBtn.blur();
+    }
     const state = getGameStateCb ? getGameStateCb() : null;
     const target = questObjective(state);
     if (!state || !target) return { ok: false };
@@ -1133,7 +1147,9 @@ window.StarlightUI = (function () {
       } else if (state.boss && state.boss.alive) {
         const ph = state.boss.bossPhase || 1;
         const maxP = state.boss.bossMaxPhases || 3;
-        battleText = `👑 Boss Duel · Round ${ph}/${maxP}`;
+        battleText = state.devSandboxBoss
+          ? `🧪 TEST BOSS · Round ${ph}/${maxP} (Saved progress untouched)`
+          : `👑 Boss Duel · Round ${ph}/${maxP}`;
       } else {
         const totalMobs = (state.monsters || []).length;
         const defeatedMobs = Math.max(0, totalMobs - alive);
@@ -1357,6 +1373,18 @@ window.StarlightUI = (function () {
     }
   }
 
+  function getSkillBusyReason(state) {
+    if (isMathActive()) return 'Solve 1st';
+    if (isHintOpen()) return 'Hint Open';
+    if (state && ((state.counterTiming && !state.counterTiming.resolved) || state.pendingBlockFinisher || state.pendingCounterStart)) {
+      return 'Block 1st';
+    }
+    if (state && ((state.boss && state.boss.alive && (state.boss.counterTurnTimer || 0) > 0) || (Array.isArray(state.hazards) && state.hazards.length > 0))) {
+      return 'Dodge!';
+    }
+    return null;
+  }
+
   function updateClassSkillButton(state) {
     const Entities = window.StarlightEntities;
     if (!els.skillClassBtn || !Entities || !Entities.getClassSkill || !state || !state.hero) return;
@@ -1379,12 +1407,15 @@ window.StarlightUI = (function () {
       els.skillClassBtn.title = `${sk.emoji} ${sk.fullName} (Key: Q) — ${sk.desc}`;
     }
     const cd = state.hero.cooldowns.class_skill || 0;
+    const busyReason = getSkillBusyReason(state);
     updateSkillButton(els.skillClassBtn, els.cdClass, cd);
+    els.skillClassBtn.classList.toggle('skill-busy', !!(busyReason && cd <= 0.05));
+    els.skillClassBtn.setAttribute('aria-disabled', String(!!busyReason || cd > 0.05));
     if (els.classSkillSub) {
-      els.classSkillSub.textContent = cd > 0.05 ? `${Math.ceil(cd)}s` : 'Ready!';
+      els.classSkillSub.textContent = cd > 0.05 ? '' : (busyReason || 'Ready!');
     }
     const charged = Entities.getChargedMonster && Entities.getChargedMonster(state);
-    els.skillClassBtn.classList.toggle('charged-ready', !!(cd <= 0.05 && charged));
+    els.skillClassBtn.classList.toggle('charged-ready', !!(cd <= 0.05 && !busyReason && charged));
   }
 
   function updateSkillButton(btn, maskEl, cd) {
@@ -1418,13 +1449,27 @@ window.StarlightUI = (function () {
   }
 
   function getSeenSkillsForProfile() {
+    const set = new Set();
+    const guides = guidePart && guidePart.getGuidesSeen ? guidePart.getGuidesSeen() : null;
+    if (guides) {
+      const ms = guides.mapSkills || {};
+      const mp = guides.mapSkillPopups || {};
+      Object.keys(ms).forEach((id) => { if (ms[id]) set.add(id); });
+      Object.keys(mp).forEach((id) => { if (mp[id]) set.add(id); });
+    }
     const map = loadSeenSkillsMap();
-    const list = map[getActiveProfileSlotKey()];
-    return new Set(Array.isArray(list) ? list : []);
+    const legacyList = map[getActiveProfileSlotKey()];
+    if (Array.isArray(legacyList)) {
+      legacyList.forEach((id) => set.add(id));
+    }
+    return set;
   }
 
   function markSkillsSeenForProfile(skillIds) {
     if (!Array.isArray(skillIds) || skillIds.length === 0) return;
+    if (guidePart && guidePart.markGuideSeen) {
+      skillIds.forEach((id) => guidePart.markGuideSeen('mapSkillPopup', { skillId: id }));
+    }
     try {
       const map = loadSeenSkillsMap();
       const k = getActiveProfileSlotKey();
@@ -1471,8 +1516,8 @@ window.StarlightUI = (function () {
     if (!els.skillUnlockOverlay || els.skillUnlockOverlay.classList.contains('hidden')) return;
     els.skillUnlockOverlay.classList.add('hidden');
     holdEncountersAfterModal();
-    if (guideApi && guideApi.updateSpotlightGuide && getGameStateCb) {
-      guideApi.updateSpotlightGuide(getGameStateCb());
+    if (guidePart && guidePart.updateSpotlightGuide && getGameStateCb) {
+      guidePart.updateSpotlightGuide(getGameStateCb());
     }
   }
 
@@ -1518,19 +1563,31 @@ window.StarlightUI = (function () {
       }
       item.btn.classList.toggle('locked', !unlocked);
       const sk = (Entities.ACTION_SKILLS || []).find((s) => s.id === item.id);
+      const cd = state.hero.cooldowns[item.id] || 0;
+      const busyReason = getSkillBusyReason(state);
       if (sk) {
         item.btn.title = unlocked
           ? `${sk.emoji} ${sk.fullName} (Key: ${sk.key}) — ${sk.desc}`
           : `${sk.emoji} ${sk.fullName} (Key: ${sk.key}) — Unlocks at Map ${sk.unlockMap} (${sk.unlockBiomeName})`;
         const sub = item.btn.querySelector('.skill-sub');
         if (sub) {
-          sub.textContent = unlocked ? 'Ready!' : `Map ${sk.unlockMap}`;
-          if (unlocked && newlyHighlightedSkills.has(item.id)) sub.textContent = '✨ NEW!';
+          if (!unlocked) {
+            sub.textContent = `Map ${sk.unlockMap}`;
+          } else if (cd > 0.05) {
+            sub.textContent = '';
+          } else if (busyReason) {
+            sub.textContent = busyReason;
+          } else if (newlyHighlightedSkills.has(item.id)) {
+            sub.textContent = '✨ NEW!';
+          } else {
+            sub.textContent = 'Ready!';
+          }
         }
       }
-      const cd = state.hero.cooldowns[item.id] || 0;
       updateSkillButton(item.btn, item.mask, unlocked ? cd : 0);
-      item.btn.classList.toggle('charged-ready', !!(unlocked && cd <= 0.05 && charged));
+      item.btn.classList.toggle('skill-busy', !!(unlocked && busyReason && cd <= 0.05));
+      item.btn.setAttribute('aria-disabled', String(!unlocked || !!busyReason || cd > 0.05));
+      item.btn.classList.toggle('charged-ready', !!(unlocked && cd <= 0.05 && !busyReason && charged));
     });
     if (els.actionSkillsRack) {
       els.actionSkillsRack.classList.toggle('hidden', unlockedCount === 0);
@@ -1847,6 +1904,10 @@ window.StarlightUI = (function () {
 
   function positionToastBelowHud() {
     if (!els.toastBanner) return;
+    if (isModalOpen()) {
+      els.toastBanner.style.top = '10px';
+      return;
+    }
     const bossVisible = els.bossHud && !els.bossHud.classList.contains('hidden');
     const plaque = document.getElementById('missionPlaque');
     const battleFocus = !!(els.hudLayer && (els.hudLayer.classList.contains('battle-focus') || els.hudLayer.classList.contains('boss-active')));
@@ -2253,7 +2314,7 @@ window.StarlightUI = (function () {
     speakActiveSpelling: () => (modalsPart && modalsPart.speakActiveSpelling ? modalsPart.speakActiveSpelling() : false),
     isModalOpen,
     updateSpotlightGuide: (st) => guidePart && guidePart.updateSpotlightGuide(st),
-    notifyGuideEvent: (ev) => guidePart && guidePart.notifyGuideEvent(ev),
+    notifyGuideEvent: (ev, payload) => guidePart && guidePart.notifyGuideEvent(ev, payload),
     resetAllGuides: (st) => guidePart && guidePart.resetAllGuides(st),
     isSpotlightBlockingWorld: () => !!(guidePart && guidePart.isSpotlightBlockingWorld && guidePart.isSpotlightBlockingWorld()),
     skipActiveGuide: () => guidePart && guidePart.skipActiveGuide(),

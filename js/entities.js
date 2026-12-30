@@ -1458,13 +1458,14 @@ window.StarlightEntities = (function () {
               route.lastX = h.x;
               route.lastY = h.y;
             }
-          } else if (route.stuckTimer > 0.9 && route.repaths >= 4) {
-            // Never leave an unreachable auto-route dangling forever.
+          } else if (route.stuckTimer > 0.75 && route.repaths >= 4) {
+            // Never leave an unreachable auto-route dangling forever; cleanly cancel so manual movement works.
             if (onIslandNow && !World.pointInIsland(route.destX, route.destY)) {
               triggerIslandReturn(state, { x: route.destX, y: route.destY, label: route.label });
               return;
             }
             state.autoRoute = null;
+            state.pendingToast = '🧭 Stopped near an edge — use Arrow keys or Joystick to walk around!';
           }
         }
         h.vx = nx;
@@ -1519,7 +1520,7 @@ window.StarlightEntities = (function () {
       // Check Mission Zone Entry during Clue Hunt
       if (state.mission.phase === 'clue') {
         const zEvent = Missions.checkHeroZoneEntry(state.mission, h.x, h.y);
-        if (zEvent.event === 'wrong') {
+        if (zEvent.event === 'wrong' && !state.autoRoute) {
           triggerOwlGatekeeper(state, zEvent.zone);
           if (callbacks.onOwlWrongZone) callbacks.onOwlWrongZone(zEvent);
         } else if (zEvent.event === 'unlock') {
@@ -1530,7 +1531,8 @@ window.StarlightEntities = (function () {
           addPopup(state, zEvent.zone.x, zEvent.zone.y - 0.055, `✨ You solved it! SIGNPOST #${zEvent.zone.number} UNLOCKED!`, '#ffe95c', 1.35);
           spawnStageSquad(state, zEvent.zone, zEvent.wave);
           setEncounterHold(state);
-          state.pendingToast = `✨ Stage ${zEvent.stageNumber}/5 Unlocked at Signpost #${zEvent.zone.number}! Tap GO or walk to a critter when ready!`;
+          const totalSt = state.mission.totalStages || 10;
+          state.pendingToast = `✨ Mission ${zEvent.stageNumber}/${totalSt} Unlocked at Signpost #${zEvent.zone.number}! Tap GO or walk to a critter when ready!`;
           if (typeof window !== 'undefined' && window.StarlightCoop && window.StarlightCoop.isInCoop && window.StarlightCoop.isInCoop()) {
             window.StarlightCoop.sendZoneUnlock(zEvent.zone.id, state.mission.stageIndex);
           }
@@ -1635,6 +1637,15 @@ window.StarlightEntities = (function () {
       const aliveCount = state.monsters.filter((m) => m.alive).length;
       if (aliveCount === 0) {
         state.engagedMonsterId = null;
+        if (state.devSandboxBoss) {
+          if (!state.devSandboxBossCleared) {
+            state.devSandboxBossCleared = true;
+            collectRemainingLoot(state);
+            Audio.levelUp();
+            spawnSparkles(state, h.x, h.y, '#ffeb5c', 36, 0.13);
+            state.pendingToast = '🏆 Dev Test Boss defeated! Normal mission progress was not changed — tap Exit Test Boss in Dev Lab or reload.';
+          }
+        } else {
         const res = Missions.onSquadCleared(state.mission);
         if (res.phase === 'clue') {
           collectRemainingLoot(state);
@@ -1673,6 +1684,7 @@ window.StarlightEntities = (function () {
             window.StarlightCoop.sendWorldSync({ stageIndex: state.mission.stageIndex, phase: 'victory', targetZoneId: null });
           }
           if (callbacks.onMissionVictory) callbacks.onMissionVictory(res);
+        }
         }
       }
     }

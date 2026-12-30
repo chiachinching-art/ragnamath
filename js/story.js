@@ -159,41 +159,60 @@ window.StarlightStory = (function () {
     };
   }
 
-  function claimCurrent(gameState) {
+  let claimInFlight = false;
+
+  function claimCurrent(gameState, expectedQuestId) {
+    if (claimInFlight) return { ok: false, duplicate: true, error: 'Reward already being claimed.' };
     const store = getStorage();
     if (!store) return { ok: false, error: 'Storage unavailable.' };
-    const state = getState();
-    const quest = state.current;
-    if (!quest) return { ok: false, error: 'All story quests are finished. Great job!' };
-    if (!quest.canClaim) {
-      return {
-        ok: false,
-        error: `${quest.goalLabel}: ${quest.progress}/${quest.target} — keep going!`,
-        quest,
-      };
-    }
-    const save = store.getSave();
-    const curCoins = gameState && gameState.hero ? gameState.hero.coins : (save.hero.coins || 0);
-    const curStars = gameState && gameState.hero ? gameState.hero.starCards : (save.hero.starCards || 0);
-    const nextCoins = curCoins + quest.coins;
-    const nextStars = curStars + quest.starCards;
-    if (gameState && gameState.hero) {
-      gameState.hero.coins = nextCoins;
-      gameState.hero.starCards = nextStars;
-      if (gameState.sessionStats) {
-        gameState.sessionStats.coinsEarned =
-          (gameState.sessionStats.coinsEarned || 0) + quest.coins;
-        gameState.sessionStats.starCardsEarned =
-          (gameState.sessionStats.starCardsEarned || 0) + quest.starCards;
+    claimInFlight = true;
+    try {
+      const state = getState();
+      const quest = state.current;
+      if (!quest) return { ok: false, error: 'All story quests are finished. Great job!' };
+      if (expectedQuestId && quest.id !== expectedQuestId) {
+        return { ok: false, duplicate: true, error: 'That story quest was already claimed!' };
       }
+      if (!quest.canClaim) {
+        return {
+          ok: false,
+          error: `${quest.goalLabel}: ${quest.progress}/${quest.target} — keep going!`,
+          quest,
+        };
+      }
+      // Mark claimed FIRST so rapid or re-entrant taps can never double-award coins or stars.
+      let newlyClaimed = false;
+      store.updateSection('story', (draft) => {
+        if (!Array.isArray(draft.claimed)) draft.claimed = [];
+        if (!draft.claimed.includes(quest.id)) {
+          draft.claimed.push(quest.id);
+          newlyClaimed = true;
+        }
+      });
+      if (!newlyClaimed) {
+        return { ok: false, duplicate: true, error: 'That story quest was already claimed!' };
+      }
+      const save = store.getSave();
+      const curCoins = gameState && gameState.hero ? gameState.hero.coins : (save.hero.coins || 0);
+      const curStars = gameState && gameState.hero ? gameState.hero.starCards : (save.hero.starCards || 0);
+      const nextCoins = curCoins + quest.coins;
+      const nextStars = curStars + quest.starCards;
+      if (gameState && gameState.hero) {
+        gameState.hero.coins = nextCoins;
+        gameState.hero.starCards = nextStars;
+        if (gameState.sessionStats) {
+          gameState.sessionStats.coinsEarned =
+            (gameState.sessionStats.coinsEarned || 0) + quest.coins;
+          gameState.sessionStats.starCardsEarned =
+            (gameState.sessionStats.starCardsEarned || 0) + quest.starCards;
+        }
+      }
+      store.updateHero({ coins: nextCoins, starCards: nextStars });
+      return { ok: true, quest, next: getState().current };
+    } finally {
+      claimInFlight = false;
     }
-    store.updateHero({ coins: nextCoins, starCards: nextStars });
-    store.updateSection('story', (draft) => {
-      if (!Array.isArray(draft.claimed)) draft.claimed = [];
-      if (!draft.claimed.includes(quest.id)) draft.claimed.push(quest.id);
-    });
-    return { ok: true, quest, next: getState().current };
   }
 
-  return { QUESTS, metricsFromSave, getState, claimCurrent };
+  return { QUESTS, metricsFromSave, getState, getStatus: getState, claimCurrent };
 })();

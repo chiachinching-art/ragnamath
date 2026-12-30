@@ -48,10 +48,40 @@ window.StarlightParent = (function () {
     };
   }
 
+  // Harder multi-step grown-up challenge for replacing an existing Parent PIN,
+  // paired with an explicit confirmation phrase ("RESET PIN") so a capable child
+  // cannot easily overwrite the Parent PIN with a single multiplication fact.
+  function generatePinResetChallenge() {
+    const a = 23 + Math.floor(Math.random() * 17); // 23..39
+    const b = 12 + Math.floor(Math.random() * 8);  // 12..19
+    const c = 17 + Math.floor(Math.random() * 32); // 17..48
+    return {
+      prompt: `Grown-Up PIN Reset Check: What is (${a} × ${b}) − ${c}?`,
+      answer: a * b - c,
+      requiredPhrase: 'RESET PIN',
+      isReset: true,
+    };
+  }
+
   function verifyAdultAnswer(challenge, userInput) {
     if (!challenge || typeof challenge.answer !== 'number') return false;
     const n = Number(String(userInput || '').trim());
     return Number.isFinite(n) && n === challenge.answer;
+  }
+
+  function verifyPinResetConfirmation(challenge, userInput, confirmPhrase, acknowledged) {
+    if (!verifyAdultAnswer(challenge, userInput)) {
+      return { ok: false, error: 'Check the grown-up calculation and try again.' };
+    }
+    const expected = (challenge && challenge.requiredPhrase) || 'RESET PIN';
+    const cleanPhrase = String(confirmPhrase || '').trim().replace(/\s+/g, ' ').toUpperCase();
+    if (cleanPhrase !== expected) {
+      return { ok: false, error: `Please type "${expected}" to confirm replacing the old PIN.` };
+    }
+    if (acknowledged === false) {
+      return { ok: false, error: 'Please tick the parent confirmation box before replacing the PIN.' };
+    }
+    return { ok: true };
   }
 
   function verifyPin(inputPin) {
@@ -298,7 +328,9 @@ window.StarlightParent = (function () {
     getParentState,
     hasCustomPin,
     generateAdultChallenge,
+    generatePinResetChallenge,
     verifyAdultAnswer,
+    verifyPinResetConfirmation,
     verifyPin,
     setPin,
     addPlaySeconds,

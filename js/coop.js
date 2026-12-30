@@ -1,9 +1,4 @@
-/* ============================================================================
-   js/coop.js — Zero-Backend 4-Player Room-Code P2P Co-op Engine
-   Host-Authoritative Star Topology (1 Host + up to 3 Guests = max 4 players).
-   Lazy-loads PeerJS on demand ONLY; supports injectable mock transport.
-   Structured game packets only — zero free-text chat, lobbies, or accounts.
-   ============================================================================ */
+/* js/coop.js — Zero-Backend 4-Player Room-Code P2P Co-op Engine (Host-Authoritative, PeerJS lazy-loaded) */
 window.StarlightCoop = (function () {
   'use strict';
 
@@ -88,7 +83,7 @@ window.StarlightCoop = (function () {
 
   function normalizeRoomCode(input) {
     const t = extractToken(input).toUpperCase().replace(/[^A-Z0-9]/g, '');
-    if (!t) return { ok: false, code: '', error: 'Enter a 4-letter Room Code.' };
+    if (!t) return { ok: false, code: '', error: 'Enter a 4-character Room Code.' };
     if (t.length !== 4) return { ok: false, code: t.slice(0, 4), error: 'Room Code must be 4 characters (e.g. K7M9).' };
     for (let i = 0; i < 4; i++) {
       if (CODE_ALPHABET.indexOf(t[i]) === -1) return { ok: false, code: t, error: `Character "${t[i]}" is skipped in Room Codes (no I, O, 0, 1).` };
@@ -481,7 +476,7 @@ window.StarlightCoop = (function () {
           scheduleRetry();
         });
         peer.on('error', (err) => {
-          const type = (err && err.type) || 'network', msg = type === 'peer-unavailable' ? `Room ${code} not found — check the 4-letter code!` : 'Co-op network unreachable (offline or blocked).';
+          const type = (err && err.type) || 'network', msg = type === 'peer-unavailable' ? `Room ${code} not found — check the 4-character code!` : 'Co-op network unreachable (offline or blocked).';
           fail(type === 'peer-unavailable' ? 'error' : 'offline', type, msg);
         });
       });

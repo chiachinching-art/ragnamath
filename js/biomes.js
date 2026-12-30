@@ -53,7 +53,7 @@ window.StarlightBiomes = (function () {
       behavior: 'charge',
       isBoss: false,
       factBadge: '×1–×10 Meadow',
-      bio: 'An iron-armored tortoise bristling with amber crystal spikes that revs up before charging!',
+      bio: 'An iron-armoured tortoise bristling with amber crystal spikes that revs up before charging!',
     },
     bramble_boar: {
       id: 'bramble_boar',
@@ -203,7 +203,7 @@ window.StarlightBiomes = (function () {
       behavior: 'hop',
       isBoss: false,
       factBadge: '×3 Triple Star',
-      bio: 'An armored glowing beetle that darts in triples and launches golden lantern sparks!',
+      bio: 'An armoured glowing beetle that darts in triples and launches golden lantern sparks!',
     },
     frog: {
       id: 'frog',
@@ -326,7 +326,7 @@ window.StarlightBiomes = (function () {
       behavior: 'charge',
       isBoss: false,
       factBadge: '×7 & ×8 Cave',
-      bio: 'A crackling amethyst-armored stone titan that charges through the cavern after a bright warning!',
+      bio: 'A crackling amethyst-armoured stone titan that charges through the cavern after a bright warning!',
     },
     quartz_crab: {
       id: 'quartz_crab',
@@ -361,7 +361,7 @@ window.StarlightBiomes = (function () {
       behavior: 'charge',
       isBoss: true,
       factBadge: 'Cave Boss',
-      bio: 'The towering crowned Crystal Monarch whose prism armor channels blinding subterranean beams!',
+      bio: 'The towering crowned Crystal Monarch whose prism armour channels blinding subterranean beams!',
       taunts: {
         intro: 'Clink! Can your math arrays crack my Prism Shield?',
         phase1Hits: ['Ooh, sparkling combo!', 'My amethyst crystals are ringing!', 'Almost cracked my geode!'],
@@ -660,7 +660,7 @@ window.StarlightBiomes = (function () {
           label: 'ICE SLIDE! ❄️⤴',
           popup: 'WHEEE!! ICE SLIDE! ❄️✨',
           landToast: '🏝️ Glided onto Aurora Snow Island! Unlock the Frost Bonus Chest!',
-          hintToast: '❄️ Step on the Ice Slide ramp near the center trail to glide onto Snow Island!',
+          hintToast: '❄️ Step on the Ice Slide ramp near the centre trail to glide onto Snow Island!',
           peakZ: 0.14,
           duration: 1.05,
         },
@@ -728,10 +728,10 @@ window.StarlightBiomes = (function () {
         {
           label: 'ROPE BRIDGE WALKABLE',
           points: [
-            { x: 0.59, y: 0.47 },
-            { x: 0.76, y: 0.47 },
-            { x: 0.76, y: 0.56 },
-            { x: 0.59, y: 0.56 },
+            { x: 0.58, y: 0.46 },
+            { x: 0.78, y: 0.46 },
+            { x: 0.78, y: 0.57 },
+            { x: 0.58, y: 0.57 },
           ],
         },
       ],
@@ -870,10 +870,10 @@ window.StarlightBiomes = (function () {
         {
           label: 'LOG BRIDGE WALKABLE',
           points: [
-            { x: 0.59, y: 0.47 },
-            { x: 0.76, y: 0.47 },
-            { x: 0.76, y: 0.56 },
-            { x: 0.59, y: 0.56 },
+            { x: 0.58, y: 0.46 },
+            { x: 0.78, y: 0.46 },
+            { x: 0.78, y: 0.57 },
+            { x: 0.58, y: 0.57 },
           ],
         },
       ],
@@ -1017,10 +1017,10 @@ window.StarlightBiomes = (function () {
         {
           label: 'CRYSTAL BRIDGE WALKABLE',
           points: [
-            { x: 0.59, y: 0.47 },
-            { x: 0.76, y: 0.47 },
-            { x: 0.76, y: 0.56 },
-            { x: 0.59, y: 0.56 },
+            { x: 0.58, y: 0.46 },
+            { x: 0.78, y: 0.46 },
+            { x: 0.78, y: 0.57 },
+            { x: 0.58, y: 0.57 },
           ],
         },
       ],
@@ -1165,10 +1165,10 @@ window.StarlightBiomes = (function () {
         {
           label: 'DRAWBRIDGE WALKABLE',
           points: [
-            { x: 0.59, y: 0.47 },
-            { x: 0.76, y: 0.47 },
-            { x: 0.76, y: 0.56 },
-            { x: 0.59, y: 0.56 },
+            { x: 0.58, y: 0.46 },
+            { x: 0.78, y: 0.46 },
+            { x: 0.78, y: 0.57 },
+            { x: 0.58, y: 0.57 },
           ],
         },
       ],

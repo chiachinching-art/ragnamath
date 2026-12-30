@@ -32,6 +32,11 @@
     let resetConfirmArmed = false;
     let activeAdultChallenge = null;
     let pendingParentAction = null;
+    let isForgotPinResetMode = false;
+    let settingsParentUnlocked = false;
+    let storyClaimLock = false;
+    let storyClaimTimer = null;
+    let pendingDevAction = null;
     let practiceFwRaf = 0;
     let practiceFwTimers = [];
     let pendingSessionSwitch = null;
@@ -882,6 +887,12 @@
       els.settingsUnlockAllToggle.checked = !!prog.unlockAll;
 
       // Render World Biomes selector bar
+      const curMasteryStars = MathEngine.getTotalMasteryStars
+        ? MathEngine.getTotalMasteryStars()
+        : (MathEngine.getTotalSessionStars ? MathEngine.getTotalSessionStars() : 0);
+      if (els.sessionsMasteryStarsPill) {
+        els.sessionsMasteryStarsPill.textContent = `★ ${curMasteryStars} Mastery Stars`;
+      }
       if (els.biomeSelectorRow && window.StarlightBiomes) {
         const activeBiomeId = prog.activeBiome || 'windmill_meadow';
         els.biomeSelectorRow.innerHTML = '';
@@ -894,7 +905,9 @@
           btn.type = 'button';
           btn.className = `biome-pill-btn${isCurrent ? ' active' : ''}${unlocked ? '' : ' locked'}`;
           btn.dataset.biomeId = b.id;
-          btn.title = unlocked ? gearTip : `Locked — earn ${reqStars} total mastery stars to unlock ${b.name}.`;
+          btn.title = unlocked
+            ? gearTip
+            : `Locked — earn ${reqStars} total mastery stars (you have ${curMasteryStars}/${reqStars}) to unlock ${b.name}.`;
           btn.disabled = !unlocked;
           btn.innerHTML = `
             <span class="biome-pill-icon">${unlocked ? b.icon : '🔒'}</span>
@@ -902,7 +915,7 @@
               <span class="biome-pill-name">${b.name}</span>
               <span class="biome-pill-sub">Map ${b.order} · ×${b.recommendedMultiplier} Focus${b.recommendedGearTier ? ` · Gear Tier ${b.recommendedGearTier} tip` : ''}</span>
             </span>
-            <span class="biome-pill-tag">${isCurrent ? 'HERE' : unlocked ? 'GO ▶' : `⭐ ${reqStars} stars`}</span>
+            <span class="biome-pill-tag">${isCurrent ? 'HERE' : unlocked ? 'GO ▶' : `★ ${curMasteryStars}/${reqStars}`}</span>
           `;
           if (unlocked) {
             btn.addEventListener('click', () => {
@@ -1611,6 +1624,7 @@
 
     function openSettings(isDebugOn) {
       ctx.closeAllOverlays();
+      settingsParentUnlocked = false;
       els.settingsModal.classList.remove('hidden');
       els.settingsSoundToggle.checked = !Audio.isMuted();
       if (els.settingsBgmToggle && Audio.isBgmMuted) {
@@ -1649,22 +1663,56 @@
 
     function closeSettings() {
       disarmResetConfirm();
+      settingsParentUnlocked = false;
       els.settingsModal.classList.add('hidden');
     }
 
+    function ensureSettingsParentAccess(actionLabel, onApproved, onCancel) {
+      if (settingsParentUnlocked || !window.StarlightParent) {
+        if (onApproved) onApproved();
+        return;
+      }
+      requireParentGate(
+        actionLabel,
+        () => {
+          settingsParentUnlocked = true;
+          if (onApproved) onApproved();
+        },
+        onCancel
+      );
+    }
+
     /* ---------- Developer & Test Lab Modal (Parent-Gated) ---------- */
+    function hideDevConfirm() {
+      pendingDevAction = null;
+      if (els.devConfirmBar) els.devConfirmBar.classList.add('hidden');
+    }
+
+    function requestDevProgressAction(warningText, runAction) {
+      if (!els.devConfirmBar || !els.devConfirmText) {
+        if (runAction) runAction();
+        return;
+      }
+      pendingDevAction = { runAction };
+      els.devConfirmText.textContent = `⚠️ ${warningText}`;
+      els.devConfirmBar.classList.remove('hidden');
+      Audio.hintChime();
+    }
+
     function openDevModal(opts) {
       if (!(opts && opts.parentApproved) && window.StarlightParent) {
         requireParentGate('open Developer & Test Lab', () => openDevModal({ parentApproved: true }));
         return;
       }
       ctx.closeAllOverlays();
+      hideDevConfirm();
       renderDevModal();
       if (els.devModal) els.devModal.classList.remove('hidden');
       Audio.hintChime();
     }
 
     function closeDevModal() {
+      hideDevConfirm();
       if (els.devModal) els.devModal.classList.add('hidden');
     }
 
@@ -1674,13 +1722,18 @@
       if (els.devUnlockSkillsToggle && Entities && Entities.isDevUnlockAllSkills) {
         els.devUnlockSkillsToggle.checked = Entities.isDevUnlockAllSkills();
       }
+      if (els.devExitBossBtn) {
+        els.devExitBossBtn.classList.toggle('hidden', !(gs && gs.devSandboxBoss));
+      }
       if (els.devStatusPill) {
         const coins = gs && gs.hero ? gs.hero.coins : 0;
         const unlockedSkills =
           Entities && Entities.ACTION_SKILLS
             ? Entities.ACTION_SKILLS.filter((sk) => Entities.isSkillUnlocked(sk.id, gs)).length
             : 0;
-        els.devStatusPill.textContent = `🪙 ${coins} Gold · ⚡ Skills: ${unlockedSkills}/4`;
+        const totalSkills = Entities && Entities.ACTION_SKILLS ? Entities.ACTION_SKILLS.length : 4;
+        const modeNote = gs && gs.devSandboxBoss ? ' · 🧪 Test Boss Active' : '';
+        els.devStatusPill.textContent = `🪙 ${coins} Gold · ⚡ Skills: ${unlockedSkills}/${totalSkills}${modeNote}`;
       }
     }
 
@@ -1732,12 +1785,17 @@
       if (els.claimStoryBtn) {
         if (st.allDone) {
           els.claimStoryBtn.disabled = true;
+          delete els.claimStoryBtn.dataset.questId;
           els.claimStoryBtn.textContent = '🏆 Story Complete — You Are a Hero!';
         } else if (st.canClaim) {
-          els.claimStoryBtn.disabled = false;
-          els.claimStoryBtn.textContent = `🎁 Claim: +${st.current.coins}🪙${st.current.starCards ? ` +${st.current.starCards}⭐` : ''}`;
+          els.claimStoryBtn.dataset.questId = st.current.id;
+          els.claimStoryBtn.disabled = !!storyClaimLock;
+          els.claimStoryBtn.textContent = storyClaimLock
+            ? '✓ Claimed!'
+            : `🎁 Claim: +${st.current.coins}🪙${st.current.starCards ? ` +${st.current.starCards}⭐` : ''}`;
         } else {
           els.claimStoryBtn.disabled = true;
+          delete els.claimStoryBtn.dataset.questId;
           els.claimStoryBtn.textContent = `${st.current.goalLabel}: ${st.current.progress}/${st.current.target}`;
         }
       }
@@ -1795,6 +1853,8 @@
             <span class="daily-star-name">${m.label}</span>
             <span class="daily-star-sub">${m.claimed ? '✓ Claimed!' : m.canClaim ? `Tap for +${m.coins}🪙` : `Solve ${m.at} spell${m.at === 1 ? '' : 's'}`}</span>`;
           btn.addEventListener('click', () => {
+            if (btn.disabled) return;
+            btn.disabled = true;
             const gs = ctx.getGameState();
             const res = Daily.claimStar(m.at, gs);
             if (res.ok) {
@@ -1804,6 +1864,7 @@
               renderDailyModal();
             } else if (res.error) {
               ctx.showToast(`⭐ ${res.error}`);
+              renderDailyModal();
             }
           });
           els.dailyStarsRow.appendChild(btn);
@@ -1859,14 +1920,32 @@
           ? `Enter your 4-digit Parent PIN to ${act.label}.`
           : 'Enter your private 4-digit Parent PIN to view accuracy, weak facts, study time, and table mastery.';
       }
+      if (els.parentSetupTitle) {
+        els.parentSetupTitle.textContent = isForgotPinResetMode ? '🔐 Replace Forgotten Parent PIN' : '👨‍👩‍👧 Parent Setup';
+      }
+      if (els.parentResetWarning) {
+        els.parentResetWarning.classList.toggle('hidden', !isForgotPinResetMode);
+      }
+      if (els.parentResetConfirmBox) {
+        els.parentResetConfirmBox.classList.toggle('hidden', !isForgotPinResetMode);
+      }
       if (setupSub) {
-        setupSub.textContent = act
+        setupSub.textContent = isForgotPinResetMode
+          ? 'Solve the grown-up calculation, type RESET PIN, tick the confirmation box, and enter a brand-new 4-digit PIN.'
+          : act
           ? `Solve this quick adult check to ${act.label}.`
           : 'Solve this quick adult check and choose your private 4-digit Parent PIN.';
       }
-      if (els.parentSetupPinInput) els.parentSetupPinInput.classList.toggle('hidden', !!act);
+      if (els.parentSetupPinInput) {
+        const hidePinField = !isForgotPinResetMode && !!act;
+        els.parentSetupPinInput.classList.toggle('hidden', hidePinField);
+      }
       if (els.parentSetupUnlockBtn) {
-        els.parentSetupUnlockBtn.textContent = act ? 'Verify ▶' : 'Set PIN & Open ▶';
+        els.parentSetupUnlockBtn.textContent = isForgotPinResetMode
+          ? 'Replace Old PIN ▶'
+          : act
+          ? 'Verify ▶'
+          : 'Set PIN & Open ▶';
       }
     }
 
@@ -1879,11 +1958,16 @@
       openParentModal({ keepPending: true });
     }
 
-    function showParentSetupGate() {
+    function showParentSetupGate(opts) {
       if (!window.StarlightParent) return;
-      activeAdultChallenge = window.StarlightParent.generateAdultChallenge();
+      isForgotPinResetMode = !!(opts && opts.resetExisting);
+      activeAdultChallenge = isForgotPinResetMode && window.StarlightParent.generatePinResetChallenge
+        ? window.StarlightParent.generatePinResetChallenge()
+        : window.StarlightParent.generateAdultChallenge();
       if (els.parentAdultPrompt) els.parentAdultPrompt.textContent = activeAdultChallenge.prompt;
       if (els.parentAdultAnswerInput) els.parentAdultAnswerInput.value = '';
+      if (els.parentResetPhraseInput) els.parentResetPhraseInput.value = '';
+      if (els.parentResetConfirmCheck) els.parentResetConfirmCheck.checked = false;
       if (els.parentSetupPinInput) els.parentSetupPinInput.value = '';
       if (els.parentSetupError) els.parentSetupError.textContent = '';
       syncParentGateCopy();
@@ -1898,6 +1982,7 @@
       const savedPending = keep ? pendingParentAction : null;
       ctx.closeAllOverlays();
       pendingParentAction = savedPending;
+      isForgotPinResetMode = false;
       if (!els.parentModal) return;
       if (els.parentDashboard) els.parentDashboard.classList.add('hidden');
       if (els.parentPinError) els.parentPinError.textContent = '';
@@ -1914,13 +1999,14 @@
           els.parentPinInput.focus();
         }
       } else {
-        showParentSetupGate();
+        showParentSetupGate({ resetExisting: false });
       }
     }
 
     function closeParentModal(opts) {
       const act = pendingParentAction;
       pendingParentAction = null;
+      isForgotPinResetMode = false;
       syncParentGateCopy();
       if (els.parentModal) els.parentModal.classList.add('hidden');
       if (act && !(opts && opts.approved) && act.onCancel) act.onCancel();
@@ -2006,7 +2092,7 @@
           ? `<div class="parent-weak-list" style="margin-top:6px;">${sp.trickyWords.map((w) => `<span class="parent-weak-chip"><strong>${w.word}</strong> · ${w.misses} miss${w.misses === 1 ? '' : 'es'}</span>`).join('')}</div>`
           : '';
         els.parentSpellingRow.innerHTML = `
-          <div class="parent-addsub-pill"><strong>🇬🇧 Spelling (${modeLabel}):</strong> ${sp.correct}/${sp.attempts} correct (Acc ${accStr}) · ${sp.wordsPracticed} word${sp.wordsPracticed === 1 ? '' : 's'} practiced · ${sp.masteredCount} mastered</div>
+          <div class="parent-addsub-pill"><strong>🇬🇧 Spelling (${modeLabel}):</strong> ${sp.correct}/${sp.attempts} correct (Acc ${accStr}) · ${sp.wordsPracticed} word${sp.wordsPracticed === 1 ? '' : 's'} practised · ${sp.masteredCount} mastered</div>
           ${trickyHtml}
         `;
       }
@@ -2297,75 +2383,98 @@
       if (els.closeDevDoneBtn) els.closeDevDoneBtn.addEventListener('click', closeDevModal);
       if (els.settingsDevModeToggle) {
         els.settingsDevModeToggle.addEventListener('change', () => {
-          if (els.settingsDevModeToggle.checked && window.StarlightParent) {
+          const wantOn = els.settingsDevModeToggle.checked;
+          if (wantOn && window.StarlightParent && !settingsParentUnlocked) {
             els.settingsDevModeToggle.checked = false;
             requireParentGate('enable Developer & Test Mode', () => {
+              settingsParentUnlocked = true;
               ctx.saveDevModeFlag(true);
               ctx.showToast('🛠️ Developer Mode ON! Use 🛠️ DEV or F9 anytime.');
             });
             return;
           }
-          ctx.saveDevModeFlag(els.settingsDevModeToggle.checked);
+          ctx.saveDevModeFlag(wantOn);
           ctx.showToast(ctx.getDevModeEnabled() ? '🛠️ Developer Mode ON! Use 🛠️ DEV or F9 anytime.' : '🛠️ Developer Mode OFF');
         });
       }
       if (els.openDevPanelFromSettingsBtn) {
         els.openDevPanelFromSettingsBtn.addEventListener('click', openDevModal);
       }
+      if (els.devConfirmGoBtn) {
+        els.devConfirmGoBtn.addEventListener('click', () => {
+          const act = pendingDevAction;
+          hideDevConfirm();
+          if (act && act.runAction) act.runAction();
+        });
+      }
+      if (els.devConfirmCancelBtn) {
+        els.devConfirmCancelBtn.addEventListener('click', () => {
+          hideDevConfirm();
+          Audio.hintChime();
+        });
+      }
 
       const addDevCoins = (amt) => {
-        const gs = ctx.getGameState();
-        if (gs && gs.hero) {
-          gs.hero.coins += amt;
-          if (window.StarlightEntities && window.StarlightEntities.syncHeroToStorage) {
-            window.StarlightEntities.syncHeroToStorage(gs);
+        requestDevProgressAction(`Add +${amt} Gold Coins to this saved profile?`, () => {
+          const gs = ctx.getGameState();
+          if (gs && gs.hero) {
+            gs.hero.coins += amt;
+            if (window.StarlightEntities && window.StarlightEntities.syncHeroToStorage) {
+              window.StarlightEntities.syncHeroToStorage(gs);
+            }
+          } else if (window.StarlightStorage) {
+            const cur = window.StarlightStorage.getSave().hero.coins || 0;
+            window.StarlightStorage.updateHero({ coins: cur + amt });
           }
-        } else if (window.StarlightStorage) {
-          const cur = window.StarlightStorage.getSave().hero.coins || 0;
-          window.StarlightStorage.updateHero({ coins: cur + amt });
-        }
-        Audio.coin();
-        ctx.showToast(`🛠️ Added +${amt} 🪙 Gold!`);
-        renderDevModal();
+          Audio.coin();
+          ctx.showToast(`🛠️ Added +${amt} 🪙 Gold!`);
+          renderDevModal();
+        });
       };
       if (els.devAdd100CoinsBtn) els.devAdd100CoinsBtn.addEventListener('click', () => addDevCoins(100));
       if (els.devAdd500CoinsBtn) els.devAdd500CoinsBtn.addEventListener('click', () => addDevCoins(500));
       if (els.devAddWandsBtn) {
         els.devAddWandsBtn.addEventListener('click', () => {
-          if (window.StarlightStorage) {
-            window.StarlightStorage.updateSection('shop', (draft) => {
-              if (!draft.consumables) draft.consumables = { fiftyFifty: 0 };
-              draft.consumables.fiftyFifty = Math.min(99, (draft.consumables.fiftyFifty || 0) + 5);
-            });
-          }
-          Audio.hintChime();
-          ctx.showToast('🛠️ Added +5 🪄 50/50 Star Wands!');
-          renderDevModal();
+          requestDevProgressAction('Add +5 50/50 Star Wands to this saved profile?', () => {
+            if (window.StarlightStorage) {
+              window.StarlightStorage.updateSection('shop', (draft) => {
+                if (!draft.consumables) draft.consumables = { fiftyFifty: 0 };
+                draft.consumables.fiftyFifty = Math.min(99, (draft.consumables.fiftyFifty || 0) + 5);
+              });
+            }
+            Audio.hintChime();
+            ctx.showToast('🛠️ Added +5 🪄 50/50 Star Wands!');
+            renderDevModal();
+          });
         });
       }
       if (els.devOpenShopBtn) els.devOpenShopBtn.addEventListener('click', () => ctx.openShopModal());
       if (els.devUnlockAllShopBtn) {
         els.devUnlockAllShopBtn.addEventListener('click', () => {
-          if (window.StarlightShop && window.StarlightShop.unlockAllItems) {
-            window.StarlightShop.unlockAllItems();
-          }
-          Audio.chestOpen();
-          ctx.showToast('🎁 Unlocked ALL Capes, Swords, Hats, Pets, Pet Auras & Stickers!');
-          renderDevModal();
+          requestDevProgressAction('Unlock ALL Shop items, gear, pets & stickers in this saved profile?', () => {
+            if (window.StarlightShop && window.StarlightShop.unlockAllItems) {
+              window.StarlightShop.unlockAllItems();
+            }
+            Audio.chestOpen();
+            ctx.showToast('🎁 Unlocked ALL Capes, Swords, Hats, Pets, Pet Auras & Stickers!');
+            renderDevModal();
+          });
         });
       }
       if (els.devResetShopBtn) {
         els.devResetShopBtn.addEventListener('click', () => {
-          if (window.StarlightShop && window.StarlightShop.resetShopItems) {
-            window.StarlightShop.resetShopItems();
-          }
-          const gs = ctx.getGameState();
-          if (gs && window.StarlightEntities && window.StarlightEntities.applyEquipment) {
-            window.StarlightEntities.applyEquipment(gs);
-          }
-          Audio.hintChime();
-          ctx.showToast('🧹 Reset Coin Shop items & equipment to defaults.');
-          renderDevModal();
+          requestDevProgressAction('Reset Coin Shop purchases and equipped items back to defaults?', () => {
+            if (window.StarlightShop && window.StarlightShop.resetShopItems) {
+              window.StarlightShop.resetShopItems();
+            }
+            const gs = ctx.getGameState();
+            if (gs && window.StarlightEntities && window.StarlightEntities.applyEquipment) {
+              window.StarlightEntities.applyEquipment(gs);
+            }
+            Audio.hintChime();
+            ctx.showToast('🧹 Reset Coin Shop items & equipment to defaults.');
+            renderDevModal();
+          });
         });
       }
       if (els.devUnlockSkillsToggle) {
@@ -2421,15 +2530,15 @@
           const gs = ctx.getGameState();
           if (gs && window.StarlightEntities && window.StarlightMissions) {
             // Preserve the player's real saved mission progress before entering Dev Boss test mode
-            if (
-              !gs.devSandboxBoss &&
-              window.StarlightStorage &&
-              window.StarlightStorage.updateSection &&
-              window.StarlightEntities.serializeResume
-            ) {
-              window.StarlightStorage.updateSection('resume', window.StarlightEntities.serializeResume(gs));
+            if (!gs.devSandboxBoss && window.StarlightEntities.serializeResume) {
+              const snap = window.StarlightEntities.serializeResume(gs);
+              gs.devSandboxResumeSnapshot = snap;
+              if (window.StarlightStorage && window.StarlightStorage.updateSection) {
+                window.StarlightStorage.updateSection('resume', snap);
+              }
             }
             gs.devSandboxBoss = true;
+            gs.devSandboxBossCleared = false;
             gs.monsters = [];
             gs.engagedMonsterId = null;
             const bossStage = (gs.mission.totalStages || 10) - 1;
@@ -2448,81 +2557,112 @@
           }
           Audio.bossWarning();
           closeDevModal();
-          ctx.showToast('👑 Mission 10 Boss spawned (Test mode — saved progress untouched)!');
+          ctx.showToast('🧪 Test Boss spawned! Saved mission progress is untouched (use Exit Test Boss or reload to return).');
+        });
+      }
+      if (els.devExitBossBtn) {
+        els.devExitBossBtn.addEventListener('click', () => {
+          const gs = ctx.getGameState();
+          const snap = (gs && gs.devSandboxResumeSnapshot) || (window.StarlightStorage && window.StarlightStorage.getSave().resume) || null;
+          const sw = onSwitch();
+          closeDevModal();
+          if (sw && snap) {
+            sw(snap.multiplier || 1, snap.biomeId || 'windmill_meadow', snap.questMode || 'multiply', { resume: snap });
+          } else if (sw) {
+            sw(MathEngine.getActiveSession(), MathEngine.getActiveBiome(), MathEngine.getQuestMode());
+          }
+          ctx.showToast('↩️ Exited Test Boss — real mission restored!');
         });
       }
       if (els.devClearStageBtn) {
         els.devClearStageBtn.addEventListener('click', () => {
           const gs = ctx.getGameState();
-          if (gs && gs.monsters) {
-            gs.monsters.forEach((m) => { m.alive = false; m.hp = 0; });
-            gs.engagedMonsterId = null;
+          const isSandbox = !!(gs && gs.devSandboxBoss);
+          const runClear = () => {
+            const cur = ctx.getGameState();
+            if (cur && cur.monsters) {
+              cur.monsters.forEach((m) => { m.alive = false; m.hp = 0; });
+              cur.engagedMonsterId = null;
+            }
+            Audio.critFanfare();
+            closeDevModal();
+            ctx.showToast(isSandbox ? '🧪 Test Boss cleared (saved progress untouched)!' : '✅ Current squad cleared!');
+          };
+          if (isSandbox) {
+            runClear();
+          } else {
+            requestDevProgressAction('Clear the current monster squad and advance your saved mission stage?', runClear);
           }
-          Audio.critFanfare();
-          closeDevModal();
-          ctx.showToast('✅ Current squad cleared!');
         });
       }
       if (els.devLevelUpBtn) {
         els.devLevelUpBtn.addEventListener('click', () => {
-          const gs = ctx.getGameState();
-          if (gs && gs.hero) {
-            gs.hero.level += 1;
-            if (window.StarlightEntities && window.StarlightEntities.applyEquipment) {
-              window.StarlightEntities.applyEquipment(gs);
-            } else {
-              gs.hero.maxHp = 120 + (gs.hero.level - 1) * 20;
+          requestDevProgressAction('Increase your Hero Level by +1 in this saved profile?', () => {
+            const gs = ctx.getGameState();
+            if (gs && gs.hero) {
+              gs.hero.level += 1;
+              if (window.StarlightEntities && window.StarlightEntities.applyEquipment) {
+                window.StarlightEntities.applyEquipment(gs);
+              } else {
+                gs.hero.maxHp = 120 + (gs.hero.level - 1) * 20;
+              }
+              gs.hero.hp = gs.hero.maxHp;
+              if (window.StarlightEntities && window.StarlightEntities.syncHeroToStorage) {
+                window.StarlightEntities.syncHeroToStorage(gs);
+              }
             }
-            gs.hero.hp = gs.hero.maxHp;
-            if (window.StarlightEntities && window.StarlightEntities.syncHeroToStorage) {
-              window.StarlightEntities.syncHeroToStorage(gs);
-            }
-          }
-          Audio.levelUp();
-          ctx.showToast('⬆️ Hero leveled up!');
+            Audio.levelUp();
+            ctx.showToast('⬆️ Hero levelled up!');
+          });
         });
       }
       document.querySelectorAll('.dev-warp-btn').forEach((btn) => {
         btn.addEventListener('click', () => {
           const bId = btn.dataset.devBiome;
           const mult = Number(btn.dataset.devMult) || 1;
-          MathEngine.setUnlockAll(true);
-          if (els.unlockAllToggle) els.unlockAllToggle.checked = true;
-          if (els.settingsUnlockAllToggle) els.settingsUnlockAllToggle.checked = true;
-          closeDevModal();
-          const sw = onSwitch();
-          if (sw) sw(mult, bId, 'multiply');
+          const bName = btn.textContent ? btn.textContent.trim() : bId;
+          requestDevProgressAction(`Warp to ${bName} (×${mult})? This starts a fresh Mission 1 on that map (without turning on permanent Unlock All).`, () => {
+            closeDevModal();
+            const sw = onSwitch();
+            if (sw) sw(mult, bId, 'multiply', { devWarp: true });
+          });
         });
       });
       if (els.devUnlockAllMapsBtn) {
         els.devUnlockAllMapsBtn.addEventListener('click', () => {
-          MathEngine.setUnlockAll(true);
-          if (els.unlockAllToggle) els.unlockAllToggle.checked = true;
-          if (els.settingsUnlockAllToggle) els.settingsUnlockAllToggle.checked = true;
-          Audio.critFanfare();
-          ctx.showToast('🔓 All 5 Maps & Sessions ×1–×10 unlocked!');
-          renderDevModal();
+          requestDevProgressAction('Permanently enable Unlock All Maps & Math Tables (×1–×10) in this save?', () => {
+            MathEngine.setUnlockAll(true);
+            if (els.unlockAllToggle) els.unlockAllToggle.checked = true;
+            if (els.settingsUnlockAllToggle) els.settingsUnlockAllToggle.checked = true;
+            Audio.critFanfare();
+            ctx.showToast('🔓 All Maps & Sessions (×1–×10) unlocked!');
+            renderDevModal();
+          });
         });
       }
       if (els.devUnlockAlbumBtn) {
         els.devUnlockAlbumBtn.addEventListener('click', () => {
-          if (window.StarlightCollection && window.StarlightBiomes) {
-            const allMobs = window.StarlightBiomes.getAllMonsters();
-            allMobs.forEach((m) => {
-              window.StarlightCollection.recordMonsterDefeat(m.id, `${m.factBadge} ★`, { shiny: true });
-            });
-          }
-          Audio.starCard();
-          ctx.showToast('✨ Unlocked all 20 Shiny Monster Cards in the Album!');
+          requestDevProgressAction('Unlock every Shiny Monster Card in this saved Album?', () => {
+            if (window.StarlightCollection && window.StarlightBiomes) {
+              const allMobs = window.StarlightBiomes.getAllMonsters();
+              allMobs.forEach((m) => {
+                window.StarlightCollection.recordMonsterDefeat(m.id, `${m.factBadge} ★`, { shiny: true });
+              });
+            }
+            Audio.starCard();
+            ctx.showToast('✨ Unlocked all Shiny Monster Cards in the Album!');
+          });
         });
       }
       if (els.devCompleteDailyBtn) {
         els.devCompleteDailyBtn.addEventListener('click', () => {
-          if (window.StarlightDaily) {
-            for (let i = 0; i < 6; i++) window.StarlightDaily.recordSpellSolved();
-          }
-          Audio.critFanfare();
-          ctx.showToast('🎯 Daily Quest filled to 6/6 — ready to claim!');
+          requestDevProgressAction('Fill today’s Daily Quest progress to 6/6 in this save?', () => {
+            if (window.StarlightDaily) {
+              for (let i = 0; i < 6; i++) window.StarlightDaily.recordSpellSolved();
+            }
+            Audio.critFanfare();
+            ctx.showToast('🎯 Daily Quest filled to 6/6 — ready to claim!');
+          });
         });
       }
       if (els.devToggleDebugBtn) {
@@ -2536,10 +2676,12 @@
       }
       if (els.devGiveStarsBtn) {
         els.devGiveStarsBtn.addEventListener('click', () => {
-          for (let s = 1; s <= 9; s++) MathEngine.completeSession(s, 0);
-          Audio.levelUp();
-          ctx.showToast('⭐ Max Pet Evolution unlocked (27 Stars)!');
-          renderDevModal();
+          requestDevProgressAction('Award 3 mastery stars across tables ×1–×9 (27 Stars) in this saved profile?', () => {
+            for (let s = 1; s <= 9; s++) MathEngine.completeSession(s, 0);
+            Audio.levelUp();
+            ctx.showToast('⭐ Max Pet Evolution unlocked (27 Stars)!');
+            renderDevModal();
+          });
         });
       }
 
@@ -2613,15 +2755,21 @@
       els.closeSessionsBtn.addEventListener('click', closeSessionsModal);
       function handleUnlockAllToggle(sourceEl) {
         const wantOn = !!sourceEl.checked;
-        if (wantOn && window.StarlightParent) {
-          sourceEl.checked = false;
-          requireParentGate('unlock all maps & sessions', () => {
-            MathEngine.setUnlockAll(true);
-            if (els.unlockAllToggle) els.unlockAllToggle.checked = true;
-            if (els.settingsUnlockAllToggle) els.settingsUnlockAllToggle.checked = true;
+        if (window.StarlightParent && (!settingsParentUnlocked || sourceEl === els.unlockAllToggle)) {
+          sourceEl.checked = !wantOn;
+          const applyChange = () => {
+            settingsParentUnlocked = true;
+            MathEngine.setUnlockAll(wantOn);
+            if (els.unlockAllToggle) els.unlockAllToggle.checked = wantOn;
+            if (els.settingsUnlockAllToggle) els.settingsUnlockAllToggle.checked = wantOn;
             renderSessionsGrid();
-            ctx.showToast('🔓 All maps & sessions unlocked!');
-          });
+            ctx.showToast(wantOn ? '🔓 All maps & sessions unlocked!' : '🔒 Maps back to earned mastery progress!');
+          };
+          if (wantOn) {
+            requireParentGate('unlock all maps & sessions', applyChange);
+          } else {
+            requireParentGate('lock maps back to earned progress', applyChange);
+          }
           return;
         }
         MathEngine.setUnlockAll(wantOn);
@@ -2801,15 +2949,16 @@
       if (els.closeDailyBtn) els.closeDailyBtn.addEventListener('click', closeDailyModal);
       if (els.claimDailyBtn) {
         els.claimDailyBtn.addEventListener('click', () => {
-          if (!window.StarlightDaily) return;
+          if (!window.StarlightDaily || els.claimDailyBtn.disabled) return;
+          els.claimDailyBtn.disabled = true;
           const gs = ctx.getGameState();
           const res = window.StarlightDaily.claimReward(gs);
           if (res.ok) {
             Audio.levelUp();
             ctx.showToast(`🎉 Daily Quest Reward Claimed: ${res.reward.icon} ${res.reward.label}!`);
             if (ctx.notifyGuideEvent) ctx.notifyGuideEvent('quest_claimed');
-            renderDailyModal();
           }
+          renderDailyModal();
         });
       }
 
@@ -2818,16 +2967,29 @@
       if (els.closeStoryBtn) els.closeStoryBtn.addEventListener('click', closeStoryModal);
       if (els.claimStoryBtn) {
         els.claimStoryBtn.addEventListener('click', () => {
-          if (!window.StarlightStory) return;
+          if (!window.StarlightStory || storyClaimLock || els.claimStoryBtn.disabled) return;
+          const expectedQuestId = els.claimStoryBtn.dataset.questId || null;
+          storyClaimLock = true;
+          els.claimStoryBtn.disabled = true;
           const gs = ctx.getGameState();
-          const res = window.StarlightStory.claimCurrent(gs);
+          const res = window.StarlightStory.claimCurrent(gs, expectedQuestId);
           if (res.ok) {
             Audio.levelUp();
             ctx.showToast(`📜 ${res.quest.title} done: +${res.quest.coins}🪙${res.quest.starCards ? ` +${res.quest.starCards}⭐` : ''}!`);
             if (ctx.notifyGuideEvent) ctx.notifyGuideEvent('quest_claimed');
             renderStoryModal();
-          } else if (res.error) {
-            ctx.showToast(`📜 ${res.error}`);
+            if (storyClaimTimer) clearTimeout(storyClaimTimer);
+            storyClaimTimer = setTimeout(() => {
+              storyClaimLock = false;
+              storyClaimTimer = null;
+              if (els.storyModal && !els.storyModal.classList.contains('hidden')) {
+                renderStoryModal();
+              }
+            }, 450);
+          } else {
+            storyClaimLock = false;
+            if (res.error && !res.duplicate) ctx.showToast(`📜 ${res.error}`);
+            renderStoryModal();
           }
         });
       }
@@ -2866,6 +3028,42 @@
       }
       function tryParentSetupUnlock() {
         if (!window.StarlightParent || !els.parentAdultAnswerInput) return;
+        if (isForgotPinResetMode) {
+          const phrase = els.parentResetPhraseInput ? els.parentResetPhraseInput.value : '';
+          const ack = els.parentResetConfirmCheck ? !!els.parentResetConfirmCheck.checked : false;
+          const checkRes = window.StarlightParent.verifyPinResetConfirmation
+            ? window.StarlightParent.verifyPinResetConfirmation(activeAdultChallenge, els.parentAdultAnswerInput.value, phrase, ack)
+            : { ok: false, error: 'PIN reset unavailable.' };
+          if (!checkRes.ok) {
+            if (els.parentSetupError) els.parentSetupError.textContent = checkRes.error;
+            Audio.wrongBonk();
+            return;
+          }
+          if (!els.parentSetupPinInput) return;
+          const setRes = window.StarlightParent.setPin(els.parentSetupPinInput.value);
+          if (!setRes.ok) {
+            if (els.parentSetupError) els.parentSetupError.textContent = setRes.error;
+            Audio.wrongBonk();
+            return;
+          }
+          if (els.parentSetupError) els.parentSetupError.textContent = '';
+          isForgotPinResetMode = false;
+          ctx.showToast('🔐 Old Parent PIN replaced with your new 4-digit PIN!');
+          if (pendingParentAction) {
+            const act = pendingParentAction;
+            pendingParentAction = null;
+            closeParentModal({ approved: true });
+            Audio.hintChime();
+            if (act.onApproved) act.onApproved();
+            return;
+          }
+          if (els.parentSetupGate) els.parentSetupGate.classList.add('hidden');
+          if (els.parentPinGate) els.parentPinGate.classList.add('hidden');
+          if (els.parentDashboard) els.parentDashboard.classList.remove('hidden');
+          renderParentDashboard();
+          Audio.hintChime();
+          return;
+        }
         if (!window.StarlightParent.verifyAdultAnswer(activeAdultChallenge, els.parentAdultAnswerInput.value)) {
           if (els.parentSetupError) els.parentSetupError.textContent = 'Check the adult math answer and try again.';
           Audio.wrongBonk();
@@ -2899,7 +3097,7 @@
         els.parentPinUnlockBtn.addEventListener('click', tryUnlockParentPin);
       }
       if (els.parentForgotPinBtn) {
-        els.parentForgotPinBtn.addEventListener('click', showParentSetupGate);
+        els.parentForgotPinBtn.addEventListener('click', () => showParentSetupGate({ resetExisting: true }));
       }
       if (els.parentSetupUnlockBtn) {
         els.parentSetupUnlockBtn.addEventListener('click', tryParentSetupUnlock);
@@ -2957,40 +3155,64 @@
       }
       if (els.settingsSubjectModeSelect && window.StarlightSpelling) {
         els.settingsSubjectModeSelect.addEventListener('change', () => {
-          const mode = window.StarlightSpelling.setSubjectMode(els.settingsSubjectModeSelect.value);
-          if (window.StarlightSpelling.resetSubjectHistory) window.StarlightSpelling.resetSubjectHistory();
-          const labels = {
-            mix: '📚 Mix Mode ON — Math + British English Spelling!',
-            math: '🔢 Math Only Mode ON',
-            spelling: '🔤 Spelling Only Mode ON (British English)!',
-          };
-          ctx.showToast(labels[mode] || labels.mix);
+          const prevMode = window.StarlightSpelling.getSubjectMode();
+          const wantMode = els.settingsSubjectModeSelect.value;
+          if (wantMode === prevMode) return;
+          els.settingsSubjectModeSelect.value = prevMode;
+          ensureSettingsParentAccess('change Subject Mode', () => {
+            const mode = window.StarlightSpelling.setSubjectMode(wantMode);
+            els.settingsSubjectModeSelect.value = mode;
+            if (window.StarlightSpelling.resetSubjectHistory) window.StarlightSpelling.resetSubjectHistory();
+            const labels = {
+              mix: '📚 Mix Mode ON — Math + British English Spelling!',
+              math: '🔢 Math Only Mode ON',
+              spelling: '🔤 Spelling Only Mode ON (British English)!',
+            };
+            ctx.showToast(labels[mode] || labels.mix);
+          });
         });
       }
       if (els.settingsSpellingLevelSelect && window.StarlightSpelling) {
         els.settingsSpellingLevelSelect.addEventListener('change', () => {
-          const val = els.settingsSpellingLevelSelect.value;
-          const ov = window.StarlightSpelling.setLevelOverride(val === 'auto' ? null : Number(val));
-          ctx.showToast(
-            ov == null
-              ? '🔤 Spelling Level: Auto (Matches your Math level)'
-              : `🔤 Spelling Level locked to Level ${ov}`
-          );
+          const prevOv = window.StarlightSpelling.getLevelOverride();
+          const prevVal = prevOv == null ? 'auto' : String(prevOv);
+          const wantVal = els.settingsSpellingLevelSelect.value;
+          if (wantVal === prevVal) return;
+          els.settingsSpellingLevelSelect.value = prevVal;
+          ensureSettingsParentAccess('change Spelling Level', () => {
+            const ov = window.StarlightSpelling.setLevelOverride(wantVal === 'auto' ? null : Number(wantVal));
+            els.settingsSpellingLevelSelect.value = ov == null ? 'auto' : String(ov);
+            ctx.showToast(
+              ov == null
+                ? '🔤 Spelling Level: Auto (Matches your Math level)'
+                : `🔤 Spelling Level locked to Level ${ov}`
+            );
+          });
         });
       }
       if (els.settingsMixAddSubToggle && MathEngine.setMixAddSub) {
         els.settingsMixAddSubToggle.addEventListener('change', () => {
-          const on = MathEngine.setMixAddSub(els.settingsMixAddSubToggle.checked);
-          ctx.showToast(
-            on
-              ? '➕➖ Surprise + / − in Adventures ON'
-              : '✖️ Pure Table Mode ON (Surprise + / − OFF)'
-          );
+          const wantOn = els.settingsMixAddSubToggle.checked;
+          els.settingsMixAddSubToggle.checked = !wantOn;
+          ensureSettingsParentAccess('change Surprise + / − Adventures setting', () => {
+            const on = MathEngine.setMixAddSub(wantOn);
+            els.settingsMixAddSubToggle.checked = on;
+            ctx.showToast(
+              on
+                ? '➕➖ Surprise + / − in Adventures ON'
+                : '✖️ Pure Table Mode ON (Surprise + / − OFF)'
+            );
+          });
         });
       }
       els.settingsDebugToggle.addEventListener('change', () => {
-        const dbg = onDebugToggled();
-        if (dbg) dbg(els.settingsDebugToggle.checked);
+        const wantOn = els.settingsDebugToggle.checked;
+        els.settingsDebugToggle.checked = !wantOn;
+        ensureSettingsParentAccess('toggle Calibration Debug Overlay', () => {
+          els.settingsDebugToggle.checked = wantOn;
+          const dbg = onDebugToggled();
+          if (dbg) dbg(wantOn);
+        });
       });
       els.settingsUnlockAllToggle.addEventListener('change', () => handleUnlockAllToggle(els.settingsUnlockAllToggle));
 
@@ -3074,8 +3296,10 @@
 
       if (els.importSaveFileBtn && els.importSaveFileInput) {
         els.importSaveFileBtn.addEventListener('click', () => {
-          els.importSaveFileInput.value = '';
-          els.importSaveFileInput.click();
+          ensureSettingsParentAccess('import a save file and replace current progress', () => {
+            els.importSaveFileInput.value = '';
+            els.importSaveFileInput.click();
+          });
         });
         els.importSaveFileInput.addEventListener('change', () => {
           const file = els.importSaveFileInput.files && els.importSaveFileInput.files[0];
@@ -3091,7 +3315,9 @@
       if (els.importSaveCodeBtn) {
         els.importSaveCodeBtn.addEventListener('click', () => {
           const text = els.saveCodeInput ? els.saveCodeInput.value.trim() : '';
-          applyImportedSaveText(text);
+          ensureSettingsParentAccess('import a save code and replace current progress', () => {
+            applyImportedSaveText(text);
+          });
         });
       }
 

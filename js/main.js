@@ -68,6 +68,7 @@
     }
 
     const isCoopSession = !!options.coopSession;
+    const isDevWarp = !!options.devWarp;
     const coopMath = isCoopSession && window.StarlightCoop && window.StarlightCoop.getEffectiveMathConfig
       ? window.StarlightCoop.getEffectiveMathConfig()
       : null;
@@ -76,7 +77,7 @@
       (MathEngine.getActiveBiome ? MathEngine.getActiveBiome() : 'windmill_meadow');
     const requestedBiome = Biomes ? Biomes.getBiome(requestedBiomeId) : null;
     const biome =
-      !isCoopSession && requestedBiome && MathEngine.isBiomeUnlocked && !MathEngine.isBiomeUnlocked(requestedBiome)
+      !isCoopSession && !isDevWarp && requestedBiome && MathEngine.isBiomeUnlocked && !MathEngine.isBiomeUnlocked(requestedBiome)
         ? Biomes.getBiome('windmill_meadow')
         : requestedBiome;
     const targetMode =
@@ -97,7 +98,7 @@
       biome &&
       biome.recommendedMultiplier === desiredMult &&
       (!MathEngine.isBiomeUnlocked || MathEngine.isBiomeUnlocked(biome));
-    const isUnlocked = isCoopSession
+    const isUnlocked = isCoopSession || isDevWarp
       ? true
       : isAddSub && MathEngine.isAddSubLevelUnlocked
       ? MathEngine.isAddSubLevelUnlocked(targetMode, desiredMult)
@@ -296,7 +297,7 @@
         : isBossP1
         ? `Boss Round 1/${bossMaxP}: Spell the word to shatter the Crystal Shield!`
         : isBossMid
-        ? `Boss Round ${bossPh}/${bossMaxP}: Spell the word to crack the Royal Armor!`
+        ? `Boss Round ${bossPh}/${bossMaxP}: Spell the word to crack the Royal Armour!`
         : isBossFinal
         ? `Boss Round ${bossMaxP}/${bossMaxP}: Spell the word for the Mega Crown Finisher!`
         : problem.mode === 'missing'
@@ -315,7 +316,7 @@
       : isBossP1
       ? `Boss Round 1/${bossMaxP}: Solve to shatter the Crystal Shield!`
       : isBossMid
-      ? `Boss Round ${bossPh}/${bossMaxP}: Solve to crack the Royal Armor!`
+      ? `Boss Round ${bossPh}/${bossMaxP}: Solve to crack the Royal Armour!`
       : isBossFinal
       ? `Boss Round ${bossMaxP}/${bossMaxP}: Solve for the Mega Crown Finisher!`
       : 'Solve to charge a snappy 1–3 Hit Star Finisher!';
@@ -383,10 +384,31 @@
   }
 
   function handleClassSkill() {
+    if (!gameState || UI.isModalOpen()) return;
+    if (UI.isMathActive()) {
+      UI.showToast('💡 Answer the question first, then tap Q!');
+      return;
+    }
+    if (UI.isHintOpen && UI.isHintOpen()) {
+      UI.showToast('💡 Close the hint first, then tap Q!');
+      return;
+    }
     const ag = UI.getActiveGuideState ? UI.getActiveGuideState() : null;
     const allowGuideTap = !!(ag && ag.guide === 'classSkill');
     if (isCombatInputBlocked(allowGuideTap)) return;
-    if ((gameState.counterTiming && !gameState.counterTiming.resolved) || gameState.pendingBlockFinisher || gameState.pendingCounterStart) return;
+    if ((gameState.counterTiming && !gameState.counterTiming.resolved) || gameState.pendingBlockFinisher || gameState.pendingCounterStart) {
+      UI.showToast('🛡️ Tap BLOCK first, then use Q!');
+      return;
+    }
+    const hasChargedMob = !!(Entities.getChargedMonster && Entities.getChargedMonster(gameState));
+    const bossDodging =
+      !hasChargedMob &&
+      ((gameState.boss && gameState.boss.alive && (gameState.boss.counterTurnTimer || 0) > 0) ||
+        (Array.isArray(gameState.hazards) && gameState.hazards.length > 0));
+    if (bossDodging) {
+      UI.showToast('⚠️ Dodge the Boss attack first, then tap Q!');
+      return;
+    }
     Audio.unlock();
     if (!Entities.performClassSkill) return;
     const res = Entities.performClassSkill(gameState);
@@ -394,14 +416,33 @@
       if (UI.notifyGuideEvent) UI.notifyGuideEvent('class_skill_used');
     } else if (res && !res.ok && res.reason === 'cooldown' && res.skill) {
       UI.showToast(`⏳ ${res.skill.emoji} ${res.skill.fullName} recharging (${Math.ceil(res.remaining)}s)!`);
+    } else if (res && !res.ok && res.reason === 'boss_dodge') {
+      UI.showToast('⚠️ Dodge the Boss attack first, then tap Q!');
     }
   }
 
   function handleActionSkill(skillId) {
+    if (!gameState || UI.isModalOpen()) return;
+    if (UI.isMathActive()) {
+      UI.showToast('💡 Answer the question first, then use your skill!');
+      return;
+    }
     const ag = UI.getActiveGuideState ? UI.getActiveGuideState() : null;
     const allowGuideTap = !!(ag && ag.guide === 'mapSkill' && ag.stepKey === `mapSkill_${skillId}`);
     if (isCombatInputBlocked(allowGuideTap)) return;
-    if ((gameState.counterTiming && !gameState.counterTiming.resolved) || gameState.pendingBlockFinisher || gameState.pendingCounterStart) return;
+    if ((gameState.counterTiming && !gameState.counterTiming.resolved) || gameState.pendingBlockFinisher || gameState.pendingCounterStart) {
+      UI.showToast('🛡️ Tap BLOCK first, then use your skill!');
+      return;
+    }
+    const hasChargedMob = !!(Entities.getChargedMonster && Entities.getChargedMonster(gameState));
+    const bossDodging =
+      !hasChargedMob &&
+      ((gameState.boss && gameState.boss.alive && (gameState.boss.counterTurnTimer || 0) > 0) ||
+        (Array.isArray(gameState.hazards) && gameState.hazards.length > 0));
+    if (bossDodging) {
+      UI.showToast('⚠️ Dodge the Boss attack first, then use your skill!');
+      return;
+    }
     Audio.unlock();
     if (!Entities.performActionSkill) return;
     const res = Entities.performActionSkill(gameState, skillId);
@@ -413,6 +454,8 @@
         UI.showToast(res.message);
       } else if (res.reason === 'cooldown' && res.skill) {
         UI.showToast(`⏳ ${res.skill.emoji} ${res.skill.fullName} recharging (${Math.ceil(res.remaining)}s)!`);
+      } else if (res.reason === 'boss_dodge') {
+        UI.showToast('⚠️ Dodge the Boss attack first!');
       }
     }
   }
@@ -683,6 +726,19 @@
       if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].includes(key)) {
         e.preventDefault();
       }
+      if (
+        ['arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'w', 'a', 's', 'd'].includes(key) &&
+        !UI.isModalOpen() &&
+        !UI.isMathActive()
+      ) {
+        // Never let a focused HUD button (like GO!) swallow or conflict with arrow-key movement.
+        if (document.activeElement && document.activeElement.tagName === 'BUTTON' && typeof document.activeElement.blur === 'function') {
+          document.activeElement.blur();
+        }
+        if (gameState && gameState.autoRoute) {
+          gameState.autoRoute = null;
+        }
+      }
       keys[key] = true;
 
       if (key === 'f8') {
@@ -752,7 +808,7 @@
       }
 
       if (key === 'q') {
-        if (!UI.isMathActive() && !UI.isModalOpen()) {
+        if (!UI.isModalOpen()) {
           handleClassSkill();
         }
         return;
@@ -1002,11 +1058,11 @@
       onActionSkill: handleActionSkill,
       onOpenSpellbook: () => UI.openSpellbook(gameState),
       onOpenSettings: () => UI.openSettings(debugMode),
-      onSwitchSession: (m, biomeId, questMode) =>
-        startSession(m, {
+      onSwitchSession: (m, biomeId, questMode, extraOpts) =>
+        startSession(m, Object.assign({
           biomeId: biomeId || undefined,
           questMode: questMode || 'multiply',
-        }),
+        }, extraOpts || {})),
       onCoopStartAdventure: (pkt) =>
         startSession(pkt && pkt.multiplier != null ? pkt.multiplier : 1, {
           biomeId: (pkt && pkt.biomeId) || 'windmill_meadow',
