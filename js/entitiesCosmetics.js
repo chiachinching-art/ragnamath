@@ -2268,59 +2268,62 @@
     }
     if (info && usingBlockPose) {
       ctx.save();
-      const bx = info.pos.x + drawFacing * info.size * 0.28;
+      const hasBlockArt = typeof heroSpriteKey === 'string' && heroSpriteKey.endsWith('_block');
+      const bx = info.pos.x + drawFacing * info.size * (hasBlockArt ? 0.42 : 0.28);
       const by = info.pos.y - info.zPx - info.size * 0.42;
       const bProgress = Math.max(0, Math.min(1, blockElapsed / Math.max(0.2, blockDur)));
       const fadeOut = Math.min(1, (h.blockTimer || 0) / 0.28);
-      const startAng = drawFacing > 0 ? -1.18 : Math.PI - 1.18;
-      const endAng = drawFacing > 0 ? 1.18 : Math.PI + 1.18;
-      const baseR = info.size * 0.37;
+      const startAng = drawFacing > 0 ? -1.08 : Math.PI - 1.08;
+      const endAng = drawFacing > 0 ? 1.08 : Math.PI + 1.08;
+      const baseR = info.size * (hasBlockArt ? 0.28 : 0.37);
 
-      // 1. Expanding golden impact shockwave ring on first 0.36s
-      if (blockElapsed < 0.38) {
-        const ringU = blockElapsed / 0.38;
+      // 1. Crisp golden impact shockwave ring on first 0.30s (tight around contact point)
+      if (blockElapsed < 0.30) {
+        const ringU = blockElapsed / 0.30;
         ctx.save();
-        ctx.globalAlpha = (1 - ringU) * 0.85;
+        ctx.globalAlpha = (1 - ringU) * 0.78;
         ctx.strokeStyle = '#fff9c4';
-        ctx.lineWidth = Math.max(2, (5.5 - ringU * 3.5) * cosmeticScale);
+        ctx.lineWidth = Math.max(1.8, (4.2 - ringU * 2.6) * cosmeticScale);
         ctx.beginPath();
-        ctx.arc(bx, by, baseR * (0.85 + ringU * 0.95), 0, Math.PI * 2);
+        ctx.arc(bx + drawFacing * baseR * 0.45, by, baseR * (0.55 + ringU * 0.75), 0, Math.PI * 2);
         ctx.stroke();
         ctx.restore();
       }
 
-      // 2. Warm storybook golden barrier fill crescent (source-over, never muddy)
-      ctx.globalAlpha = 0.28 * fadeOut;
-      ctx.fillStyle = '#ffe85c';
-      ctx.beginPath();
-      ctx.arc(bx, by, baseR, startAng, endAng);
-      ctx.closePath();
-      ctx.fill();
+      // 2. Subtle golden barrier fill only when falling back to idle sprite (keep hand-painted _block art 100% clear!)
+      if (!hasBlockArt) {
+        ctx.globalAlpha = 0.24 * fadeOut;
+        ctx.fillStyle = '#ffe85c';
+        ctx.beginPath();
+        ctx.arc(bx, by, baseR, startAng, endAng);
+        ctx.closePath();
+        ctx.fill();
+      }
 
-      // 3. Crisp dark ink outer rim + glowing gold shield arc + bright white inner highlight
-      ctx.globalAlpha = 0.92 * fadeOut;
+      // 3. Crisp dark ink outer rim + glowing gold parry arc + bright white inner highlight
+      ctx.globalAlpha = (hasBlockArt ? 0.86 : 0.92) * fadeOut;
       ctx.lineCap = 'round';
       ctx.strokeStyle = '#4c2b1a';
-      ctx.lineWidth = Math.max(5.5, 7.5 * cosmeticScale);
+      ctx.lineWidth = Math.max(hasBlockArt ? 3.8 : 5.5, (hasBlockArt ? 4.8 : 7.5) * cosmeticScale);
       ctx.beginPath();
       ctx.arc(bx, by, baseR, startAng, endAng);
       ctx.stroke();
 
       ctx.strokeStyle = '#ffe85c';
-      ctx.lineWidth = Math.max(3.5, 5.0 * cosmeticScale);
+      ctx.lineWidth = Math.max(hasBlockArt ? 2.2 : 3.5, (hasBlockArt ? 3.0 : 5.0) * cosmeticScale);
       ctx.beginPath();
       ctx.arc(bx, by, baseR, startAng, endAng);
       ctx.stroke();
 
       ctx.strokeStyle = '#ffffff';
-      ctx.lineWidth = Math.max(1.5, 2.2 * cosmeticScale);
+      ctx.lineWidth = Math.max(1.1, (hasBlockArt ? 1.4 : 2.2) * cosmeticScale);
       ctx.beginPath();
       ctx.arc(bx, by, baseR * 0.92, startAng + 0.22, endAng - 0.22);
       ctx.stroke();
 
       // 4. Sparkling 4-point parry glint at the shield's front center
       const glintX = bx + drawFacing * baseR * 0.92;
-      const glintR = (10 + Math.sin(bProgress * Math.PI * 3) * 3) * cosmeticScale * (1 - bProgress * 0.35);
+      const glintR = (9 + Math.sin(bProgress * Math.PI * 3) * 2.5) * cosmeticScale * (1 - bProgress * 0.35);
       if (glintR > 1.5) {
         ctx.globalAlpha = 0.95 * fadeOut;
         ctx.fillStyle = '#fffbe0';

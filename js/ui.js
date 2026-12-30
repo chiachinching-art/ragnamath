@@ -1263,7 +1263,10 @@ window.StarlightUI = (function () {
     if (
       Array.isArray(state.pendingCardDrops) &&
       state.pendingCardDrops.length > 0 &&
-      !(state.bossSlowMo && state.bossSlowMo.timer > 0)
+      !(state.bossSlowMo && state.bossSlowMo.timer > 0) &&
+      !(state.actionSlowMo && state.actionSlowMo.timer > 0) &&
+      !state.pendingBlockFinisher &&
+      (h.attackPoseTimer || 0) <= 0.15
     ) {
       openNextCardDrop(state);
     }
@@ -1308,11 +1311,12 @@ window.StarlightUI = (function () {
     }
 
     if (state && state.pendingBlockFinisher) {
+      const inCounter = state.pendingBlockFinisher.phase === 'counter';
       els.hitActionBtn.classList.add('mode-finisher');
-      els.hitBtnBadge.textContent = 'BLOCKED!';
-      els.hitBtnEmoji.textContent = '✨';
-      els.hitBtnLabel.textContent = 'NICE!';
-      els.hitBtnSub.textContent = 'Finishing...';
+      els.hitBtnBadge.textContent = inCounter ? 'COUNTER!' : 'BLOCKED!';
+      els.hitBtnEmoji.textContent = inCounter ? '⚡' : '🛡️';
+      els.hitBtnLabel.textContent = inCounter ? 'STRIKE!' : 'NICE!';
+      els.hitBtnSub.textContent = inCounter ? 'Finishing...' : 'Countering...';
       return;
     }
 

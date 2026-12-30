@@ -966,12 +966,12 @@
         h.attackPoseTimer = 0;
         h.attackWindup = 0;
         h.attackLunge = 0;
-        h.blockDuration = 1.35;
-        h.blockTimer = 1.35;
-        h.guardFlash = 0.95;
+        h.blockDuration = 1.25;
+        h.blockTimer = 1.25;
+        h.guardFlash = 0;
         h.facing = m.x >= h.x ? 1 : -1;
-        m.tumbleDuration = 1.15;
-        m.tumbleTimer = 1.15;
+        m.tumbleDuration = 1.25;
+        m.tumbleTimer = 1.25;
         m.hitFlash = 0.28;
         m.hitSquash = 0.36;
         m.hitTilt = -0.38 * (m.x >= h.x ? -1 : 1);
@@ -984,10 +984,8 @@
         m.y = pushed.y;
 
         spawnMonsterAttackVfx(state, m, midX, midY, 'clash_parry');
-        addBurst(state, midX, midY, 'shieldBreak', 0.17);
-        addBurst(state, h.x + h.facing * 0.02, h.y - 0.01, 'bounce', 0.11);
-        spawnSparkles(state, midX, midY, '#ffe85c', 26, 0.15);
-        spawnSparkles(state, midX, midY, '#ffffff', 16, 0.10);
+        spawnSparkles(state, midX, midY, '#ffe85c', 20, 0.11);
+        spawnSparkles(state, midX, midY, '#ffffff', 12, 0.08);
         state.hitStopTimer = Math.max(state.hitStopTimer || 0, 0.16);
         triggerActionSlowMo(state, 0.78, 0.35);
         World.triggerShake(9.5, 0.32);
@@ -1007,7 +1005,7 @@
             m.charged = false;
             m.hp = Math.max(1, Math.round(m.maxHp * 0.08));
             state.engagedMonsterId = null;
-            state.pendingBlockFinisher = { monsterId: m.id, timer: 1.15, ang };
+            state.pendingBlockFinisher = { monsterId: m.id, phase: 'block', timer: 1.20, counterTimer: 0.50, ang };
             const blockCallout = ct.autoBlock ? `🛡️ STAR GUARD BLOCKED IT! +${bonusCoins}🪙` : `🛡️ NICE BLOCK! +${bonusCoins}🪙`;
             addPopup(state, midX, midY - 0.085, blockCallout, '#ffe85c', 1.42, { banner: true });
           } else {
@@ -1099,12 +1097,39 @@
     function updateCounterTiming(state, simDt, rawDt) {
       const dtReal = rawDt != null ? rawDt : simDt;
       if (state && state.pendingBlockFinisher) {
-        state.pendingBlockFinisher.timer -= dtReal;
-        if (state.pendingBlockFinisher.timer <= 0) {
-          const pf = state.pendingBlockFinisher;
-          state.pendingBlockFinisher = null;
+        const pf = state.pendingBlockFinisher;
+        pf.timer -= dtReal;
+        if (pf.timer <= 0) {
           const fm = (state.monsters || []).find((x) => x.alive && x.id === pf.monsterId) || null;
-          if (fm) {
+          if (!fm) {
+            state.pendingBlockFinisher = null;
+          } else if (pf.phase !== 'counter') {
+            // Beat 2: Hero cleanly drops guard and launches an unrushed counter-strike!
+            const overflow = Math.max(0, -pf.timer);
+            const h = state.hero;
+            if (h) {
+              h.blockTimer = 0;
+              h.guardFlash = 0;
+              h.facing = fm.x >= h.x ? 1 : -1;
+              h.attackLunge = 0.24;
+              triggerHeroAttackPose(state, HERO_ATTACK_POSE_DURATION);
+            }
+            if (Array.isArray(state.popups)) {
+              state.popups = state.popups.filter((p) => !(p && p.banner));
+            }
+            if (h) addPopup(state, h.x, h.y - 0.085, '⚡ COUNTER!', '#ffe85c', 1.22);
+            triggerActionSlowMo(state, 0.56, 0.45);
+            if (Audio && Audio.swordSwing) Audio.swordSwing();
+            pf.phase = 'counter';
+            pf.timer = (pf.counterTimer != null ? pf.counterTimer : 0.50) - overflow;
+            if (pf.timer <= 0) {
+              state.pendingBlockFinisher = null;
+              fm.finishingFromBlock = false;
+              finishMonsterWithFinisher(state, fm, { wasClashed: true, ang: pf.ang });
+            }
+          } else {
+            // Beat 3: Counter-strike connects at peak lunge!
+            state.pendingBlockFinisher = null;
             fm.finishingFromBlock = false;
             finishMonsterWithFinisher(state, fm, { wasClashed: true, ang: pf.ang });
           }

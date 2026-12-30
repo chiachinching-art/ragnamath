@@ -94,7 +94,7 @@ function resolveNiceCounter(E, state) {
     state.counterTiming.progress = (state.counterTiming.sweetStart + state.counterTiming.sweetEnd) * 0.5;
     const res = E.attemptCounterTiming(state);
     if (state.pendingBlockFinisher && typeof E.updateCounterTiming === 'function') {
-      E.updateCounterTiming(state, 1.30);
+      E.updateCounterTiming(state, 1.80);
     }
     return res;
   }
@@ -6998,13 +6998,21 @@ test('v47 Phase 1 Task 2: Tiered 1-Hit/2-Hit Duels & Timing Bar Counter Engine',
   assert.strictEqual(niceRes.outcome, 'nice', 'Tap inside sweet spot must succeed');
   assert.strictEqual(niceRes.bonusCoins, 2, 'Nice counter must award 2 bonus coins');
   assert.ok(st.hero.coins >= coinsBefore + 2, 'Coins must include +2 counter bonus');
-  assert.ok(st.hero.blockTimer >= 1.0, 'Hero must hold block pose long enough to feel chunky (>= 1.0s)');
+  assert.ok(st.hero.blockTimer >= 1.2, 'Hero must hold block pose long enough to feel chunky (>= 1.2s)');
+  assert.strictEqual(st.hero.guardFlash, 0, 'Nice block must NOT draw opaque blue guardFlash bubble over the hero block pose');
   assert.strictEqual(acorn.alive, true, 'Monster must stay alive briefly during Block-and-Tumble showcase beat');
   assert.strictEqual(acorn.finishingFromBlock, true, 'Monster must be flagged finishingFromBlock while tumbling');
-  assert.ok(st.pendingBlockFinisher && st.pendingBlockFinisher.timer > 0, 'Pending block finisher timer must be queued');
+  assert.ok(st.pendingBlockFinisher && st.pendingBlockFinisher.phase === 'block' && st.pendingBlockFinisher.timer > 0, 'Pending block finisher must start in block phase');
   assert.strictEqual(st.counterTiming, null, 'Timing bar must clear after resolving');
-  E.updateCounterTiming(st, 1.30);
-  assert.strictEqual(acorn.alive, false, 'Monster must finish cleanly after the block-and-tumble showcase beat');
+  // Beat 1 -> Beat 2: after block showcase, hero drops guard and launches unrushed counter-strike
+  E.updateCounterTiming(st, 1.25);
+  assert.ok(st.pendingBlockFinisher && st.pendingBlockFinisher.phase === 'counter', 'Pending block finisher must transition cleanly into counter-strike phase');
+  assert.strictEqual(st.hero.blockTimer, 0, 'Hero block pose must clear so counter-strike attack pose is unobstructed');
+  assert.strictEqual(st.hero.attackPoseTimer, E.HERO_ATTACK_POSE_DURATION, 'Hero must swing in full attack pose during counter-strike');
+  assert.strictEqual(acorn.alive, true, 'Monster must stay visible while hero lunges into the counter-strike');
+  // Beat 2 -> Beat 3: counter-strike connects and finishes the monster cleanly
+  E.updateCounterTiming(st, 0.50);
+  assert.strictEqual(acorn.alive, false, 'Monster must finish cleanly when hero counter-strike connects');
   assert.strictEqual(st.pendingBlockFinisher, null, 'Pending block finisher must clear after firing');
 
   // Missed Timing on Tier 1 monster drops HP and leaves sliverFinish=true for 1 quick HIT! (no extra question)
@@ -7141,7 +7149,7 @@ test('v47 Phase 1 Task 4: Meaningful Class & Biome Skills + Counter Cooldown Rec
   // Tick until midpoint -> auto-blocks cleanly, then finishes after the Block-and-Tumble showcase beat!
   for (let i = 0; i < 100 && st5.counterTiming; i++) E.updateCounterTiming(st5, 0.05);
   assert.strictEqual(st5.counterTiming, null, 'Auto-block must resolve Timing Bar automatically');
-  if (st5.pendingBlockFinisher) E.updateCounterTiming(st5, 1.30);
+  if (st5.pendingBlockFinisher) E.updateCounterTiming(st5, 1.80);
   assert.strictEqual(m5.alive, false, 'Auto-block Nice Counter must finish Tier 1 monster');
 
   // 6. Sunstone Artificer Star Volley heals +15% maxHp
