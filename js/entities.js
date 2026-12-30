@@ -391,12 +391,12 @@ window.StarlightEntities = (function () {
           dragon_meteor: 0,
         },
         maxCooldowns: {
-          class_skill: 6.0,
-          heal: 5.5,
-          frost_dash: 3.5,
-          star_whirlwind: 4.5,
-          prism_beam: 5.5,
-          dragon_meteor: 7.5,
+          class_skill: 20.0,
+          heal: 14.0,
+          frost_dash: 15.0,
+          star_whirlwind: 18.0,
+          prism_beam: 24.0,
+          dragon_meteor: 28.0,
         },
         comboCount: 0,
         feverTimer: 0,
@@ -635,12 +635,12 @@ window.StarlightEntities = (function () {
     h.feverDuration = heroClass.feverDuration || 18;
     const cdMult = heroClass.skillCooldownMult || 1.0;
     h.maxCooldowns = {
-      class_skill: Number((6.0 * cdMult).toFixed(2)),
-      heal: Number((5.5 * cdMult).toFixed(2)),
-      frost_dash: Number((3.5 * cdMult).toFixed(2)),
-      star_whirlwind: Number((4.5 * cdMult).toFixed(2)),
-      prism_beam: Number((5.5 * cdMult).toFixed(2)),
-      dragon_meteor: Number((7.5 * cdMult).toFixed(2)),
+      class_skill: Number((20.0 * cdMult).toFixed(2)),
+      heal: Number((14.0 * cdMult).toFixed(2)),
+      frost_dash: Number((15.0 * cdMult).toFixed(2)),
+      star_whirlwind: Number((18.0 * cdMult).toFixed(2)),
+      prism_beam: Number((24.0 * cdMult).toFixed(2)),
+      dragon_meteor: Number((28.0 * cdMult).toFixed(2)),
     };
     const cardHpBonus = (cardPerk && cardPerk.maxHpBonus) || 0;
     const cardSpeedPct = (cardPerk && cardPerk.speedPct) || 0;
@@ -674,6 +674,7 @@ window.StarlightEntities = (function () {
     if (!state || !state.hero) return;
     const store = typeof window !== 'undefined' && window.StarlightStorage ? window.StarlightStorage : null;
     if (!store) return;
+    if (store.getActiveProfileId && state.profileId != null && state.profileId !== store.getActiveProfileId()) return;
     const h = state.hero;
     store.updateHero({
       level: h.level,

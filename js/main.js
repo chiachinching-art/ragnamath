@@ -715,6 +715,7 @@
   }
 
   function setupKeyboard() {
+    let lastMathAnswerAt = 0;
     window.addEventListener('keydown', (e) => {
       const key = e.key.toLowerCase();
       if (isTypingTarget(e.target)) {
@@ -857,6 +858,7 @@
       }
 
       if (key === ' ' || key === 'enter') {
+        if (e.repeat) return;
         if (!UI.isMathActive() && !UI.isModalOpen()) {
           e.preventDefault();
           handleHitAction();
@@ -865,10 +867,15 @@
       }
 
       if (key === '1' || key === '2' || key === '3' || key === '4') {
+        if (e.repeat) return;
         const idx = Number(key) - 1;
         if (UI.isMathActive()) {
+          e.preventDefault();
+          lastMathAnswerAt = typeof performance !== 'undefined' ? performance.now() : Date.now();
           UI.handleAnswerPick(idx);
         } else if (!UI.isModalOpen()) {
+          const nowMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
+          if (nowMs - lastMathAnswerAt < 450) return;
           if (key === '1') handleHitAction();
           else if (key === '2') triggerHeal();
           else if (key === '3') handleActionSkill('frost_dash');
@@ -878,6 +885,7 @@
       }
 
       if (!UI.isMathActive() && !UI.isModalOpen()) {
+        if (e.repeat) return;
         if (key === '5') handleActionSkill('prism_beam');
         else if (key === '6') handleActionSkill('dragon_meteor');
       }
@@ -963,6 +971,16 @@
     if (mathSlowMo) UI.tickMathTimer(rawDt);
 
     if (gameState) {
+      const profileMismatch = !!(
+        Storage &&
+        Storage.getActiveProfileId &&
+        gameState.profileId != null &&
+        gameState.profileId !== Storage.getActiveProfileId()
+      );
+      if (profileMismatch) {
+        requestAnimationFrame(loop);
+        return;
+      }
       resumeSaveTimer += rawDt;
       if (resumeSaveTimer >= 2) {
         resumeSaveTimer = 0;
@@ -1139,6 +1157,7 @@
       Storage.subscribe((save, reason) => {
         if (reason === 'import' || reason === 'reset' || reason === 'profile') {
           if (UI && UI.resetGuideSession) UI.resetGuideSession();
+          if (UI && UI.resetGearReminder) UI.resetGearReminder();
           startSession(MathEngine.getActiveSession(), {
             biomeId: MathEngine.getActiveBiome ? MathEngine.getActiveBiome() : 'windmill_meadow',
             questMode: MathEngine.getQuestMode ? MathEngine.getQuestMode() : 'multiply',

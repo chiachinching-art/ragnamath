@@ -441,7 +441,7 @@
 
       const badgeMap = {
         encounter: { text: opts.badgeText || (isSpelling ? '🔤 SPELL TO STRIKE!' : '⚔️ HOW MANY HITS?'), cls: 'badge-bash' },
-        heal: { text: isSpelling ? '✚ SPELL HEAL' : '✚ MEADOW HEAL', cls: 'badge-heal' },
+        heal: { text: '💚 HEART HEAL', cls: 'badge-heal' },
         chest: { text: isSpelling ? '🧰 WORD LOCK' : '🧰 CHEST LOCK', cls: 'badge-chest' },
         boss: { text: opts.badgeText || (isSpelling ? '👑 BOSS SPELL!' : '👑 BOSS HITS!'), cls: 'badge-boss' },
       };
@@ -1743,6 +1743,17 @@
         const modeNote = gs && gs.devSandboxBoss ? ' · 🧪 Test Boss Active' : '';
         els.devStatusPill.textContent = `🪙 ${coins} Gold · ⚡ Skills: ${unlockedSkills}/${totalSkills}${modeNote}`;
       }
+      document.querySelectorAll('.dev-warp-btn').forEach((btn) => {
+        const bId = btn.dataset.devBiome;
+        const biome = window.StarlightBiomes && window.StarlightBiomes.getBiome ? window.StarlightBiomes.getBiome(bId) : null;
+        const unlocked = !biome || !MathEngine.isBiomeUnlocked || MathEngine.isBiomeUnlocked(biome);
+        if (!btn.dataset.baseLabel) btn.dataset.baseLabel = btn.textContent.trim();
+        btn.classList.toggle('is-locked', !unlocked);
+        btn.textContent = unlocked ? btn.dataset.baseLabel : `🔒 ${btn.dataset.baseLabel}`;
+        btn.title = unlocked
+          ? `Warp to ${btn.dataset.baseLabel}`
+          : `Locked — earn ${biome.unlockStars || 0} mastery stars or turn on Unlock All first.`;
+      });
     }
 
     /* ---------- Story Quests Modal ---------- */
@@ -2007,7 +2018,10 @@
     function openParentModal(opts) {
       const keep = !!(opts && opts.keepPending);
       const savedPending = keep ? pendingParentAction : null;
-      ctx.closeAllOverlays();
+      const keepSettingsOpen = !!(keep && els.settingsModal && !els.settingsModal.classList.contains('hidden'));
+      if (!keepSettingsOpen) {
+        ctx.closeAllOverlays();
+      }
       pendingParentAction = savedPending;
       isForgotPinResetMode = false;
       if (!els.parentModal) return;
@@ -2390,9 +2404,12 @@
           `;
           card.addEventListener('click', () => {
             if (!p.active && Store.switchProfile) {
+              if (els.profileNameInput && typeof els.profileNameInput.blur === 'function') {
+                els.profileNameInput.blur();
+              }
               Store.switchProfile(p.id);
               Audio.critFanfare();
-              renderProfileModal();
+              closeProfileModal();
               ctx.showToast(`🪪 Switched to ${Store.getSave().hero.name}!`);
             }
           });
@@ -2647,7 +2664,13 @@
         btn.addEventListener('click', () => {
           const bId = btn.dataset.devBiome;
           const mult = Number(btn.dataset.devMult) || 1;
-          const bName = btn.textContent ? btn.textContent.trim() : bId;
+          const bName = btn.dataset.baseLabel || (btn.textContent ? btn.textContent.trim() : bId);
+          const biome = window.StarlightBiomes && window.StarlightBiomes.getBiome ? window.StarlightBiomes.getBiome(bId) : null;
+          if (biome && MathEngine.isBiomeUnlocked && !MathEngine.isBiomeUnlocked(biome)) {
+            if (Audio && Audio.wrongBonk) Audio.wrongBonk();
+            ctx.showToast(`🔒 ${bName} is locked! Earn ${biome.unlockStars || 0} mastery stars or turn on Unlock All first.`);
+            return;
+          }
           requestDevProgressAction(`Warp to ${bName} (×${mult})? This starts a fresh Mission 1 on that map (without turning on permanent Unlock All).`, () => {
             closeDevModal();
             const sw = onSwitch();
