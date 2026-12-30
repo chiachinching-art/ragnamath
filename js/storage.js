@@ -9,7 +9,7 @@ window.StarlightStorage = (function () {
   const ACTIVE_PROFILE_KEY = 'starlight_active_profile_v1';
   const LEGACY_MASTERY_KEY = 'starlight_math_mastery_v1';
   const LEGACY_SESSION_KEY = 'starlight_session_progress_v2';
-  const SCHEMA_VERSION = 10;
+  const SCHEMA_VERSION = 11;
   const PROFILE_IDS = [1, 2, 3];
   const HERO_CLASSES = ['knight', 'silk_ranger', 'astral_mystic', 'sunstone_artificer', 'jade_brawler'];
 
@@ -132,6 +132,14 @@ window.StarlightStorage = (function () {
           album: false,
           shop: false,
           quest: false,
+          classSkill: false,
+          heal: false,
+          mapSkills: {
+            frost_dash: false,
+            star_whirlwind: false,
+            prism_beam: false,
+            dragon_meteor: false,
+          },
         },
       },
       resume: null,
@@ -482,11 +490,20 @@ window.StarlightStorage = (function () {
           ? raw.profile.gearReminderItemId.trim().slice(0, 64)
           : null;
       if (isPlainObject(raw.profile.guidesSeen)) {
+        const rawMapSkills = isPlainObject(raw.profile.guidesSeen.mapSkills) ? raw.profile.guidesSeen.mapSkills : {};
         base.profile.guidesSeen = {
           battle: !!raw.profile.guidesSeen.battle,
           album: !!raw.profile.guidesSeen.album,
           shop: !!raw.profile.guidesSeen.shop,
           quest: !!raw.profile.guidesSeen.quest,
+          classSkill: !!raw.profile.guidesSeen.classSkill,
+          heal: !!raw.profile.guidesSeen.heal,
+          mapSkills: {
+            frost_dash: !!rawMapSkills.frost_dash,
+            star_whirlwind: !!rawMapSkills.star_whirlwind,
+            prism_beam: !!rawMapSkills.prism_beam,
+            dragon_meteor: !!rawMapSkills.dragon_meteor,
+          },
         };
       }
     }
@@ -639,6 +656,38 @@ window.StarlightStorage = (function () {
         };
       }
       next.schemaVersion = 10;
+      return next;
+    },
+    10: function migrateV10ToV11(raw) {
+      const next = JSON.parse(JSON.stringify(raw));
+      if (!isPlainObject(next.profile)) next.profile = {};
+      const unlockedMax =
+        isPlainObject(next.math) && isPlainObject(next.math.sessions)
+          ? Number(next.math.sessions.unlockedMax) || 1
+          : 1;
+      const hasProgress =
+        !!next.profile.tutorialDone ||
+        (isPlainObject(next.profile.guidesSeen) && !!next.profile.guidesSeen.battle) ||
+        (isPlainObject(next.hero) && ((Number(next.hero.coins) || 0) > 0 || (Number(next.hero.level) || 1) > 1)) ||
+        unlockedMax > 1;
+      const prevSeen = isPlainObject(next.profile.guidesSeen) ? next.profile.guidesSeen : {};
+      const prevSkillsSeen = Array.isArray(next.profile.skillsSeen) ? next.profile.skillsSeen : [];
+      const prevMapSkills = isPlainObject(prevSeen.mapSkills) ? prevSeen.mapSkills : {};
+      next.profile.guidesSeen = {
+        battle: !!prevSeen.battle,
+        album: !!prevSeen.album,
+        shop: !!prevSeen.shop,
+        quest: !!prevSeen.quest,
+        classSkill: typeof prevSeen.classSkill === 'boolean' ? prevSeen.classSkill : hasProgress,
+        heal: typeof prevSeen.heal === 'boolean' ? prevSeen.heal : hasProgress,
+        mapSkills: {
+          frost_dash: typeof prevMapSkills.frost_dash === 'boolean' ? prevMapSkills.frost_dash : (unlockedMax >= 2 || prevSkillsSeen.includes('frost_dash')),
+          star_whirlwind: typeof prevMapSkills.star_whirlwind === 'boolean' ? prevMapSkills.star_whirlwind : (unlockedMax >= 3 || prevSkillsSeen.includes('star_whirlwind')),
+          prism_beam: typeof prevMapSkills.prism_beam === 'boolean' ? prevMapSkills.prism_beam : (unlockedMax >= 4 || prevSkillsSeen.includes('prism_beam')),
+          dragon_meteor: typeof prevMapSkills.dragon_meteor === 'boolean' ? prevMapSkills.dragon_meteor : (unlockedMax >= 5 || prevSkillsSeen.includes('dragon_meteor')),
+        },
+      };
+      next.schemaVersion = 11;
       return next;
     },
   };

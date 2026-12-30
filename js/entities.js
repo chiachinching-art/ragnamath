@@ -18,6 +18,7 @@ window.StarlightEntities = (function () {
   const {
     nextId,
     HERO_ATTACK_POSE_DURATION,
+    HEAL_SKILL_INFO,
     ACTION_SKILLS,
     CLASS_SKILLS,
     BOSS_TAUNTS,
@@ -1204,6 +1205,7 @@ window.StarlightEntities = (function () {
       if (simDt <= 0.0001) return;
     }
 
+    const rawDt = simDt;
     if (state.bossSlowMo && state.bossSlowMo.timer > 0) {
       const sm = state.bossSlowMo;
       const realDt = simDt;
@@ -1218,6 +1220,20 @@ window.StarlightEntities = (function () {
       }
       simDt = realDt * slowScale;
       if (sm.timer <= 0) state.bossSlowMo = null;
+    } else if (state.actionSlowMo && state.actionSlowMo.timer > 0) {
+      const am = state.actionSlowMo;
+      const realDt = simDt;
+      am.timer = Math.max(0, am.timer - realDt);
+      const maxT = am.maxTimer || 0.40;
+      const progress = 1 - am.timer / maxT;
+      const minScale = am.minScale || 0.48;
+      let slowScale = minScale;
+      if (progress > 0.55) {
+        const t = Math.min(1, (progress - 0.55) / 0.45);
+        slowScale = minScale + (1 - minScale) * (t * t * (3 - 2 * t));
+      }
+      simDt = realDt * slowScale;
+      if (am.timer <= 0) state.actionSlowMo = null;
     }
 
     state.time += simDt;
@@ -1248,10 +1264,13 @@ window.StarlightEntities = (function () {
     if (h.blockTimer > 0) h.blockTimer = Math.max(0, h.blockTimer - simDt);
     if (h.hpFlashTimer > 0) h.hpFlashTimer = Math.max(0, h.hpFlashTimer - simDt);
     if (h.skillRechargeFlash > 0) h.skillRechargeFlash = Math.max(0, h.skillRechargeFlash - simDt);
-    if (h.timingSlowTimer > 0) h.timingSlowTimer = Math.max(0, h.timingSlowTimer - simDt);
-    if (h.timingWideTimer > 0) h.timingWideTimer = Math.max(0, h.timingWideTimer - simDt);
+    const inShowcaseNow = !!(state.counterTiming && !state.counterTiming.resolved && (state.counterTiming.showcaseTimer || 0) > 0);
+    if (!inShowcaseNow) {
+      if (h.timingSlowTimer > 0) h.timingSlowTimer = Math.max(0, h.timingSlowTimer - simDt);
+      if (h.timingWideTimer > 0) h.timingWideTimer = Math.max(0, h.timingWideTimer - simDt);
+    }
     if ((state.catchBreathTimer || 0) > 0) state.catchBreathTimer = Math.max(0, state.catchBreathTimer - simDt);
-    updateCounterTiming(state, simDt);
+    updateCounterTiming(state, simDt, rawDt);
     if (h.spinTimer > 0) h.spinTimer = Math.max(0, h.spinTimer - simDt);
     if (h.dashTimer > 0) h.dashTimer = Math.max(0, h.dashTimer - simDt);
     if (h.turnSquish > 0) h.turnSquish = Math.max(0, h.turnSquish - simDt * 5.0);
@@ -1592,6 +1611,7 @@ window.StarlightEntities = (function () {
       const activeCharged = getChargedMonster(state);
       if (!activeCharged && h.safeSpawnTimer <= 0 && !isEncounterHeld(state) &&
           !(state.counterTiming && !state.counterTiming.resolved) &&
+          !state.pendingCounterStart &&
           !state.pendingBlockFinisher &&
           !(state.catchBreathTimer > 0) &&
           !((h.blockTimer || 0) > 0) &&
@@ -1675,9 +1695,11 @@ window.StarlightEntities = (function () {
     // Phase 1 Close-Up Combat Camera: zoom in on active duel, ease out during Boss skill hazards
     if (World && World.setCombatCamera && World.clearCombatCamera) {
       const ct = state.counterTiming;
+      const pc = state.pendingCounterStart;
       const pf = state.pendingBlockFinisher;
       const duelMob =
         (ct && state.monsters.find((m) => m.alive && m.id === ct.monsterId)) ||
+        (pc && state.monsters.find((m) => m.alive && m.id === pc.monsterId)) ||
         (pf && state.monsters.find((m) => m.alive && m.id === pf.monsterId)) ||
         getChargedMonster(state) ||
         (state.boss && state.boss.alive && ((state.boss.counterTurnTimer || 0) > 0 || (state.hazards && state.hazards.length > 0)) ? state.boss : null) ||
@@ -1804,7 +1826,7 @@ window.StarlightEntities = (function () {
     if (isEncounterHeld(state)) return true;
     if (state.autoRoute || (state.time || 0) < (state.goShieldUntil || 0)) return true;
     if (state.pendingCardDrops && state.pendingCardDrops.length > 0) return true;
-    if ((state.counterTiming && !state.counterTiming.resolved) || state.pendingBlockFinisher) return true;
+    if ((state.counterTiming && !state.counterTiming.resolved) || state.pendingCounterStart || state.pendingBlockFinisher) return true;
     if ((h.idleSafeTimer || 0) >= 1.8) return true;
     if ((state.monsters || []).some((m) => m.alive && m.pausedProblem)) return true;
     return false;
@@ -1814,6 +1836,7 @@ window.StarlightEntities = (function () {
     const h = state.hero;
     const activeCharged = getChargedMonster(state);
     const activeCounter = state.counterTiming && !state.counterTiming.resolved ? state.counterTiming : null;
+    const activeShowcase = !!(activeCounter && (activeCounter.showcaseTimer || 0) > 0);
     const activeBlockFinish = !!state.pendingBlockFinisher;
     const bumpSafe = isPlayerSafeFromBump(state);
 
@@ -1840,13 +1863,18 @@ window.StarlightEntities = (function () {
       }
       if (m.atkCooldown > 0) m.atkCooldown = Math.max(0, m.atkCooldown - simDt);
       if (m.engageCooldown > 0) m.engageCooldown = Math.max(0, m.engageCooldown - simDt);
-      if (m.slowTimer > 0) m.slowTimer = Math.max(0, m.slowTimer - simDt);
-      const wasStunned = (m.stunTimer || 0) > 0;
-      if (wasStunned) {
-        m.stunTimer = Math.max(0, m.stunTimer - simDt);
-        if (m.stunTimer <= 0 && m.chargeState === 'dizzy') {
-          m.chargeState = 'idle';
-          m.chargeTimer = 3.0;
+      if (!activeShowcase) {
+        if (m.slowTimer > 0) {
+          m.slowTimer = Math.max(0, m.slowTimer - simDt);
+          if (m.slowTimer <= 0) m.slowKind = null;
+        }
+        const wasStunned = (m.stunTimer || 0) > 0;
+        if (wasStunned) {
+          m.stunTimer = Math.max(0, m.stunTimer - simDt);
+          if (m.stunTimer <= 0 && m.chargeState === 'dizzy') {
+            m.chargeState = 'idle';
+            m.chargeTimer = 3.0;
+          }
         }
       }
       if (m.emote) {
@@ -1873,6 +1901,16 @@ window.StarlightEntities = (function () {
       const hoverZ = isFlyingMob ? 0.026 + Math.sin((state.time || 0) * 4.2 + m.id) * 0.009 : 0;
 
       if (m.finishingFromBlock) {
+        m.animPhase += simDt * 3.0;
+        continue;
+      }
+
+      if (activeShowcase) {
+        if (isFlyingMob) m.zHeight = hoverZ;
+        if (activeCounter && m.id === activeCounter.monsterId && ensureDuelSpacing) {
+          ensureDuelSpacing(state, m, { instant: false, dt: simDt });
+          m.facing = h.x >= m.x ? 1 : -1;
+        }
         m.animPhase += simDt * 3.0;
         continue;
       }
@@ -2121,7 +2159,7 @@ window.StarlightEntities = (function () {
     if (
       (!o.bypassEncounterHold && isEncounterHeld(state)) ||
       (!o.bypassEncounterHold && (h.idleSafeTimer || 0) >= 1.8) ||
-      (!o.fromDuelCounter && ((state.counterTiming && !state.counterTiming.resolved) || state.pendingBlockFinisher)) ||
+      (!o.fromDuelCounter && ((state.counterTiming && !state.counterTiming.resolved) || state.pendingCounterStart || state.pendingBlockFinisher)) ||
       (!o.fromDuelCounter && state.pendingCardDrops && state.pendingCardDrops.length > 0) ||
       (state.monsters || []).some((m) => m.alive && m.pausedProblem)
     ) {
@@ -2200,6 +2238,8 @@ window.StarlightEntities = (function () {
     h.hitFlash = 0.35;
     state.catchBreathTimer = 1.6;
     state.counterTiming = null;
+    state.pendingCounterStart = null;
+    state.actionSlowMo = null;
     state.pendingBlockFinisher = null;
     state.hazards = [];
     state.round2DuelMobId = null;
@@ -2966,14 +3006,99 @@ window.StarlightEntities = (function () {
           });
           if (!info) return;
 
-          if ((m.tumbleTimer || 0) > 0) {
+          if ((m.tumbleTimer || 0) > 0 || (m.stunTimer || 0) > 0) {
             ctx.save();
             const starY = basePos.y - info.size * 0.92 - info.zPx;
             ctx.font = `700 ${Math.max(10, Math.round(13 * scale))}px Fredoka, sans-serif`;
             ctx.textAlign = 'center';
             for (let si = 0; si < 3; si++) {
-              const a = state.time * 9 + (si * Math.PI * 2) / 3;
-              ctx.fillText('⭐', basePos.x + Math.cos(a) * info.size * 0.32, starY + Math.sin(a) * 5 * scale);
+              const a = state.time * 8 + (si * Math.PI * 2) / 3;
+              const sxStar = basePos.x + Math.cos(a) * info.size * 0.34;
+              const syStar = starY + Math.sin(a) * info.size * 0.11;
+              ctx.fillText('⭐', sxStar, syStar);
+            }
+            if ((m.stunTimer || 0) > 0 && !((m.tumbleTimer || 0) > 0)) {
+              const stFont = Math.max(9, Math.round(10.5 * scale));
+              ctx.font = `900 ${stFont}px Fredoka, sans-serif`;
+              ctx.lineWidth = 3.2;
+              ctx.strokeStyle = '#4c2b1a';
+              ctx.strokeText('💫 STUNNED!', basePos.x, starY - 12 * scale);
+              ctx.fillStyle = '#ffe97d';
+              ctx.fillText('💫 STUNNED!', basePos.x, starY - 12 * scale);
+            }
+            ctx.restore();
+          }
+
+          // Unmistakable storybook Frost Ice Crystals or Silk Web visual around slowed monsters
+          if ((m.slowTimer || 0) > 0) {
+            ctx.save();
+            const isWeb = m.slowKind === 'web';
+            const cxM = basePos.x;
+            const cyM = basePos.y - info.size * 0.34 - info.zPx;
+            const rad = info.size * 0.38;
+            if (isWeb) {
+              ctx.strokeStyle = '#4c2b1a';
+              ctx.lineWidth = Math.max(2.5, 3.2 * scale);
+              for (let wi = 0; wi < 4; wi++) {
+                const angW = (wi * Math.PI) / 4 + 0.2;
+                ctx.beginPath();
+                ctx.moveTo(cxM - Math.cos(angW) * rad, cyM - Math.sin(angW) * rad * 0.72);
+                ctx.lineTo(cxM + Math.cos(angW) * rad, cyM + Math.sin(angW) * rad * 0.72);
+                ctx.stroke();
+              }
+              ctx.strokeStyle = '#ffb8e2';
+              ctx.lineWidth = Math.max(1.4, 1.8 * scale);
+              for (let wi = 0; wi < 4; wi++) {
+                const angW = (wi * Math.PI) / 4 + 0.2;
+                ctx.beginPath();
+                ctx.moveTo(cxM - Math.cos(angW) * rad, cyM - Math.sin(angW) * rad * 0.72);
+                ctx.lineTo(cxM + Math.cos(angW) * rad, cyM + Math.sin(angW) * rad * 0.72);
+                ctx.stroke();
+              }
+            } else {
+              // 3 crisp storybook ice crystals hugging the monster's base
+              const crystals = [
+                { ox: -0.34, oy: 0.16, h: 0.30, w: 0.13, rot: -0.25 },
+                { ox: 0.34, oy: 0.15, h: 0.32, w: 0.13, rot: 0.24 },
+                { ox: 0.0, oy: 0.22, h: 0.24, w: 0.12, rot: 0.04 },
+              ];
+              crystals.forEach((cr) => {
+                ctx.save();
+                ctx.translate(cxM + cr.ox * info.size, cyM + cr.oy * info.size);
+                ctx.rotate(cr.rot);
+                const ch = cr.h * info.size;
+                const cw = cr.w * info.size;
+                ctx.beginPath();
+                ctx.moveTo(0, -ch);
+                ctx.lineTo(cw, -ch * 0.28);
+                ctx.lineTo(cw * 0.75, ch * 0.35);
+                ctx.lineTo(-cw * 0.75, ch * 0.35);
+                ctx.lineTo(-cw, -ch * 0.28);
+                ctx.closePath();
+                ctx.fillStyle = 'rgba(136, 240, 255, 0.78)';
+                ctx.fill();
+                ctx.lineWidth = Math.max(1.8, 2.2 * scale);
+                ctx.strokeStyle = '#4c2b1a';
+                ctx.stroke();
+                ctx.restore();
+              });
+            }
+            const hidingTagForCounterPill = !!(
+              state.counterTiming &&
+              !state.counterTiming.resolved &&
+              !((state.counterTiming.showcaseTimer || 0) > 0) &&
+              state.counterTiming.monsterId === m.id
+            );
+            if (!hidingTagForCounterPill) {
+              const tagY = basePos.y - info.size * 0.96 - info.zPx - ((m.stunTimer || 0) > 0 ? 18 * scale : 0);
+              ctx.font = `900 ${Math.max(9, Math.round(10.5 * scale))}px Fredoka, sans-serif`;
+              ctx.textAlign = 'center';
+              ctx.lineWidth = 3.2;
+              ctx.strokeStyle = '#4c2b1a';
+              const tagTxt = isWeb ? '🕸️ WEBBED!' : '❄️ FROZEN!';
+              ctx.strokeText(tagTxt, basePos.x, tagY);
+              ctx.fillStyle = isWeb ? '#ffb8e2' : '#9cf6ff';
+              ctx.fillText(tagTxt, basePos.x, tagY);
             }
             ctx.restore();
           }
@@ -3128,6 +3253,7 @@ window.StarlightEntities = (function () {
           } else if (
             state.counterTiming &&
             !state.counterTiming.resolved &&
+            !((state.counterTiming.showcaseTimer || 0) > 0) &&
             state.counterTiming.monsterId === m.id
           ) {
             const topY = basePos.y - info.size * 0.94 - info.zPx + Math.sin(state.time * 3 + m.id) * 2.5 * scale;
@@ -3428,6 +3554,7 @@ window.StarlightEntities = (function () {
     HERO_ATTACK_POSE_DURATION,
     MONSTER_ATK_TIMING,
     MONSTER_VFX_MAP,
+    HEAL_SKILL_INFO,
     ACTION_SKILLS,
     CLASS_SKILLS,
     HERO_EMOTES,

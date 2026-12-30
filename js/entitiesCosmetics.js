@@ -2428,6 +2428,28 @@
       ctx.restore();
     }
 
+    if (info && (h.autoBlockCharges || 0) > 0) {
+      const abPulse = 0.5 + 0.5 * Math.sin((state.time || 0) * 6.5);
+      const abX = info.pos.x;
+      const abY = info.pos.y - info.size * 0.44 - info.zPx;
+      const abR = info.size * (0.58 + abPulse * 0.04);
+      ctx.save();
+      ctx.fillStyle = 'rgba(255, 224, 92, 0.16)';
+      ctx.beginPath();
+      ctx.arc(abX, abY, abR, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#4c2b1a';
+      ctx.lineWidth = 5.2 * scale;
+      ctx.stroke();
+      ctx.strokeStyle = '#ffe259';
+      ctx.lineWidth = 2.8 * scale;
+      ctx.stroke();
+      ctx.font = `700 ${Math.max(11, Math.round(13 * scale))}px Fredoka, sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.fillText('🛡️', abX, abY - abR - 2 * scale);
+      ctx.restore();
+    }
+
     if (info && h.shieldTimer > 0) {
       ctx.save();
       ctx.strokeStyle = 'rgba(116, 255, 160, 0.85)';

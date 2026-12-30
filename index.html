@@ -233,9 +233,8 @@
 <img class="btn-owl-mini" src="./assets/npc_owl.webp" alt="" />
 <span>BOOK</span>
 </button>
-<button id="hudMenuToggleBtn" class="wood-icon-btn hud-menu-toggle-btn" type="button" aria-expanded="false" aria-controls="hudMenuDrawer" aria-label="More Controls" title="Minimap, Settings, Music &amp; Sound">☰</button>
+<button id="hudMenuToggleBtn" class="wood-icon-btn hud-menu-toggle-btn" type="button" aria-expanded="false" aria-controls="hudMenuDrawer" aria-label="More Controls" title="Settings, Music &amp; Sound">☰</button>
 <div id="hudMenuDrawer" class="hud-menu-drawer">
-<button id="minimapToggleBtn" class="wood-icon-btn minimap-toggle-btn" type="button" title="Toggle Minimap Preview (M for Big Map)" aria-expanded="false" aria-label="Toggle Minimap">🗺️</button>
 <button id="settingsBtn" class="wood-icon-btn" type="button" title="Settings">⚙️</button>
 <button id="bgmBtn" class="wood-icon-btn" type="button" title="Toggle Background Music">🎵</button>
 <button id="muteBtn" class="wood-icon-btn" type="button" title="Toggle All Sound">🔊</button>
@@ -297,6 +296,7 @@
 <div id="counterTimingHud" class="counter-timing-hud hidden" aria-live="polite" aria-label="Counter Timing Bar">
 <div class="counter-timing-header">
 <span id="counterTimingLabel" class="counter-timing-label">🛡️ TAP BLOCK IN GOLD!</span>
+<span id="counterTimingBuff" class="counter-timing-buff hidden"></span>
 </div>
 <div class="counter-timing-track">
 <div id="counterTimingSweet" class="counter-timing-sweet" style="left: 54%; width: 32%;">
@@ -552,6 +552,7 @@ PRACTICE! ▶
 <div class="spellbook-tabs">
 <button class="book-tab active" data-tab="quick" type="button">⚡ Quick Facts (×0,1,2,3,5,10)</button>
 <button class="book-tab" data-tab="master" type="button">👑 Master Tables (×4,6–9, +/−)</button>
+<button id="spellbookSkillsBtn" class="book-tab book-tab-skills" type="button">✨ My Skills</button>
 </div>
 <div id="spellbookGrid" class="spellbook-grid"></div>
 <div id="practicePanel" class="practice-panel hidden">
@@ -755,9 +756,14 @@ PRACTICE! ▶
 <div class="album-header">
 <div>
 <h2 class="sessions-title">🪪 Hero Profile &amp; Players</h2>
-<p class="sessions-subtitle">Pick your hero name, badge, or switch between 3 local player slots on this device!</p>
+<p class="sessions-subtitle">Pick your hero, check your skills, or switch between 3 local player slots!</p>
+</div>
+<div class="profile-modal-tabs" role="tablist" aria-label="Profile Sections">
+<button id="profileTabHeroesBtn" class="profile-tab-btn active" type="button" role="tab" aria-selected="true">🦸 Heroes</button>
+<button id="profileTabSkillsBtn" class="profile-tab-btn" type="button" role="tab" aria-selected="false">⚡ My Skills</button>
 </div>
 </div>
+<div id="profileHeroesTab">
 <h3 class="settings-heading profile-class-heading" style="margin:6px 0 6px">🌟 Hero Class (Free to Switch Anytime!)</h3>
 <div id="profileClassGrid" class="profile-class-grid" role="group" aria-label="Choose Hero Class"></div>
 <div class="profile-edit-card">
@@ -780,6 +786,11 @@ PRACTICE! ▶
 </div>
 <h3 class="settings-heading" style="margin:10px 0 6px">👧👦 Local Player Slots (100% Private on Device)</h3>
 <div id="profileSlotsGrid" class="profile-slots-grid"></div>
+</div>
+<div id="profileSkillsTab" class="profile-skills-tab hidden">
+<p class="profile-skills-intro">Tap <strong>✨ Try It!</strong> on any unlocked skill to test it right in the world!</p>
+<div id="profileSkillsGrid" class="profile-skills-grid"></div>
+</div>
 <div class="settings-footer" style="margin-top:12px">
 <button id="openGuideBtn" class="glossy-btn btn-blue btn-small" type="button">🦉 Picture Guide</button>
 <button id="replayTutorialBtn" class="glossy-btn btn-blue btn-small" type="button">🦉 Replay Guided Tour</button>

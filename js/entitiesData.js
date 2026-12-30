@@ -10,13 +10,26 @@
     return _nextId++;
   }
 
-  const HERO_ATTACK_POSE_DURATION = 0.62;
+  const HERO_ATTACK_POSE_DURATION = 0.72;
 
   const FINISHER_STYLES = [
     { key: 'strike', title: '⚡ STAR LIGHTNING FINISHER!', color: '#6ee6ff', beam: '#73e8ff' },
     { key: 'bash', title: '🔥 PHOENIX FIRE FINISHER!', color: '#ffae3b', beam: '#ff9633' },
     { key: 'rainbow', title: '🌈 RAINBOW NOVA FINISHER!', color: '#ff82eb', beam: '#ffe85c' },
   ];
+
+  const HEAL_SKILL_INFO = {
+    id: 'heal',
+    key: '2',
+    name: 'HEAL',
+    fullName: 'Heart Heal',
+    emoji: '💚',
+    cooldown: 5.0,
+    color: '#4de880',
+    effectTag: '💚 +40% Hearts',
+    kidTip: 'Answer 1 quick question to refill your hearts whenever you feel low!',
+    desc: 'Solve 1 quick question to restore +40% HP (even more if you answer fast!).',
+  };
 
   const ACTION_SKILLS = [
     {
@@ -29,6 +42,8 @@
       unlockBiomeName: 'Arctic Pairs',
       cooldown: 3.5,
       color: '#6ce8ff',
+      effectTag: '❄️ Slows BLOCK Bar',
+      kidTip: 'Freezes the monster in ice so the BLOCK bar moves super slow!',
       desc: 'Icy dash + chill that slows the Counter Timing Bar so blocking is super easy!',
     },
     {
@@ -41,6 +56,8 @@
       unlockBiomeName: 'Mushroom Forest',
       cooldown: 4.5,
       color: '#7cff8f',
+      effectTag: '✨ Wide Gold + 3🪙',
+      kidTip: 'Spins like a tornado! Extra gold coins + a huge gold BLOCK zone!',
       desc: '360° whirlwind smashing crates, +3 bonus coins & widens the BLOCK sweet spot!',
     },
     {
@@ -53,6 +70,8 @@
       unlockBiomeName: 'Crystal Cave',
       cooldown: 5.5,
       color: '#d48aff',
+      effectTag: '💫 Stuns Monster',
+      kidTip: 'Zaps a laser that stuns the monster with dizzy stars — it skips its turn!',
       desc: 'Long-range laser that stuns the monster so it skips its fight-back!',
     },
     {
@@ -65,6 +84,8 @@
       unlockBiomeName: 'Dragon Castle',
       cooldown: 7.5,
       color: '#ff9c38',
+      effectTag: '☄️ Super KO Blast',
+      kidTip: 'Drops flaming meteors from the sky to KO big monsters in 1 giant blast!',
       desc: 'Double-power sky finisher that one-shots 2-hit heavy monsters & blasts Bosses!',
     },
   ];
@@ -77,6 +98,8 @@
       emoji: '🛡️',
       color: '#5ecbff',
       cooldown: 6.0,
+      effectTag: '🛡️ Auto-Block Shield',
+      kidTip: 'Raises a magic golden shield that blocks the monster\'s next hit for you!',
       desc: 'Golden shield that automatically blocks & counters the next strike for you!',
     },
     silk_ranger: {
@@ -86,6 +109,8 @@
       emoji: '🕸️',
       color: '#f272ad',
       cooldown: 6.0,
+      effectTag: '🕸️ Slows Bar + Coins',
+      kidTip: 'Catches monsters in glowing silk webs so the BLOCK bar slows way down!',
       desc: 'Star-silk web net that slows the Counter Timing Bar and pulls nearby coins!',
     },
     astral_mystic: {
@@ -95,6 +120,8 @@
       emoji: '🌀',
       color: '#ffd966',
       cooldown: 6.0,
+      effectTag: '✨ Wide Gold BLOCK',
+      kidTip: 'Blasts a magic rune ring that makes the gold BLOCK zone extra wide!',
       desc: 'Golden rune ring that widens the BLOCK sweet spot & smashes nearby crates!',
     },
     sunstone_artificer: {
@@ -104,6 +131,8 @@
       emoji: '🌟',
       color: '#ffad38',
       cooldown: 6.0,
+      effectTag: '💚 +15% Heal Star',
+      kidTip: 'Fires homing star missiles and drops a mini green heart star to heal you!',
       desc: 'Homing star-missiles that also drop a mini healing star (+15% HP)!',
     },
     jade_brawler: {
@@ -113,6 +142,8 @@
       emoji: '💥',
       color: '#56e88d',
       cooldown: 6.0,
+      effectTag: '💫 Dizzy + Bonus 🪙',
+      kidTip: 'Smashes the ground to dizzy monsters for an easy wide BLOCK + bonus coins!',
       desc: 'Heavy shockwave that dizzies monsters for an easy counter + bonus coins!',
     },
   };
@@ -522,6 +553,7 @@
     nextId,
     HERO_ATTACK_POSE_DURATION,
     FINISHER_STYLES,
+    HEAL_SKILL_INFO,
     ACTION_SKILLS,
     CLASS_SKILLS,
     BOSS_TAUNTS,
