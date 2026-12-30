@@ -967,11 +967,10 @@ to {transform: translate(-50%,-50%) scale(1.05);}
 0% {transform: translateY(0) rotate(0deg) scale(1);opacity: 1;}
 100% {transform: translateY(95vh) rotate(540deg) scale(0.8);opacity: 0;}
 }
-.minimap-toggle-btn {display: none;}
-@media (max-height: 500px),(max-width: 960px) {
-.minimap-toggle-btn {display: inline-flex;}
-.hud-top-right:not(.minimap-expanded) .minimap-frame {display: none !important;}
-.hud-top-right.minimap-expanded .minimap-toggle-btn {background: linear-gradient(180deg,#ffe878 0%,#f0a422 100%);border-color: #4c2308;}
+@media (max-height: 520px),(max-width: 960px) {
+.minimap-frame {width: 106px;height: 60px;border-width: 2.5px;outline-width: 2px;border-radius: 10px;}
+.minimap-label {font-size: 7.5px;bottom: 2px;padding: 1px 5px;}
+.hud-layer.math-active .minimap-frame {display: none !important;}
 .hud-lucky-card-badge {width: 17px;height: 17px;}
 .hero-portrait-wrap.has-lucky-card .level-badge {top: -5px;bottom: auto;left: -5px;right: auto;}
 .boss-warning-banner {padding: 8px 16px;border-width: 3px;font-size: 14px;}

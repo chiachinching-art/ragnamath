@@ -1204,10 +1204,6 @@ window.StarlightUI = (function () {
       if (inBattleFocus || bossAliveNow) {
         closeEmoteTray();
         closeMobileHudDrawers();
-        if (els.hudTopRight && els.hudTopRight.classList.contains('minimap-expanded')) {
-          els.hudTopRight.classList.remove('minimap-expanded');
-          if (els.minimapToggleBtn) els.minimapToggleBtn.setAttribute('aria-expanded', 'false');
-        }
       }
       if ((prevBattleFocus !== inBattleFocus || prevBossActive !== bossAliveNow) && els.toastBanner && !els.toastBanner.classList.contains('hidden')) {
         positionToastBelowHud();
