@@ -202,7 +202,9 @@
         const save = Store.getSave();
         const sessions = (save.math && save.math.sessions) || {};
         const gs = ctx.getGameState();
+        const activePid = Store.getActiveProfileId ? Store.getActiveProfileId() : null;
         const ready = gs && gs.mission && gs.hero &&
+          (activePid == null || gs.profileId === activePid) &&
           gs.biomeId === (sessions.activeBiome || 'windmill_meadow') &&
           gs.mission.multiplier === (sessions.activeSession || 1) &&
           gs.hero.level === ((save.hero && save.hero.level) || 1) &&

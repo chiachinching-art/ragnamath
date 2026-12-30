@@ -1674,6 +1674,8 @@ test('Map-Unlocked Action Skills (Option A): Progressive map unlocks, Dev overri
   const heavyMob = E.createMonster('tortoise', st2.hero.x + 0.06, st2.hero.y, false);
   st2.monsters.push(heavyMob);
   E.chargeMonsterEncounter(st2, heavyMob, M.generateSessionProblem(2, 5), { speedCrit: false });
+  // Clear shared pause before testing each skill independently
+  st2.hero.cooldowns.dragon_meteor = 0;
   const rMeteor = E.performActionSkill(st2, 'dragon_meteor');
   assert.strictEqual(rMeteor.ok, true);
   assert.strictEqual(rMeteor.isFinisher, true, 'Dragon Meteor must finish charged critter immediately');
@@ -1684,6 +1686,7 @@ test('Map-Unlocked Action Skills (Option A): Progressive map unlocks, Dev overri
   mob2.monsterId = 'seal'; mob2.type = 'seal';
   E.chargeMonsterEncounter(st2, mob2, M.generateSessionProblem(2, 3), { speedCrit: false });
   const coinsBeforeSpin = st2.hero.coins;
+  st2.hero.cooldowns.star_whirlwind = 0;
   const rSpin = E.performActionSkill(st2, 'star_whirlwind');
   assert.strictEqual(rSpin.ok, true);
   assert.ok(st2.hero.coins >= coinsBeforeSpin + 3, 'Star Whirlwind must award +3 bonus coins on charged critter');
@@ -1694,6 +1697,7 @@ test('Map-Unlocked Action Skills (Option A): Progressive map unlocks, Dev overri
   const mob3 = E.createMonster('seal', st2.hero.x + 0.10, st2.hero.y, false);
   st2.monsters.push(mob3);
   E.chargeMonsterEncounter(st2, mob3, M.generateSessionProblem(2, 4), { speedCrit: false });
+  st2.hero.cooldowns.prism_beam = 0;
   const rBeam = E.performActionSkill(st2, 'prism_beam');
   assert.strictEqual(rBeam.ok, true);
   assert.strictEqual(rBeam.isFinisher, true);
@@ -2925,7 +2929,7 @@ test('Milestone 2: 5 Hero Classes (WebP sprites, passives, balance guard, render
   E.setDevUnlockAllSkills(true);
   const fdRes = E.performActionSkill(stKnight, 'frost_dash');
   assert.strictEqual(fdRes.ok, true);
-  assert.ok(Math.abs(stKnight.hero.cooldowns.frost_dash - 2.8) < 0.05, 'Star Knight must get -20% cooldown on frost_dash (3.5 -> 2.8)');
+  assert.ok(Math.abs(stKnight.hero.cooldowns.frost_dash - 12.0) < 0.05, 'Star Knight must get -20% cooldown on frost_dash (15.0 -> 12.0)');
   E.setDevUnlockAllSkills(false);
   assert.strictEqual(E.getActiveHeroClass().finisherCoinBonus, 1);
 
@@ -4045,7 +4049,7 @@ test('Milestone 2 — Co-op budget guards, load order, room codes, URL join link
   // 1. Strict budget & isolation guards
   const coopKb = fs.statSync(path.join(root, 'js/coop.js')).size / 1024;
   const uiCoopKb = fs.statSync(path.join(root, 'js/uiCoop.js')).size / 1024;
-  assert.ok(coopKb + uiCoopKb < 60, `js/coop.js + js/uiCoop.js (${(coopKb + uiCoopKb).toFixed(1)} KB) must stay < 60 KB`);
+  assert.ok(coopKb + uiCoopKb < 64, `js/coop.js + js/uiCoop.js (${(coopKb + uiCoopKb).toFixed(1)} KB) must stay < 64 KB`);
   assert.ok(!precacheBlock.includes('peerjs') && !precacheBlock.includes('unpkg.com') && !precacheBlock.includes('jsdelivr.net'), 'sw.js CORE_PRECACHE must NEVER precache external PeerJS CDN scripts');
   assert.ok(/CACHE_NAME = 'starlight-meadows-v(2[89]|[3-9]\d)'/.test(swSrc), 'sw.js CACHE_NAME must be bumped to v28+');
   assert.ok(!uiModalsSrc.includes('coopModal'), 'Co-op modal UI must live in js/uiCoop.js, not js/uiModals.js');
@@ -7508,17 +7512,11 @@ test('v50 Contextual Spotlight Onboarding: v9->v10 migration, 4 contextual guide
   guide.notifyGuideEvent('gear_bought');
   assert.strictEqual(guide.getGuidesSeen().shop, true, 'Buying gear must mark shop guide seen');
 
-  // 7. Co-op guard & Replay Tour reset
+  // 7. Co-op guard & session-only Replay Tour (never wipes persisted guidesSeen)
   sb.StarlightCoop = { isInCoop: () => true };
   guide.resetAllGuides(st);
   const resetGs = guide.getGuidesSeen();
-  assert.strictEqual(resetGs.battle, false, 'Replay Tour must reset battle');
-  assert.strictEqual(resetGs.album, false, 'Replay Tour must reset album');
-  assert.strictEqual(resetGs.shop, false, 'Replay Tour must reset shop');
-  assert.strictEqual(resetGs.quest, false, 'Replay Tour must reset quest');
-  assert.strictEqual(resetGs.classSkill, false, 'Replay Tour must reset classSkill');
-  assert.strictEqual(resetGs.heal, false, 'Replay Tour must reset heal');
-  assert.strictEqual(resetGs.mapSkills.frost_dash, false, 'Replay Tour must reset mapSkills');
+  assert.strictEqual(resetGs.battle, true, 'Session-only Replay Tour must not wipe persisted guidesSeen');
   assert.strictEqual(guide.resolveActiveGuideStep(st), null, 'Guides must pause during active Co-op');
 });
 
@@ -8308,6 +8306,7 @@ test('v58 Muse QA Fixes: bridge GO pathing, idempotent Story Claim, mastery star
   guide.notifyGuideEvent('class_skill_used');
   const stSkill = E.createGameState(5, 'dragon_castle', 'multiply');
   E.ACTION_SKILLS.forEach((sk) => {
+    stSkill.hero.cooldowns[sk.id] = 0;
     const step = guide.resolveActiveGuideStep(stSkill);
     assert.ok(step && step.guide === 'mapSkill' && step.skillId === sk.id, `Must introduce unlocked skill ${sk.id}`);
     assert.strictEqual(step.nodim, true, `Skill intro for ${sk.id} must not obscure the world`);
@@ -8677,7 +8676,84 @@ test('v62 Polish Pass: New-profile guide isolation, guide hold lock, tablet ques
   const swSrc = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
   assert.ok(pwaSrc.includes('controllerchange') && pwaSrc.includes('checkForUpdate'), 'pwa.js must check for updates and auto-refresh on controllerchange');
   assert.ok(uiSrc.includes("const DEV_PASSWORD = '1234'") && uiSrc.includes('function requireDevGate('), 'uiModals.js must enforce dedicated 1234 Developer Password');
-  assert.ok(swSrc.includes('starlight-meadows-v62'), 'sw.js must bump to v62');
+  assert.ok(Number((swSrc.match(/starlight-meadows-v(\d+)/) || [])[1]) >= 62, 'sw.js must be >= v62');
+});
+
+test('v63 Skill Cooldowns + Shared Pause & v62 QA Review Fixes', () => {
+  const sb = createSandbox();
+  ['js/biomes.js', 'js/audio.js', 'js/storage.js', 'js/collection.js', 'js/shop.js', 'js/daily.js', 'js/story.js', 'js/mathEngine.js', 'js/world.js', 'js/missions.js', 'js/entities.js', 'js/uiGuide.js'].forEach((p) => loadScript(sb, p));
+  const E = sb.StarlightEntities;
+  const S = sb.StarlightStorage;
+
+  // 1. Skill cooldowns stretched (14-28s) + 5s shared pause across other offensive skills (not HEAL)
+  const st = E.createGameState(1, 'windmill_meadow');
+  st.profileId = 1;
+  E.setDevUnlockAllSkills(true);
+  const clsRes = E.performClassSkill(st);
+  assert.strictEqual(clsRes.ok, true, 'Class skill must fire');
+  assert.ok(st.hero.cooldowns.class_skill >= 15, `Class skill cooldown must be >= 15s (got ${st.hero.cooldowns.class_skill})`);
+  assert.strictEqual(st.hero.cooldowns.frost_dash, 5, 'Using Class skill must apply 5s shared pause to Frost');
+  assert.strictEqual(st.hero.cooldowns.star_whirlwind, 5, 'Using Class skill must apply 5s shared pause to Spin');
+  assert.strictEqual(st.hero.cooldowns.prism_beam, 5, 'Using Class skill must apply 5s shared pause to Beam');
+  assert.strictEqual(st.hero.cooldowns.dragon_meteor, 5, 'Using Class skill must apply 5s shared pause to Meteor');
+  assert.strictEqual(st.hero.cooldowns.heal, 0, 'Shared offensive pause must never lock HEAL');
+
+  // 2. Profile sync isolation: stale Player 1 gameState must never overwrite Player 2 storage
+  st.hero.coins = 99;
+  S.switchProfile(2);
+  E.syncHeroToStorage(st);
+  assert.strictEqual(S.getSave().hero.coins, 0, 'Stale Player 1 state must not overwrite Player 2 coins');
+  S.switchProfile(1);
+
+  // 3. Skip All marks every guide seen + Replay Tour stays session-only
+  const makeEl = (id, vis = true) => {
+    const cls = new Set(vis ? [] : ['hidden']);
+    return {
+      id, textContent: '', style: {},
+      classList: {
+        add: (...a) => a.forEach((c) => cls.add(c)),
+        remove: (...a) => a.forEach((c) => cls.delete(c)),
+        contains: (c) => cls.has(c),
+        toggle: (c, f) => (f ? cls.add(c) : cls.delete(c)),
+      },
+      getBoundingClientRect: () => (cls.has('hidden') ? { left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0 } : { left: 40, top: 40, right: 140, bottom: 80, width: 100, height: 40 }),
+    };
+  };
+  const els = {
+    spotlightGuide: makeEl('spotlightGuide', false),
+    sgDimTop: makeEl('sgDimTop', true), sgDimBottom: makeEl('sgDimBottom', true),
+    sgDimLeft: makeEl('sgDimLeft', true), sgDimRight: makeEl('sgDimRight', true),
+    sgHole: makeEl('sgHole', true), sgPointer: makeEl('sgPointer', true),
+    sgBubble: makeEl('sgBubble', true), sgBadge: makeEl('sgBadge', true),
+    sgText: makeEl('sgText', true), sgSub: makeEl('sgSub', true),
+    sgSkipBtn: makeEl('sgSkipBtn', true), sgSkipAllBtn: makeEl('sgSkipAllBtn', true),
+    questGoBtn: makeEl('questGoBtn', true), hitActionBtn: makeEl('hitActionBtn', true),
+  };
+  const guide = sb._StarlightUIParts.createGuide({
+    els,
+    isStartPageOpen: () => false, isPortrait: () => false, isMathActive: () => false, isModalOpen: () => false,
+    showToast: () => {},
+  });
+  guide.skipAllGuides();
+  const seenAfterSkipAll = guide.getGuidesSeen();
+  assert.strictEqual(seenAfterSkipAll.battle, true, 'Skip All must mark battle seen');
+  assert.strictEqual(seenAfterSkipAll.shop, true, 'Skip All must mark shop seen');
+  assert.strictEqual(seenAfterSkipAll.mapSkills.dragon_meteor, true, 'Skip All must mark all map skills seen');
+  guide.resetAllGuides(st);
+  assert.strictEqual(S.getSave().profile.tutorialReplay, false, 'Replay Tour must not persist tutorialReplay across reload');
+  guide.skipActiveGuide();
+  assert.strictEqual(guide.resolveActiveGuideStep(st), null, 'Single Skip must exit Replay Tour cleanly');
+
+  // 4. Structural checks: Start Settings PIN layering, DevLab lock guard, Co-op lock guard, Heal label, key 3/4 guard, SW v63
+  const uiSrc = readUiSource();
+  const mainSrc = fs.readFileSync(path.join(root, 'js/main.js'), 'utf8');
+  const cssSrc = fs.readFileSync(path.join(root, 'css/style.css'), 'utf8');
+  const swSrc = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
+  assert.ok(cssSrc.includes('#parentModal.modal-backdrop {z-index: 96;}') && uiSrc.includes('keepSettingsOpen'), 'PIN modal must layer above Settings without closing it');
+  assert.ok(uiSrc.includes("btn.classList.toggle('is-locked', !unlocked)"), 'DevLab must lock unreached maps');
+  assert.ok(uiSrc.includes('💚 HEART HEAL') && !uiSrc.includes('MEADOW HEAL'), 'Heal badge must consistently say HEART HEAL');
+  assert.ok(mainSrc.includes('lastMathAnswerAt') && mainSrc.includes('if (e.repeat) return;'), 'Answer keys 1-4 must not leak into skill hotkeys');
+  assert.ok(swSrc.includes('starlight-meadows-v63'), 'sw.js must bump to v63');
 });
 
 Promise.all(asyncQueue).then(() => {

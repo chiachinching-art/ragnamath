@@ -92,6 +92,7 @@ window.StarlightUI = (function () {
       sgBubble: document.getElementById('sgBubble'),
       sgBadge: document.getElementById('sgBadge'),
       sgSkipBtn: document.getElementById('sgSkipBtn'),
+      sgSkipAllBtn: document.getElementById('sgSkipAllBtn'),
       sgCloseBtn: document.getElementById('sgCloseBtn'),
       sgText: document.getElementById('sgText'),
       sgSub: document.getElementById('sgSub'),
@@ -874,8 +875,22 @@ window.StarlightUI = (function () {
     if (coopPart) coopPart.closeCoopModal();
   }
 
+  function resetGearReminder() {
+    gearReminderToastItemId = null;
+    if (els.toastBanner) els.toastBanner.classList.add('hidden');
+  }
+
   /* ---------- HUD & Numbered Circular Minimap ---------- */
   function updateHud(state) {
+    if (
+      window.StarlightStorage &&
+      window.StarlightStorage.getActiveProfileId &&
+      state &&
+      state.profileId != null &&
+      state.profileId !== window.StarlightStorage.getActiveProfileId()
+    ) {
+      return;
+    }
     // Reveal the HUD only once real save state is being written into it,
     // so default Lv 1 / 0 coins never flash behind the start page.
     if (els.hudLayer) els.hudLayer.classList.add('hud-ready');
@@ -2366,12 +2381,14 @@ window.StarlightUI = (function () {
     notifyGuideEvent: (ev, payload) => guidePart && guidePart.notifyGuideEvent(ev, payload),
     getPendingShopGuideStep: (state) => (guidePart && guidePart.getPendingShopGuideStep ? guidePart.getPendingShopGuideStep(state) : null),
     resetGuideSession: () => guidePart && guidePart.resetGuideSession && guidePart.resetGuideSession(),
+    resetGearReminder,
     resetAllGuides: (st) => guidePart && guidePart.resetAllGuides(st),
     isSpotlightActive: () => !!(guidePart && guidePart.isSpotlightActive && guidePart.isSpotlightActive()),
     isSpotlightBlockingWorld: () => !!(guidePart && guidePart.isSpotlightBlockingWorld && guidePart.isSpotlightBlockingWorld()),
     isKeyAllowedDuringSpotlight: (k) => (guidePart && guidePart.isKeyAllowedDuringSpotlight ? guidePart.isKeyAllowedDuringSpotlight(k) : true),
     nudgeSpotlight: () => guidePart && guidePart.triggerNudge && guidePart.triggerNudge(),
     skipActiveGuide: () => guidePart && guidePart.skipActiveGuide(),
+    skipAllGuides: () => guidePart && guidePart.skipAllGuides && guidePart.skipAllGuides(),
     getActiveGuideState: () => (guidePart && guidePart.getActiveGuideState ? guidePart.getActiveGuideState() : null),
   };
 })();

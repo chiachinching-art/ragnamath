@@ -733,6 +733,20 @@
       return 0;
     }
 
+    const OFFENSIVE_SKILL_KEYS = ['class_skill', 'frost_dash', 'star_whirlwind', 'prism_beam', 'dragon_meteor'];
+
+    function applySharedSkillPause(state, usedKey) {
+      if (!state || !state.hero || !state.hero.cooldowns) return;
+      const gcd = Number(data && data.SHARED_SKILL_GCD) || 5.0;
+      OFFENSIVE_SKILL_KEYS.forEach((k) => {
+        if (k === usedKey) return;
+        const cur = Number(state.hero.cooldowns[k]) || 0;
+        if (cur < gcd) {
+          state.hero.cooldowns[k] = Number(gcd.toFixed(2));
+        }
+      });
+    }
+
     function shaveSkillCooldowns(state, seconds) {
       if (!state || !state.hero || !state.hero.cooldowns) return;
       const amt = Math.max(0, Number(seconds) || 0);
@@ -1519,6 +1533,7 @@
       }
       const cdMult = hc.skillCooldownMult || 1.0;
       h.cooldowns.class_skill = Number((sk.cooldown * cdMult).toFixed(2));
+      applySharedSkillPause(state, 'class_skill');
       triggerHeroAttackPose(state, HERO_ATTACK_POSE_DURATION);
 
       const m = getChargedMonster(state);
@@ -1778,6 +1793,7 @@
 
       const cdMult = (getActiveHeroClass().skillCooldownMult) || 1.0;
       h.cooldowns[skillId] = Number((sk.cooldown * cdMult).toFixed(2));
+      applySharedSkillPause(state, skillId);
       triggerHeroAttackPose(state, HERO_ATTACK_POSE_DURATION);
       const m = getChargedMonster(state);
       const hasPausedQuestion = (state.monsters || []).some((mob) => mob.alive && mob.pausedProblem);

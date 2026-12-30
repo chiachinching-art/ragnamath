@@ -136,6 +136,7 @@
     let activeNoDim = false;
     let rafId = null;
     let nudgeTimer = null;
+    let replayMode = false;
     let replayBaselineDefeats = null;
     let sessionDismissed = {};
     let shopBoughtThisVisit = false;
@@ -248,6 +249,7 @@
     }
 
     function resetGuideSession() {
+      replayMode = false;
       replayBaselineDefeats = null;
       sessionDismissed = {};
       shopBoughtThisVisit = false;
@@ -259,14 +261,20 @@
     function resetAllGuides(state) {
       const Store = window.StarlightStorage;
       if (Store && Store.updateSection) {
-        Store.updateSection('profile', {
-          tutorialDone: false,
-          tutorialReplay: true,
-          tutorialStep: 0,
-          guidesSeen: getDefaultGuidesSeen(),
-        });
+        // Never overwrite saved guidesSeen or persist tutorialReplay across reload
+        Store.updateSection('profile', { tutorialReplay: false });
       }
       resetGuideSession();
+      const Ent = window.StarlightEntities;
+      const charged = state && Ent && Ent.getChargedMonster ? Ent.getChargedMonster(state) : null;
+      const activeCounter = state && state.counterTiming && !state.counterTiming.resolved ? state.counterTiming : null;
+      const hasGoTarget = !!(els.questGoBtn && isElementVisible(els.questGoBtn));
+      const hasFightTarget = !!(els.hitActionBtn && isElementVisible(els.hitActionBtn) && (charged || activeCounter));
+      if (!hasGoTarget && !hasFightTarget) {
+        if (ctx.showToast) ctx.showToast('🦉 Start a fresh adventure from Maps to replay the battle tour!');
+        return;
+      }
+      replayMode = true;
       replayBaselineDefeats = state && state.hero ? (state.hero.defeatedCount || 0) : null;
       if (state && state.autoRoute) state.autoRoute = null;
     }
@@ -568,6 +576,10 @@
         }
       }
 
+      if (els.sgSkipAllBtn) {
+        els.sgSkipAllBtn.classList.toggle('hidden', !!replayMode);
+      }
+
       els.spotlightGuide.classList.toggle('sg-nodim', activeNoDim);
       els.spotlightGuide.classList.remove('hidden');
 
@@ -597,7 +609,10 @@
       if (Coop && Coop.isInCoop && Coop.isInCoop()) return null;
       if ((state.catchBreathTimer || 0) > 0) return null;
       const prof = (window.StarlightStorage.getSave().profile || {});
-      const isReplay = !!prof.tutorialReplay;
+      if (prof.tutorialReplay && window.StarlightStorage.updateSection) {
+        window.StarlightStorage.updateSection('profile', { tutorialReplay: false });
+      }
+      const isReplay = replayMode;
       const bossAlive = !!(state.boss && state.boss.alive);
       if (bossAlive && (!isReplay || (state.boss.counterTurnTimer || 0) > 0)) return null;
 
@@ -617,8 +632,8 @@
       // Never overlay on top of the Card Drop celebration flip modal
       if (cardDropOpen) return null;
 
-      // ================= GUIDE 1: FIRST BATTLE =================
-      if (!guides.battle) {
+      // ================= GUIDE 1: FIRST BATTLE (OR SESSION-ONLY REPLAY TOUR) =================
+      if (!guides.battle || isReplay) {
         if (isReplay && replayBaselineDefeats === null) {
           replayBaselineDefeats = (state.hero && state.hero.defeatedCount) || 0;
         }
@@ -626,8 +641,13 @@
         const defeatedNewMob = !!(state.hero && state.hero.defeatedCount > baseline);
         if (defeatedNewMob || state.pendingBlockFinisher || (!isReplay && state.mission && state.mission.phase === 'clue')) {
           replayBaselineDefeats = null;
-          markGuideSeen('battle');
-          if (ctx.showToast) ctx.showToast('🎉 Awesome! You know how to battle & block!');
+          if (isReplay) {
+            replayMode = false;
+            if (ctx.showToast) ctx.showToast('🎉 Battle tour complete!');
+          } else {
+            markGuideSeen('battle');
+            if (ctx.showToast) ctx.showToast('🎉 Awesome! You know how to battle & block!');
+          }
           return null;
         }
         if (mathOpen) {
@@ -692,19 +712,15 @@
             nodim: true,
           };
         }
-        if (isReplay && els.sessionsBtn && isElementVisible(els.sessionsBtn)) {
-          return {
-            guide: 'battle',
-            stepKey: 'battle_go',
-            badge: '🦉 GUIDED TOUR · 1/4',
-            text: 'Tap Maps to pick your next adventure!',
-            sub: 'Start a fresh world to replay the full battle tour.',
-            targetEl: els.sessionsBtn,
-            nodim: true,
-          };
+        if (isReplay) {
+          // Never divert Replay Tour into Maps -> Skills -> Shop chain
+          return null;
         }
         return null;
       }
+
+      // Replay Tour ends cleanly after Battle — never chain into secondary guides
+      if (isReplay) return null;
 
       // Secondary guides only run out of active battle, math cards, standalone hints, and Boss dodge phases
       const inBossDodge = !!(
@@ -1068,6 +1084,7 @@
           markGuideSeen('mapSkillPopup', { skillId: sid });
         }
       } else if (eventName === 'battle_complete') {
+        replayMode = false;
         replayBaselineDefeats = null;
         markGuideSeen('battle');
         if (activeGuide === 'battle') hideSpotlight();
@@ -1118,6 +1135,13 @@
     }
 
     function skipActiveGuide() {
+      if (replayMode) {
+        replayMode = false;
+        replayBaselineDefeats = null;
+        if (Audio && Audio.hintChime) Audio.hintChime();
+        hideSpotlight();
+        return;
+      }
       if (activeGuide === 'mapSkill' && activeStepKey && activeStepKey.startsWith('mapSkill_')) {
         const sid = activeStepKey.slice('mapSkill_'.length);
         markGuideSeen('mapSkill', { skillId: sid });
@@ -1136,6 +1160,45 @@
       hideSpotlight();
     }
 
+    function skipAllGuides() {
+      replayMode = false;
+      replayBaselineDefeats = null;
+      const Store = window.StarlightStorage;
+      if (Store && Store.updateSection) {
+        const allSeen = {
+          battle: true,
+          album: true,
+          shop: true,
+          shopSteps: getDefaultShopSteps(true),
+          quest: true,
+          classSkill: true,
+          heal: true,
+          mapSkills: {
+            frost_dash: true,
+            star_whirlwind: true,
+            prism_beam: true,
+            dragon_meteor: true,
+          },
+          mapSkillPopups: {
+            frost_dash: true,
+            star_whirlwind: true,
+            prism_beam: true,
+            dragon_meteor: true,
+          },
+        };
+        Store.updateSection('profile', {
+          tutorialDone: true,
+          tutorialReplay: false,
+          guidesSeen: allSeen,
+        });
+      }
+      GUIDE_KEYS.forEach((k) => { sessionDismissed[k] = true; });
+      MAP_SKILL_IDS.forEach((sid) => { sessionDismissed[`mapSkill_${sid}`] = true; });
+      if (Audio && Audio.hintChime) Audio.hintChime();
+      hideSpotlight();
+      if (ctx.showToast) ctx.showToast('✅ All tips skipped! You can Replay Tour anytime in Hero Profile.');
+    }
+
     function triggerNudge() {
       if (!els.spotlightGuide) return;
       els.spotlightGuide.classList.remove('sg-nudge');
@@ -1152,6 +1215,12 @@
         els.sgSkipBtn.addEventListener('click', (e) => {
           e.stopPropagation();
           skipActiveGuide();
+        });
+      }
+      if (els.sgSkipAllBtn) {
+        els.sgSkipAllBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          skipAllGuides();
         });
       }
       if (els.sgCloseBtn) {
@@ -1186,6 +1255,7 @@
       resetGuideSession,
       resetAllGuides,
       skipActiveGuide,
+      skipAllGuides,
       markGuideSeen,
       hideSpotlight,
       isSpotlightActive,

@@ -31,11 +31,10 @@
 
     function fillBiomes(sel, cur) {
       if (!sel || !window.StarlightBiomes || !window.StarlightBiomes.getBiomeList) return;
-      const list = window.StarlightBiomes.getBiomeList();
-      if (sel.options.length !== list.length) {
-        sel.innerHTML = list.map((b) => `<option value="${esc(b.id)}">${esc((b.icon || '🗺️') + ' Map ' + b.order + ': ' + b.name)}</option>`).join('');
-      }
-      if (cur) sel.value = cur;
+      const list = window.StarlightBiomes.getBiomeList(), M = window.StarlightMath, open = (b) => !M || !M.isBiomeUnlocked || M.isBiomeUnlocked(b);
+      sel.innerHTML = list.map((b) => `<option value="${esc(b.id)}"${open(b) ? '' : ' disabled'}>${esc((open(b) ? (b.icon || '🗺️') : '🔒') + ' Map ' + b.order + ': ' + b.name + (open(b) ? '' : ` (${b.unlockStars || 0}★)`))}</option>`).join('');
+      const m = list.find((b) => b.id === cur && open(b)) || list.find(open) || list[0];
+      if (m) sel.value = m.id;
     }
 
     function fillLevels(sel, qMode, level) {
@@ -67,27 +66,19 @@
       if (c.panelJoin) c.panelJoin.hidden = isHost;
     }
 
-    function legacyCopy(text) {
-      const prev = document.activeElement, ta = document.createElement('textarea');
-      ta.value = text; ta.setAttribute('readonly', ''); ta.style.cssText = 'position:fixed;top:0;left:0;opacity:0';
-      document.body.appendChild(ta); ta.select();
-      try { return document.execCommand('copy'); } finally {
-        ta.remove();
-        if (prev && prev.focus) { try { prev.focus({ preventScroll: true }); } catch (_) {} }
-      }
+    function legacyCopy(t) {
+      const p = document.activeElement, a = document.createElement('textarea');
+      a.value = t; a.setAttribute('readonly', ''); a.style.cssText = 'position:fixed;top:0;left:0;opacity:0';
+      document.body.appendChild(a); a.select();
+      try { return document.execCommand('copy'); } finally { a.remove(); if (p && p.focus) { try { p.focus({ preventScroll: true }); } catch (_) {} } }
     }
 
     function reportCopy(ok) {
       if (!c.copyBtn || !c.copyTip) return;
-      clearTimeout(copyTimer);
-      c.copyBtn.removeAttribute('data-copied'); c.copyBtn.removeAttribute('data-failed');
-      let msg = ok ? 'Copied!' : 'Copy failed';
-      if (msg === lastCopyMsg) msg += '\u00A0';
-      lastCopyMsg = msg;
-      c.copyTip.textContent = ''; void c.copyBtn.offsetWidth;
-      c.copyBtn.setAttribute(ok ? 'data-copied' : 'data-failed', '');
-      const set = () => { c.copyTip.textContent = msg; };
-      if (typeof requestAnimationFrame === 'function') requestAnimationFrame(set); else set();
+      clearTimeout(copyTimer); c.copyBtn.removeAttribute('data-copied'); c.copyBtn.removeAttribute('data-failed');
+      let m = ok ? 'Copied!' : 'Copy failed'; if (m === lastCopyMsg) m += '\u00A0'; lastCopyMsg = m;
+      c.copyTip.textContent = ''; void c.copyBtn.offsetWidth; c.copyBtn.setAttribute(ok ? 'data-copied' : 'data-failed', '');
+      const set = () => { c.copyTip.textContent = m; }; if (typeof requestAnimationFrame === 'function') requestAnimationFrame(set); else set();
       copyTimer = setTimeout(() => { c.copyBtn.removeAttribute('data-copied'); c.copyBtn.removeAttribute('data-failed'); c.copyTip.textContent = ''; }, 2200);
     }
 
@@ -284,7 +275,11 @@
         });
       });
 
-      const readCfg = () => ({ biomeId: c.biomeSel ? c.biomeSel.value : 'windmill_meadow', questMode: c.modeSel ? c.modeSel.value : 'multiply', multiplier: c.levelSel ? Number(c.levelSel.value) : 1 });
+      const readCfg = () => {
+        const raw = c.biomeSel ? c.biomeSel.value : 'windmill_meadow', B = window.StarlightBiomes, M = window.StarlightMath;
+        const b = B && B.getBiome ? B.getBiome(raw) : null;
+        return { biomeId: b && M && M.isBiomeUnlocked && !M.isBiomeUnlocked(b) ? 'windmill_meadow' : raw, questMode: c.modeSel ? c.modeSel.value : 'multiply', multiplier: c.levelSel ? Number(c.levelSel.value) : 1 };
+      };
       if (c.createBtn) c.createBtn.addEventListener('click', async () => { if (Audio && Audio.unlock) Audio.unlock(); const r = await Coop.hostRoom({ partyConfig: readCfg() }); if (Audio) { if (r && r.ok && Audio.hintChime) Audio.hintChime(); else if (!(r && r.ok) && Audio.wrongBonk) Audio.wrongBonk(); } renderModal(); });
       if (c.copyBtn) c.copyBtn.addEventListener('click', handleCopyLink);
       if (c.hostLeave) c.hostLeave.addEventListener('click', () => { Coop.leaveParty(); ctx.showToast('🚪 Party ended — back in Solo mode!'); closeModal(); });
