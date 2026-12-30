@@ -1623,3 +1623,321 @@ to {transform: translate(-50%,-50%) scale(1.05);}
 .counter-timing-hud.buff-slow .counter-timing-buff {background: linear-gradient(180deg,#dffaff 0%,#9aefff 100%);color: #0e4a63;}
 .counter-timing-hud.buff-wide .counter-timing-sweet {box-shadow: inset 0 0 10px rgba(255,255,255,0.75),0 0 12px rgba(255,216,64,0.85);}
 .counter-timing-hud.buff-autoblock {border-color: #ffe259;box-shadow: 0 5px 0 #6b3b06,0 0 18px rgba(255,224,92,0.65);}
+
+/* v64: Next Station Pop-Out Equation -> Auto-Fly to Mission Plaque */
+.next-station-banner {
+  position: fixed;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 95;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  min-width: min(300px, 84vw);
+  max-width: min(440px, 90vw);
+  padding: 16px 26px 14px;
+  border-radius: 24px;
+  background: linear-gradient(180deg, #fffaf0 0%, #f6e1b2 100%);
+  border: 4px solid #4c2b1a;
+  box-shadow: 0 10px 0 #4c2b1a, 0 18px 34px rgba(48, 22, 8, 0.36), inset 0 2px 0 rgba(255, 255, 255, 0.85);
+  text-align: center;
+  cursor: pointer;
+  user-select: none;
+  animation: nextStationPopIn 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform, opacity;
+}
+.next-station-banner.is-flying {
+  animation: none;
+  pointer-events: none;
+  transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.next-station-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 12px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #ffe775 0%, #f5b62b 100%);
+  border: 2.5px solid #4c2b1a;
+  color: #4c2b1a;
+  font-family: var(--font-display);
+  font-size: 12.5px;
+  font-weight: 900;
+  letter-spacing: 0.4px;
+  box-shadow: 0 2px 0 rgba(76, 43, 26, 0.35);
+}
+.next-station-equation {
+  font-family: var(--font-display);
+  font-size: clamp(28px, 5vw, 42px);
+  font-weight: 900;
+  line-height: 1.1;
+  color: #4c2b1a;
+  text-shadow: 0 2px 0 rgba(255, 255, 255, 0.85);
+  letter-spacing: 0.5px;
+}
+.next-station-sub {
+  font-family: var(--font-body);
+  font-size: 13.5px;
+  font-weight: 800;
+  color: #7b471e;
+}
+@keyframes nextStationPopIn {
+  0% { transform: translate(-50%, -44%) scale(0.76); opacity: 0; }
+  100% { transform: translate(-50%, -50%) scale(1); opacity: 1; }
+}
+@keyframes cluePlaquePulse {
+  0% { box-shadow: 0 0 0 0 rgba(255, 224, 92, 0.95); }
+  45% { box-shadow: 0 0 0 8px rgba(255, 224, 92, 0.72), 0 0 22px rgba(255, 210, 64, 0.95); }
+  100% { box-shadow: 0 0 0 0 rgba(255, 224, 92, 0); }
+}
+.mission-plaque.plaque-clue-pulse,
+.quest-go-btn.go-clue-pulse {
+  animation: cluePlaquePulse 0.9s ease-out;
+}
+@media (max-height: 520px), (max-width: 920px) {
+  .next-station-banner {
+    min-width: 240px;
+    padding: 11px 20px 10px;
+    border-radius: 18px;
+    border-width: 3px;
+    box-shadow: 0 6px 0 #4c2b1a, 0 12px 24px rgba(48, 22, 8, 0.34);
+    gap: 3px;
+  }
+  .next-station-badge { font-size: 11px; padding: 2px 9px; }
+  .next-station-equation { font-size: clamp(22px, 5vw, 30px); }
+  .next-station-sub { font-size: 11.5px; }
+}
+
+/* v64: Mobile Landscape 2-Column Coin Shop & Compact Card Album */
+@media (max-height: 520px), (max-width: 920px) {
+  .shop-shell {
+    display: grid !important;
+    grid-template-columns: 34% minmax(0, 1fr);
+    grid-template-rows: auto auto minmax(0, 1fr) auto;
+    column-gap: 9px;
+    row-gap: 4px;
+    width: min(98vw, 920px);
+    height: min(94vh, calc(100dvh - 12px));
+    max-height: min(94vh, calc(100dvh - 12px));
+    padding: 7px 10px 8px;
+    overflow: hidden !important;
+  }
+  .shop-shell .modal-close-btn {
+    top: 6px;
+    right: 6px;
+    width: 30px;
+    height: 30px;
+    font-size: 14px;
+  }
+  .shop-shell .album-header {
+    grid-column: 1;
+    grid-row: 1;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    gap: 5px;
+    margin-bottom: 0;
+    padding-right: 0;
+    min-width: 0;
+  }
+  .shop-shell .sessions-title {
+    font-size: 13.5px;
+    white-space: nowrap;
+    margin: 0;
+  }
+  .shop-shell .sessions-subtitle {
+    display: none !important;
+  }
+  .shop-shell #shopBalancePill {
+    font-size: 10.5px;
+    padding: 2px 7px;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+  .shop-shell #shopCategoryTabs {
+    grid-column: 2;
+    grid-row: 1;
+    display: flex;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    align-items: center;
+    gap: 4px;
+    margin-bottom: 0;
+    padding-right: 34px;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+  .shop-shell #shopCategoryTabs::-webkit-scrollbar,
+  .shop-shell .shop-subfilter-row::-webkit-scrollbar,
+  .album-shell .album-filter-tabs::-webkit-scrollbar {
+    display: none;
+  }
+  .shop-shell #shopCategoryTabs .album-tab-btn {
+    flex-shrink: 0;
+    padding: 4px 8px;
+    font-size: 11px;
+    white-space: nowrap;
+  }
+  .shop-shell .shop-preview-banner {
+    grid-column: 1;
+    grid-row: 2 / 5;
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: flex-start;
+    gap: 5px;
+    margin-bottom: 0;
+    padding: 6px;
+    min-height: 0;
+    overflow-y: auto;
+  }
+  .shop-shell .shop-preview-stage {
+    flex: 0 0 auto;
+    width: 100%;
+    height: 116px;
+  }
+  .shop-shell .shop-loadout-bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 3px;
+    font-size: 10px;
+  }
+  .shop-shell .shop-subfilter-row {
+    grid-column: 2;
+    grid-row: 2;
+    display: flex;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    gap: 4px;
+    margin-bottom: 0;
+    padding-bottom: 2px;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+  .shop-shell .shop-subfilter-row .shop-sub-btn {
+    flex-shrink: 0;
+    padding: 3px 8px;
+    font-size: 10.5px;
+    white-space: nowrap;
+  }
+  .shop-shell .shop-grid {
+    grid-column: 2;
+    grid-row: 3;
+    min-height: 0;
+    height: 100%;
+    overflow-y: auto !important;
+    grid-template-columns: repeat(auto-fill, minmax(145px, 1fr));
+    gap: 7px;
+    padding: 4px 4px 12px;
+    align-content: start;
+  }
+  .shop-shell .shop-stickers-tray {
+    grid-column: 2;
+    grid-row: 4;
+    margin-top: 2px;
+    padding: 4px 6px;
+  }
+
+  /* Compact Card Album for Mobile Landscape */
+  .album-shell {
+    width: min(98vw, 920px);
+    height: min(94vh, calc(100dvh - 12px));
+    max-height: min(94vh, calc(100dvh - 12px));
+    padding: 7px 10px 8px;
+    overflow: hidden;
+  }
+  .album-shell .modal-close-btn {
+    top: 6px;
+    right: 6px;
+    width: 30px;
+    height: 30px;
+    font-size: 14px;
+  }
+  .album-shell .album-header {
+    flex-shrink: 0;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: nowrap;
+    gap: 6px;
+    margin-bottom: 4px;
+    padding-right: 36px;
+  }
+  .album-shell .sessions-title {
+    font-size: 14px;
+    white-space: nowrap;
+    margin: 0;
+  }
+  .album-shell .sessions-subtitle {
+    display: none !important;
+  }
+  .album-shell .album-header-actions {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    flex-shrink: 0;
+  }
+  .album-shell .album-summary-pill {
+    font-size: 10.5px;
+    padding: 2px 8px;
+    white-space: nowrap;
+  }
+  .album-shell #openCertificateBtn {
+    padding: 3px 8px;
+    font-size: 10.5px;
+    white-space: nowrap;
+  }
+  .album-shell .album-equipped-bar {
+    flex-shrink: 0;
+    min-height: 30px;
+    max-height: 36px;
+    padding: 3px 8px;
+    margin-bottom: 4px;
+    gap: 6px;
+    flex-wrap: nowrap;
+    overflow: hidden;
+    border-radius: 10px;
+    border-width: 2px;
+  }
+  .album-shell .album-eq-thumb {
+    width: 24px;
+    height: 24px;
+  }
+  .album-shell .album-eq-info {
+    gap: 6px;
+    min-width: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-size: 11px;
+  }
+  .album-shell .album-filter-tabs {
+    flex-shrink: 0;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    gap: 4px;
+    margin-bottom: 5px;
+    padding: 1px 0 2px;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+  .album-shell .album-filter-tabs .album-tab-btn {
+    flex-shrink: 0;
+    padding: 3px 9px;
+    font-size: 11px;
+    white-space: nowrap;
+  }
+  .album-shell .album-grid {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    gap: 7px;
+    padding-bottom: 10px;
+  }
+  .sg-bubble.sg-docked-shop {
+    max-width: min(244px, 31vw);
+    padding: 7px 9px;
+  }
+}
+

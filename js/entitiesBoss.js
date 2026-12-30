@@ -703,6 +703,7 @@
       if (!state || !boss) return null;
       if (!Array.isArray(state.koGhosts)) state.koGhosts = [];
       const ghost = {
+        isBoss: true,
         sprite: boss.sprite,
         x: boss.x,
         y: boss.y,
@@ -918,13 +919,17 @@
       if (!state || !Array.isArray(state.koGhosts) || state.koGhosts.length === 0) return;
       const bossCharScale = World && World.getCharacterScaleMultiplier ? World.getCharacterScaleMultiplier(true) : 1;
       state.koGhosts.forEach((g) => {
+        const isBossGhost = g.isBoss !== false;
         const u = Math.max(0, Math.min(1, 1 - g.life / Math.max(0.05, g.maxLife)));
-        const spin = u * Math.PI * 4 * (g.facing || 1);
+        const spin = u * Math.PI * (isBossGhost ? 4 : 3.2) * (g.facing || 1);
         const shrink = Math.max(0.2, 1 - u * 0.55);
+        const hopZ = isBossGhost ? 0 : Math.sin(u * Math.PI) * 0.052;
         const alpha = Math.max(0, 1 - u);
+        const ghostCharScale = World && World.getCharacterScaleMultiplier ? World.getCharacterScaleMultiplier(isBossGhost) : 1;
         const ghostDepth = World && World.getDepthScale ? World.getDepthScale(g.y) : 1;
-        const info = drawAnimatedSprite(ctx, g.sprite, g.x, g.y, g.size * bossCharScale * ghostDepth, {
+        const info = drawAnimatedSprite(ctx, g.sprite, g.x, g.y, g.size * ghostCharScale * ghostDepth, {
           facing: g.facing,
+          zHeight: hopZ,
           rotation: spin,
           scaleX: shrink,
           scaleY: shrink,
@@ -934,18 +939,20 @@
         const p = info ? info.pos : World.worldToScreen(g.x, g.y);
         ctx.save();
         ctx.globalAlpha = Math.max(0, 1 - u * 0.85);
-        // Dizzy stars orbiting the boss
-        ctx.font = `${Math.round(22 * scale)}px sans-serif`;
+        // Dizzy stars orbiting the KO'd monster/boss
+        ctx.font = `${Math.round((isBossGhost ? 22 : 16) * scale)}px sans-serif`;
         ctx.textAlign = 'center';
-        ctx.fillText('💫', p.x + Math.cos(u * 14) * 28 * scale, p.y - 54 * scale);
+        ctx.fillText('💫', p.x + Math.cos(u * 14) * (isBossGhost ? 28 : 20) * scale, p.y - (isBossGhost ? 54 : 38) * scale);
 
-        // Crown popping & arcing off!
-        const cx = p.x + g.crownVx * u * World.camera.mapW;
-        const cy = p.y - 84 * scale + (g.crownVy * u + 0.32 * u * u) * World.camera.mapH;
-        ctx.translate(cx, cy);
-        ctx.rotate(u * Math.PI * 3.2);
-        ctx.font = `${Math.round(32 * scale)}px sans-serif`;
-        ctx.fillText('👑', 0, 0);
+        // Crown popping & arcing off for Bosses!
+        if (isBossGhost) {
+          const cx = p.x + g.crownVx * u * World.camera.mapW;
+          const cy = p.y - 84 * scale + (g.crownVy * u + 0.32 * u * u) * World.camera.mapH;
+          ctx.translate(cx, cy);
+          ctx.rotate(u * Math.PI * 3.2);
+          ctx.font = `${Math.round(32 * scale)}px sans-serif`;
+          ctx.fillText('👑', 0, 0);
+        }
         ctx.restore();
       });
     }

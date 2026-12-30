@@ -44,6 +44,7 @@ window.StarlightEntities = (function () {
     getActiveHeroSpriteKey,
     getActiveHeroAttackSpriteKey,
     getActiveHeroBlockSpriteKey,
+    getActiveHeroFinisherSpriteKey,
   } = data;
 
   const {
@@ -136,6 +137,7 @@ window.StarlightEntities = (function () {
     spawnMonsterAttackVfx,
     updateMonsterAttack,
     applyChargedHit,
+    getCounterBlockChance,
     startCounterTiming,
     attemptCounterTiming,
     updateCounterTiming,
@@ -365,6 +367,8 @@ window.StarlightEntities = (function () {
         attackWindup: 0,
         attackLunge: 0,
         attackPoseTimer: 0,
+        finisherPoseTimer: 0,
+        finisherPoseDuration: 0.72,
         spinTimer: 0,
         dashTimer: 0,
         hitFlash: 0,
@@ -460,6 +464,7 @@ window.StarlightEntities = (function () {
       monsterEffects: [],
       bursts: [],
       beams: [],
+      finisherFx: [],
       skillBeams: [],
       meteors: [],
       particles: [],
@@ -1267,6 +1272,7 @@ window.StarlightEntities = (function () {
     if (h.attackWindup > 0) h.attackWindup = Math.max(0, h.attackWindup - simDt);
     if (h.attackLunge > 0) h.attackLunge = Math.max(0, h.attackLunge - simDt);
     if (h.attackPoseTimer > 0) h.attackPoseTimer = Math.max(0, h.attackPoseTimer - simDt);
+    if (h.finisherPoseTimer > 0) h.finisherPoseTimer = Math.max(0, h.finisherPoseTimer - simDt);
     if (h.blockTimer > 0) h.blockTimer = Math.max(0, h.blockTimer - simDt);
     if (h.hpFlashTimer > 0) h.hpFlashTimer = Math.max(0, h.hpFlashTimer - simDt);
     if (h.skillRechargeFlash > 0) h.skillRechargeFlash = Math.max(0, h.skillRechargeFlash - simDt);
@@ -2209,6 +2215,7 @@ window.StarlightEntities = (function () {
     const isBigHit = !!(o.fromDuelCounter || o.isHazard || (sourceMonster && sourceMonster.isBoss));
     const hurtDur = isBigHit ? 0.78 : 0.48;
     h.attackPoseTimer = 0;
+    h.finisherPoseTimer = 0;
     h.attackWindup = 0;
     h.attackLunge = 0;
     h.hurtDuration = hurtDur;
@@ -3583,6 +3590,7 @@ window.StarlightEntities = (function () {
     getActiveHeroSpriteKey,
     getActiveHeroAttackSpriteKey,
     getActiveHeroBlockSpriteKey,
+    getActiveHeroFinisherSpriteKey,
     setHeroClass,
     triggerHeroAttackPose,
     triggerCatchYourBreath,
@@ -3602,6 +3610,7 @@ window.StarlightEntities = (function () {
     startMonsterAttack,
     cancelMonsterAttack,
     applyChargedHit,
+    getCounterBlockChance,
     startCounterTiming,
     attemptCounterTiming,
     updateCounterTiming,

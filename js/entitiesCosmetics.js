@@ -2069,6 +2069,17 @@
 
     const usingBlockPose = (h.blockTimer || 0) > 0;
     const usingHurtFlinch = !usingBlockPose && (h.hurtTimer || 0) > 0;
+    const usingFinisherPose = !usingBlockPose && !usingHurtFlinch && (h.finisherPoseTimer || 0) > 0;
+    let finisherLungePx = 0;
+    if (usingFinisherPose) {
+      const fDur = Math.max(0.2, h.finisherPoseDuration || 0.72);
+      const fElapsed = Math.max(0, fDur - (h.finisherPoseTimer || 0));
+      const fU = Math.min(1, fElapsed / fDur);
+      const pop = fU < 0.25 ? Math.sin((fU / 0.25) * Math.PI * 0.5) : 1 - Math.max(0, (fU - 0.65) / 0.35);
+      sx *= 1 + pop * 0.11;
+      sy *= 1 + pop * 0.06;
+      finisherLungePx = h.facing * (14 * pop);
+    }
     const hurtDur = h.hurtDuration || 0.52;
     const hurtElapsed = usingHurtFlinch ? Math.max(0, hurtDur - (h.hurtTimer || 0)) : 0;
     const hurtU = usingHurtFlinch ? Math.max(0, Math.min(1, (h.hurtTimer || 0) / Math.max(0.1, hurtDur))) : 0;
@@ -2113,11 +2124,13 @@
         blockBracePx = -h.facing * (3.0 * (1 - outU));
       }
     }
-    const usingAtkPose = !usingBlockPose && !usingHurtFlinch && (atkMotion.useAtkPose || h.spinTimer > 0);
+    const usingAtkPose = !usingBlockPose && !usingHurtFlinch && !usingFinisherPose && (atkMotion.useAtkPose || h.spinTimer > 0);
     const lungeX = usingBlockPose
       ? (blockBracePx * scale) / Math.max(400, World.camera.mapW || 1600)
       : usingHurtFlinch
       ? (hurtOffsetPx * scale) / Math.max(400, World.camera.mapW || 1600)
+      : usingFinisherPose
+      ? (finisherLungePx * scale) / Math.max(400, World.camera.mapW || 1600)
       : atkMotion.active
       ? h.facing * ((atkMotion.lungePx * scale) / Math.max(400, World.camera.mapW || 1600))
       : 0;
@@ -2146,19 +2159,21 @@
     const cosmeticScale = scale * charScale * depthScale;
     const heroSpriteKey = usingBlockPose
       ? (data.getActiveHeroBlockSpriteKey ? data.getActiveHeroBlockSpriteKey() : data.getActiveHeroSpriteKey())
+      : usingFinisherPose
+      ? (data.getActiveHeroFinisherSpriteKey ? data.getActiveHeroFinisherSpriteKey() : data.getActiveHeroAttackSpriteKey())
       : usingAtkPose
       ? data.getActiveHeroAttackSpriteKey()
       : data.getActiveHeroSpriteKey();
     const sporeHopZ = h.sporeHopTimer > 0 ? Math.sin((h.sporeHopTimer / 0.42) * Math.PI) * 0.055 : 0;
     const finisherHopZ = h.finisherHopTimer > 0 ? Math.sin((h.finisherHopTimer / 0.42) * Math.PI) * 0.038 : 0;
     const isArticulatedWalk =
-      !usingBlockPose && !usingHurtFlinch && !usingAtkPose && !!HERO_WALK_RIGS[heroSpriteKey] && moving && !h.bounceArc && h.spinTimer <= 0 && h.attackLunge <= 0;
+      !usingBlockPose && !usingHurtFlinch && !usingFinisherPose && !usingAtkPose && !!HERO_WALK_RIGS[heroSpriteKey] && moving && !h.bounceArc && h.spinTimer <= 0 && h.attackLunge <= 0;
     const smoothWalkBob =
-      !usingAtkPose && !usingHurtFlinch && !isArticulatedWalk && moving && !h.bounceArc && h.spinTimer <= 0
+      !usingAtkPose && !usingFinisherPose && !usingHurtFlinch && !isArticulatedWalk && moving && !h.bounceArc && h.spinTimer <= 0
         ? Math.abs(Math.cos(h.walkPhase)) * 0.0085
         : 0;
     const smoothWalkRot =
-      !usingAtkPose && !usingHurtFlinch && !isArticulatedWalk && moving && !h.bounceArc && h.spinTimer <= 0 && h.attackLunge <= 0
+      !usingAtkPose && !usingFinisherPose && !usingHurtFlinch && !isArticulatedWalk && moving && !h.bounceArc && h.spinTimer <= 0 && h.attackLunge <= 0
         ? Math.sin(h.walkPhase) * 0.055
         : 0;
     const drawZ = (h.zHeight || 0) + (h.recoilHop || 0) + sporeHopZ + finisherHopZ + spinHopZ + smoothWalkBob;
@@ -2237,7 +2252,7 @@
       drawHeroBootsOverlay(ctx, info.pos.x, info.pos.y - info.zPx, info.size, cosmeticScale, drawFacing, drawRot, state.time, shopVis.boots, activeHeroCls.sprite);
     }
     if (info && !usingBlockPose && shopVis && shopVis.shield) {
-      const atkWorldSpread = usingAtkPose
+      const atkWorldSpread = (usingAtkPose || usingFinisherPose)
         ? Object.assign({}, worldSpread, { shieldX: (worldSpread.shieldX != null ? worldSpread.shieldX : -0.25) - 0.04, shieldY: (worldSpread.shieldY != null ? worldSpread.shieldY : -0.31) + 0.02 })
         : worldSpread;
       drawHeroShieldOverlay(ctx, info.pos.x, info.pos.y - info.zPx, info.size, cosmeticScale, drawFacing, drawRot, state.time, shopVis.shield, atkWorldSpread);
@@ -2344,7 +2359,7 @@
 
     // Draw Persistent Elemental Weapon Overlay (hidden during _block so the guard pose shines cleanly!)
     if (info && !usingBlockPose && hasCustomSword) {
-      if (usingAtkPose) {
+      if (usingAtkPose || usingFinisherPose) {
         drawHeroAttackWeaponAura(
           ctx,
           info.pos.x,
