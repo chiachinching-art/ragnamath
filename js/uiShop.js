@@ -180,7 +180,9 @@
       if (pending) {
         ctx.setLastVictory(null);
         ctx.openVictoryModal(pending.res, pending.state, true);
+        return;
       }
+      if (ctx.flushPendingNextStationBanner) ctx.flushPendingNextStationBanner();
     }
 
     /* ---------- Monster Card Album Modal ---------- */
@@ -197,6 +199,7 @@
       if (els.albumModal) els.albumModal.classList.add('hidden');
       if (wasOpen && ctx.notifyGuideEvent) ctx.notifyGuideEvent('album_closed');
       ctx.reopenVictoryIfNeeded('album');
+      if (ctx.flushPendingNextStationBanner) ctx.flushPendingNextStationBanner();
     }
 
     function renderAlbumModal() {

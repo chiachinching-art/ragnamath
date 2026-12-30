@@ -492,9 +492,11 @@
     if (Assets && Assets.loadKeys) {
       const toLoad = [];
       const blockKey = `${cls.sprite}_block`;
+      const finisherKey = `${cls.sprite}_finisher`;
       if (cls.sprite !== 'hero_swordsman' && !Assets.get(cls.sprite)) toLoad.push(cls.sprite);
       if (!Assets.get(atkKey)) toLoad.push(atkKey);
       if (!Assets.get(blockKey)) toLoad.push(blockKey);
+      if (!Assets.get(finisherKey)) toLoad.push(finisherKey);
       if (toLoad.length > 0) Assets.loadKeys(toLoad);
     }
     return cls.sprite && Assets && Assets.get(cls.sprite) ? cls.sprite : 'hero_swordsman';
@@ -518,6 +520,16 @@
       Assets.loadKeys([blockKey]);
     }
     return Assets && Assets.get(blockKey) ? blockKey : getActiveHeroSpriteKey();
+  }
+
+  function getActiveHeroFinisherSpriteKey() {
+    const Assets = typeof window !== 'undefined' ? window.StarlightAssets : null;
+    const cls = getActiveHeroClass();
+    const finisherKey = `${cls.sprite}_finisher`;
+    if (Assets && !Assets.get(finisherKey) && Assets.loadKeys) {
+      Assets.loadKeys([finisherKey]);
+    }
+    return Assets && Assets.get(finisherKey) ? finisherKey : getActiveHeroAttackSpriteKey();
   }
 
   function getHeroVfxOrigin(classId, hero) {
@@ -586,6 +598,7 @@
     getActiveHeroSpriteKey,
     getActiveHeroAttackSpriteKey,
     getActiveHeroBlockSpriteKey,
+    getActiveHeroFinisherSpriteKey,
     getHeroVfxOrigin,
     getEquippedWeaponTint,
   };

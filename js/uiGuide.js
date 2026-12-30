@@ -447,9 +447,12 @@
       const cy = top + h * 0.5;
       const bubbleEl = els.sgBubble;
       const ptrEl = els.sgPointer;
+      const isShopBuyStep = !!(activeGuide === 'shop' && activeStepKey && activeStepKey.startsWith('shop_buy_'));
+      const isAlbumEquipStep = !!(activeGuide === 'album' && activeStepKey === 'album_equip');
+      if (bubbleEl && bubbleEl.classList) bubbleEl.classList.toggle('sg-docked-shop', isShopBuyStep);
       const bRect = bubbleEl ? bubbleEl.getBoundingClientRect() : { width: 260, height: 84 };
-      const bw = Math.max(180, bRect.width || 260);
-      const bh = Math.max(64, bRect.height || 84);
+      const bw = Math.max(170, bRect.width || 260);
+      const bh = Math.max(60, bRect.height || 84);
       const gap = 10;
       const ptrOffset = 22;
 
@@ -476,7 +479,40 @@
       let ptrChar = '👇';
       let dirClass = '';
 
-      if (place === 'below') {
+      if (isShopBuyStep) {
+        // Dock bubble in the left preview column (mobile) or preview banner (desktop) so the item card stays 100% visible!
+        const previewEl = document.querySelector('#shopModal .shop-preview-banner');
+        const pr = previewEl && isElementVisible(previewEl) ? previewEl.getBoundingClientRect() : null;
+        if (pr && pr.width > 120) {
+          bx = pr.left + Math.max(4, (pr.width - bw) * 0.5);
+          by = pr.top + Math.max(6, Math.min(pr.height - bh - 6, (pr.height - bh) * 0.5));
+        } else {
+          bx = 12;
+          by = Math.max(12, Math.min(vh - bh - 12, cy - bh * 0.5));
+        }
+        px = left - ptrOffset;
+        py = cy;
+        ptrChar = '👉';
+        dirClass = 'dir-right';
+      } else if (isAlbumEquipStep) {
+        // Dock bubble on the opposite side of the target card so the monster card stays 100% uncovered!
+        const cardEl = activeTargetEl.closest ? activeTargetEl.closest('.album-card') : null;
+        const cr = cardEl ? cardEl.getBoundingClientRect() : r;
+        const cardCenterX = cr.left + cr.width * 0.5;
+        if (cardCenterX >= vw * 0.5) {
+          bx = Math.max(12, cr.left - bw - 22);
+          px = left - ptrOffset;
+          ptrChar = '👉';
+          dirClass = 'dir-right';
+        } else {
+          bx = Math.min(vw - bw - 12, cr.right + 22);
+          px = right + ptrOffset;
+          ptrChar = '👈';
+          dirClass = 'dir-left';
+        }
+        by = Math.max(12, Math.min(vh - bh - 12, cr.top + (cr.height - bh) * 0.5));
+        py = cy;
+      } else if (place === 'below') {
         px = cx;
         py = bottom + ptrOffset;
         bx = cx - bw * 0.5;
@@ -663,17 +699,18 @@
           } : null;
         }
         if (anyModalOpen) return null;
-        if (activeCounter) {
+        if (activeCounter && (activeCounter.showcaseTimer || 0) <= 0) {
           return els.hitActionBtn ? {
             guide: 'battle',
             stepKey: 'battle_block',
             badge: '🛡️ FIRST BATTLE · 4/4',
-            text: 'Wait for GOLD, then tap BLOCK!',
-            sub: 'Tap when the glowing needle enters the gold zone!',
+            text: 'Tap BLOCK! in the GOLD zone!',
+            sub: 'Tap the blue BLOCK button (or tap the bar!) to counter!',
             targetEl: els.hitActionBtn,
             nodim: true,
           } : null;
         }
+        if (activeCounter) return null;
         if (charged) {
           const liveLabel = els.hitBtnLabel && els.hitBtnLabel.textContent ? els.hitBtnLabel.textContent.trim() : '';
           const btnVerb = liveLabel || ((charged.hitsTotal - charged.hitsDone) <= 1 ? 'FINISH!' : 'HIT!');
@@ -728,7 +765,8 @@
         (Array.isArray(state.hazards) && state.hazards.length > 0)
       );
       const hintOpen = !!(ctx.isHintOpen && ctx.isHintOpen());
-      if (inBattle || mathOpen || state.pendingCounterStart || inBossDodge || hintOpen) return null;
+      const nextStationShowing = !!(ctx.isNextStationBannerActive && ctx.isNextStationBannerActive());
+      if (inBattle || mathOpen || state.pendingCounterStart || inBossDodge || hintOpen || nextStationShowing) return null;
 
       // ================= GUIDE 1B: HEAL SKILL (FIRST TIME HP < 75%) =================
       if (!guides.heal && !sessionDismissed.heal && !anyModalOpen && state.hero) {
@@ -1233,10 +1271,40 @@
         if (dimEl) {
           dimEl.addEventListener('click', (e) => {
             e.stopPropagation();
+            const cbs = ctx.getCallbacks ? ctx.getCallbacks() : null;
+            // Allow tapping the Counter Timing Bar directly during FIRST BATTLE · 4/4
+            if (activeStepKey === 'battle_block' && els.counterTimingHud && !els.counterTimingHud.classList.contains('hidden')) {
+              const br = els.counterTimingHud.getBoundingClientRect();
+              if (e.clientX >= br.left && e.clientX <= br.right && e.clientY >= br.top && e.clientY <= br.bottom) {
+                if (cbs && cbs.onHitAction) cbs.onHitAction();
+                return;
+              }
+            }
+            // Allow tapping the charged monster directly on canvas during FIRST BATTLE · 3/4
+            if (activeStepKey === 'battle_hit' && cbs && cbs.onHitAction) {
+              const gs = ctx.getGameState ? ctx.getGameState() : null;
+              const canvasEl = document.getElementById('gameCanvas');
+              const World = window.StarlightWorld;
+              const Ent = window.StarlightEntities;
+              const charged = gs && Ent && Ent.getChargedMonster ? Ent.getChargedMonster(gs) : null;
+              if (charged && canvasEl && World && World.screenToWorld) {
+                const cr = canvasEl.getBoundingClientRect();
+                const wpt = World.screenToWorld(e.clientX - cr.left, e.clientY - cr.top);
+                if (Math.hypot(wpt.x - charged.x, wpt.y - charged.y) < (charged.isBoss ? 0.085 : 0.068)) {
+                  cbs.onHitAction();
+                  return;
+                }
+              }
+            }
             triggerNudge();
           });
         }
       });
+    }
+
+    function isBattleGuideActive() {
+      const guides = getGuidesSeen();
+      return !guides.battle || !!replayMode;
     }
 
     function getActiveGuideState() {
@@ -1244,6 +1312,7 @@
         guide: activeGuide,
         stepKey: activeStepKey,
         guidesSeen: getGuidesSeen(),
+        replayMode: !!replayMode,
       };
     }
 
@@ -1261,6 +1330,7 @@
       isSpotlightActive,
       isSpotlightBlockingWorld,
       isKeyAllowedDuringSpotlight,
+      isBattleGuideActive,
       triggerNudge,
       getActiveGuideState,
       getGuidesSeen,

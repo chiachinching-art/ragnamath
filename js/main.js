@@ -375,7 +375,12 @@
   }
 
   function handleHitAction() {
-    if (isCombatInputBlocked(false)) return;
+    const ag = UI.getActiveGuideState ? UI.getActiveGuideState() : null;
+    const allowGuideTap = !!(
+      ag &&
+      (ag.stepKey === 'battle_hit' || ag.stepKey === 'battle_block' || ag.stepKey === 'battle_go')
+    );
+    if (isCombatInputBlocked(allowGuideTap)) return;
     Audio.unlock();
     const res = Entities.performManualHit(gameState);
     if (res && res.promptMonster) {
@@ -1005,8 +1010,11 @@
           onZoneUnlocked: () => {
             UI.hideStandaloneHint();
           },
-          onClueRevealed: () => {
+          onClueRevealed: (res) => {
             UI.hideStandaloneHint();
+            if (res && res.clue && UI.showNextStationBanner) {
+              UI.showNextStationBanner(res.clue, { halfTransition: !!res.halfTransition });
+            }
           },
           onMissionVictory: (res) => {
             if (window.StarlightParent) {

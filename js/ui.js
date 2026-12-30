@@ -27,6 +27,12 @@ window.StarlightUI = (function () {
   let lastVictory = null;
   let returnToVictoryAfter = null;
   let gearReminderToastItemId = null;
+  let pendingNextStationClue = null;
+  let nextStationHoldTimer = null;
+  let nextStationFlyTimer = null;
+  let nextStationPulseTimer = null;
+  let nextStationActive = false;
+  let nextStationFlying = false;
   const DEV_MODE_KEY = 'starlight_dev_mode_v1';
 
   function loadDevModeFlag() {
@@ -128,6 +134,10 @@ window.StarlightUI = (function () {
       hudBagBadge: document.getElementById('hudBagBadge'),
       hudBagDrawer: document.getElementById('hudBagDrawer'),
       missionPlaque: document.getElementById('missionPlaque'),
+      nextStationBanner: document.getElementById('nextStationBanner'),
+      nextStationBadge: document.getElementById('nextStationBadge'),
+      nextStationEquation: document.getElementById('nextStationEquation'),
+      nextStationSub: document.getElementById('nextStationSub'),
       missionExpandBtn: document.getElementById('missionExpandBtn'),
       missionExpandCaret: document.getElementById('missionExpandCaret'),
       missionExpandBadge: document.getElementById('missionExpandBadge'),
@@ -520,6 +530,9 @@ window.StarlightUI = (function () {
     isSpotlightActive: () => !!(guidePart && guidePart.isSpotlightActive && guidePart.isSpotlightActive()),
     isSpotlightBlockingWorld: () => !!(guidePart && guidePart.isSpotlightBlockingWorld && guidePart.isSpotlightBlockingWorld()),
     isKeyAllowedDuringSpotlight: (k) => (guidePart && guidePart.isKeyAllowedDuringSpotlight ? guidePart.isKeyAllowedDuringSpotlight(k) : true),
+    isBattleGuideActive: () => !!(guidePart && guidePart.isBattleGuideActive && guidePart.isBattleGuideActive()),
+    isNextStationBannerActive: () => !!(nextStationActive || pendingNextStationClue),
+    flushPendingNextStationBanner: () => flushPendingNextStationBanner(),
     nudgeSpotlight: () => guidePart && guidePart.triggerNudge && guidePart.triggerNudge(),
   };
 
@@ -597,11 +610,15 @@ window.StarlightUI = (function () {
   function willNextHitFinish(m) {
     if (!m) return false;
     if (m.sliverFinish) return true;
-    const maxP = m.bossMaxPhases || 3;
-    if (m.isBoss && (m.bossPhase || 1) >= maxP) return true;
     const Coop = typeof window !== 'undefined' ? window.StarlightCoop : null;
     if (Coop && Coop.isInCoop && Coop.isInCoop()) return true;
-    return false;
+    const remain = (m.hitsTotal || 1) - (m.hitsDone || 0);
+    if (remain > 1) return false;
+    const maxP = m.bossMaxPhases || 3;
+    if (m.isBoss) return (m.bossPhase || 1) >= maxP;
+    const round = m.monsterRound || 1;
+    const maxRounds = m.monsterMaxRounds || 1;
+    return round >= maxRounds;
   }
 
   function isHintOpen() {
@@ -873,11 +890,13 @@ window.StarlightUI = (function () {
     closeSettings();
     closeSkillUnlockPopup();
     if (coopPart) coopPart.closeCoopModal();
+    dismissNextStationBanner(true);
   }
 
   function resetGearReminder() {
     gearReminderToastItemId = null;
     if (els.toastBanner) els.toastBanner.classList.add('hidden');
+    dismissNextStationBanner(true);
   }
 
   /* ---------- HUD & Numbered Circular Minimap ---------- */
@@ -943,7 +962,7 @@ window.StarlightUI = (function () {
       els.counterTimingHud.classList.toggle('hidden', !ct);
       if (ct) {
         const inLeadIn = (ct.leadInTimer || 0) > 0;
-        const inSweet = !inLeadIn && ct.progress >= (ct.sweetStart - 0.045) && ct.progress <= (ct.sweetEnd + 0.045);
+        const inSweet = !!ct.tutorialPausedInSweet || (!inLeadIn && ct.progress >= (ct.sweetStart - 0.045) && ct.progress <= (ct.sweetEnd + 0.045));
         const hasSlowBuff = (ct.slowMult || 1) < 0.9;
         const hasWideBuff = (ct.wideMult || 1) > 1.1;
         const hasAutoBlock = !!ct.autoBlock;
@@ -1973,6 +1992,124 @@ window.StarlightUI = (function () {
     els.toastBanner.style.top = '12px';
   }
 
+  function dismissNextStationBanner(clearPending) {
+    if (nextStationHoldTimer) {
+      clearTimeout(nextStationHoldTimer);
+      nextStationHoldTimer = null;
+    }
+    if (nextStationFlyTimer) {
+      clearTimeout(nextStationFlyTimer);
+      nextStationFlyTimer = null;
+    }
+    nextStationActive = false;
+    nextStationFlying = false;
+    if (clearPending) pendingNextStationClue = null;
+    if (els.nextStationBanner) {
+      els.nextStationBanner.classList.add('hidden');
+      els.nextStationBanner.classList.remove('is-flying');
+      els.nextStationBanner.style.transform = '';
+      els.nextStationBanner.style.opacity = '';
+    }
+  }
+
+  function triggerPlaqueCluePulse() {
+    if (nextStationPulseTimer) clearTimeout(nextStationPulseTimer);
+    if (els.missionPlaque) {
+      els.missionPlaque.classList.remove('plaque-clue-pulse');
+      void els.missionPlaque.offsetWidth;
+      els.missionPlaque.classList.add('plaque-clue-pulse');
+    }
+    if (els.questGoBtn) {
+      els.questGoBtn.classList.remove('go-clue-pulse');
+      void els.questGoBtn.offsetWidth;
+      els.questGoBtn.classList.add('go-clue-pulse');
+    }
+    nextStationPulseTimer = setTimeout(() => {
+      if (els.missionPlaque) els.missionPlaque.classList.remove('plaque-clue-pulse');
+      if (els.questGoBtn) els.questGoBtn.classList.remove('go-clue-pulse');
+      nextStationPulseTimer = null;
+    }, 950);
+  }
+
+  function flyNextStationBanner() {
+    if (!nextStationActive || nextStationFlying || !els.nextStationBanner) return;
+    if (nextStationHoldTimer) {
+      clearTimeout(nextStationHoldTimer);
+      nextStationHoldTimer = null;
+    }
+    nextStationFlying = true;
+    const bannerEl = els.nextStationBanner;
+    const plaqueEl = els.missionPlaque;
+    let dx = 0;
+    let dy = -Math.round((window.innerHeight || 720) * 0.42);
+    if (bannerEl && plaqueEl && typeof bannerEl.getBoundingClientRect === 'function') {
+      const br = bannerEl.getBoundingClientRect();
+      const pr = plaqueEl.getBoundingClientRect();
+      if (br.width > 0 && pr.width > 0) {
+        dx = Math.round((pr.left + pr.width * 0.5) - (br.left + br.width * 0.5));
+        dy = Math.round((pr.top + pr.height * 0.5) - (br.top + br.height * 0.5));
+      }
+    }
+    bannerEl.classList.add('is-flying');
+    bannerEl.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px)) scale(0.26)`;
+    bannerEl.style.opacity = '0';
+    nextStationFlyTimer = setTimeout(() => {
+      dismissNextStationBanner(false);
+      triggerPlaqueCluePulse();
+    }, 460);
+  }
+
+  function showNextStationBanner(clue, opts = {}) {
+    if (!clue || !clue.prompt || !els.nextStationBanner) return false;
+    if (isStartPageOpen()) return false;
+    const gs = getGameStateCb ? getGameStateCb() : null;
+    const hasPendingDrops = !!(gs && Array.isArray(gs.pendingCardDrops) && gs.pendingCardDrops.length > 0);
+    const cardDropOpen = !!(els.cardDropModal && !els.cardDropModal.classList.contains('hidden'));
+    if (cardDropOpen || hasPendingDrops || isModalOpen() || isMathActive()) {
+      pendingNextStationClue = { clue, opts };
+      return false;
+    }
+    dismissNextStationBanner(true);
+    if (els.nextStationBadge) {
+      els.nextStationBadge.textContent = opts.halfTransition ? '⭐ HALFWAY! NEXT STATION!' : '🧭 NEXT STATION!';
+    }
+    if (els.nextStationEquation) {
+      els.nextStationEquation.textContent = String(clue.prompt);
+    }
+    if (els.nextStationSub) {
+      els.nextStationSub.textContent = opts.halfTransition
+        ? 'Fresh signposts unlocked — find this one!'
+        : 'Find this Signpost on the map!';
+    }
+    const bannerEl = els.nextStationBanner;
+    bannerEl.classList.remove('hidden', 'is-flying');
+    bannerEl.style.transform = '';
+    bannerEl.style.opacity = '';
+    nextStationActive = true;
+    nextStationFlying = false;
+    nextStationHoldTimer = setTimeout(() => {
+      flyNextStationBanner();
+    }, 1800);
+    return true;
+  }
+
+  function flushPendingNextStationBanner() {
+    if (!pendingNextStationClue) return false;
+    const gs = getGameStateCb ? getGameStateCb() : null;
+    const hasPendingDrops = !!(gs && Array.isArray(gs.pendingCardDrops) && gs.pendingCardDrops.length > 0);
+    const cardDropOpen = !!(els.cardDropModal && !els.cardDropModal.classList.contains('hidden'));
+    if (cardDropOpen || hasPendingDrops || isModalOpen() || isMathActive() || isStartPageOpen()) {
+      return false;
+    }
+    if (gs && gs.mission && gs.mission.phase !== 'clue') {
+      pendingNextStationClue = null;
+      return false;
+    }
+    const next = pendingNextStationClue;
+    pendingNextStationClue = null;
+    return showNextStationBanner(next.clue, next.opts);
+  }
+
   function showToast(msg) {
     if (!els.toastBanner) return;
     if (isStartPageOpen()) {
@@ -2050,6 +2187,12 @@ window.StarlightUI = (function () {
     }
 
     // Manual HIT / Finisher + Class Skill (Q) + HEAL + Map-Unlocked Action Skills buttons
+    if (els.nextStationBanner) {
+      els.nextStationBanner.addEventListener('click', (e) => {
+        e.stopPropagation();
+        flyNextStationBanner();
+      });
+    }
     els.hitActionBtn.addEventListener('click', () => callbacks.onHitAction());
     if (els.counterTimingHud) {
       els.counterTimingHud.addEventListener('click', (e) => {
@@ -2316,6 +2459,9 @@ window.StarlightUI = (function () {
     setLoadingProgress,
     updateHud,
     showToast,
+    showNextStationBanner,
+    dismissNextStationBanner,
+    flushPendingNextStationBanner,
     showStandaloneHint,
     hideStandaloneHint,
     onWrongZoneGentle,
@@ -2386,6 +2532,7 @@ window.StarlightUI = (function () {
     isSpotlightActive: () => !!(guidePart && guidePart.isSpotlightActive && guidePart.isSpotlightActive()),
     isSpotlightBlockingWorld: () => !!(guidePart && guidePart.isSpotlightBlockingWorld && guidePart.isSpotlightBlockingWorld()),
     isKeyAllowedDuringSpotlight: (k) => (guidePart && guidePart.isKeyAllowedDuringSpotlight ? guidePart.isKeyAllowedDuringSpotlight(k) : true),
+    isBattleGuideActive: () => !!(guidePart && guidePart.isBattleGuideActive && guidePart.isBattleGuideActive()),
     nudgeSpotlight: () => guidePart && guidePart.triggerNudge && guidePart.triggerNudge(),
     skipActiveGuide: () => guidePart && guidePart.skipActiveGuide(),
     skipAllGuides: () => guidePart && guidePart.skipAllGuides && guidePart.skipAllGuides(),

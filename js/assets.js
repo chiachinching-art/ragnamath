@@ -306,6 +306,33 @@ window.StarlightAssets = (function () {
       anchor: { cx: 0.50, footY: 0.94 },
     },
 
+    // ---- Hero Signature Finisher Pose Sprites (Lazy-loaded on hero selection; NEVER in CORE_PRECACHE) ----
+    hero_swordsman_finisher: {
+      key: 'hero_swordsman_finisher',
+      exts: ['webp', 'png'],
+      anchor: { cx: 0.50, footY: 0.94 },
+    },
+    hero_silk_ranger_finisher: {
+      key: 'hero_silk_ranger_finisher',
+      exts: ['webp', 'png'],
+      anchor: { cx: 0.50, footY: 0.94 },
+    },
+    hero_astral_mystic_finisher: {
+      key: 'hero_astral_mystic_finisher',
+      exts: ['webp', 'png'],
+      anchor: { cx: 0.50, footY: 0.94 },
+    },
+    hero_sunstone_artificer_finisher: {
+      key: 'hero_sunstone_artificer_finisher',
+      exts: ['webp', 'png'],
+      anchor: { cx: 0.50, footY: 0.94 },
+    },
+    hero_jade_brawler_finisher: {
+      key: 'hero_jade_brawler_finisher',
+      exts: ['webp', 'png'],
+      anchor: { cx: 0.50, footY: 0.94 },
+    },
+
     // ---- Boss Action & Signature Skill Pose Sprites (Lazy-loaded on biome/boss load; NEVER in CORE_PRECACHE) ----
     boss_elder_tortoise: {
       key: 'boss_elder_tortoise',

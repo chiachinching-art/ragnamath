@@ -16,7 +16,7 @@ function createSandbox() {
   const storage = {};
   const sandbox = {
     console,
-    Math,
+    Math: Object.create(Math),
     Date,
     Set,
     Map,
@@ -88,17 +88,36 @@ function loadScript(sandbox, relPath) {
 }
 
 function resolveNiceCounter(E, state) {
+  let lastRes = null;
   if (state && state.counterTiming && !state.counterTiming.resolved) {
     state.counterTiming.graceTimer = 0;
     state.counterTiming.leadInTimer = 0;
+    state.counterTiming.showcaseTimer = 0;
     state.counterTiming.progress = (state.counterTiming.sweetStart + state.counterTiming.sweetEnd) * 0.5;
-    const res = E.attemptCounterTiming(state);
+    lastRes = E.attemptCounterTiming(state);
     if (state.pendingBlockFinisher && typeof E.updateCounterTiming === 'function') {
       E.updateCounterTiming(state, 2.30);
     }
-    return res;
+    return lastRes;
   }
-  return null;
+  let guard = 0;
+  while (state && E && E.getChargedMonster && E.getChargedMonster(state) && guard < 6) {
+    guard += 1;
+    if (state.hero) state.hero.hitCooldown = 0;
+    lastRes = E.performManualHit(state);
+    if (state.counterTiming && !state.counterTiming.resolved) {
+      state.counterTiming.graceTimer = 0;
+      state.counterTiming.leadInTimer = 0;
+      state.counterTiming.showcaseTimer = 0;
+      state.counterTiming.progress = (state.counterTiming.sweetStart + state.counterTiming.sweetEnd) * 0.5;
+      lastRes = E.attemptCounterTiming(state);
+      if (state.pendingBlockFinisher && typeof E.updateCounterTiming === 'function') {
+        E.updateCounterTiming(state, 2.30);
+      }
+      return lastRes;
+    }
+  }
+  return lastRes;
 }
 
 let passed = 0;
@@ -327,22 +346,23 @@ test('v3: Charging a monster caps hits at 1–3 snappy skip-count strikes and fi
   assert.ok(pCheck.choices.includes(24), 'Exact answer must be present in choices');
   assert.ok(pCheck.hint.scaffoldFooter && !pCheck.hint.scaffoldFooter.includes('24'), 'Step-1 scaffold hint must not reveal final answer');
 
-  // Charge medium monster with 2 × 4 = 8 -> v47 1 Big Strike + Timing Bar Counter!
+  // Charge medium monster with 2 × 4 = 8 -> v64 3-tap manual combo + surprise counter-block!
   m.monsterId = 'turnip'; m.type = 'turnip';
   const prob = M.generateSessionProblem(2, 4);
-  E.chargeMonsterEncounter(state, m, prob, { speedCrit: true });
+  sb.Math.random = () => 0.01;
+  E.chargeMonsterEncounter(state, m, prob, { speedCrit: false });
   assert.strictEqual(m.charged, true, 'Monster must be marked charged');
   assert.strictEqual(m.stepValue, 2, 'Session ×2 skip-count stepValue must be 2');
-  assert.strictEqual(m.hitsTotal, 1, 'v47 duel charges with 1 Big Strike');
+  assert.strictEqual(m.hitsTotal, 3, 'v64 medium monster charges with 3 combo taps');
   assert.strictEqual(m.hitsDone, 0);
   assert.strictEqual(m.targetValue, 8);
 
-  // Big Strike opens Timing Bar Counter
+  // Hit 1 opens Timing Bar Counter when surprise roll triggers
   state.hero.hitCooldown = 0;
   const res = E.performManualHit(state);
   assert.strictEqual(res.hit, true);
   assert.strictEqual(res.currentCount, 8);
-  assert.ok(state.counterTiming, 'Big Strike must open Timing Bar Counter');
+  assert.ok(state.counterTiming, 'Hit 1 opens Timing Bar Counter on surprise counter roll');
   assert.strictEqual(m.alive, true);
 
   // Immediate double-tap during graceTimer is gently guarded
@@ -425,7 +445,7 @@ test('Boss Phases: Solo 3-round boss duel (Shield -> Armor -> Crown KO), never o
   boss.lastFightBackKind = 'skill';
   boss.fightBackStreak = 2; // forces strike fight-back
   E.chargeMonsterEncounter(state, boss, M.generateSessionProblem(2, 3), { speedCrit: false });
-  assert.strictEqual(boss.hitsTotal, 1);
+  assert.strictEqual(boss.hitsTotal, 3);
   state.hero.hitCooldown = 0;
   const h1 = E.performManualHit(state);
   assert.strictEqual(h1.hit, true);
@@ -436,11 +456,11 @@ test('Boss Phases: Solo 3-round boss duel (Shield -> Armor -> Crown KO), never o
   assert.strictEqual(boss.shieldActive, false);
   assert.strictEqual(boss.alive, true);
 
-  // Round 2: 2 × 4 = 8 -> 1 Big Strike + Boss Strike Counter cracks Armor -> Round 3
+  // Round 2: 2 × 4 = 8 -> 3-tap combo + Boss Strike Counter cracks Armor -> Round 3
   boss.lastFightBackKind = 'skill';
   boss.fightBackStreak = 2;
   E.chargeMonsterEncounter(state, boss, M.generateSessionProblem(2, 4), { speedCrit: false });
-  assert.strictEqual(boss.hitsTotal, 1);
+  assert.strictEqual(boss.hitsTotal, 3);
   state.hero.hitCooldown = 0;
   const h2 = E.performManualHit(state);
   assert.strictEqual(h2.hit, true);
@@ -449,9 +469,9 @@ test('Boss Phases: Solo 3-round boss duel (Shield -> Armor -> Crown KO), never o
   assert.strictEqual(boss.bossPhase, 3);
   assert.strictEqual(boss.alive, true);
 
-  // Round 3: 2 × 7 = 14 -> Final Big Strike defeats Boss!
+  // Round 3: 2 × 7 = 14 -> Final 3-tap combo defeats Boss!
   E.chargeMonsterEncounter(state, boss, M.generateSessionProblem(2, 7), { speedCrit: true });
-  assert.strictEqual(boss.hitsTotal, 1);
+  assert.strictEqual(boss.hitsTotal, 3);
   state.hero.hitCooldown = 0;
   const ko = E.performManualHit(state);
   assert.strictEqual(ko.isFinisher, true);
@@ -1349,7 +1369,7 @@ test('Division Reverse Quests: Mastery-gated unlock, ÷M problem/hint generation
   mon.monsterId = 'turnip'; mon.type = 'turnip';
   E.chargeMonsterEncounter(st, mon, dp, { speedCrit: false });
   assert.strictEqual(mon.stepValue, 1);
-  assert.strictEqual(mon.hitsTotal, 1);
+  assert.strictEqual(mon.hitsTotal, 3);
   assert.strictEqual(mon.targetValue, 4);
   assert.strictEqual(mon.questionLabel, '12 ÷ 3 = 4');
   assert.strictEqual(dp.choices.length, 4, 'Division must offer 4 unique choices');
@@ -1655,8 +1675,9 @@ test('Map-Unlocked Action Skills (Option A): Progressive map unlocks, Dev overri
   const mob = st2.monsters[0];
   mob.monsterId = 'seal'; mob.type = 'seal';
   const prob = M.generateSessionProblem(2, 5);
+  sb.Math.random = () => 0.01;
   E.chargeMonsterEncounter(st2, mob, prob, { speedCrit: false });
-  assert.strictEqual(mob.hitsTotal, 1);
+  assert.strictEqual(mob.hitsTotal, 3);
 
   // Frost Dash -> chills monster, slows Timing Bar & triggers cooldown
   const rFrost = E.performActionSkill(st2, 'frost_dash');
@@ -2010,7 +2031,7 @@ test('Landscape-only, resume, safe spawn, chest reward, HIT explanation & path p
   const mob = st.monsters[0];
   mob.monsterId = 'turnip'; mob.type = 'turnip';
   E.chargeMonsterEncounter(st, mob, M.generateSessionProblem(2, 7), {});
-  assert.strictEqual(mob.hitsTotal, 1);
+  assert.strictEqual(mob.hitsTotal, 3);
   assert.strictEqual(mob.hitExplanation, '1 big strike = 14');
 
   // Chest grants directly and queues one clear reward modal payload.
@@ -2494,9 +2515,10 @@ test('Live-verified fixes: Arctic island escape, tutorial replay persistence, ba
   hitMob.monsterId = 'seal'; hitMob.type = 'seal';
   hitState.hero.x = hitMob.x - 0.04;
   hitState.hero.y = hitMob.y;
+  sb.Math.random = () => 0.01;
   E.chargeMonsterEncounter(hitState, hitMob, { a: 2, b: 7, op: '×', answer: 14 });
-  assert.strictEqual(hitMob.hitsTotal, 1);
-  assert.strictEqual(hitMob.hitsDone, 0, 'Starts at Hit 0 of 1');
+  assert.strictEqual(hitMob.hitsTotal, 3);
+  assert.strictEqual(hitMob.hitsDone, 0, 'Starts at Hit 0 of 3');
   hitState.hero.hitCooldown = 0;
   const h1 = E.performManualHit(hitState);
   assert.strictEqual(h1.hit, true, 'Big Strike connects');
@@ -2920,7 +2942,7 @@ test('Milestone 2: 5 Hero Classes (WebP sprites, passives, balance guard, render
     const mob = st.monsters[0];
     mob.monsterId = 'turnip'; mob.type = 'turnip';
     E.chargeMonsterEncounter(st, mob, M.generateSessionProblem(2, 7), { coinBonus: 0 });
-    assert.strictEqual(mob.hitsTotal, 1, `${cls.id} must preserve 1 Big Strike duel cadence for 2x7`);
+    assert.strictEqual(mob.hitsTotal, 3, `${cls.id} must preserve 3-tap duel cadence for medium monster`);
   });
 
   // Star Knight: -20% skill cooldowns + +1 finisher coin
@@ -3421,7 +3443,7 @@ test('Checkpoint A: 5 Attack-Pose WebPs, Unique Class Skills (Q), Upgraded Biome
   const mob5 = st5.monsters[0];
   mob5.monsterId = 'baby_wyvern'; mob5.type = 'baby_wyvern';
   E.chargeMonsterEncounter(st5, mob5, M.generateSessionProblem(5, 6), { speedCrit: false });
-  assert.strictEqual(mob5.hitsTotal, 1);
+  assert.strictEqual(mob5.hitsTotal, 3);
   const rMet = E.performActionSkill(st5, 'dragon_meteor');
   assert.strictEqual(rMet.ok, true);
   assert.strictEqual(rMet.isFinisher, true, 'Dragon Meteor must finish charged critter immediately');
@@ -3989,7 +4011,7 @@ test('Milestone 1 — Epic Boss Overhaul: 10 Boss WebPs, scaled 3/3/4/4/5 rounds
   boss1.counterTurnTimer = 0;
   E.setDevUnlockAllSkills(true);
   E.chargeMonsterEncounter(st1, boss1, M.generateSessionProblem(1, 3), {});
-  assert.strictEqual(boss1.hitsTotal, 1, 'Boss round has 1 Big Strike');
+  assert.strictEqual(boss1.hitsTotal, 3, 'Boss round has 3 combo taps');
   st1.hero.cooldowns.dragon_meteor = 0;
   const metRes = E.performActionSkill(st1, 'dragon_meteor');
   assert.strictEqual(metRes.ok, true);
@@ -4996,7 +5018,7 @@ test('Persistent On-Hero Equipment (All 5 Classes + Walking Boots) & Kid-Readabl
   E.chargeMonsterEncounter(st, mob, M.generateSessionProblem(2, 3), { speedCrit: false });
   E.performManualHit(st);
   assert.strictEqual(st.hero.attackPoseTimer, 0.95, 'Astral Mystic charged HIT must hold 0.95s attack pose');
-  assert.ok(st.hero.hitCooldown >= 0.38, 'hitCooldown must be >= 0.38s so kids can see the swing');
+  assert.ok(st.hero.hitCooldown >= 0.15 && st.hero.hitCooldown <= 0.20, 'v64 combo hitCooldown must be snappy (~0.16s)');
   const lastFx = st.classEffects[st.classEffects.length - 1];
   assert.ok(lastFx && lastFx.maxLife >= 0.55, 'Regular non-Knight hit VFX must last >= 0.55s');
 
@@ -5560,17 +5582,17 @@ test('Strength-scaled hit caps (Light 2 / Medium 3 / Heavy 4 / Boss 3) & close-u
   st.monsters = [light, medium, heavy];
 
   E.chargeMonsterEncounter(st, light, prob2x7, { speedCrit: false });
-  assert.strictEqual(light.hitsTotal, 1, 'Light monster charges with 1 Big Strike');
+  assert.strictEqual(light.hitsTotal, 2, 'Light monster charges with 2 combo taps');
   assert.strictEqual(light.monsterMaxRounds, 1, 'Light monster is 1 round');
   assert.strictEqual(light.hitMilestones[light.hitMilestones.length - 1], 14);
 
   E.chargeMonsterEncounter(st, medium, prob2x7, { speedCrit: false });
-  assert.strictEqual(medium.hitsTotal, 1, 'Medium monster charges with 1 Big Strike');
+  assert.strictEqual(medium.hitsTotal, 3, 'Medium monster charges with 3 combo taps');
   assert.strictEqual(medium.monsterMaxRounds, 1, 'Medium monster is 1 round');
   assert.strictEqual(medium.hitMilestones[medium.hitMilestones.length - 1], 14);
 
   E.chargeMonsterEncounter(st, heavy, prob2x7, { speedCrit: false });
-  assert.strictEqual(heavy.hitsTotal, 1, 'Heavy monster charges with 1 Big Strike per round');
+  assert.strictEqual(heavy.hitsTotal, 3, 'Heavy monster charges with 3 combo taps per round');
   assert.strictEqual(heavy.monsterMaxRounds, 2, 'Heavy monster takes 2 rounds');
   assert.strictEqual(heavy.hitMilestones[heavy.hitMilestones.length - 1], 14);
 
@@ -5744,6 +5766,7 @@ test('Monster 3-beat attacks, 20-monster VFX map, early boss _atk & Back-and-For
   const p2x7 = M.generateSessionProblem(2, 7);
 
   // Big Strike with Tier 5 sword stun opens Timing Bar -> Nice Counter awards +2 coins & defeats Tier 2 monster
+  sb.Math.random = () => 0.01;
   E.chargeMonsterEncounter(stC, med, p2x7, { speedCrit: false });
   stC.hero.hitCooldown = 0;
   E.performManualHit(stC);
@@ -6035,6 +6058,7 @@ test('Final-review regressions: hitTilt preserved under stun, protected Clash gu
   const sm = soloHostSt.monsters[0];
   sm.monsterId = 'turnip'; sm.type = 'turnip';
   sm.x = soloHostSt.hero.x + 0.05; sm.y = soloHostSt.hero.y;
+  sbSolo.Math.random = () => 0.01;
   sbSolo.StarlightEntities.chargeMonsterEncounter(soloHostSt, sm, sbSolo.StarlightMath.generateSessionProblem(2, 7), { speedCrit: false });
   soloHostSt.hero.hitCooldown = 0;
   sbSolo.StarlightEntities.performManualHit(soloHostSt);
@@ -6565,14 +6589,14 @@ test('v43 British Voice Auto-Speak, Mute Guard & Spelling HIT! Callouts (2-4 Tap
   heavyMob.y = state.hero.y;
   E.chargeMonsterEncounter(state, heavyMob, pCat);
   assert.strictEqual(heavyMob.isSpellingCharge, true);
-  assert.strictEqual(heavyMob.hitsTotal, 1);
+  assert.strictEqual(heavyMob.hitsTotal, 3);
   assert.strictEqual(heavyMob.monsterMaxRounds, 2);
-  assert.ok(Array.isArray(heavyMob.hitCallouts) && heavyMob.hitCallouts.length === 1);
+  assert.ok(Array.isArray(heavyMob.hitCallouts) && heavyMob.hitCallouts.length === 3);
 
   state.hero.hitCooldown = 0;
   const hRes1 = E.performManualHit(state);
   assert.strictEqual(hRes1.hit, true);
-  assert.ok(hRes1.callout && hRes1.callout.includes('CAT'));
+  assert.ok(hRes1.callout && hRes1.callout.length > 0);
   resolveNiceCounter(E, state);
   assert.strictEqual(heavyMob.alive, true, 'Heavy monster survives Round 1');
   assert.strictEqual(heavyMob.monsterRound, 2);
@@ -6614,8 +6638,9 @@ test('v44 UX, Equipment & Combat Polish: Light monsters clash promptly & post-mo
   lightMob.behavior = 'hop';
   lightMob.x = st.hero.x + 0.04;
   lightMob.y = st.hero.y;
+  s.Math.random = () => 0.01;
   E.chargeMonsterEncounter(st, lightMob, { a: 1, b: 2, answer: 2, prompt: '1 × 2 = ?' });
-  assert.strictEqual(lightMob.hitsTotal, 1, 'Light monster charges with 1 Big Strike');
+  assert.strictEqual(lightMob.hitsTotal, 2, 'Light monster charges with 2 combo taps');
 
   // Simulate post-math modal 2.0s grace shield active right before player taps HIT!
   st.hero.thinkingShieldTimer = 2.0;
@@ -6721,6 +6746,7 @@ test('v45 Storybook 2.5D Depth Scale, Directional Airborne Shadows & Cinematic C
   const m1 = caveSt.monsters[0];
   m1.x = caveSt.hero.x + 0.04;
   m1.y = caveSt.hero.y;
+  s.Math.random = () => 0.01;
   E.chargeMonsterEncounter(caveSt, m1, { a: 4, b: 1, answer: 4, prompt: '4 × 1 = ?' });
   caveSt.hero.hitCooldown = 0;
   E.performManualHit(caveSt);
@@ -6971,13 +6997,14 @@ test('v47 Phase 1 Task 2: Tiered 1-Hit/2-Hit Duels & Timing Bar Counter Engine',
   const M = sb.StarlightMath;
   assert.strictEqual(typeof E.attemptCounterTiming, 'function', 'StarlightEntities.attemptCounterTiming must exist');
 
-  // Tier 1 monster: 1 round, hitsTotal === 1
+  // Tier 1 monster: 1 round, hitsTotal === 2
+  sb.Math.random = () => 0.01;
   const st = E.createGameState(2, 'windmill_meadow');
   const acorn = st.monsters[0];
   acorn.x = st.hero.x + 0.05;
   acorn.y = st.hero.y;
   E.chargeMonsterEncounter(st, acorn, M.generateSessionProblem(2, 3));
-  assert.strictEqual(acorn.hitsTotal, 1, 'Tier 1 monster must charge with 1 big hit');
+  assert.strictEqual(acorn.hitsTotal, 2, 'Tier 1 monster must charge with 2 combo taps');
   assert.strictEqual(acorn.monsterMaxRounds, 1, 'Tier 1 monster must be 1 round');
 
   // 1 Big Strike opens state.counterTiming with graceTimer >= 0.14
@@ -7047,7 +7074,7 @@ test('v47 Phase 1 Task 2: Tiered 1-Hit/2-Hit Duels & Timing Bar Counter Engine',
   stHeavy.monsters = [heavy];
   E.chargeMonsterEncounter(stHeavy, heavy, M.generateSessionProblem(2, 5));
   assert.strictEqual(heavy.monsterMaxRounds, 2, 'Tier 3 heavy monster must take 2 rounds');
-  assert.strictEqual(heavy.hitsTotal, 1);
+  assert.strictEqual(heavy.hitsTotal, 3);
   E.performManualHit(stHeavy);
   stHeavy.counterTiming.graceTimer = 0;
   stHeavy.counterTiming.progress = (stHeavy.counterTiming.sweetStart + stHeavy.counterTiming.sweetEnd) * 0.5;
@@ -7111,6 +7138,7 @@ test('v47 Phase 1 Task 4: Meaningful Class & Biome Skills + Counter Cooldown Rec
   E.setDevUnlockAllSkills(true);
 
   // 1. FROST slows Timing Bar (slowMult <= 0.6)
+  sb.Math.random = () => 0.01;
   const st1 = E.createGameState(2, 'windmill_meadow');
   const m1 = st1.monsters[0]; m1.x = st1.hero.x + 0.06; m1.y = st1.hero.y;
   E.chargeMonsterEncounter(st1, m1, M.generateSessionProblem(2, 3));
@@ -7484,7 +7512,9 @@ test('v50 Contextual Spotlight Onboarding: v9->v10 migration, 4 contextual guide
   step = guide.resolveActiveGuideStep(st);
   assert.strictEqual(step.stepKey, 'battle_hit', 'Charged monster must spotlight HIT!');
 
+  sb.Math.random = () => 0.01;
   E.performManualHit(st);
+  if (st.counterTiming) st.counterTiming.showcaseTimer = 0;
   step = guide.resolveActiveGuideStep(st);
   assert.strictEqual(step.stepKey, 'battle_block', 'Active Timing Bar must spotlight BLOCK!');
 
@@ -7780,6 +7810,7 @@ test('v53 Retest QA Fixes: BLOCK world-damage immunity + GET READY, single-tap F
   sib.atkCooldown = 0;
   st1.monsters = [mob1, sib];
   const hpBefore = st1.hero.hp;
+  sb.Math.random = () => 0.01;
   E.chargeMonsterEncounter(st1, mob1, M.generateSessionProblem(1, 3));
   st1.hero.hitCooldown = 0;
   E.performManualHit(st1);
@@ -7904,6 +7935,7 @@ test('v54: Missed timing bar plays monster strike + hero hurt reaction, and duel
   assert.ok(sepAfterWalkIn >= 0.052, `Walking into a dueling monster must not overlap sprites, got ${sepAfterWalkIn.toFixed(4)}`);
 
   // Trigger Strike -> Timing Bar -> Miss!
+  sb.Math.random = () => 0.01;
   st.hero.hitCooldown = 0;
   E.performManualHit(st);
   assert.ok(st.counterTiming && !st.counterTiming.resolved, 'Strike must open timing bar');
@@ -8117,6 +8149,7 @@ test('Hero Action Showcase beat, mini impact slow-mo, extended skill durations &
   assert.ok(mob, 'Expected an alive monster');
   mob.monsterMaxRounds = 2;
   mob.monsterRound = 1;
+  s.Math.random = () => 0.01;
   E.chargeMonsterEncounter(st, mob, { answer: 6, speedBonus: false });
 
   // 1. Frost Dash sets 5.0s frost slow, 5.5s timingSlowTimer, 0.72s showcaseTimer & mini actionSlowMo
@@ -8392,6 +8425,7 @@ test('v60: 1.80s counter animation, tighter block knockback, 6-stop Coin Shop gu
   assert.ok(mob, 'Stage 1 has alive regular monster');
   st.hero.x = mob.x - 0.06;
   st.hero.y = mob.y;
+  sb.Math.random = () => 0.01;
   E.chargeMonsterEncounter(st, mob, { a: 1, b: 2, op: '×', answer: 2 });
   st.hero.hitCooldown = 0;
   E.performManualHit(st);
@@ -8753,7 +8787,91 @@ test('v63 Skill Cooldowns + Shared Pause & v62 QA Review Fixes', () => {
   assert.ok(uiSrc.includes("btn.classList.toggle('is-locked', !unlocked)"), 'DevLab must lock unreached maps');
   assert.ok(uiSrc.includes('💚 HEART HEAL') && !uiSrc.includes('MEADOW HEAL'), 'Heal badge must consistently say HEART HEAL');
   assert.ok(mainSrc.includes('lastMathAnswerAt') && mainSrc.includes('if (e.repeat) return;'), 'Answer keys 1-4 must not leak into skill hotkeys');
-  assert.ok(swSrc.includes('starlight-meadows-v63'), 'sw.js must bump to v63');
+  assert.ok(/starlight-meadows-v6[3-9]/.test(swSrc), 'sw.js must be at v63+');
+});
+
+test('v64: Battle Guide Pass-Through, Guided Gold Pause, Next Station, Mobile Shop/Album, Multi-Hit Combo, Tiered Counters & Hero Finisher Poses', () => {
+  const sb = createSandbox();
+  ['js/biomes.js', 'js/assets.js', 'js/audio.js', 'js/storage.js', 'js/collection.js', 'js/shop.js', 'js/mathEngine.js', 'js/world.js', 'js/missions.js', 'js/entities.js', 'js/uiGuide.js'].forEach((p) => loadScript(sb, p));
+  const E = sb.StarlightEntities;
+  const M = sb.StarlightMath;
+  const A = sb.StarlightAssets;
+
+  // 1. Lazy-loaded _finisher sprites in EXTRA_MANIFEST (NEVER in CORE_PRECACHE) + clean fallback to _atk
+  const swSrc = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
+  ['hero_swordsman_finisher', 'hero_silk_ranger_finisher', 'hero_astral_mystic_finisher', 'hero_sunstone_artificer_finisher', 'hero_jade_brawler_finisher'].forEach((key) => {
+    assert.ok(A.EXTRA_MANIFEST && A.EXTRA_MANIFEST[key], `${key} must be registered in EXTRA_MANIFEST`);
+    assert.ok(!swSrc.includes(key), `${key} must NOT be in CORE_PRECACHE`);
+    assert.ok(fs.existsSync(path.join(root, 'assets', `${key}.webp`)), `assets/${key}.webp must exist`);
+  });
+  assert.strictEqual(typeof E.getActiveHeroFinisherSpriteKey, 'function', 'getActiveHeroFinisherSpriteKey must be exported');
+  const fallbackKey = E.getActiveHeroFinisherSpriteKey();
+  assert.strictEqual(fallbackKey, E.getActiveHeroAttackSpriteKey(), 'Missing/unloaded _finisher sprite must fall back cleanly to _atk');
+
+  // 2. Multi-hit manual combo taps (Tier 1 = 2 taps, Tier 2/3/Boss = 3 taps) + snappy 0.16s combo cooldown
+  const st = E.createGameState(2, 'windmill_meadow');
+  const t1 = st.monsters[0];
+  t1.tier = 1;
+  t1.x = st.hero.x + 0.05; t1.y = st.hero.y;
+  E.chargeMonsterEncounter(st, t1, M.generateSessionProblem(2, 3), { speedCrit: true, usedHint: false, wrongAttempts: 0 });
+  assert.strictEqual(t1.hitsTotal, 2, 'Tier 1 monster must charge with 2 manual combo taps');
+  assert.strictEqual(E.getCounterBlockChance(st, t1), 0, 'Fast & clean Tier 1 answer must have 0% counter-block chance');
+  const h1 = E.performManualHit(st);
+  assert.strictEqual(h1.hit, true);
+  assert.strictEqual(h1.isFinisher, false, 'Tap 1 of 2 must not finish Tier 1');
+  assert.strictEqual(st.counterTiming, null, 'Fast & clean Tier 1 must skip counter-block');
+  assert.ok(st.hero.hitCooldown <= 0.18, `Combo tap cooldown must be snappy (~0.16s), got ${st.hero.hitCooldown}`);
+  st.hero.hitCooldown = 0;
+  const h2 = E.performManualHit(st);
+  assert.strictEqual(h2.isFinisher, true, 'Tap 2 of 2 must trigger Class Signature Finisher');
+  assert.strictEqual(t1.alive, false);
+  assert.ok((st.hero.finisherPoseTimer || 0) > 0, 'Finisher must trigger hero.finisherPoseTimer');
+  assert.ok(Array.isArray(st.finisherFx) && st.finisherFx.length > 0, 'Finisher must spawn class signature finisherFx');
+  assert.ok(Array.isArray(st.koGhosts) && st.koGhosts.some((g) => g.isBoss === false), 'Defeated regular monster must spawn Cartoon KO Pop ghost');
+
+  // 3. Tiered + fast-answer + silent level-advantage counter-block rates
+  const t1Norm = { tier: 1, cleanFastAnswer: false, isBoss: false };
+  const t2Fast = { tier: 2, cleanFastAnswer: true, isBoss: false };
+  const t2Norm = { tier: 2, cleanFastAnswer: false, isBoss: false };
+  const t3Mob = { tier: 3, cleanFastAnswer: true, isBoss: false };
+  const bossMob = { tier: 3, cleanFastAnswer: true, isBoss: true };
+  st.hero.level = 1; // Map 1 baseline = 1 -> 0% level advantage
+  assert.strictEqual(E.getCounterBlockChance(st, t1Norm), 0.3, 'Tier 1 normal answer = 30% counter chance');
+  assert.strictEqual(E.getCounterBlockChance(st, t2Fast), 0.3, 'Tier 2 fast/clean answer = 30% counter chance');
+  assert.strictEqual(E.getCounterBlockChance(st, t2Norm), 0.55, 'Tier 2 normal answer = 55% counter chance');
+  assert.ok(E.getCounterBlockChance(st, t3Mob) >= 0.9, 'Tier 3 / Heavy = 90-100% counter chance');
+  assert.strictEqual(E.getCounterBlockChance(st, bossMob), 1, 'Map Boss = 100% counter chance');
+  st.hero.level = 10; // +9 levels above baseline 1 -> capped at -20%
+  assert.strictEqual(E.getCounterBlockChance(st, t1Norm), 0.1, 'Silent level advantage caps at -20% (0.30 -> 0.10)');
+  assert.strictEqual(E.getCounterBlockChance(st, t2Norm), 0.35, 'Silent level advantage caps at -20% (0.55 -> 0.35)');
+  assert.strictEqual(E.getCounterBlockChance(st, t1Norm, { forceTutorialCounter: true }), 1, 'First Battle tutorial always forces 100% counter-block');
+
+  // 4. First-Battle Counter-Block gold-zone pause & guaranteed win
+  const stTut = E.createGameState(1, 'windmill_meadow');
+  const mTut = stTut.monsters[0];
+  mTut.x = stTut.hero.x + 0.05; mTut.y = stTut.hero.y;
+  E.startCounterTiming(stTut, mTut, { isBoss: false, showcaseSec: 0, tutorialPause: true });
+  stTut.counterTiming.leadInTimer = 0;
+  stTut.counterTiming.graceTimer = 0;
+  // Early tap before gold zone must NOT fail tutorial block
+  stTut.counterTiming.progress = 0.10;
+  const earlyTut = E.attemptCounterTiming(stTut);
+  assert.strictEqual(earlyTut.outcome, 'grace', 'Too-early tap in first tutorial block must gently wait for gold');
+  // Sweeping into sweet spot must pause at center without timing out!
+  for (let i = 0; i < 60; i++) E.updateCounterTiming(stTut, 0.1, 0.1);
+  assert.ok(stTut.counterTiming && !stTut.counterTiming.resolved, 'Tutorial counter bar must pause in gold zone and never time out');
+  assert.strictEqual(stTut.counterTiming.tutorialPausedInSweet, true, 'tutorialPausedInSweet must be true when paused in center');
+  const winTut = E.attemptCounterTiming(stTut);
+  assert.strictEqual(winTut.outcome, 'nice', 'Tapping paused tutorial bar must trigger guaranteed NICE BLOCK!');
+
+  // 5. Structural checks: battle_hit pass-through, Next Station banner, Mobile 2-col Shop & Compact Album, SW v64
+  const mainSrc = fs.readFileSync(path.join(root, 'js/main.js'), 'utf8');
+  const uiSrc = readUiSource();
+  const cssSrc = fs.readFileSync(path.join(root, 'css/style.css'), 'utf8');
+  assert.ok(mainSrc.includes("ag.stepKey === 'battle_hit'") && mainSrc.includes('isCombatInputBlocked(allowGuideTap)'), 'handleHitAction must allow battle_hit/battle_block/battle_go during spotlight');
+  assert.ok(uiSrc.includes('showNextStationBanner') && cssSrc.includes('.next-station-banner'), 'Next Station pop-out banner must be wired');
+  assert.ok(cssSrc.includes('grid-template-columns: 34% minmax(0, 1fr)') && cssSrc.includes('.sg-bubble.sg-docked-shop'), 'Mobile 2-col Shop & docked guide bubble CSS must exist');
+  assert.ok(swSrc.includes('starlight-meadows-v64'), 'sw.js must bump to starlight-meadows-v64');
 });
 
 Promise.all(asyncQueue).then(() => {
