@@ -5202,7 +5202,7 @@ test('Surprise + / - UI: styled operator badge, surprise cue & Settings toggle (
   const modalsSrc = fs.readFileSync(path.join(root, 'js/uiModals.js'), 'utf8');
 
   assert.ok(html.includes('id="settingsMixAddSubToggle"'), 'index.html must include #settingsMixAddSubToggle in Settings');
-  assert.ok(html.includes('Save Backup &amp; Transfer (v9)'), 'index.html must label Save Backup & Transfer (v9)');
+  assert.ok(/Save Backup &amp; Transfer \(v1[12]\)/.test(html), 'index.html must label Save Backup & Transfer with current schema version');
   assert.ok(
     css.includes('.math-op-add') && css.includes('.math-op-sub') && css.includes('.math-op-mul') && css.includes('.math-op-div'),
     'css/style.css must style all four operator sign classes (.math-op-add/sub/mul/div)'
@@ -8487,9 +8487,82 @@ test('v60: 1.80s counter animation, tighter block knockback, 6-stop Coin Shop gu
   // 5. SW cache version & fresh reload + Picture Guide copy
   const swSrc = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
   const htmlSrc = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
-  assert.ok(swSrc.includes("starlight-meadows-v60"), 'sw.js must bump to v60');
+  const swVerMatch = swSrc.match(/starlight-meadows-v(\d+)/);
+  assert.ok(swVerMatch && Number(swVerMatch[1]) >= 60, 'sw.js must be v60 or newer');
   assert.ok(swSrc.includes("cache: 'reload'"), 'sw.js precache install must reload fresh assets');
   assert.ok(htmlSrc.includes('capes, wings, pets, stickers'), 'Start Page Picture Guide must mention Coin Shop variety');
+});
+
+test('v61 QA Fix Pass: Dev Lab shiny unlock, Arctic chest, profile slot names, blur input reset, spotlight skip isolation & Co-op sync', () => {
+  const sb = createSandbox();
+  ['js/biomes.js', 'js/audio.js', 'js/storage.js', 'js/collection.js', 'js/shop.js', 'js/daily.js', 'js/story.js', 'js/mathEngine.js', 'js/world.js', 'js/missions.js', 'js/entities.js', 'js/uiGuide.js', 'js/coop.js'].forEach((p) => loadScript(sb, p));
+  const S = sb.StarlightStorage;
+  const B = sb.StarlightBiomes;
+  const Col = sb.StarlightCollection;
+  const E = sb.StarlightEntities;
+
+  // 1. Dev Lab Unlock All Shiny Cards uses recordDefeat (not missing recordMonsterDefeat) & unlocks all 25 Shiny
+  const uiModalsSrc = fs.readFileSync(path.join(root, 'js/uiModals.js'), 'utf8');
+  assert.ok(!uiModalsSrc.includes('recordMonsterDefeat'), 'js/uiModals.js must not call missing recordMonsterDefeat');
+  Col.getCatalog().forEach((m) => {
+    Col.recordDefeat(m.id, `${m.factBadge} ★`, { roll: 0, shiny: true });
+  });
+  const colSummary = Col.getSummary();
+  assert.strictEqual(colSummary.discovered, 25, 'All 25 cards must be unlocked');
+  assert.strictEqual(colSummary.shinyCount, 25, 'All 25 cards must be marked Shiny');
+
+  // 2. Untouched Slots 2 & 3 stay named Player 2 / Player 3 even after clicking them on Start Page
+  S.switchProfile(2);
+  const profiles = S.listProfiles();
+  const p2 = profiles.find((p) => p.id === 2);
+  assert.strictEqual(p2.hasProgress, false, 'Fresh Slot 2 must have hasProgress === false');
+  assert.strictEqual(p2.name, 'Player 2', 'Untouched Slot 2 must remain labeled Player 2');
+  S.switchProfile(1);
+
+  // 3. Arctic Pairs island chest positioned clear of top banner with generous interactRadius
+  const arcticChest = B.getBiome('arctic_pairs').landmarks.islandChest;
+  assert.ok(arcticChest.y >= 0.18, `Arctic chest y must be >= 0.18, got ${arcticChest.y}`);
+  assert.ok(arcticChest.interactRadius >= 0.05, `Arctic chest interactRadius must be >= 0.05, got ${arcticChest.interactRadius}`);
+
+  // 4. Skipping classSkill spotlight does NOT silence album/shop/quest spotlights
+  const makeBtn = () => ({
+    disabled: false,
+    classList: { contains: () => false, add() {}, remove() {}, toggle() {} },
+    getBoundingClientRect: () => ({ left: 100, top: 100, right: 200, bottom: 140, width: 100, height: 40 }),
+    querySelector: () => null,
+  });
+  const st = E.createGameState(1, 'windmill_meadow', 'multiply');
+  st.hero.coins = 100;
+  S.updateHero({ coins: 100 });
+  const fakeEls = {
+    spotlightGuide: { classList: { contains: () => false, add() {}, remove() {}, toggle() {} } },
+    sgHole: { style: {} }, sgPointer: { style: {} }, sgBubble: { style: {}, getBoundingClientRect: () => ({ width: 220, height: 70 }) },
+    sgBadge: {}, sgText: {}, sgSub: { classList: { add() {}, remove() {} } },
+    skillClassBtn: makeBtn(),
+    shopBtn: makeBtn(),
+  };
+  const guide = sb._StarlightUIParts.createGuide({
+    els: fakeEls,
+    getGameState: () => st,
+    isStartPageOpen: () => false,
+    isPortrait: () => false,
+    isMathActive: () => false,
+    isModalOpen: () => false,
+    showToast() {},
+  });
+  guide.resetAllGuides(st);
+  guide.notifyGuideEvent('battle_complete');
+  guide.updateSpotlightGuide(st);
+  assert.strictEqual(guide.getActiveGuideState().guide, 'classSkill', 'Class skill guide should show first');
+  guide.skipActiveGuide();
+  const nextStep = guide.resolveActiveGuideStep(st);
+  assert.ok(nextStep && nextStep.guide === 'shop', 'Skipping classSkill must NOT silence affordable Shop spotlight');
+
+  // 5. main.js clears movement inputs on visibilitychange & pagehide; sw.js bumped to v61
+  const mainSrc = fs.readFileSync(path.join(root, 'js/main.js'), 'utf8');
+  assert.ok(mainSrc.includes('function clearMovementInputs(') && mainSrc.includes('visibilitychange'), 'js/main.js must clear movement inputs on blur/visibilitychange');
+  const swSrc = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
+  assert.ok(swSrc.includes("starlight-meadows-v61"), 'sw.js must bump to v61');
 });
 
 Promise.all(asyncQueue).then(() => {

@@ -233,6 +233,9 @@
               if (gs && window.StarlightEntities && window.StarlightEntities.applyEquipment) {
                 window.StarlightEntities.applyEquipment(gs);
               }
+              if (window.StarlightCoop && window.StarlightCoop.refreshLocalProfile) {
+                window.StarlightCoop.refreshLocalProfile();
+              }
               Audio.hintChime();
               ctx.showToast('🍀 Lucky Monster Card unequipped.');
               renderAlbumModal();
@@ -362,6 +365,9 @@
               const gs = ctx.getGameState();
               if (gs && window.StarlightEntities && window.StarlightEntities.applyEquipment) {
                 window.StarlightEntities.applyEquipment(gs);
+              }
+              if (window.StarlightCoop && window.StarlightCoop.refreshLocalProfile) {
+                window.StarlightCoop.refreshLocalProfile();
               }
               Audio.hintChime();
               ctx.showToast(
@@ -792,6 +798,9 @@
                 window.StarlightEntities.spawnSparkles(gs, target.x, target.y, burstCol, 22, 0.12);
               }
               if (gs && window.StarlightEntities && window.StarlightEntities.applyEquipment) window.StarlightEntities.applyEquipment(gs);
+              if (window.StarlightCoop && window.StarlightCoop.refreshLocalProfile) {
+                window.StarlightCoop.refreshLocalProfile();
+              }
               const boostNote =
                 it.category === 'boots' && it.stats && it.stats.speedPct ? ` (+${it.stats.speedPct}% Walk Speed!)`
                 : it.category === 'armour' && it.stats && it.stats.maxHpBonus ? ` (+${it.stats.maxHpBonus} Max HP!)`
@@ -804,6 +813,9 @@
           } else {
             const res = Shop.buyItem(it.id, it.category, gs);
             if (res.ok) {
+              if (window.StarlightCoop && window.StarlightCoop.refreshLocalProfile) {
+                window.StarlightCoop.refreshLocalProfile();
+              }
               if (ctx.notifyGuideEvent) ctx.notifyGuideEvent('gear_bought', { category: it.category, id: it.id });
               if (it.category === 'treat') {
                 if (Audio.petChirp) Audio.petChirp();
@@ -844,6 +856,9 @@
                 window.StarlightEntities.spawnSparkles(gs, target.x, target.y, burstCol, 26, 0.13);
               }
               if (gs && window.StarlightEntities && window.StarlightEntities.applyEquipment) window.StarlightEntities.applyEquipment(gs);
+              if (window.StarlightCoop && window.StarlightCoop.refreshLocalProfile) {
+                window.StarlightCoop.refreshLocalProfile();
+              }
               const boostNote =
                 it.category === 'boots' && it.stats && it.stats.speedPct ? ` (+${it.stats.speedPct}% Walk Speed!)`
                 : it.category === 'armour' && it.stats && it.stats.maxHpBonus ? ` (+${it.stats.maxHpBonus} Max HP!)`

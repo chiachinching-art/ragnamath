@@ -680,8 +680,8 @@ window.StarlightBiomes = (function () {
         },
         islandChest: {
           x: 0.765,
-          y: 0.16,
-          interactRadius: 0.042,
+          y: 0.185,
+          interactRadius: 0.052,
           respawnSeconds: 45,
         },
       },

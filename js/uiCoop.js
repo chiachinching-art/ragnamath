@@ -287,7 +287,7 @@
       const readCfg = () => ({ biomeId: c.biomeSel ? c.biomeSel.value : 'windmill_meadow', questMode: c.modeSel ? c.modeSel.value : 'multiply', multiplier: c.levelSel ? Number(c.levelSel.value) : 1 });
       if (c.createBtn) c.createBtn.addEventListener('click', async () => { if (Audio && Audio.unlock) Audio.unlock(); const r = await Coop.hostRoom({ partyConfig: readCfg() }); if (Audio) { if (r && r.ok && Audio.hintChime) Audio.hintChime(); else if (!(r && r.ok) && Audio.wrongBonk) Audio.wrongBonk(); } renderModal(); });
       if (c.copyBtn) c.copyBtn.addEventListener('click', handleCopyLink);
-      if (c.hostLeave) c.hostLeave.addEventListener('click', () => { Coop.leaveParty(); ctx.showToast('🚪 Party ended — back in Solo mode!'); renderModal(); });
+      if (c.hostLeave) c.hostLeave.addEventListener('click', () => { Coop.leaveParty(); ctx.showToast('🚪 Party ended — back in Solo mode!'); closeModal(); });
       [c.biomeSel, c.modeSel, c.levelSel].forEach((s) => s && s.addEventListener('change', () => { if (s === c.modeSel) fillLevels(c.levelSel, s.value, Number(c.levelSel && c.levelSel.value) || 1); Coop.setPartyConfig(readCfg()); renderModal(); }));
       if (c.startBtn) c.startBtn.addEventListener('click', () => { if (Audio && Audio.unlock) Audio.unlock(); const r = Coop.startPartyAdventure(readCfg()); if (r && r.ok && Audio && Audio.levelUp) Audio.levelUp(); });
 
@@ -302,7 +302,7 @@
         ctx.showToast(nowReady ? '✅ Ready! Waiting for Host to start!' : '⏳ Marked as Waiting.');
         renderModal();
       });
-      if (c.guestLeave) c.guestLeave.addEventListener('click', () => { Coop.leaveParty(); ctx.showToast('👋 Left party — continuing solo with all your loot saved!'); renderModal(); });
+      if (c.guestLeave) c.guestLeave.addEventListener('click', () => { Coop.leaveParty(); ctx.showToast('👋 Left party — continuing solo with all your loot saved!'); closeModal(); });
 
       const syncCustom = () => { Coop.setMathPreference({ mode: 'custom', questMode: c.customMode ? c.customMode.value : 'multiply', level: c.customLvl ? Number(c.customLvl.value) || 1 : 1 }); renderModal(); };
       if (c.mathMatch) c.mathMatch.addEventListener('click', () => { Coop.setMathPreference({ mode: 'match_host' }); if (Audio && Audio.hintChime) Audio.hintChime(); renderModal(); });

@@ -182,7 +182,7 @@ html,body {margin: 0;padding: 0;width: 100%;height: 100%;overflow: hidden;backgr
 .math-bar {padding: 10px 14px 12px;animation: slideUpPop 0.18s ease-out;}
 .math-bar.shake {animation: gentleShake 0.38s ease;}
 .math-bar-top {display: flex;align-items: center;justify-content: space-between;gap: 8px;flex-wrap: wrap;}
-.math-skill-badge {flex: 0 1 auto;min-width: 0;max-width: 152px;overflow: hidden;text-overflow: ellipsis;padding: 5px 10px;border-radius: 12px;border: 2px solid var(--wood-dark);font-size: 12px;font-weight: 900;color: #fff;text-shadow: 0 1.5px 0 rgba(0,0,0,0.7);white-space: nowrap;}
+.math-skill-badge {flex: 0 1 auto;min-width: 0;max-width: 230px;overflow: hidden;text-overflow: ellipsis;padding: 5px 10px;border-radius: 12px;border: 2px solid var(--wood-dark);font-size: 12px;font-weight: 900;color: #fff;text-shadow: 0 1.5px 0 rgba(0,0,0,0.7);white-space: nowrap;}
 .badge-strike {background: linear-gradient(180deg,#52c6ff,#1b73d6);}
 .badge-bash {background: linear-gradient(180deg,#ffba42,#d85a12);}
 .badge-heal {background: linear-gradient(180deg,#62e362,#1f9638);}
@@ -196,8 +196,8 @@ html,body {margin: 0;padding: 0;width: 100%;height: 100%;overflow: hidden;backgr
 .spell-letter {display: inline-block;margin: 0 1px;}
 .spell-blank {display: inline-block;min-width: 1.05ch;margin: 0 2px;padding: 0 3px;border-bottom: 4px solid #c9680e;color: #c9680e;text-align: center;line-height: 1.02;}
 .voice-speak-btn.is-spelling {width: auto;height: 32px;padding: 0 11px;gap: 4px;font-family: var(--font-display);font-size: 12.5px;font-weight: 900;color: #103e5e;white-space: nowrap;box-shadow: 0 2px 0 #1e5f8a;}
-.math-overlay-stack.is-spelling {width: min(820px,calc(100% - 20px));}
-.math-bar.is-spelling .math-skill-badge {max-width: 178px;}
+.math-overlay-stack.is-spelling {width: min(760px,calc(100% - 260px));}
+.math-bar.is-spelling .math-skill-badge {max-width: 230px;}
 .math-bar.is-spelling .math-prompt-wrap {flex-wrap: nowrap;}
 .math-bar.is-spelling-word .math-prompt-text {font-size: clamp(18px,2.3vw,24px);}
 .math-bar.is-spelling-word .answer-btn {font-size: clamp(13px,1.85vw,19px);padding: 4px 6px 0;letter-spacing: 0.3px;}
@@ -205,7 +205,7 @@ html,body {margin: 0;padding: 0;width: 100%;height: 100%;overflow: hidden;backgr
 .math-bar.is-spelling-word .ans-key {top: 3px;left: 5px;font-size: 9.5px;padding: 0 5px;}
 .spelling-pop-banner {position: fixed;left: 50%;top: 23%;transform: translateX(-50%);z-index: 65;pointer-events: none;padding: 9px 22px;border-radius: 999px;border: 3.5px solid #4c2b1a;background: linear-gradient(180deg,#fff7ba 0%,#ffcb3d 100%);color: #4c2b1a;font-family: var(--font-display);font-size: clamp(22px,3.2vw,30px);font-weight: 900;letter-spacing: 1px;text-shadow: 0 1.5px 0 rgba(255,255,255,0.85);box-shadow: 0 6px 0 rgba(76,43,26,0.55),0 0 24px rgba(255,226,92,0.85);animation: spellingPop 0.95s ease-out forwards;}
 @keyframes spellingPop {0% {opacity: 0;transform: translate(-50%,14px) scale(0.76);}22% {opacity: 1;transform: translate(-50%,-4px) scale(1.08);}75% {opacity: 1;transform: translate(-50%,-10px) scale(1);}100% {opacity: 0;transform: translate(-50%,-24px) scale(0.95);}}
-.settings-select-row {gap: 10px;cursor: default;}
+.settings-select-row {gap: 10px;cursor: default;padding-right: 46px;}
 .settings-select {flex: 0 0 auto;min-width: 175px;max-width: 56%;min-height: 36px;padding: 5px 10px;border-radius: 11px;border: 2.5px solid #9c6a35;background: #fffdf6;color: #4a2409;font-family: var(--font-display);font-size: 13px;font-weight: 800;cursor: pointer;}
 .settings-select:focus-visible,.voice-speak-btn:focus-visible,.answer-btn:focus-visible {outline: 3px solid #1e88e5;outline-offset: 2px;}
 .math-op {display: inline-block;padding: 0 5px;margin: 0 2px;border-radius: 8px;line-height: 1.08;border: 2px solid #4c2b1a;box-shadow: inset 0 1px 0 rgba(255,255,255,0.75);}
@@ -706,7 +706,7 @@ to {opacity: 1;transform: translate(-50%,0) scale(1);}
 .currency-row {gap: 3px 4px;padding-top: 1px;}
 .hero-card {min-width: 0;width: auto;padding: 3px 7px 3px 4px;gap: 5px;border-radius: 12px;border-width: 2.5px;}
 .math-bar-top {gap: 6px;}
-.math-skill-badge {font-size: 10px;padding: 3px 8px;max-width: 132px;}
+.math-skill-badge {font-size: 10px;padding: 3px 8px;max-width: 192px;}
 .math-prompt-wrap {min-width: 0;flex: 1 1 200px;padding: 3px 8px;gap: 6px;}
 .math-prompt-text {font-size: 18px;}
 .voice-speak-btn {width: 28px;height: 26px;font-size: 13px;}
@@ -748,7 +748,7 @@ to {opacity: 1;transform: translate(-50%,0) scale(1);}
 .start-hero-btn:focus-visible {outline: 3px solid #ffae19;outline-offset: 2px;}
 .start-hero-btn.active {border-color: #ff9c19;background: #fff4b8;box-shadow: 0 0 0 3px rgba(255,220,82,0.72),0 3px 0 rgba(92,47,18,0.55);transform: translateY(-2px);}
 .start-hero-btn img {width: 42px;height: 42px;object-fit: contain;pointer-events: none;}
-.start-hero-picker-info {width: 100%;padding: 2px 8px;border-radius: 999px;background: rgba(92,47,18,0.9);color: #fff6d1;font-size: 11.5px;font-weight: 850;text-align: center;white-space: nowrap;overflow: hidden;text-overflow: ellipsis;}
+.start-hero-picker-info {width: 100%;padding: 3px 10px;border-radius: 14px;background: rgba(92,47,18,0.9);color: #fff6d1;font-size: 11.5px;font-weight: 850;line-height: 1.25;text-align: center;white-space: normal;}
 .start-profile-avatar-img {width: 28px;height: 28px;object-fit: contain;display: block;margin: 0 auto 1px;filter: drop-shadow(0 2px 2px rgba(42,24,8,0.3));}
 @keyframes startBob { 0%,100% {transform: translateY(0);} 50% {transform: translateY(-10px);} }
 .start-menu {position: relative;z-index: 2;width: min(520px,100%);max-height: calc(100dvh - 24px);overflow-y: auto;justify-self: end;padding: clamp(14px,2.6vh,26px) clamp(18px,3vw,34px);text-align: center;scrollbar-width: thin;}
@@ -917,8 +917,8 @@ to {transform: translateY(-3px) scale(1.12);}
 .story-quest-reward {flex: 0 0 auto;text-align: center;font-size: 13px;font-weight: 950;color: #8a5a00;}
 @media (max-height: 520px),(max-width: 900px) {
 .quest-go-btn {min-height: 25px;padding: 1px 8px;font-size: 11px;}
-.story-quest-btn {min-height: 25px;font-size: 10.5px;padding: 1px 8px;}
-.story-quest-badge {width: 16px;height: 16px;top: -5px;right: -3px;font-size: 10px;border-width: 1.8px;}
+.story-quest-btn {min-height: 25px;font-size: 10.5px;padding: 1px 13px 1px 8px;}
+.story-quest-badge {width: 16px;height: 16px;top: -6px;right: -6px;font-size: 10px;border-width: 1.8px;}
 .quest-go-row .clue-hint-btn {min-height: 25px;font-size: 10.5px;padding: 1px 8px;}
 .mission-clue-text {font-size: 12.5px;}
 .mission-clue-eq {font-size: 13.5px;padding: 1px 7px;}
@@ -1196,12 +1196,12 @@ to {transform: translate(-50%,-50%) scale(1.05);}
 .hud-bag-drawer,.hud-menu-drawer {display: contents;}
 .mission-clue-prefix {display: inline;}
 @media (max-height: 520px),(max-width: 960px) {
-.hud-top-left {top: max(4px,env(safe-area-inset-top));left: max(6px,env(safe-area-inset-left));gap: 3px;max-width: 214px;z-index: 36;}
+.hud-top-left {top: max(4px,env(safe-area-inset-top));left: max(6px,env(safe-area-inset-left));gap: 3px;max-width: 228px;z-index: 36;}
 .hero-card {padding: 2px 6px 2px 3px;gap: 4px;border-radius: 11px;border-width: 2px;}
 .hero-portrait-wrap {width: 30px;height: 30px;border-radius: 8px;border-width: 2px;}
 .level-badge {font-size: 8px;padding: 0 3.5px;bottom: -4px;right: -4px;}
-.hero-bars {max-width: 162px;gap: 1.5px;}
-.hero-name {max-width: 78px;font-size: 9px;}
+.hero-bars {max-width: 176px;gap: 1.5px;}
+.hero-name {max-width: 98px;font-size: 9px;}
 .mode-pill {font-size: 8px;padding: 0.5px 4.5px;}
 .stat-bar {height: 10px;border-width: 1.5px;}
 .stat-bar-text {font-size: 8px;}
@@ -1223,7 +1223,7 @@ to {transform: translate(-50%,-50%) scale(1.05);}
 .mission-plaque {flex-direction: row;align-items: center;justify-content: center;flex-wrap: nowrap;width: auto;max-width: 100%;padding: 3px 6px;gap: 4px;border-radius: 999px;border-width: 2px;}
 .mission-plaque .mission-top-row,.mission-plaque #clueHintBtn,.mission-plaque #storyQuestBtn,.mission-plaque .fever-timer-track {display: none !important;}
 .mission-plaque .mission-clue-row {flex: 0 1 auto;min-width: 0;padding: 1px 7px;border-width: 1.5px;border-radius: 999px;}
-.mission-plaque .mission-clue-text {font-size: 11px;line-height: 1.15;white-space: nowrap;}
+.mission-plaque .mission-clue-text {font-size: 10.5px;line-height: 1.15;white-space: nowrap;}
 .mission-plaque .mission-clue-eq {font-size: 12px;padding: 0 4px;border-width: 0;background: transparent;box-shadow: none;}
 .mission-plaque .quest-go-row {display: contents;}
 .mission-plaque .quest-go-btn {flex-shrink: 0;min-height: 24px;padding: 1px 8px;font-size: 10px;border-width: 2px;white-space: nowrap;}
@@ -1247,6 +1247,7 @@ to {transform: translate(-50%,-50%) scale(1.05);}
 .hud-top-right.menu-open .hud-menu-toggle-btn {background: linear-gradient(180deg,#ffe878 0%,#f0a422 100%);color: #4c2308;border-color: #4c2308;}
 .hud-menu-drawer {display: none;position: absolute;top: calc(100% + 5px);right: 0;z-index: 44;padding: 6px;gap: 5px;border-radius: 14px;background: linear-gradient(180deg,#6e3d17 0%,#47230a 100%);border: 2.5px solid #ffd87a;box-shadow: 0 8px 20px rgba(0,0,0,0.42);}
 .hud-top-right.menu-open .hud-menu-drawer {display: flex;align-items: center;flex-wrap: nowrap;}
+.hud-top-right.menu-open .minimap-frame {margin-top: 52px;}
 .hud-top-right:not(.menu-open) .dev-hud-btn {display: none !important;}
 .hud-top-right.menu-open .dev-hud-btn:not(.hidden) {margin-top: 44px;z-index: 44;}
 

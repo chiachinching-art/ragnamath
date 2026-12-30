@@ -444,8 +444,10 @@
 
       // Choose best placement (above, below, left, right) that fits cleanly inside viewport
       let place = 'below';
-      if (activeStepKey === 'battle_answer' || activeStepKey === 'battle_block') {
+      if (activeStepKey === 'battle_answer') {
         place = 'above';
+      } else if (activeStepKey === 'battle_hit' || activeStepKey === 'battle_block') {
+        place = (left - ptrOffset - bw - 18 >= 0) ? 'left' : 'above';
       } else if (bottom + ptrOffset + bh + 18 <= vh) {
         place = 'below';
       } else if (top - ptrOffset - bh - 18 >= 0) {
@@ -471,10 +473,15 @@
         ptrChar = '👆';
         dirClass = 'dir-up';
       } else if (place === 'above') {
+        let anchorTop = top;
+        if (activeStepKey === 'battle_answer' && els.mathBar && isElementVisible(els.mathBar)) {
+          const mbRect = els.mathBar.getBoundingClientRect();
+          anchorTop = Math.min(top, Math.round(mbRect.top - 4));
+        }
         px = cx;
-        py = Math.max(24, top - ptrOffset);
+        py = Math.max(24, anchorTop - ptrOffset);
         bx = cx - bw * 0.5;
-        by = top - ptrOffset - bh - 16;
+        by = anchorTop - ptrOffset - bh - 16;
         ptrChar = '👇';
         dirClass = '';
       } else if (place === 'left') {
@@ -763,7 +770,9 @@
       // ================= GUIDE 2: FIRST MONSTER CARD ALBUM =================
       if (!guides.album && !sessionDismissed.album && window.StarlightCollection && window.StarlightCollection.getSummary) {
         const stats = window.StarlightCollection.getSummary();
-        const equipped = window.StarlightCollection.getEquippedCard ? window.StarlightCollection.getEquippedCard() : null;
+        const equipped = window.StarlightCollection.getEquippedCardId
+          ? window.StarlightCollection.getEquippedCardId()
+          : (window.StarlightCollection.getEquippedCard ? window.StarlightCollection.getEquippedCard() : null);
         if (equipped) {
           markGuideSeen('album');
         } else if (stats && stats.discovered >= 1) {
@@ -1089,15 +1098,9 @@
         if (Audio && Audio.hintChime) Audio.hintChime();
       } else if (activeGuide) {
         markGuideSeen(activeGuide);
+        sessionDismissed[activeGuide] = true;
         if (Audio && Audio.hintChime) Audio.hintChime();
       }
-      // Prevent another secondary spotlight from immediately chaining right after Skip
-      sessionDismissed.album = true;
-      sessionDismissed.shop = true;
-      sessionDismissed.quest = true;
-      sessionDismissed.classSkill = true;
-      sessionDismissed.heal = true;
-      MAP_SKILL_IDS.forEach((sid) => { sessionDismissed[`mapSkill_${sid}`] = true; });
       hideSpotlight();
     }
 
