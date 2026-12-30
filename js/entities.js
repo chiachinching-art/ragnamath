@@ -2210,6 +2210,15 @@ window.StarlightEntities = (function () {
       blocked = Math.max(0, rawDmg - finalDmg);
     }
     if (h.shieldTimer > 0) finalDmg = Math.max(1, Math.round(finalDmg * 0.35));
+    let emberGuarded = false;
+    if ((h.emberGuardPct || 0) > 0) {
+      const egPct = Math.min(80, Math.max(0, Number(h.emberGuardPct) || 0)) / 100;
+      finalDmg = Math.max(1, Math.round(finalDmg * (1 - egPct)));
+      h.emberGuardPct = 0;
+      emberGuarded = true;
+      spawnSparkles(state, h.x, h.y - 0.03, '#ff9f43', 14, 0.08);
+      addPopup(state, h.x, h.y - 0.105, '🔥 EMBER GUARD!', '#ffb347', 1.15);
+    }
     const canCatchBreath = !!(o.fromDuelCounter || o.isHazard);
     h.hp = canCatchBreath ? Math.max(0, h.hp - finalDmg) : Math.max(1, h.hp - finalDmg);
     const isBigHit = !!(o.fromDuelCounter || o.isHazard || (sourceMonster && sourceMonster.isBoss));
@@ -3406,21 +3415,28 @@ window.StarlightEntities = (function () {
             : null;
         const petSpec = shopVis && shopVis.pet ? shopVis.pet : null;
         const petSpriteKey = (petSpec && petSpec.sprite) || 'pet_dragon';
+        const petAtkKey = `${petSpriteKey}_atk`;
         if (petSpriteKey !== 'pet_dragon' && !Assets.get(petSpriteKey) && Assets.loadKeys) {
-          Assets.loadKeys([petSpriteKey]);
+          Assets.loadKeys([petSpriteKey, petAtkKey]);
+        } else if (!Assets.get(petAtkKey) && Assets.loadKeys) {
+          Assets.loadKeys([petAtkKey]);
         }
-        const drawKey = Assets.get(petSpriteKey) ? petSpriteKey : 'pet_dragon';
+        const isPetAttacking = (p.attackTimer || 0) > 0;
+        const drawKey = isPetAttacking && Assets.get(petAtkKey)
+          ? petAtkKey
+          : (Assets.get(petSpriteKey) ? petSpriteKey : 'pet_dragon');
         const petScaleMul = (petSpec && petSpec.scale) || 1.0;
 
         const petFlipRot = p.happyFlipTimer > 0 ? (p.happyFlipTimer / 0.65) * Math.PI * 2 * p.facing : 0;
+        const petAtkBoost = isPetAttacking ? Math.sin(Math.min(1, p.attackTimer / 0.62) * Math.PI) : 0;
         const petCharScale = World.getCharacterScaleMultiplier ? World.getCharacterScaleMultiplier(false) : 1;
         const petDepth = World.getDepthScale ? World.getDepthScale(p.y) : 1;
-        const info = drawAnimatedSprite(ctx, drawKey, p.x, p.y, 56 * evolution.scale * petScaleMul * petCharScale * petDepth, {
+        const info = drawAnimatedSprite(ctx, drawKey, p.x, p.y, 56 * evolution.scale * petScaleMul * (1 + petAtkBoost * 0.14) * petCharScale * petDepth, {
           facing: p.facing,
-          zHeight: p.zHeight,
-          rotation: Math.sin(p.hoverPhase) * 0.09 + petFlipRot,
-          scaleX: 1 - p.turnSquish * 0.2,
-          scaleY: 1 + p.turnSquish * 0.08,
+          zHeight: p.zHeight + petAtkBoost * 0.018,
+          rotation: Math.sin(p.hoverPhase) * 0.09 + petFlipRot + petAtkBoost * 0.12 * p.facing,
+          scaleX: 1 - p.turnSquish * 0.2 + petAtkBoost * 0.08,
+          scaleY: 1 + p.turnSquish * 0.08 + petAtkBoost * 0.06,
           shadowWidth: 0.28,
         });
         const sparkySkin = shopVis && shopVis.sparky ? shopVis.sparky : null;

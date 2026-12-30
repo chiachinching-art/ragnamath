@@ -335,7 +335,7 @@ window.StarlightShop = (function () {
       },
     },
 
-    // ---- Purchasable Companion Pets (8 Adorable Fantasy Buddies with Battle Moves!) ----
+    // ---- Purchasable Companion Pets (8 Adorable Fantasy Buddies with Battle Moves & Friendship Perks!) ----
     {
       id: 'pet_dragon',
       category: 'pet',
@@ -344,7 +344,7 @@ window.StarlightShop = (function () {
       icon: '🐉',
       sprite: 'pet_dragon',
       price: 0,
-      desc: 'Fires crackling Starfire Bolts alongside you in battle!',
+      desc: 'Zaps foes with Starfire Bolts and trims your skill cooldowns!',
       stats: { petPower: 1 },
       visual: {
         sprite: 'pet_dragon',
@@ -365,7 +365,7 @@ window.StarlightShop = (function () {
       icon: '🫧',
       sprite: 'pet_slime_pup',
       price: 45,
-      desc: 'Tosses bouncy Aqua Bubble Bombs at critters during combos!',
+      desc: 'Pops Aqua Bubble Bombs that slow down the monster Block bar!',
       stats: { petPower: 1 },
       visual: {
         sprite: 'pet_slime_pup',
@@ -386,7 +386,7 @@ window.StarlightShop = (function () {
       icon: '🦉',
       sprite: 'pet_owl_chick',
       price: 60,
-      desc: 'Casts Golden Wisdom Stars during your battle strikes!',
+      desc: 'Casts spinning Golden Wisdom Stars that widen the gold Block zone!',
       stats: { petPower: 2 },
       visual: {
         sprite: 'pet_owl_chick',
@@ -394,7 +394,7 @@ window.StarlightShop = (function () {
         motion: 'flutter',
         scale: 0.98,
         battleMove: 'Wisdom Star',
-        attackKind: 'magic',
+        attackKind: 'star',
         attackColor: '#ffe070',
         cheer: 'Hoo-hoo! ⭐',
       },
@@ -407,7 +407,7 @@ window.StarlightShop = (function () {
       icon: '🦖',
       sprite: 'pet_dino',
       price: 70,
-      desc: 'Playful baby T-Rex who unleashes a Mini Dino Stomp shockwave!',
+      desc: 'Dino Stomp widens the gold Block zone and adds bonus Golden Block coins!',
       stats: { petPower: 2 },
       visual: {
         sprite: 'pet_dino',
@@ -428,7 +428,7 @@ window.StarlightShop = (function () {
       icon: '🦊',
       sprite: 'pet_kitsune',
       price: 85,
-      desc: 'Launches swirling Fox-Fire Star Orbs in every encounter!',
+      desc: 'Swirling Fox-Fire pops bonus coins on the field and trims skill cooldowns!',
       stats: { petPower: 3 },
       visual: {
         sprite: 'pet_kitsune',
@@ -436,7 +436,7 @@ window.StarlightShop = (function () {
         motion: 'glide',
         scale: 1.04,
         battleMove: 'Fox-Fire Orbs',
-        attackKind: 'magic',
+        attackKind: 'foxfire',
         attackColor: '#e2a3ff',
         cheer: 'Yip! ✨',
       },
@@ -449,7 +449,7 @@ window.StarlightShop = (function () {
       icon: '🦄',
       sprite: 'pet_unicorn',
       price: 95,
-      desc: 'Shoots a Rainbow Horn Beam and gently heals you +5 HP per strike!',
+      desc: 'Fires a Rainbow Horn Beam that heals your hero during battle!',
       stats: { petPower: 3 },
       visual: {
         sprite: 'pet_unicorn',
@@ -471,7 +471,7 @@ window.StarlightShop = (function () {
       icon: '🔥',
       sprite: 'pet_phoenix',
       price: 115,
-      desc: 'Swoops in a blazing Sunfire Dive alongside your sword strikes!',
+      desc: 'Blazing Sunfire Dive wraps you in Ember Guard to soften the next hit!',
       stats: { petPower: 4 },
       visual: {
         sprite: 'pet_phoenix',
@@ -479,7 +479,7 @@ window.StarlightShop = (function () {
         motion: 'hover',
         scale: 1.05,
         battleMove: 'Sunfire Dive',
-        attackKind: 'fire',
+        attackKind: 'fire_dive',
         attackColor: '#ff9633',
         cheer: 'Flame On! 🔥',
       },
@@ -492,7 +492,7 @@ window.StarlightShop = (function () {
       icon: '🐲',
       sprite: 'pet_solar_dragon',
       price: 130,
-      desc: 'Royal crimson flame dragon launching blazing Solar Fireballs!',
+      desc: 'Blazing Solar Fireball widens the gold Block zone and speeds up skills!',
       stats: { petPower: 5 },
       visual: {
         sprite: 'pet_solar_dragon',
@@ -500,7 +500,7 @@ window.StarlightShop = (function () {
         motion: 'hover',
         scale: 1.08,
         battleMove: 'Solar Fireball',
-        attackKind: 'fire',
+        attackKind: 'solar_fireball',
         attackColor: '#ff6e38',
         cheer: 'SOLAR ROAR! 🐲',
       },
@@ -838,6 +838,83 @@ window.StarlightShop = (function () {
     return (st.equipped[category] || fallback) === itemId;
   }
 
+  function getPetCombatPerk(petId, friendshipOverride) {
+    const st = getShopState();
+    const id = petId || (st.equipped && st.equipped.pet) || 'pet_dragon';
+    const petItem = getItem('pet', id) || getItem('pet', 'pet_dragon');
+    const vis = (petItem && petItem.visual) || {};
+    const bond = friendshipOverride && typeof friendshipOverride === 'object'
+      ? friendshipOverride
+      : getPetFriendship(id);
+    const treats = Math.max(0, Number(bond.treats != null ? bond.treats : bond.meter) || 0);
+    const isCrowned = treats >= 5;
+    const isGolden = treats >= 3;
+    const rank = isCrowned ? 2 : isGolden ? 1 : 0;
+
+    const base = {
+      petId: id,
+      moveName: vis.battleMove || 'Starfire Bolt',
+      kind: vis.attackKind || 'bolt',
+      color: vis.attackColor || '#78eaff',
+      tier: rank,
+      isGolden,
+      isCrowned,
+      cooldownTrimSec: 0,
+      slowSec: 0,
+      wideSec: 0,
+      goldenBlockBonusCoins: 0,
+      bonusCoins: 0,
+      healHp: 0,
+      emberGuardPct: 0,
+      summary: '',
+      nextUpgradeText: '',
+    };
+
+    if (id === 'pet_dragon') {
+      base.cooldownTrimSec = [1.5, 2.5, 3.5][rank];
+      base.summary = `⚡ -${base.cooldownTrimSec}s skill cooldowns`;
+      base.nextUpgradeText = isCrowned ? '👑 MAX BESTIE POWER!' : isGolden ? '👑 5/5: -3.5s cooldowns' : '✨ 3/5: -2.5s cooldowns';
+    } else if (id === 'pet_slime_pup') {
+      base.slowSec = [4.5, 6.0, 7.5][rank];
+      base.summary = `🫧 Slows Block bar (${base.slowSec}s)`;
+      base.nextUpgradeText = isCrowned ? '👑 MAX BESTIE POWER!' : isGolden ? '👑 5/5: 7.5s Slow Bar' : '✨ 3/5: 6.0s Slow Bar';
+    } else if (id === 'pet_owl_chick') {
+      base.wideSec = [4.5, 6.0, 7.5][rank];
+      base.summary = `⭐ Wider gold Block (${base.wideSec}s)`;
+      base.nextUpgradeText = isCrowned ? '👑 MAX BESTIE POWER!' : isGolden ? '👑 5/5: 7.5s Wide Gold' : '✨ 3/5: 6.0s Wide Gold';
+    } else if (id === 'pet_dino') {
+      base.wideSec = [4.0, 5.5, 7.0][rank];
+      base.goldenBlockBonusCoins = [1, 2, 3][rank];
+      base.summary = `🦖 Wide Block + +${base.goldenBlockBonusCoins}🪙 Gold Block`;
+      base.nextUpgradeText = isCrowned ? '👑 MAX BESTIE POWER!' : isGolden ? '👑 5/5: +3🪙 & 7.0s Wide' : '✨ 3/5: +2🪙 & 5.5s Wide';
+    } else if (id === 'pet_kitsune') {
+      base.bonusCoins = [1, 2, 3][rank];
+      base.cooldownTrimSec = [1.0, 1.5, 2.0][rank];
+      base.summary = `🦊 +${base.bonusCoins}🪙 battle coin & -${base.cooldownTrimSec}s CD`;
+      base.nextUpgradeText = isCrowned ? '👑 MAX BESTIE POWER!' : isGolden ? '👑 5/5: +3🪙 & -2.0s CD' : '✨ 3/5: +2🪙 & -1.5s CD';
+    } else if (id === 'pet_unicorn') {
+      base.healHp = [5, 8, 12][rank];
+      base.summary = `🦄 Heals hero +${base.healHp} HP`;
+      base.nextUpgradeText = isCrowned ? '👑 MAX BESTIE POWER!' : isGolden ? '👑 5/5: +12 HP Heal' : '✨ 3/5: +8 HP Heal';
+    } else if (id === 'pet_phoenix') {
+      base.emberGuardPct = [50, 60, 70][rank];
+      base.cooldownTrimSec = [0, 0, 1.5][rank];
+      base.summary = base.cooldownTrimSec > 0
+        ? `🔥 ${base.emberGuardPct}% Ember Guard & -${base.cooldownTrimSec}s CD`
+        : `🔥 ${base.emberGuardPct}% Ember Guard (next hit)`;
+      base.nextUpgradeText = isCrowned ? '👑 MAX BESTIE POWER!' : isGolden ? '👑 5/5: 70% Guard + -1.5s CD' : '✨ 3/5: 60% Ember Guard';
+    } else if (id === 'pet_solar_dragon') {
+      base.wideSec = [4.5, 6.0, 7.5][rank];
+      base.cooldownTrimSec = [2.0, 3.0, 4.0][rank];
+      base.emberGuardPct = [0, 0, 50][rank];
+      base.summary = base.emberGuardPct > 0
+        ? `🐲 Wide Block, -${base.cooldownTrimSec}s CD & 50% Guard`
+        : `🐲 Wide Block & -${base.cooldownTrimSec}s skills`;
+      base.nextUpgradeText = isCrowned ? '👑 MAX BESTIE POWER!' : isGolden ? '👑 5/5: -4.0s CD + 50% Guard' : '✨ 3/5: 6.0s Wide & -3.0s CD';
+    }
+    return base;
+  }
+
   function preloadPetAsset(itemId) {
     const petItem = getItem('pet', itemId);
     if (
@@ -847,7 +924,7 @@ window.StarlightShop = (function () {
       window.StarlightAssets &&
       window.StarlightAssets.loadKeys
     ) {
-      window.StarlightAssets.loadKeys([petItem.sprite]);
+      window.StarlightAssets.loadKeys([petItem.sprite, `${petItem.sprite}_atk`]);
     }
   }
 
@@ -1201,13 +1278,21 @@ window.StarlightShop = (function () {
   function preloadAllPets() {
     if (typeof window !== 'undefined' && window.StarlightAssets && window.StarlightAssets.loadKeys) {
       return window.StarlightAssets.loadKeys([
+        'pet_dragon_atk',
         'pet_slime_pup',
+        'pet_slime_pup_atk',
         'pet_owl_chick',
+        'pet_owl_chick_atk',
         'pet_kitsune',
+        'pet_kitsune_atk',
         'pet_phoenix',
+        'pet_phoenix_atk',
         'pet_dino',
+        'pet_dino_atk',
         'pet_unicorn',
+        'pet_unicorn_atk',
         'pet_solar_dragon',
+        'pet_solar_dragon_atk',
       ]);
     }
     return Promise.resolve([]);
@@ -1230,6 +1315,7 @@ window.StarlightShop = (function () {
     getCatalog,
     getShopState,
     getPetFriendship,
+    getPetCombatPerk,
     feedActivePet,
     isOwned,
     isEquipped,

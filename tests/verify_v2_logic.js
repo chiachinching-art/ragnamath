@@ -8874,6 +8874,224 @@ test('v64: Battle Guide Pass-Through, Guided Gold Pause, Next Station, Mobile Sh
   assert.ok(swSrc.includes('starlight-meadows-v64'), 'sw.js must bump to starlight-meadows-v64');
 });
 
+test('Pet Combat Perks & Friendship Power-Ups: 8-pet perk table and tier scaling (0 / 3 / 5 treats)', () => {
+  const sb = createSandbox();
+  sb.StarlightAssets = { get: () => null, getAnchor: () => ({ cx: 0.5, footY: 0.9 }), getWhiteFlash: () => null, loadKeys: () => Promise.resolve([]) };
+  loadScript(sb, 'js/biomes.js');
+  loadScript(sb, 'js/storage.js');
+  loadScript(sb, 'js/shop.js');
+
+  const Shop = sb.StarlightShop;
+  assert.strictEqual(typeof Shop.getPetCombatPerk, 'function', 'StarlightShop.getPetCombatPerk must be exported');
+
+  // Sparky: Cooldown Zap (-1.5s / -2.5s / -3.5s)
+  const sp0 = Shop.getPetCombatPerk('pet_dragon', { treats: 0 });
+  const sp3 = Shop.getPetCombatPerk('pet_dragon', { treats: 3 });
+  const sp5 = Shop.getPetCombatPerk('pet_dragon', { treats: 5 });
+  assert.strictEqual(sp0.cooldownTrimSec, 1.5);
+  assert.strictEqual(sp3.cooldownTrimSec, 2.5);
+  assert.strictEqual(sp5.cooldownTrimSec, 3.5);
+  assert.strictEqual(sp0.kind, 'bolt');
+
+  // Bloop: Sticky Slow (4.5s / 6.0s / 7.5s)
+  assert.strictEqual(Shop.getPetCombatPerk('pet_slime_pup', { treats: 0 }).slowSec, 4.5);
+  assert.strictEqual(Shop.getPetCombatPerk('pet_slime_pup', { treats: 3 }).slowSec, 6.0);
+  assert.strictEqual(Shop.getPetCombatPerk('pet_slime_pup', { treats: 5 }).slowSec, 7.5);
+  assert.strictEqual(Shop.getPetCombatPerk('pet_slime_pup', { treats: 0 }).kind, 'bubble');
+
+  // Mocha: Wide Gold Zone (4.5s / 6.0s / 7.5s)
+  assert.strictEqual(Shop.getPetCombatPerk('pet_owl_chick', { treats: 0 }).wideSec, 4.5);
+  assert.strictEqual(Shop.getPetCombatPerk('pet_owl_chick', { treats: 3 }).wideSec, 6.0);
+  assert.strictEqual(Shop.getPetCombatPerk('pet_owl_chick', { treats: 5 }).wideSec, 7.5);
+  assert.strictEqual(Shop.getPetCombatPerk('pet_owl_chick', { treats: 0 }).kind, 'star');
+
+  // Rexy: Wide Gold (4.0/5.5/7.0s) + Golden Block bonus coins (1/2/3)
+  const rx0 = Shop.getPetCombatPerk('pet_dino', { treats: 0 });
+  const rx3 = Shop.getPetCombatPerk('pet_dino', { treats: 3 });
+  const rx5 = Shop.getPetCombatPerk('pet_dino', { treats: 5 });
+  assert.strictEqual(rx0.wideSec, 4.0);
+  assert.strictEqual(rx0.goldenBlockBonusCoins, 1);
+  assert.strictEqual(rx3.wideSec, 5.5);
+  assert.strictEqual(rx3.goldenBlockBonusCoins, 2);
+  assert.strictEqual(rx5.wideSec, 7.0);
+  assert.strictEqual(rx5.goldenBlockBonusCoins, 3);
+  assert.strictEqual(rx0.kind, 'stomp');
+
+  // Kitsune: Lucky Coin Spark (+1/+2/+3 coins & -1.0/-1.5/-2.0s CD)
+  const kt0 = Shop.getPetCombatPerk('pet_kitsune', { treats: 0 });
+  const kt3 = Shop.getPetCombatPerk('pet_kitsune', { treats: 3 });
+  const kt5 = Shop.getPetCombatPerk('pet_kitsune', { treats: 5 });
+  assert.strictEqual(kt0.bonusCoins, 1);
+  assert.strictEqual(kt0.cooldownTrimSec, 1.0);
+  assert.strictEqual(kt3.bonusCoins, 2);
+  assert.strictEqual(kt3.cooldownTrimSec, 1.5);
+  assert.strictEqual(kt5.bonusCoins, 3);
+  assert.strictEqual(kt5.cooldownTrimSec, 2.0);
+  assert.strictEqual(kt0.kind, 'foxfire');
+
+  // Stardust Unicorn: Rainbow Heal (+5/+8/+12 HP)
+  assert.strictEqual(Shop.getPetCombatPerk('pet_unicorn', { treats: 0 }).healHp, 5);
+  assert.strictEqual(Shop.getPetCombatPerk('pet_unicorn', { treats: 3 }).healHp, 8);
+  assert.strictEqual(Shop.getPetCombatPerk('pet_unicorn', { treats: 5 }).healHp, 12);
+  assert.strictEqual(Shop.getPetCombatPerk('pet_unicorn', { treats: 0 }).kind, 'heal');
+
+  // Ember Phoenix: Ember Guard (50/60/70% + 0/0/-1.5s CD)
+  const em0 = Shop.getPetCombatPerk('pet_phoenix', { treats: 0 });
+  const em3 = Shop.getPetCombatPerk('pet_phoenix', { treats: 3 });
+  const em5 = Shop.getPetCombatPerk('pet_phoenix', { treats: 5 });
+  assert.strictEqual(em0.emberGuardPct, 50);
+  assert.strictEqual(em0.cooldownTrimSec, 0);
+  assert.strictEqual(em3.emberGuardPct, 60);
+  assert.strictEqual(em5.emberGuardPct, 70);
+  assert.strictEqual(em5.cooldownTrimSec, 1.5);
+  assert.strictEqual(em0.kind, 'fire_dive');
+
+  // Ignis Solar Dragon: Solar Surge (4.5/6.0/7.5s wide + -2.0/-3.0/-4.0s CD + 0/0/50% Ember Guard)
+  const ig0 = Shop.getPetCombatPerk('pet_solar_dragon', { treats: 0 });
+  const ig3 = Shop.getPetCombatPerk('pet_solar_dragon', { treats: 3 });
+  const ig5 = Shop.getPetCombatPerk('pet_solar_dragon', { treats: 5 });
+  assert.strictEqual(ig0.wideSec, 4.5);
+  assert.strictEqual(ig0.cooldownTrimSec, 2.0);
+  assert.strictEqual(ig0.emberGuardPct, 0);
+  assert.strictEqual(ig3.wideSec, 6.0);
+  assert.strictEqual(ig3.cooldownTrimSec, 3.0);
+  assert.strictEqual(ig5.wideSec, 7.5);
+  assert.strictEqual(ig5.cooldownTrimSec, 4.0);
+  assert.strictEqual(ig5.emberGuardPct, 50);
+  assert.strictEqual(ig0.kind, 'solar_fireball');
+});
+
+test('Pet Combat Perks in Action: per-round cadence, dedup, Ember Guard, Rexy Gold Block & all 8 perks', () => {
+  const sb = createSandbox();
+  sb.StarlightAssets = { get: () => null, getAnchor: () => ({ cx: 0.5, footY: 0.9 }), getWhiteFlash: () => null, loadKeys: () => Promise.resolve([]) };
+  sb.StarlightAudio = {
+    swordSwing() {}, hitPop() {}, boing() {}, bounceLaunch() {}, coin() {}, apple() {},
+    starCard() {}, skillOpen() {}, skillBlast() {}, critFanfare() {}, wrongBonk() {},
+    hintChime() {}, chestOpen() {}, bossWarning() {}, levelUp() {}, footstep() {},
+    petAttack() {}, petChirp() {}, shieldBlock() {},
+  };
+  loadScript(sb, 'js/biomes.js');
+  loadScript(sb, 'js/storage.js');
+  loadScript(sb, 'js/collection.js');
+  loadScript(sb, 'js/daily.js');
+  loadScript(sb, 'js/shop.js');
+  loadScript(sb, 'js/mathEngine.js');
+  loadScript(sb, 'js/world.js');
+  loadScript(sb, 'js/missions.js');
+  loadScript(sb, 'js/entities.js');
+
+  const Shop = sb.StarlightShop;
+  const E = sb.StarlightEntities;
+  const S = sb.StarlightStorage;
+  const M = sb.StarlightMath;
+
+  function equipPetWithTreats(petId, treats) {
+    S.updateSection('shop', (d) => {
+      if (!d.owned) d.owned = [];
+      if (!d.owned.includes(petId)) d.owned.push(petId);
+      if (!d.equipped) d.equipped = {};
+      d.equipped.pet = petId;
+      if (!d.petFriendship) d.petFriendship = {};
+      d.petFriendship[petId] = treats;
+    });
+  }
+
+  // 1. Sparky (3 treats -> -2.5s cooldowns) triggers on opening regular strike and does NOT double-trim on same-round finisher
+  equipPetWithTreats('pet_dragon', 3);
+  const st1 = E.createGameState(1, 'windmill_meadow');
+  const m1 = st1.monsters[0];
+  m1.tier = 1;
+  m1.x = st1.hero.x + 0.05; m1.y = st1.hero.y;
+  st1.hero.cooldowns.class_skill = 10.0;
+  E.chargeMonsterEncounter(st1, m1, M.generateSessionProblem(1, 3), { speedCrit: true, usedHint: false, wrongAttempts: 0 });
+  st1.hero.hitCooldown = 0;
+  E.performManualHit(st1); // Tap 1 of 2 -> should trigger Sparky assist (-2.5s)
+  assert.ok(Math.abs(st1.hero.cooldowns.class_skill - 7.5) < 0.05, `Sparky 3/5 must trim cooldown 10.0 -> 7.5, got ${st1.hero.cooldowns.class_skill}`);
+  st1.hero.hitCooldown = 0;
+  E.performManualHit(st1); // Tap 2 of 2 (Finisher) -> same round, must NOT trim again!
+  assert.ok(Math.abs(st1.hero.cooldowns.class_skill - 7.5) < 0.05, `Same-round finisher must NOT double-trim cooldown, got ${st1.hero.cooldowns.class_skill}`);
+
+  // 2. Bloop (5 treats -> 7.5s slow bar)
+  equipPetWithTreats('pet_slime_pup', 5);
+  const st2 = E.createGameState(1, 'windmill_meadow');
+  E.triggerPetBattleAssist(st2, st2.monsters[0], false);
+  assert.ok(st2.hero.timingSlowTimer >= 7.4, `Bloop 5/5 must set timingSlowTimer >= 7.5, got ${st2.hero.timingSlowTimer}`);
+
+  // 3. Mocha (3 treats -> 6.0s wide gold)
+  equipPetWithTreats('pet_owl_chick', 3);
+  const st3 = E.createGameState(1, 'windmill_meadow');
+  E.triggerPetBattleAssist(st3, st3.monsters[0], false);
+  assert.ok(st3.hero.timingWideTimer >= 5.9, `Mocha 3/5 must set timingWideTimer >= 6.0, got ${st3.hero.timingWideTimer}`);
+
+  // 4. Rexy (5 treats -> 7.0s wide + +3 Golden Block bonus coins consumed on nice block)
+  equipPetWithTreats('pet_dino', 5);
+  const st4 = E.createGameState(1, 'windmill_meadow');
+  const m4 = st4.monsters[0];
+  m4.x = st4.hero.x + 0.05; m4.y = st4.hero.y;
+  E.triggerPetBattleAssist(st4, m4, false);
+  assert.ok(st4.hero.timingWideTimer >= 6.9, 'Rexy 5/5 must set wide gold >= 7.0');
+  assert.strictEqual(st4.hero.petBlockCoinBonus, 3, 'Rexy 5/5 must queue +3 Golden Block coins');
+  st4.hero.coins = 0;
+  E.startCounterTiming(st4, m4, { isBoss: false, showcaseSec: 0 });
+  st4.counterTiming.leadInTimer = 0;
+  st4.counterTiming.graceTimer = 0;
+  st4.counterTiming.progress = 0.5;
+  const rexyBlock = E.attemptCounterTiming(st4);
+  assert.strictEqual(rexyBlock.outcome, 'nice', 'Tapping center of gold zone must score nice block');
+  assert.strictEqual(st4.hero.coins, 5, `Golden Block (2) + Rexy 5/5 (3) must award 5 coins, got ${st4.hero.coins}`);
+  assert.strictEqual(st4.hero.petBlockCoinBonus, 0, 'Rexy Golden Block bonus must clear after block');
+
+  // 5. Kitsune (3 treats -> +2 instant bonus coins + -1.5s CD)
+  equipPetWithTreats('pet_kitsune', 3);
+  const st5 = E.createGameState(1, 'windmill_meadow');
+  st5.hero.coins = 0;
+  st5.hero.cooldowns.class_skill = 10.0;
+  E.triggerPetBattleAssist(st5, st5.monsters[0], false);
+  assert.strictEqual(st5.hero.coins, 2, 'Kitsune 3/5 must award +2 instant bonus coins');
+  assert.ok(Math.abs(st5.hero.cooldowns.class_skill - 8.5) < 0.05, 'Kitsune 3/5 must trim cooldown by 1.5s');
+
+  // 6. Stardust Unicorn (5 treats -> +12 HP heal)
+  equipPetWithTreats('pet_unicorn', 5);
+  const st6 = E.createGameState(1, 'windmill_meadow');
+  st6.hero.hp = 50;
+  E.triggerPetBattleAssist(st6, st6.monsters[0], false);
+  assert.strictEqual(st6.hero.hp, 62, 'Stardust 5/5 must heal +12 HP (50 -> 62)');
+
+  // 7. Ember Phoenix (5 treats -> 70% Ember Guard + -1.5s CD, single-use on missed block)
+  equipPetWithTreats('pet_phoenix', 5);
+  const st7 = E.createGameState(1, 'windmill_meadow');
+  const m7 = st7.monsters[0];
+  st7.hero.cooldowns.class_skill = 10.0;
+  E.triggerPetBattleAssist(st7, m7, false);
+  assert.strictEqual(st7.hero.emberGuardPct, 70, 'Ember 5/5 must grant 70% Ember Guard');
+  assert.ok(Math.abs(st7.hero.cooldowns.class_skill - 8.5) < 0.05, 'Ember 5/5 must trim cooldown by 1.5s');
+  st7.hero.hp = 100;
+  st7.hero.safeSpawnTimer = 0;
+  st7.hero.idleSafeTimer = 0;
+  E.hitHero(st7, 20, m7, { fromDuelCounter: true, bypassEncounterHold: true });
+  assert.strictEqual(st7.hero.hp, 94, `70% Ember Guard on 20 dmg must take 6 dmg (100 -> 94), got ${st7.hero.hp}`);
+  assert.strictEqual(st7.hero.emberGuardPct, 0, 'Ember Guard must be consumed after absorbing a hit');
+
+  // 8. Ignis Solar Dragon (5 treats -> 7.5s wide + -4.0s CD + 50% Ember Guard)
+  equipPetWithTreats('pet_solar_dragon', 5);
+  const st8 = E.createGameState(1, 'windmill_meadow');
+  st8.hero.cooldowns.class_skill = 10.0;
+  E.triggerPetBattleAssist(st8, st8.monsters[0], false);
+  assert.ok(st8.hero.timingWideTimer >= 7.4, 'Ignis 5/5 must grant >= 7.5s wide gold');
+  assert.ok(Math.abs(st8.hero.cooldowns.class_skill - 6.0) < 0.05, 'Ignis 5/5 must trim cooldown by 4.0s');
+  assert.strictEqual(st8.hero.emberGuardPct, 50, 'Ignis 5/5 must grant 50% Ember Guard');
+
+  // 9. Lazy-loaded pet_*_atk asset registry check (never in CORE_PRECACHE)
+  const swSrc = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
+  const A = sb.StarlightAssets;
+  loadScript(sb, 'js/assets.js');
+  const AssetsReal = sb.StarlightAssets;
+  ['pet_dragon_atk', 'pet_slime_pup_atk', 'pet_owl_chick_atk', 'pet_dino_atk', 'pet_kitsune_atk', 'pet_unicorn_atk', 'pet_phoenix_atk', 'pet_solar_dragon_atk'].forEach((k) => {
+    assert.ok(AssetsReal.EXTRA_MANIFEST && AssetsReal.EXTRA_MANIFEST[k], `${k} must be registered in EXTRA_MANIFEST`);
+    assert.ok(!swSrc.includes(k), `${k} must NOT be in sw.js CORE_PRECACHE`);
+  });
+});
+
 Promise.all(asyncQueue).then(() => {
   console.log(`SUMMARY: ${passed} passed, ${failed} failed`);
   if (failed > 0) process.exit(1);

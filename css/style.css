@@ -1030,6 +1030,11 @@ to {transform: translate(-50%,-50%) scale(1.05);}
 .profile-card-perk {font-size: 11px;font-weight: 800;color: #216b2d;}
 .profile-card-empty {font-size: 12px;color: #6f4c2f;}
 .shop-friendship-meter {width: 100%;display: flex;flex-direction: column;gap: 3px;margin: 2px 0;}
+.shop-pet-perk-pill {width: 100%;background: #fff6e0;border: 1.5px solid #e7c27c;border-radius: 10px;padding: 4px 7px;margin: 2px 0;text-align: center;line-height: 1.25;}
+.shop-pet-perk-pill.is-golden {background: #fff4cc;border-color: #f0b429;}
+.shop-pet-perk-pill.is-crowned {background: linear-gradient(135deg, #fff5cc 0%, #ffe6f4 100%);border-color: #e69d18;}
+.shop-pet-perk-main {font-size: 11px;font-weight: 900;color: #4c2b1a;}
+.shop-pet-perk-next {font-size: 10px;font-weight: 800;color: #945d18;margin-top: 1px;}
 .shop-friendship-top {display: flex;justify-content: space-between;font-size: 10.5px;font-weight: 900;color: #6b2b3f;}
 .shop-friendship-track {width: 100%;height: 8px;border-radius: 999px;background: rgba(92,48,16,0.16);border: 1.5px solid rgba(92,48,16,0.35);overflow: hidden;}
 .shop-friendship-fill {height: 100%;background: linear-gradient(90deg,#ff7eb6 0%,#ffd53d 100%);border-radius: 999px;transition: width 0.25s ease;}

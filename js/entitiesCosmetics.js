@@ -1715,17 +1715,23 @@
 
     // 6. Equipped Pet + Pet Aura!
     const petKey = (shopVis && shopVis.pet && shopVis.pet.sprite) || 'pet_dragon';
-    const petImg = Assets && (Assets.get(petKey) || Assets.get('pet_dragon'));
-    const petX = width * 0.72;
+    const petAtkKey = `${petKey}_atk`;
+    if (Assets && !Assets.get(petAtkKey) && Assets.loadKeys) {
+      Assets.loadKeys([petAtkKey]);
+    }
+    const usePetAtk = swingU > 0 && Assets && Assets.get(petAtkKey);
+    const activePetKey = usePetAtk ? petAtkKey : petKey;
+    const petImg = Assets && (Assets.get(activePetKey) || Assets.get(petKey) || Assets.get('pet_dragon'));
+    const petX = width * 0.72 + (swingU > 0 ? Math.sin(swingU * Math.PI) * 8 : 0);
     const petBounce =
       shopVis && shopVis.pet && shopVis.pet.motion === 'bounce'
         ? Math.abs(Math.sin(time * 4.2)) * 14
         : 10 + Math.sin(time * 3.1) * 6;
-    const petY = height * 0.80 - petBounce;
-    const petSize = 72;
+    const petY = height * 0.80 - petBounce - (swingU > 0 ? 6 : 0);
+    const petSize = swingU > 0 ? 78 : 72;
 
     if (petImg) {
-      const pAnc = Assets.getAnchor(petKey);
+      const pAnc = Assets.getAnchor(activePetKey);
       ctx.save();
       ctx.translate(petX, petY);
       ctx.rotate(Math.sin(time * 2.8) * 0.08);
@@ -2443,6 +2449,31 @@
       ctx.arc(info.pos.x, info.pos.y - info.size * 0.42 - info.zPx, info.size * 0.56, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
+      ctx.restore();
+    }
+
+    if (info && (h.emberGuardPct || 0) > 0) {
+      const egPulse = 0.5 + 0.5 * Math.sin((state.time || 0) * 7.0);
+      const egX = info.pos.x;
+      const egY = info.pos.y - info.size * 0.30 - info.zPx;
+      const egRx = info.size * (0.46 + egPulse * 0.03);
+      const egRy = info.size * 0.16;
+      ctx.save();
+      ctx.strokeStyle = '#4c2b1a';
+      ctx.lineWidth = 4.2 * scale;
+      ctx.beginPath();
+      ctx.ellipse(egX, egY, egRx, egRy, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.strokeStyle = '#ff9f43';
+      ctx.lineWidth = 2.2 * scale;
+      ctx.stroke();
+      for (let ei = 0; ei < 3; ei++) {
+        const ea = (state.time || 0) * 3.6 + (ei * Math.PI * 2) / 3;
+        ctx.fillStyle = '#ffe066';
+        ctx.beginPath();
+        ctx.arc(egX + Math.cos(ea) * egRx, egY + Math.sin(ea) * egRy, 3.2 * scale, 0, Math.PI * 2);
+        ctx.fill();
+      }
       ctx.restore();
     }
 

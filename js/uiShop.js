@@ -733,6 +733,17 @@
         let disabled = false;
         let extraMetaHtml = '';
 
+        if (it.category === 'pet' && Shop.getPetCombatPerk) {
+          const perk = Shop.getPetCombatPerk(it.id);
+          const bond = Shop.getPetFriendship ? Shop.getPetFriendship(it.id) : { meter: 0, maxMeter: 5, title: 'New Pal' };
+          extraMetaHtml = `
+            <div class="shop-pet-perk-pill${perk.isCrowned ? ' is-crowned' : perk.isGolden ? ' is-golden' : ''}">
+              <div class="shop-pet-perk-main">${perk.summary}</div>
+              <div class="shop-pet-perk-next">❤️ ${bond.meter}/${bond.maxMeter} · ${perk.nextUpgradeText}</div>
+            </div>
+          `;
+        }
+
         if (it.category === 'treat') {
           const activePet = Shop.getItem('pet', st.equipped.pet) || Shop.getItem('pet', 'pet_dragon');
           const activePetName = (activePet && (activePet.shortName || activePet.name)) || 'Sparky';

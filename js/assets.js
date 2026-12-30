@@ -61,9 +61,19 @@ window.StarlightAssets = (function () {
 
   // Lazy-loaded biome & expansion asset registry
   const EXTRA_MANIFEST = {
-    // ---- Purchasable Companion Pets ----
+    // ---- Purchasable Companion Pets & Lazy Attack Poses ----
+    pet_dragon_atk: {
+      key: 'pet_dragon_atk',
+      exts: ['webp', 'png', 'jpg'],
+      anchor: { cx: 0.5, footY: 0.898 },
+    },
     pet_slime_pup: {
       key: 'pet_slime_pup',
+      exts: ['webp', 'png', 'jpg'],
+      anchor: { cx: 0.5, footY: 0.898 },
+    },
+    pet_slime_pup_atk: {
+      key: 'pet_slime_pup_atk',
       exts: ['webp', 'png', 'jpg'],
       anchor: { cx: 0.5, footY: 0.898 },
     },
@@ -72,8 +82,18 @@ window.StarlightAssets = (function () {
       exts: ['webp', 'png', 'jpg'],
       anchor: { cx: 0.5, footY: 0.898 },
     },
+    pet_owl_chick_atk: {
+      key: 'pet_owl_chick_atk',
+      exts: ['webp', 'png', 'jpg'],
+      anchor: { cx: 0.5, footY: 0.898 },
+    },
     pet_kitsune: {
       key: 'pet_kitsune',
+      exts: ['webp', 'png', 'jpg'],
+      anchor: { cx: 0.5, footY: 0.898 },
+    },
+    pet_kitsune_atk: {
+      key: 'pet_kitsune_atk',
       exts: ['webp', 'png', 'jpg'],
       anchor: { cx: 0.5, footY: 0.898 },
     },
@@ -82,8 +102,18 @@ window.StarlightAssets = (function () {
       exts: ['webp', 'png', 'jpg'],
       anchor: { cx: 0.5, footY: 0.898 },
     },
+    pet_phoenix_atk: {
+      key: 'pet_phoenix_atk',
+      exts: ['webp', 'png', 'jpg'],
+      anchor: { cx: 0.5, footY: 0.898 },
+    },
     pet_dino: {
       key: 'pet_dino',
+      exts: ['webp', 'png', 'jpg'],
+      anchor: { cx: 0.5, footY: 0.898 },
+    },
+    pet_dino_atk: {
+      key: 'pet_dino_atk',
       exts: ['webp', 'png', 'jpg'],
       anchor: { cx: 0.5, footY: 0.898 },
     },
@@ -92,8 +122,18 @@ window.StarlightAssets = (function () {
       exts: ['webp', 'png', 'jpg'],
       anchor: { cx: 0.5, footY: 0.898 },
     },
+    pet_unicorn_atk: {
+      key: 'pet_unicorn_atk',
+      exts: ['webp', 'png', 'jpg'],
+      anchor: { cx: 0.5, footY: 0.898 },
+    },
     pet_solar_dragon: {
       key: 'pet_solar_dragon',
+      exts: ['webp', 'png', 'jpg'],
+      anchor: { cx: 0.5, footY: 0.898 },
+    },
+    pet_solar_dragon_atk: {
+      key: 'pet_solar_dragon_atk',
       exts: ['webp', 'png', 'jpg'],
       anchor: { cx: 0.5, footY: 0.898 },
     },
