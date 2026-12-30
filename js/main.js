@@ -383,23 +383,31 @@
   }
 
   function handleClassSkill() {
-    if (isCombatInputBlocked(false)) return;
-    if ((gameState.counterTiming && !gameState.counterTiming.resolved) || gameState.pendingBlockFinisher) return;
+    const ag = UI.getActiveGuideState ? UI.getActiveGuideState() : null;
+    const allowGuideTap = !!(ag && ag.guide === 'classSkill');
+    if (isCombatInputBlocked(allowGuideTap)) return;
+    if ((gameState.counterTiming && !gameState.counterTiming.resolved) || gameState.pendingBlockFinisher || gameState.pendingCounterStart) return;
     Audio.unlock();
     if (!Entities.performClassSkill) return;
     const res = Entities.performClassSkill(gameState);
-    if (res && !res.ok && res.reason === 'cooldown' && res.skill) {
+    if (res && res.ok) {
+      if (UI.notifyGuideEvent) UI.notifyGuideEvent('class_skill_used');
+    } else if (res && !res.ok && res.reason === 'cooldown' && res.skill) {
       UI.showToast(`⏳ ${res.skill.emoji} ${res.skill.fullName} recharging (${Math.ceil(res.remaining)}s)!`);
     }
   }
 
   function handleActionSkill(skillId) {
-    if (isCombatInputBlocked(false)) return;
-    if ((gameState.counterTiming && !gameState.counterTiming.resolved) || gameState.pendingBlockFinisher) return;
+    const ag = UI.getActiveGuideState ? UI.getActiveGuideState() : null;
+    const allowGuideTap = !!(ag && ag.guide === 'mapSkill' && ag.stepKey === `mapSkill_${skillId}`);
+    if (isCombatInputBlocked(allowGuideTap)) return;
+    if ((gameState.counterTiming && !gameState.counterTiming.resolved) || gameState.pendingBlockFinisher || gameState.pendingCounterStart) return;
     Audio.unlock();
     if (!Entities.performActionSkill) return;
     const res = Entities.performActionSkill(gameState, skillId);
-    if (res && !res.ok) {
+    if (res && res.ok) {
+      if (UI.notifyGuideEvent) UI.notifyGuideEvent('map_skill_used', { skillId });
+    } else if (res && !res.ok) {
       if (res.reason === 'locked' && res.message) {
         Audio.wrongBonk();
         UI.showToast(res.message);
@@ -410,9 +418,12 @@
   }
 
   function triggerHeal() {
-    if (isCombatInputBlocked(false)) return;
-    if ((gameState.counterTiming && !gameState.counterTiming.resolved) || gameState.pendingBlockFinisher) return;
+    const ag = UI.getActiveGuideState ? UI.getActiveGuideState() : null;
+    const allowGuideTap = !!(ag && ag.guide === 'heal');
+    if (isCombatInputBlocked(allowGuideTap)) return;
+    if ((gameState.counterTiming && !gameState.counterTiming.resolved) || gameState.pendingBlockFinisher || gameState.pendingCounterStart) return;
     Audio.unlock();
+    if (UI.notifyGuideEvent) UI.notifyGuideEvent('heal_used');
     const h = gameState.hero;
     if (h.cooldowns.heal > 0.05) {
       UI.showToast(`⏳ HEAL recharging (${Math.ceil(h.cooldowns.heal)}s)!`);

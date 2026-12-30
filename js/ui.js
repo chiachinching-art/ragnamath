@@ -1447,6 +1447,9 @@ window.StarlightUI = (function () {
     if (!els.skillUnlockOverlay || els.skillUnlockOverlay.classList.contains('hidden')) return;
     els.skillUnlockOverlay.classList.add('hidden');
     holdEncountersAfterModal();
+    if (guideApi && guideApi.updateSpotlightGuide && getGameStateCb) {
+      guideApi.updateSpotlightGuide(getGameStateCb());
+    }
   }
 
   function showSkillUnlockPopup(skillId) {

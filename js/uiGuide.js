@@ -12,10 +12,24 @@
 
   const parts = (window._StarlightUIParts = window._StarlightUIParts || {});
 
-  const GUIDE_KEYS = ['battle', 'album', 'shop', 'quest'];
+  const GUIDE_KEYS = ['battle', 'album', 'shop', 'quest', 'classSkill', 'heal'];
+  const MAP_SKILL_IDS = ['frost_dash', 'star_whirlwind', 'prism_beam', 'dragon_meteor'];
 
   function getDefaultGuidesSeen() {
-    return { battle: false, album: false, shop: false, quest: false };
+    return {
+      battle: false,
+      album: false,
+      shop: false,
+      quest: false,
+      classSkill: false,
+      heal: false,
+      mapSkills: {
+        frost_dash: false,
+        star_whirlwind: false,
+        prism_beam: false,
+        dragon_meteor: false,
+      },
+    };
   }
 
   parts.createGuide = function createGuide(ctx) {
@@ -37,22 +51,50 @@
       const prof = (Store.getSave().profile || {});
       const g = prof.guidesSeen;
       if (g && typeof g === 'object') {
+        const ms = g.mapSkills && typeof g.mapSkills === 'object' ? g.mapSkills : {};
         return {
           battle: !!g.battle,
           album: !!g.album,
           shop: !!g.shop,
           quest: !!g.quest,
+          classSkill: !!g.classSkill,
+          heal: !!g.heal,
+          mapSkills: {
+            frost_dash: !!ms.frost_dash,
+            star_whirlwind: !!ms.star_whirlwind,
+            prism_beam: !!ms.prism_beam,
+            dragon_meteor: !!ms.dragon_meteor,
+          },
         };
       }
       const fallback = !!prof.tutorialDone;
-      return { battle: fallback, album: fallback, shop: fallback, quest: fallback };
+      return {
+        battle: fallback,
+        album: fallback,
+        shop: fallback,
+        quest: fallback,
+        classSkill: fallback,
+        heal: fallback,
+        mapSkills: {
+          frost_dash: fallback,
+          star_whirlwind: fallback,
+          prism_beam: fallback,
+          dragon_meteor: fallback,
+        },
+      };
     }
 
     function markGuideSeen(key, opts) {
-      if (!GUIDE_KEYS.includes(key)) return;
       const Store = window.StarlightStorage;
       if (!Store || !Store.updateSection) return;
       const next = getGuidesSeen();
+      if (key === 'mapSkill' && opts && opts.skillId && MAP_SKILL_IDS.includes(opts.skillId)) {
+        if (next.mapSkills[opts.skillId] && !opts.force) return;
+        next.mapSkills[opts.skillId] = true;
+        Store.updateSection('profile', { guidesSeen: next });
+        return;
+      }
+      if (!GUIDE_KEYS.includes(key)) return;
       if (next[key] && !(opts && opts.force)) return;
       next[key] = true;
       const patch = { guidesSeen: next };
@@ -415,7 +457,73 @@
       }
 
       // Secondary guides only run out of active battle and out of math cards
-      if (inBattle || mathOpen) return null;
+      if (inBattle || mathOpen || state.pendingCounterStart) return null;
+
+      // ================= GUIDE 1B: HEAL SKILL (FIRST TIME HP < 75%) =================
+      if (!guides.heal && !sessionDismissed.heal && !anyModalOpen && state.hero) {
+        const hpRatio = state.hero.maxHp > 0 ? (state.hero.hp / state.hero.maxHp) : 1;
+        const healCd = (state.hero.cooldowns && state.hero.cooldowns.heal) || 0;
+        if (hpRatio < 0.75 && healCd <= 0.05 && els.skillHealBtn && isElementVisible(els.skillHealBtn)) {
+          const healInfo = Ent && Ent.HEAL_SKILL_INFO ? Ent.HEAL_SKILL_INFO : null;
+          return {
+            guide: 'heal',
+            stepKey: 'skill_heal',
+            badge: '💚 HEAL SKILL',
+            text: 'Need more hearts? Tap HEAL to try it!',
+            sub: (healInfo && healInfo.kidTip) || 'Answer 1 quick question to refill your hearts!',
+            targetEl: els.skillHealBtn,
+          };
+        }
+      }
+
+      // ================= GUIDE 1C: HERO CLASS SKILL (MAP 1+) =================
+      if (!guides.classSkill && !sessionDismissed.classSkill && !anyModalOpen && state.hero && Ent) {
+        const classCd = (state.hero.cooldowns && state.hero.cooldowns.class_skill) || 0;
+        if (classCd <= 0.05 && els.skillClassBtn && isElementVisible(els.skillClassBtn)) {
+          const hc = Ent.getActiveHeroClass ? Ent.getActiveHeroClass() : { id: 'knight', name: 'Hero' };
+          const sk = Ent.getClassSkill ? Ent.getClassSkill(hc.id) : null;
+          const skName = (sk && sk.fullName) || 'Hero Skill';
+          const skEmoji = (sk && sk.emoji) || '✨';
+          const skTip = (sk && (sk.kidTip || sk.desc)) || 'Tap here to test your hero power!';
+          return {
+            guide: 'classSkill',
+            stepKey: 'skill_class',
+            badge: `${skEmoji} NEW HERO SKILL!`,
+            text: `Tap ${skName} to try your power!`,
+            sub: skTip,
+            targetEl: els.skillClassBtn,
+          };
+        }
+      }
+
+      // ================= GUIDE 1D: NEWLY UNLOCKED MAP SKILLS (MAPS 2-5) =================
+      if (!anyModalOpen && state.hero && Ent && Ent.ACTION_SKILLS && Ent.isSkillUnlocked) {
+        const skillBtnMap = {
+          frost_dash: els.skillFrostBtn,
+          star_whirlwind: els.skillSpinBtn,
+          prism_beam: els.skillBeamBtn,
+          dragon_meteor: els.skillMeteorBtn,
+        };
+        for (let i = 0; i < Ent.ACTION_SKILLS.length; i++) {
+          const sk = Ent.ACTION_SKILLS[i];
+          if (!sk || !MAP_SKILL_IDS.includes(sk.id)) continue;
+          if (guides.mapSkills[sk.id] || sessionDismissed[`mapSkill_${sk.id}`]) continue;
+          if (!Ent.isSkillUnlocked(sk.id, state)) continue;
+          const cd = (state.hero.cooldowns && state.hero.cooldowns[sk.id]) || 0;
+          const btn = skillBtnMap[sk.id];
+          if (cd <= 0.05 && btn && isElementVisible(btn)) {
+            return {
+              guide: 'mapSkill',
+              stepKey: `mapSkill_${sk.id}`,
+              skillId: sk.id,
+              badge: `${sk.emoji} NEW WORLD SKILL!`,
+              text: `Tap ${sk.fullName} to try it out!`,
+              sub: sk.kidTip || sk.desc,
+              targetEl: btn,
+            };
+          }
+        }
+      }
 
       // ================= GUIDE 2: FIRST MONSTER CARD ALBUM =================
       if (!guides.album && !sessionDismissed.album && window.StarlightCollection && window.StarlightCollection.getSummary) {
@@ -612,7 +720,7 @@
       showSpotlight(cfg);
     }
 
-    function notifyGuideEvent(eventName) {
+    function notifyGuideEvent(eventName, payload) {
       if (eventName === 'card_equipped') {
         const wasUnseen = !getGuidesSeen().album;
         markGuideSeen('album');
@@ -633,6 +741,28 @@
         if (wasUnseen) {
           hideSpotlight();
         }
+      } else if (eventName === 'class_skill_used') {
+        const wasUnseen = !getGuidesSeen().classSkill;
+        markGuideSeen('classSkill');
+        if (wasUnseen || activeGuide === 'classSkill') {
+          hideSpotlight();
+          if (wasUnseen && ctx.showToast) ctx.showToast('✨ Nice! Check My Skills in Hero Profile anytime!');
+        }
+      } else if (eventName === 'heal_used') {
+        const wasUnseen = !getGuidesSeen().heal;
+        markGuideSeen('heal');
+        if (wasUnseen || activeGuide === 'heal') {
+          hideSpotlight();
+        }
+      } else if (eventName === 'map_skill_used') {
+        const sid = payload && payload.skillId;
+        if (sid && MAP_SKILL_IDS.includes(sid)) {
+          const wasUnseen = !getGuidesSeen().mapSkills[sid];
+          markGuideSeen('mapSkill', { skillId: sid });
+          if (wasUnseen || activeStepKey === `mapSkill_${sid}`) {
+            hideSpotlight();
+          }
+        }
       } else if (eventName === 'battle_complete') {
         replayBaselineDefeats = null;
         markGuideSeen('battle');
@@ -652,11 +782,24 @@
     function isSpotlightBlockingWorld() {
       if (!els.spotlightGuide || els.spotlightGuide.classList.contains('hidden')) return false;
       if (activeNoDim) return false;
-      return activeStepKey === 'battle_go' || activeGuide === 'album' || activeGuide === 'shop' || activeGuide === 'quest';
+      return (
+        activeStepKey === 'battle_go' ||
+        activeGuide === 'album' ||
+        activeGuide === 'shop' ||
+        activeGuide === 'quest' ||
+        activeGuide === 'classSkill' ||
+        activeGuide === 'heal' ||
+        activeGuide === 'mapSkill'
+      );
     }
 
     function skipActiveGuide() {
-      if (activeGuide) {
+      if (activeGuide === 'mapSkill' && activeStepKey && activeStepKey.startsWith('mapSkill_')) {
+        const sid = activeStepKey.slice('mapSkill_'.length);
+        markGuideSeen('mapSkill', { skillId: sid });
+        sessionDismissed[activeStepKey] = true;
+        if (Audio && Audio.hintChime) Audio.hintChime();
+      } else if (activeGuide) {
         markGuideSeen(activeGuide);
         if (Audio && Audio.hintChime) Audio.hintChime();
       }
@@ -664,6 +807,9 @@
       sessionDismissed.album = true;
       sessionDismissed.shop = true;
       sessionDismissed.quest = true;
+      sessionDismissed.classSkill = true;
+      sessionDismissed.heal = true;
+      MAP_SKILL_IDS.forEach((sid) => { sessionDismissed[`mapSkill_${sid}`] = true; });
       hideSpotlight();
     }
 

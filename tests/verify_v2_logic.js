@@ -7503,7 +7503,14 @@ test('v50 Contextual Spotlight Onboarding: v9->v10 migration, 4 contextual guide
   // 7. Co-op guard & Replay Tour reset
   sb.StarlightCoop = { isInCoop: () => true };
   guide.resetAllGuides(st);
-  assert.deepStrictEqual(JSON.parse(JSON.stringify(guide.getGuidesSeen())), { battle: false, album: false, shop: false, quest: false }, 'Replay Tour must reset all 4 guides');
+  const resetGs = guide.getGuidesSeen();
+  assert.strictEqual(resetGs.battle, false, 'Replay Tour must reset battle');
+  assert.strictEqual(resetGs.album, false, 'Replay Tour must reset album');
+  assert.strictEqual(resetGs.shop, false, 'Replay Tour must reset shop');
+  assert.strictEqual(resetGs.quest, false, 'Replay Tour must reset quest');
+  assert.strictEqual(resetGs.classSkill, false, 'Replay Tour must reset classSkill');
+  assert.strictEqual(resetGs.heal, false, 'Replay Tour must reset heal');
+  assert.strictEqual(resetGs.mapSkills.frost_dash, false, 'Replay Tour must reset mapSkills');
   assert.strictEqual(guide.resolveActiveGuideStep(st), null, 'Guides must pause during active Co-op');
 });
 
@@ -7974,6 +7981,107 @@ test('Schema v10 -> v11 skill guide flags & kid-friendly skill metadata (v55)', 
     assert.ok(sk.kidTip && sk.kidTip.length > 8, `ACTION_SKILLS.${sk.id} must have kidTip`);
     assert.ok(sk.effectTag && sk.effectTag.length > 3, `ACTION_SKILLS.${sk.id} must have effectTag`);
   });
+});
+
+test('Interactive Try-It skill spotlights: Class Skill, HEAL & Map Skills (v55)', () => {
+  const sb = createSandbox();
+  sb.StarlightAssets = { get: () => null, getAnchor: () => ({ cx: 0.5, footY: 0.9 }), getWhiteFlash: () => null, loadKeys: () => Promise.resolve([]) };
+  sb.StarlightAudio = { hintChime() {}, critFanfare() {} };
+  loadScript(sb, 'js/biomes.js');
+  loadScript(sb, 'js/storage.js');
+  loadScript(sb, 'js/collection.js');
+  loadScript(sb, 'js/shop.js');
+  loadScript(sb, 'js/daily.js');
+  loadScript(sb, 'js/story.js');
+  loadScript(sb, 'js/mathEngine.js');
+  loadScript(sb, 'js/world.js');
+  loadScript(sb, 'js/missions.js');
+  loadScript(sb, 'js/entities.js');
+  loadScript(sb, 'js/uiGuide.js');
+
+  const S = sb.StarlightStorage;
+  const E = sb.StarlightEntities;
+  // Mark battle done so secondary skill spotlights can activate
+  S.updateSection('profile', {
+    tutorialDone: true,
+    guidesSeen: {
+      battle: true,
+      album: false,
+      shop: false,
+      quest: false,
+      classSkill: false,
+      heal: false,
+      mapSkills: { frost_dash: false, star_whirlwind: false, prism_beam: false, dragon_meteor: false },
+    },
+  });
+
+  const makeEl = (id, visible = true) => ({
+    id,
+    disabled: false,
+    textContent: '',
+    style: {},
+    classList: {
+      _set: new Set(visible ? [] : ['hidden']),
+      contains(c) { return this._set.has(c); },
+      add(c) { this._set.add(c); },
+      remove(c) { this._set.delete(c); },
+      toggle(c, v) { if (v) this._set.add(c); else this._set.delete(c); },
+    },
+    getBoundingClientRect() { return visible ? { left: 100, top: 100, right: 160, bottom: 160, width: 60, height: 60 } : { left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0 }; },
+    querySelector() { return null; },
+    addEventListener() {},
+  });
+
+  const els = {
+    spotlightGuide: makeEl('spotlightGuide', false),
+    sgBadge: makeEl('sgBadge'),
+    sgText: makeEl('sgText'),
+    sgSub: makeEl('sgSub'),
+    skillClassBtn: makeEl('skillClassBtn', true),
+    skillHealBtn: makeEl('skillHealBtn', true),
+    skillFrostBtn: makeEl('skillFrostBtn', true),
+    skillSpinBtn: makeEl('skillSpinBtn', false),
+    skillBeamBtn: makeEl('skillBeamBtn', false),
+    skillMeteorBtn: makeEl('skillMeteorBtn', false),
+  };
+
+  const guide = sb._StarlightUIParts.createGuide({
+    els,
+    isStartPageOpen: () => false,
+    isPortrait: () => false,
+    isMathActive: () => false,
+    isModalOpen: () => false,
+    showToast() {},
+  });
+
+  const st = E.createGameState(1, 1);
+  st.hero.hp = st.hero.maxHp; // Full HP -> classSkill should spotlight first
+  st.hero.cooldowns.class_skill = 0;
+
+  const stepClass = guide.resolveActiveGuideStep(st);
+  assert.ok(stepClass && stepClass.guide === 'classSkill', `Expected classSkill spotlight, got ${stepClass && stepClass.guide}`);
+  assert.strictEqual(stepClass.targetEl, els.skillClassBtn);
+
+  // Using class skill marks classSkill seen
+  guide.notifyGuideEvent('class_skill_used');
+  assert.strictEqual(guide.getGuidesSeen().classSkill, true, 'class_skill_used must persist guidesSeen.classSkill = true');
+
+  // Drop HP below 75% -> HEAL spotlight appears
+  st.hero.hp = Math.floor(st.hero.maxHp * 0.5);
+  const stepHeal = guide.resolveActiveGuideStep(st);
+  assert.ok(stepHeal && stepHeal.guide === 'heal', `Expected heal spotlight when HP < 75%, got ${stepHeal && stepHeal.guide}`);
+  assert.strictEqual(stepHeal.targetEl, els.skillHealBtn);
+  guide.notifyGuideEvent('heal_used');
+  assert.strictEqual(guide.getGuidesSeen().heal, true, 'heal_used must persist guidesSeen.heal = true');
+
+  // Unlock Map 2 (Frost Dash) -> mapSkill spotlight appears for frost_dash
+  st.biomeId = 'arctic_pairs';
+  const stepFrost = guide.resolveActiveGuideStep(st);
+  assert.ok(stepFrost && stepFrost.guide === 'mapSkill' && stepFrost.stepKey === 'mapSkill_frost_dash', `Expected frost_dash spotlight, got ${stepFrost && stepFrost.stepKey}`);
+  assert.strictEqual(stepFrost.targetEl, els.skillFrostBtn);
+  guide.notifyGuideEvent('map_skill_used', { skillId: 'frost_dash' });
+  assert.strictEqual(guide.getGuidesSeen().mapSkills.frost_dash, true, 'map_skill_used must persist mapSkills.frost_dash = true');
+  assert.strictEqual(guide.getGuidesSeen().mapSkills.star_whirlwind, false, 'Other map skills must remain false');
 });
 
 Promise.all(asyncQueue).then(() => {
