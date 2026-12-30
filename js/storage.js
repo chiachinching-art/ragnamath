@@ -1028,18 +1028,23 @@ window.StarlightStorage = (function () {
       }
       const starsMap = (data && data.math && data.math.sessions && data.math.sessions.starsBySession) || {};
       const totalStars = Object.values(starsMap).reduce((s, v) => s + (Number(v) || 0), 0);
+      const prog = data ? hasProgress(data) : false;
+      const savedName = data && data.hero && typeof data.hero.name === 'string' ? data.hero.name.trim() : '';
+      const displayName = savedName && (pid === 1 || prog || savedName !== 'Star Knight')
+        ? savedName
+        : (pid === 1 ? 'Star Knight' : `Player ${pid}`);
       return {
         id: pid,
         exists: !!data,
         active: pid === activeProfileId,
-        name: (data && data.hero && data.hero.name) || (pid === 1 ? 'Star Knight' : `Player ${pid}`),
+        name: displayName,
         avatar: (data && data.profile && data.profile.avatar) || '⚔️',
         heroClass: (data && data.profile && data.profile.heroClass) || 'knight',
         level: (data && data.hero && data.hero.level) || 1,
         coins: (data && data.hero && data.hero.coins) || 0,
         starCards: (data && data.hero && data.hero.starCards) || 0,
         totalStars,
-        hasProgress: data ? hasProgress(data) : false,
+        hasProgress: prog,
         activeSession: (data && data.math && data.math.sessions && data.math.sessions.activeSession) || 1,
         activeBiome: (data && data.math && data.math.sessions && data.math.sessions.activeBiome) || 'windmill_meadow',
         questMode: (data && data.math && data.math.sessions && data.math.sessions.questMode) || 'multiply',

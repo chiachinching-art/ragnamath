@@ -2000,13 +2000,24 @@ window.StarlightUI = (function () {
     if (coopPart) coopPart.bindEvents(callbacks);
 
     // Audio & BGM controls
-    els.muteBtn.textContent = Audio.isMuted() ? '🔇' : '🔊';
+    const syncAudioAria = () => {
+      const soundMuted = Audio.isMuted();
+      els.muteBtn.textContent = soundMuted ? '🔇' : '🔊';
+      els.muteBtn.setAttribute('aria-pressed', String(!soundMuted));
+      els.muteBtn.setAttribute('aria-label', soundMuted ? 'Sound Effects Off — Tap to unmute' : 'Sound Effects On — Tap to mute');
+      if (els.bgmBtn && Audio.isBgmMuted) {
+        const bgmMuted = Audio.isBgmMuted();
+        els.bgmBtn.textContent = bgmMuted ? '🔇' : '🎵';
+        els.bgmBtn.setAttribute('aria-pressed', String(!bgmMuted));
+        els.bgmBtn.setAttribute('aria-label', bgmMuted ? 'Background Music Off — Tap to turn on' : 'Background Music On — Tap to turn off');
+      }
+    };
+    syncAudioAria();
     if (els.bgmBtn && Audio.isBgmMuted) {
-      els.bgmBtn.textContent = Audio.isBgmMuted() ? '🔇' : '🎵';
       els.bgmBtn.addEventListener('click', () => {
         Audio.unlock();
         const isOff = Audio.toggleBgm();
-        els.bgmBtn.textContent = isOff ? '🔇' : '🎵';
+        syncAudioAria();
         if (els.settingsBgmToggle) els.settingsBgmToggle.checked = !isOff;
         showToast(isOff ? '🎵 Cozy Music OFF' : '🎵 Cozy Biome Music ON!');
       });
@@ -2015,7 +2026,7 @@ window.StarlightUI = (function () {
       els.settingsBgmToggle.addEventListener('change', () => {
         Audio.unlock();
         Audio.setBgmMuted(!els.settingsBgmToggle.checked);
-        if (els.bgmBtn) els.bgmBtn.textContent = els.settingsBgmToggle.checked ? '🎵' : '🔇';
+        syncAudioAria();
       });
     }
 
@@ -2070,7 +2081,7 @@ window.StarlightUI = (function () {
     els.settingsBtn.addEventListener('click', () => callbacks.onOpenSettings());
     els.muteBtn.addEventListener('click', () => {
       const m = Audio.toggleMute();
-      els.muteBtn.textContent = m ? '🔇' : '🔊';
+      syncAudioAria();
       els.settingsSoundToggle.checked = !m;
     });
     if (els.fullscreenBtn) {
@@ -2213,6 +2224,9 @@ window.StarlightUI = (function () {
     });
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') closeMobileHudDrawers();
+    });
+    window.addEventListener('resize', () => {
+      closeMobileHudDrawers();
     });
 
     // Minimap mobile collapse toggle & Big Map modal

@@ -1112,10 +1112,12 @@ window.StarlightEntities = (function () {
 
   function awardXp(state, amount) {
     const h = state.hero;
+    let leveledUp = false;
     h.xp += amount;
     while (h.xp >= h.xpNext) {
       h.xp -= h.xpNext;
       h.level += 1;
+      leveledUp = true;
       h.xpNext = Math.round(h.xpNext * 1.35);
       applyEquipment(state);
       h.hp = h.maxHp;
@@ -1130,6 +1132,9 @@ window.StarlightEntities = (function () {
       state.pendingToast = `🎉 ${heroName} reached Level ${h.level}! Full HP restored!`;
     }
     syncHeroToStorage(state);
+    if (leveledUp && typeof window !== 'undefined' && window.StarlightCoop && window.StarlightCoop.refreshLocalProfile) {
+      window.StarlightCoop.refreshLocalProfile();
+    }
   }
 
   function updateBiomeToys(state, simDt) {

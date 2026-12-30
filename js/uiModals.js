@@ -450,6 +450,12 @@
       els.mathSkillBadge.className = `math-skill-badge ${b.cls}`;
       els.mathBar.classList.toggle('is-spelling', isSpelling);
       els.mathBar.classList.toggle('is-spelling-word', isFullWordSpelling);
+      if (els.mathBar.setAttribute) {
+        els.mathBar.setAttribute('aria-label', isSpelling ? 'Spelling Skill Challenge' : 'Math Skill Challenge');
+      }
+      if (els.hintCard && els.hintCard.setAttribute) {
+        els.hintCard.setAttribute('aria-label', isSpelling ? 'Spelling Hint' : 'Visual Math Hint');
+      }
       els.mathOverlayStack.classList.toggle('is-spelling', isSpelling);
       els.mathOverlayStack.classList.toggle('is-spelling-word', isFullWordSpelling);
       renderSpellingPictureBadge(els.spellingPictureBadge, isSpelling ? problem.visual : null);
@@ -2646,7 +2652,7 @@
             if (window.StarlightCollection && window.StarlightBiomes) {
               const allMobs = window.StarlightBiomes.getAllMonsters();
               allMobs.forEach((m) => {
-                window.StarlightCollection.recordMonsterDefeat(m.id, `${m.factBadge} ★`, { shiny: true });
+                window.StarlightCollection.recordDefeat(m.id, `${m.factBadge} ★`, { roll: 0, shiny: true });
               });
             }
             Audio.starCard();

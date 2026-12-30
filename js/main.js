@@ -649,7 +649,11 @@
       // 2. Tap Island Bonus Chest -> Open if nearby, auto-walk if on island, else route to Bounce Pad!
       if (!gameState.chest.opened) {
         const ch = gameState.chest;
-        if (Math.hypot(wpt.x - ch.x, wpt.y - ch.y) < 0.055) {
+        const dCh = Math.min(
+          Math.hypot(wpt.x - ch.x, wpt.y - ch.y),
+          Math.hypot(wpt.x - ch.x, wpt.y - (ch.y - 0.035))
+        );
+        if (dCh < 0.062) {
           if (Math.hypot(gameState.hero.x - ch.x, gameState.hero.y - ch.y) < 0.11) {
             triggerChestLock();
           } else if (World.pointInIsland(gameState.hero.x, gameState.hero.y)) {
@@ -876,10 +880,23 @@
       keys[key] = false;
     });
 
-    window.addEventListener('blur', () => {
+    function clearMovementInputs() {
       Object.keys(keys).forEach((k) => {
         keys[k] = false;
       });
+      if (joystick.active) {
+        joystick.active = false;
+        joystick.pointerId = null;
+        joystick.dx = 0;
+        joystick.dy = 0;
+        if (joystickKnob) joystickKnob.style.transform = 'translate(0px, 0px)';
+      }
+    }
+
+    window.addEventListener('blur', clearMovementInputs);
+    window.addEventListener('pagehide', clearMovementInputs);
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) clearMovementInputs();
     });
   }
 
