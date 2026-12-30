@@ -290,52 +290,72 @@
     ctx.restore();
   }
 
-  function computeHeroAttackMotion(timer, duration) {
+  function computeHeroAttackMotion(timer, duration, comboStep = 1, chained = false) {
     const dur = Math.max(0.25, Number(duration) || (data && data.HERO_ATTACK_POSE_DURATION) || 0.62);
     if (!timer || timer <= 0) {
-      return { active: false, useAtkPose: false, lungePx: 0, rot: 0, scaleX: 1, scaleY: 1, progress: 0 };
+      return { active: false, useAtkPose: false, lungePx: 0, hopZ: 0, rot: 0, scaleX: 1, scaleY: 1, progress: 0, ghostAlpha: 0 };
     }
-    const p = Math.max(0, Math.min(1, 1 - timer / dur));
+    const rawP = Math.max(0, Math.min(1, 1 - timer / dur));
+    const step = Math.max(1, Math.min(3, Number(comboStep) || 1));
+    // Rapid-tap chaining skips the backward wind-up coil so combos flow forward smoothly
+    const p = chained ? 0.16 + rawP * 0.84 : rawP;
+    const peakLunge = step === 3 ? 26 : step === 2 ? 22 : 18;
+    const peakHopZ = step === 3 ? 0.044 : step === 2 ? 0.032 : 0.008;
+    const rotSwing = step === 3 ? 0.24 : step === 2 ? 0.22 : 0.15;
+    const scaleBoost = step === 3 ? 0.11 : step === 2 ? 0.08 : 0.06;
+
     // Beat 1 (0.00..0.16): brief anticipation wind-up coil back so kids see the hero prepare to swing
     if (p < 0.16) {
       const u = p / 0.16;
       const ease = Math.sin(u * Math.PI * 0.5);
       return {
         active: true,
-        useAtkPose: p >= 0.13,
+        useAtkPose: p >= 0.12,
         lungePx: -3.5 * ease,
+        hopZ: 0,
         rot: -0.14 * ease,
-        scaleX: 1 - 0.05 * ease,
-        scaleY: 1 + 0.05 * ease,
+        scaleX: 1 - 0.06 * ease,
+        scaleY: 1 + 0.06 * ease,
         progress: p,
+        ghostAlpha: 0,
       };
     }
-    // Beat 2 (0.16..0.54): smooth ease-out forward strike lunge into _atk.webp pose
+    // Beat 2 (0.16..0.54): dynamic ease-out forward strike lunge + combo hop into _atk.webp pose
     if (p < 0.54) {
       const u = (p - 0.16) / 0.38;
       const ease = 1 - Math.pow(1 - u, 3);
       const pop = Math.sin(u * Math.PI);
+      const hopArc = Math.sin(Math.min(1, u * 1.05) * Math.PI);
+      const startLunge = chained ? 4 : -4;
+      const rotVal = step === 2
+        ? (-0.18 + (0.18 + rotSwing) * ease)
+        : (-0.14 + (0.14 + rotSwing) * ease);
       return {
         active: true,
         useAtkPose: true,
-        lungePx: -4 + 20 * ease,
-        rot: -0.14 + 0.27 * ease,
-        scaleX: 1 + 0.06 * pop,
-        scaleY: 1 - 0.03 * pop,
+        lungePx: startLunge + (peakLunge - startLunge) * ease,
+        hopZ: peakHopZ * hopArc,
+        rot: rotVal,
+        scaleX: 1 + scaleBoost * pop,
+        scaleY: 1 - (scaleBoost * 0.45) * pop + (step >= 2 ? 0.05 * hopArc : 0),
         progress: p,
+        ghostAlpha: step >= 2 ? (step === 3 ? 0.42 : 0.34) * pop : 0,
       };
     }
     // Beat 3 (0.54..1.00): readable follow-through hold, then smooth return to neutral
     const u = (p - 0.54) / 0.46;
-    const holdFade = u < 0.35 ? 1 : Math.cos(((u - 0.35) / 0.65) * Math.PI * 0.5);
+    const holdFade = u < 0.32 ? 1 : Math.cos(((u - 0.32) / 0.68) * Math.PI * 0.5);
+    const tailHop = u < 0.35 ? peakHopZ * 0.25 * (1 - u / 0.35) : 0;
     return {
       active: true,
       useAtkPose: true,
-      lungePx: 16 * holdFade,
-      rot: 0.13 * holdFade,
-      scaleX: 1 + 0.02 * holdFade,
+      lungePx: peakLunge * holdFade,
+      hopZ: tailHop,
+      rot: rotSwing * 0.85 * holdFade,
+      scaleX: 1 + 0.025 * holdFade,
       scaleY: 1,
       progress: p,
+      ghostAlpha: step >= 2 ? 0.14 * Math.max(0, 1 - u * 2.2) : 0,
     };
   }
 
@@ -2048,8 +2068,10 @@
       sx *= 1 + h.landSquash * 0.18;
       sy *= 1 - h.landSquash * 0.14;
     }
-    const atkDur = (data && data.HERO_ATTACK_POSE_DURATION) || 0.62;
-    const atkMotion = h.spinTimer <= 0 ? computeHeroAttackMotion(h.attackPoseTimer, atkDur) : computeHeroAttackMotion(0, atkDur);
+    const atkDur = h.attackPoseDuration || (data && data.HERO_ATTACK_POSE_DURATION) || 0.62;
+    const atkMotion = h.spinTimer <= 0
+      ? computeHeroAttackMotion(h.attackPoseTimer, atkDur, h.attackComboStep || 1, !!h.attackChained)
+      : computeHeroAttackMotion(0, atkDur);
     let drawFacing = h.facing;
     let spinHopZ = 0;
     if (h.spinTimer > 0) {
@@ -2182,7 +2204,8 @@
       !usingAtkPose && !usingFinisherPose && !usingHurtFlinch && !isArticulatedWalk && moving && !h.bounceArc && h.spinTimer <= 0 && h.attackLunge <= 0
         ? Math.sin(h.walkPhase) * 0.055
         : 0;
-    const drawZ = (h.zHeight || 0) + (h.recoilHop || 0) + sporeHopZ + finisherHopZ + spinHopZ + smoothWalkBob;
+    const atkHopZ = !usingBlockPose && !usingHurtFlinch && !usingFinisherPose && atkMotion.active ? (atkMotion.hopZ || 0) : 0;
+    const drawZ = (h.zHeight || 0) + (h.recoilHop || 0) + sporeHopZ + finisherHopZ + spinHopZ + smoothWalkBob + atkHopZ;
     const drawRot = rot + smoothWalkRot;
     const walkBodyBobPx = isArticulatedWalk ? Math.abs(Math.cos(h.walkPhase)) * 3.0 * scale : 0;
     const heroPos = World.worldToScreen(h.x + lungeX, h.y);
@@ -2221,6 +2244,23 @@
     }
     if (hasCustomCape) {
       drawCapeVisual(ctx, heroPos.x, heroPos.y - heroZPx, cosmeticScale, drawFacing, state.time, moving || h.spinTimer > 0, shopVis.cape, worldSpread);
+    }
+
+    // Lively motion-trail afterimage on combo Step 2/3 & Finishers so rapid swings feel kinetic!
+    if ((atkMotion.ghostAlpha > 0.04 || usingFinisherPose) && !usingBlockPose && !usingHurtFlinch && !isArticulatedWalk) {
+      const ghostA = usingFinisherPose ? 0.28 : atkMotion.ghostAlpha;
+      const ghostOffsetX = -drawFacing * (0.014 * Math.max(0.7, scale));
+      ctx.save();
+      ctx.globalAlpha = ghostA;
+      drawAnimatedSprite(ctx, heroSpriteKey, h.x + lungeX * 0.45 + ghostOffsetX, h.y, heroBaseSize, {
+        facing: drawFacing,
+        zHeight: Math.max(0, drawZ * 0.72),
+        rotation: drawRot * 0.65,
+        scaleX: sx * 0.98,
+        scaleY: sy * 0.98,
+        hitFlash: 0,
+      });
+      ctx.restore();
     }
 
     const info = isArticulatedWalk

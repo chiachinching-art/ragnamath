@@ -1777,6 +1777,8 @@ test('Auto-Routing, Wings, Fantasy Pets (Dino/Unicorn/Solar Dragon), Pet Battle 
   E.chargeMonsterEncounter(st, mob, M.generateSessionProblem(1, 3), { speedCrit: false });
   st.hero.hitCooldown = 0;
   E.performManualHit(st);
+  // Step simulation so pet tag-team dash reaches the monster and lands its visible strike!
+  for (let i = 0; i < 12; i++) E.update(st, 0.05, { dx: 0, dy: 0 }, {});
   assert.ok(sfxLog.includes('pet:heal'), 'Unicorn must trigger petAttack(heal) during battle');
   assert.strictEqual(st.hero.hp, 85, 'Unicorn Rainbow Heal Beam must heal hero +5 HP');
   assert.ok(st.petProjectiles.length >= 1, 'Pet assist must spawn visual projectile/beam');
@@ -8871,7 +8873,7 @@ test('v64: Battle Guide Pass-Through, Guided Gold Pause, Next Station, Mobile Sh
   assert.ok(mainSrc.includes("ag.stepKey === 'battle_hit'") && mainSrc.includes('isCombatInputBlocked(allowGuideTap)'), 'handleHitAction must allow battle_hit/battle_block/battle_go during spotlight');
   assert.ok(uiSrc.includes('showNextStationBanner') && cssSrc.includes('.next-station-banner'), 'Next Station pop-out banner must be wired');
   assert.ok(cssSrc.includes('grid-template-columns: 34% minmax(0, 1fr)') && cssSrc.includes('.sg-bubble.sg-docked-shop'), 'Mobile 2-col Shop & docked guide bubble CSS must exist');
-  assert.ok(swSrc.includes('starlight-meadows-v65'), 'sw.js must bump to starlight-meadows-v65');
+  assert.ok(/starlight-meadows-v(6[5-9]|[7-9]\d)/.test(swSrc), 'sw.js must be at starlight-meadows-v65+');
 });
 
 test('Pet Combat Perks & Friendship Power-Ups: 8-pet perk table and tier scaling (0 / 3 / 5 treats)', () => {
@@ -9090,6 +9092,136 @@ test('Pet Combat Perks in Action: per-round cadence, dedup, Ember Guard, Rexy Go
     assert.ok(AssetsReal.EXTRA_MANIFEST && AssetsReal.EXTRA_MANIFEST[k], `${k} must be registered in EXTRA_MANIFEST`);
     assert.ok(!swSrc.includes(k), `${k} must NOT be in sw.js CORE_PRECACHE`);
   });
+});
+
+test('Lively Hero 1-2-3 manual combo escalates body motion and chains smoothly on rapid taps', () => {
+  const sb = createSandbox();
+  sb.StarlightAssets = { get: () => null, getAnchor: () => ({ cx: 0.5, footY: 0.9 }), getWhiteFlash: () => null, loadKeys: () => Promise.resolve([]) };
+  sb.StarlightAudio = {
+    swordSwing() {}, hitPop() {}, boing() {}, coin() {}, apple() {}, starCard() {}, skillOpen() {},
+    skillBlast() {}, critFanfare() {}, wrongBonk() {}, hintChime() {}, chestOpen() {}, bossWarning() {},
+    levelUp() {}, petAttack() {}, petChirp() {}, shieldBlock() {},
+  };
+  loadScript(sb, 'js/biomes.js');
+  loadScript(sb, 'js/storage.js');
+  loadScript(sb, 'js/shop.js');
+  loadScript(sb, 'js/collection.js');
+  loadScript(sb, 'js/mathEngine.js');
+  loadScript(sb, 'js/world.js');
+  loadScript(sb, 'js/missions.js');
+  loadScript(sb, 'js/entitiesData.js');
+  loadScript(sb, 'js/entitiesCosmetics.js');
+  loadScript(sb, 'js/entitiesCombat.js');
+  loadScript(sb, 'js/entitiesBoss.js');
+  loadScript(sb, 'js/entities.js');
+
+  const E = sb.StarlightEntities;
+  const M = sb.StarlightMath;
+  const Cos = sb._StarlightEntitiesParts && sb._StarlightEntitiesParts.cosmetics;
+  assert.ok(Cos && typeof Cos.computeHeroAttackMotion === 'function', 'computeHeroAttackMotion must be exported on cosmetics part');
+
+  // Step 1 vs Step 2 vs Step 3 produce distinct hopZ / lungePx choreography
+  const m1 = Cos.computeHeroAttackMotion(0.42, 0.72, 1, false);
+  const m2 = Cos.computeHeroAttackMotion(0.42, 0.72, 2, false);
+  const m3 = Cos.computeHeroAttackMotion(0.42, 0.72, 3, false);
+  assert.ok(m2.hopZ > m1.hopZ + 0.012, `Combo step 2 must hop higher than step 1 (got ${m2.hopZ} vs ${m1.hopZ})`);
+  assert.ok(m3.lungePx > m1.lungePx, `Combo step 3 must lunge farther than step 1 (got ${m3.lungePx} vs ${m1.lungePx})`);
+  assert.ok(m2.ghostAlpha > 0, 'Combo step 2 must emit a visible motion-trail echo');
+
+  // Rapid-tap chaining skips backward coil wind-up (lungePx >= 0 even at very start of chained tap)
+  const chainedStart = Cos.computeHeroAttackMotion(0.70, 0.72, 2, true);
+  assert.ok(chainedStart.lungePx >= 0, `Chained rapid tap must not snap backward (got lungePx=${chainedStart.lungePx})`);
+  assert.strictEqual(chainedStart.useAtkPose, true, 'Chained rapid tap must stay in _atk pose smoothly');
+
+  // Live 3-tap charged monster updates hero.attackComboStep 1 -> 2 -> 3
+  const st = E.createGameState(1, 'windmill_meadow');
+  const mob = st.monsters[0];
+  mob.isMiniBoss = true; // forces 3-tap combo
+  E.chargeMonsterEncounter(st, mob, M.generateSessionProblem(1, 3), { speedCrit: true, usedHint: false, wrongAttempts: 0 });
+  mob.counterCheckedThisRound = true; // isolate pure 3-tap combo
+  st.hero.hitCooldown = 0;
+  E.performManualHit(st);
+  assert.strictEqual(st.hero.attackComboStep, 1, 'Tap 1 must set hero.attackComboStep = 1');
+  assert.strictEqual(st.hero.attackChained, false, 'Tap 1 from idle must not be chained');
+  st.hero.hitCooldown = 0;
+  E.performManualHit(st);
+  assert.strictEqual(st.hero.attackComboStep, 2, 'Tap 2 must set hero.attackComboStep = 2');
+  assert.strictEqual(st.hero.attackChained, true, 'Rapid Tap 2 while Tap 1 is active must mark attackChained = true');
+  st.hero.hitCooldown = 0;
+  E.performManualHit(st);
+  assert.strictEqual(st.hero.attackComboStep, 3, 'Tap 3 finisher must set hero.attackComboStep = 3');
+});
+
+test('Pet Tag-Team Dash-and-Hit (Option A): visibly dashes up to live monster and cancels into victory hop if monster is defeated early', () => {
+  const sb = createSandbox();
+  sb.StarlightAssets = { get: () => null, getAnchor: () => ({ cx: 0.5, footY: 0.9 }), getWhiteFlash: () => null, loadKeys: () => Promise.resolve([]) };
+  const sfxLog = [];
+  sb.StarlightAudio = {
+    swordSwing() {}, hitPop() {}, boing() {}, coin() {}, apple() {}, starCard() {}, skillOpen() {},
+    skillBlast() {}, critFanfare() {}, wrongBonk() {}, hintChime() {}, chestOpen() {}, bossWarning() {},
+    levelUp() {}, petAttack(k) { sfxLog.push(`pet:${k}`); }, petChirp() {}, shieldBlock() {},
+  };
+  loadScript(sb, 'js/biomes.js');
+  loadScript(sb, 'js/storage.js');
+  loadScript(sb, 'js/shop.js');
+  loadScript(sb, 'js/collection.js');
+  loadScript(sb, 'js/mathEngine.js');
+  loadScript(sb, 'js/world.js');
+  loadScript(sb, 'js/missions.js');
+  loadScript(sb, 'js/entitiesData.js');
+  loadScript(sb, 'js/entitiesCosmetics.js');
+  loadScript(sb, 'js/entitiesCombat.js');
+  loadScript(sb, 'js/entitiesBoss.js');
+  loadScript(sb, 'js/entities.js');
+
+  const E = sb.StarlightEntities;
+  const M = sb.StarlightMath;
+
+  // Case A: Monster stays alive after Tap 1 -> pet delays briefly, dashes up beside monster, lands visible strike + flinch!
+  const st = E.createGameState(1, 'windmill_meadow');
+  const mob = st.monsters[0];
+  mob.isMiniBoss = true; // 3-tap combo so mob stays alive after Tap 1
+  E.chargeMonsterEncounter(st, mob, M.generateSessionProblem(1, 3), { speedCrit: true, usedHint: false, wrongAttempts: 0 });
+  mob.counterCheckedThisRound = true;
+  st.hero.hitCooldown = 0;
+  E.performManualHit(st);
+
+  assert.ok(st.pet.assist && st.pet.assist.phase === 'delay', 'Tap 1 must queue pet tag-team assist in delay phase');
+  assert.strictEqual(st.petProjectiles.length, 0, 'Pet must NOT fire projectile from behind hero before dashing over');
+
+  // Clear hero's Tap 1 hitFlash so we can verify the pet's OWN impact flinch on the monster!
+  mob.hitFlash = 0;
+  mob.hitSquash = 0;
+  let sawPetFlinch = false;
+  let minPetDist = Infinity;
+  for (let i = 0; i < 14; i++) {
+    E.update(st, 0.04, { dx: 0, dy: 0 }, {});
+    const curD = Math.hypot(st.pet.x - mob.x, st.pet.y - mob.y);
+    if (curD < minPetDist) minPetDist = curD;
+    if (st.petProjectiles.length >= 1 && (mob.hitFlash > 0 || mob.hitSquash > 0)) {
+      sawPetFlinch = true;
+    }
+  }
+  assert.ok(minPetDist <= 0.065, `Pet must visibly dash up close beside the monster (got dist=${minPetDist.toFixed(4)})`);
+  assert.ok(st.petProjectiles.length >= 1, 'Pet must spawn its signature attack VFX upon reaching the monster');
+  assert.ok(sfxLog.some((x) => x.startsWith('pet:')), 'Pet must play attack SFX upon landing tag-team strike');
+  assert.ok(sawPetFlinch, 'Pet strike must cause an independent visible flinch on the monster');
+
+  // Case B: Monster is defeated BEFORE pet arrives -> gracefully cancels strike into a cheerful victory hop!
+  const st2 = E.createGameState(1, 'windmill_meadow');
+  const mob2 = st2.monsters[0];
+  mob2.isMiniBoss = true;
+  E.chargeMonsterEncounter(st2, mob2, M.generateSessionProblem(1, 3), { speedCrit: true, usedHint: false, wrongAttempts: 0 });
+  mob2.counterCheckedThisRound = true;
+  st2.hero.hitCooldown = 0;
+  E.performManualHit(st2);
+  assert.ok(st2.pet.assist && st2.pet.assist.phase === 'delay', 'Case B: Tap 1 queues pet assist');
+  mob2.alive = false; // Monster defeated early!
+  st2.pet.happyFlipTimer = 0;
+  for (let i = 0; i < 8; i++) E.update(st2, 0.04, { dx: 0, dy: 0 }, {});
+  assert.strictEqual(st2.pet.assist, null, 'Pet assist must cancel cleanly when monster is no longer alive');
+  assert.strictEqual(st2.petProjectiles.length, 0, 'Cancelled pet assist must NOT fire projectile at empty ground');
+  assert.ok(st2.pet.happyFlipTimer > 0, 'Cancelled pet assist must turn into a cheerful victory hop');
 });
 
 Promise.all(asyncQueue).then(() => {
