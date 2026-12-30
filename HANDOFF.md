@@ -1,6 +1,6 @@
 # Handoff — Starlight Meadows (`main`)
 
-- **Current Branch:** `feat/minimap-skill-guides-combat-clarity` (Always-Visible Compact Mobile Minimap, Kid-Friendly Skill Guides & "My Skills" Tab, Hero Action Showcase Beat, Mini Impact Slow-Mo & Duel Skill Visuals, `v55`)
+- **Current Branch:** `main` (merged `feat/minimap-skill-guides-combat-clarity` — Always-Visible Compact Mobile Minimap, Kid-Friendly Skill Guides & "My Skills" Tab, Hero Action Showcase Beat, Mini Impact Slow-Mo & Duel Skill Visuals, `v55`)
 - **PWA Cache (`sw.js`):** `starlight-meadows-v55` (`CORE_PRECACHE`: `45 files, < 3 MB`, including `js/uiGuide.js`; all 5 `assets/hero_*_block.webp` poses, 5 Phase 2 monsters + `_atk.webp`, 145 British English spelling `.mp3` clips, 15 original monster `_atk.webp` sprites, Maps 2–5, extra heroes/pets, hero `_atk` poses, and Boss poses strictly lazy-loaded via `EXTRA_MANIFEST`; PeerJS lazy-loaded on demand)
 - **Save Schema (`js/storage.js`):** `schemaVersion: 11` (`starlight_save_v1`, 3 local player slots, forward migrations `v1 → v11`, per-profile `guidesSeen: { battle, album, shop, quest, classSkill, heal, mapSkills: { frost_dash, star_whirlwind, prism_beam, dragon_meteor } }`, `spelling: { subjectMode: 'mix', levelOverride: null, wordStats: {}, totalAnswered: 0 }`; Half 1/2 `stageIndex 0..9` + `half: 1 | 2` resume sanitization; all existing v1–v10 saves, coins, gear & math mastery preserved)
 - **Live Public URL:** `https://chiachinching-art.github.io/ragnamath/` (GitHub Pages from `main`)
