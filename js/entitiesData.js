@@ -10,7 +10,7 @@
     return _nextId++;
   }
 
-  const HERO_ATTACK_POSE_DURATION = 0.72;
+  const HERO_ATTACK_POSE_DURATION = 0.95;
 
   const FINISHER_STYLES = [
     { key: 'strike', title: '⚡ STAR LIGHTNING FINISHER!', color: '#6ee6ff', beam: '#73e8ff' },
