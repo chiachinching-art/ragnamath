@@ -2051,9 +2051,132 @@
     }
 
     /* ---------- Hero Profile & Local Kid Slots Modal ---------- */
-    function openProfileModal() {
+    let activeProfileTab = 'heroes';
+
+    function setProfileTab(tab) {
+      activeProfileTab = tab === 'skills' ? 'skills' : 'heroes';
+      const isSkills = activeProfileTab === 'skills';
+      if (els.profileTabHeroesBtn) {
+        els.profileTabHeroesBtn.classList.toggle('active', !isSkills);
+        els.profileTabHeroesBtn.setAttribute('aria-selected', String(!isSkills));
+      }
+      if (els.profileTabSkillsBtn) {
+        els.profileTabSkillsBtn.classList.toggle('active', isSkills);
+        els.profileTabSkillsBtn.setAttribute('aria-selected', String(isSkills));
+      }
+      if (els.profileHeroesTab) els.profileHeroesTab.classList.toggle('hidden', isSkills);
+      if (els.profileSkillsTab) els.profileSkillsTab.classList.toggle('hidden', !isSkills);
+      if (isSkills) renderMySkillsPanel();
+    }
+
+    function renderMySkillsPanel() {
+      if (!els.profileSkillsGrid || !window.StarlightEntities) return;
+      const Ent = window.StarlightEntities;
+      const gs = ctx.getGameState ? ctx.getGameState() : null;
+      const h = gs && gs.hero ? gs.hero : null;
+      const hc = Ent.getActiveHeroClass ? Ent.getActiveHeroClass() : { id: 'knight', name: 'Star Knight' };
+      const classSk = Ent.getClassSkill ? Ent.getClassSkill(hc.id) : null;
+      const healSk = Ent.HEAL_SKILL_INFO || {
+        id: 'heal', key: '2', name: 'HEAL', fullName: 'Heart Heal', emoji: '💚',
+        effectTag: '💚 +40% Hearts', kidTip: 'Answer 1 quick question to refill your hearts!',
+      };
+      const inMathOrCounter =
+        (els.mathOverlay && !els.mathOverlay.classList.contains('hidden')) ||
+        (gs && gs.counterTiming && !gs.counterTiming.resolved) ||
+        (gs && gs.pendingCounterStart);
+
+      const items = [];
+      if (classSk) {
+        items.push({
+          kind: 'class',
+          id: classSk.id,
+          emoji: classSk.emoji,
+          title: classSk.fullName,
+          badge: `${hc.name} · Key Q`,
+          effectTag: classSk.effectTag || '✨ Hero Power',
+          kidTip: classSk.kidTip || classSk.desc,
+          unlocked: true,
+          cd: h && h.cooldowns ? (h.cooldowns.class_skill || 0) : 0,
+          targetBtn: els.skillClassBtn,
+          color: classSk.color || '#5ecbff',
+        });
+      }
+      items.push({
+        kind: 'heal',
+        id: 'heal',
+        emoji: healSk.emoji,
+        title: healSk.fullName,
+        badge: 'Key 2 · Anytime',
+        effectTag: healSk.effectTag,
+        kidTip: healSk.kidTip,
+        unlocked: true,
+        cd: h && h.cooldowns ? (h.cooldowns.heal || 0) : 0,
+        targetBtn: els.skillHealBtn,
+        color: healSk.color || '#4de880',
+      });
+
+      const actionBtnMap = {
+        frost_dash: els.skillFrostBtn,
+        star_whirlwind: els.skillSpinBtn,
+        prism_beam: els.skillBeamBtn,
+        dragon_meteor: els.skillMeteorBtn,
+      };
+      (Ent.ACTION_SKILLS || []).forEach((sk) => {
+        const unlocked = Ent.isSkillUnlocked ? Ent.isSkillUnlocked(sk.id, gs) : false;
+        items.push({
+          kind: 'action',
+          id: sk.id,
+          emoji: sk.emoji,
+          title: sk.fullName,
+          badge: `Key ${sk.key} · ${sk.unlockBiomeName}`,
+          effectTag: sk.effectTag || sk.name,
+          kidTip: sk.kidTip || sk.desc,
+          unlocked,
+          unlockBiomeName: sk.unlockBiomeName,
+          cd: h && h.cooldowns ? (h.cooldowns[sk.id] || 0) : 0,
+          targetBtn: actionBtnMap[sk.id] || null,
+          color: sk.color || '#6ce8ff',
+        });
+      });
+
+      els.profileSkillsGrid.innerHTML = '';
+      items.forEach((it) => {
+        const card = document.createElement('div');
+        card.className = `skill-guide-card${it.unlocked ? '' : ' locked'}`;
+        card.style.setProperty('--sg-accent', it.color);
+        const onCd = it.cd > 0.05;
+        const btnHtml = it.unlocked
+          ? `<button type="button" class="glossy-btn ${onCd || inMathOrCounter ? 'btn-blue' : 'btn-green'} btn-tiny skill-try-btn"${onCd || inMathOrCounter ? ' disabled' : ''}>${onCd ? `⏳ ${Math.ceil(it.cd)}s` : '✨ Try It!'}</button>`
+          : `<span class="skill-locked-pill">🔒 Reach ${it.unlockBiomeName}</span>`;
+        card.innerHTML = `
+          <div class="skill-guide-head">
+            <span class="skill-guide-emoji">${it.emoji}</span>
+            <div class="skill-guide-titles">
+              <strong class="skill-guide-name">${it.title}</strong>
+              <span class="skill-guide-sub">${it.badge}</span>
+            </div>
+            <span class="skill-effect-pill">${it.effectTag}</span>
+          </div>
+          <p class="skill-guide-tip">${it.kidTip}</p>
+          <div class="skill-guide-foot">${btnHtml}</div>
+        `;
+        const tryBtn = card.querySelector('.skill-try-btn');
+        if (tryBtn && it.unlocked && !onCd && !inMathOrCounter && it.targetBtn) {
+          tryBtn.addEventListener('click', () => {
+            closeProfileModal();
+            setTimeout(() => {
+              if (it.targetBtn && !it.targetBtn.disabled) it.targetBtn.click();
+            }, 60);
+          });
+        }
+        els.profileSkillsGrid.appendChild(card);
+      });
+    }
+
+    function openProfileModal(initialTab) {
       ctx.closeAllOverlays();
       renderProfileModal();
+      setProfileTab(initialTab === 'skills' ? 'skills' : 'heroes');
       if (els.profileModal) els.profileModal.classList.remove('hidden');
       Audio.hintChime();
     }
@@ -2590,14 +2713,35 @@
         els.practiceWeakBtn.addEventListener('click', () => startPractice(null, callbacks.getGameState(), 'weak'));
       }
       document.querySelectorAll('.book-tab').forEach((tab) => {
+        if (tab.id === 'spellbookSkillsBtn') return;
         tab.addEventListener('click', () => {
           activeSpellTab = tab.dataset.tab;
-          document.querySelectorAll('.book-tab').forEach((t) => t.classList.toggle('active', t === tab));
+          document.querySelectorAll('.book-tab').forEach((t) => {
+            if (t.id !== 'spellbookSkillsBtn') t.classList.toggle('active', t === tab);
+          });
           els.practicePanel.classList.add('hidden');
           els.spellbookGrid.classList.remove('hidden');
           renderSpellbookCards(callbacks.getGameState());
         });
       });
+      if (els.spellbookSkillsBtn) {
+        els.spellbookSkillsBtn.addEventListener('click', () => {
+          closeSpellbook();
+          openProfileModal('skills');
+        });
+      }
+      if (els.profileTabHeroesBtn) {
+        els.profileTabHeroesBtn.addEventListener('click', () => {
+          setProfileTab('heroes');
+          Audio.hintChime();
+        });
+      }
+      if (els.profileTabSkillsBtn) {
+        els.profileTabSkillsBtn.addEventListener('click', () => {
+          setProfileTab('skills');
+          Audio.hintChime();
+        });
+      }
       els.practiceBackBtn.addEventListener('click', () => {
         els.practicePanel.classList.add('hidden');
         els.spellbookGrid.classList.remove('hidden');

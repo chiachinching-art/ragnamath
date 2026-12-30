@@ -18,6 +18,7 @@ window.StarlightEntities = (function () {
   const {
     nextId,
     HERO_ATTACK_POSE_DURATION,
+    HEAL_SKILL_INFO,
     ACTION_SKILLS,
     CLASS_SKILLS,
     BOSS_TAUNTS,
@@ -3428,6 +3429,7 @@ window.StarlightEntities = (function () {
     HERO_ATTACK_POSE_DURATION,
     MONSTER_ATK_TIMING,
     MONSTER_VFX_MAP,
+    HEAL_SKILL_INFO,
     ACTION_SKILLS,
     CLASS_SKILLS,
     HERO_EMOTES,
