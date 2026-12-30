@@ -513,6 +513,7 @@ window.StarlightUI = (function () {
     closeCoopModal: () => coopPart && coopPart.closeCoopModal(),
     updateSpotlightGuide: (st) => guidePart && guidePart.updateSpotlightGuide(st),
     notifyGuideEvent: (ev, payload) => guidePart && guidePart.notifyGuideEvent(ev, payload),
+    getPendingShopGuideStep: (state) => (guidePart && guidePart.getPendingShopGuideStep ? guidePart.getPendingShopGuideStep(state) : null),
     resetAllGuides: (st) => guidePart && guidePart.resetAllGuides(st),
     isSpotlightBlockingWorld: () => !!(guidePart && guidePart.isSpotlightBlockingWorld && guidePart.isSpotlightBlockingWorld()),
   };
@@ -2345,6 +2346,7 @@ window.StarlightUI = (function () {
     isModalOpen,
     updateSpotlightGuide: (st) => guidePart && guidePart.updateSpotlightGuide(st),
     notifyGuideEvent: (ev, payload) => guidePart && guidePart.notifyGuideEvent(ev, payload),
+    getPendingShopGuideStep: (state) => (guidePart && guidePart.getPendingShopGuideStep ? guidePart.getPendingShopGuideStep(state) : null),
     resetAllGuides: (st) => guidePart && guidePart.resetAllGuides(st),
     isSpotlightBlockingWorld: () => !!(guidePart && guidePart.isSpotlightBlockingWorld && guidePart.isSpotlightBlockingWorld()),
     skipActiveGuide: () => guidePart && guidePart.skipActiveGuide(),

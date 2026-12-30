@@ -966,17 +966,17 @@
         h.attackPoseTimer = 0;
         h.attackWindup = 0;
         h.attackLunge = 0;
-        h.blockDuration = 1.25;
-        h.blockTimer = 1.25;
+        h.blockDuration = 1.15;
+        h.blockTimer = 1.15;
         h.guardFlash = 0;
         h.facing = m.x >= h.x ? 1 : -1;
-        m.tumbleDuration = 1.25;
-        m.tumbleTimer = 1.25;
+        m.tumbleDuration = 1.15;
+        m.tumbleTimer = 1.15;
         m.hitFlash = 0.28;
         m.hitSquash = 0.36;
         m.hitTilt = -0.38 * (m.x >= h.x ? -1 : 1);
-        m.recoilHop = 0.048;
-        const push = m.isBoss ? 0.028 : 0.056;
+        m.recoilHop = 0.032;
+        const push = m.isBoss ? 0.018 : 0.026;
         const pushed = World && World.resolveMovement
           ? World.resolveMovement(m.x, m.y, m.x + Math.cos(ang) * push, m.y + Math.sin(ang) * push)
           : { x: m.x + Math.cos(ang) * push, y: m.y + Math.sin(ang) * push };
@@ -1005,7 +1005,7 @@
             m.charged = false;
             m.hp = Math.max(1, Math.round(m.maxHp * 0.08));
             state.engagedMonsterId = null;
-            state.pendingBlockFinisher = { monsterId: m.id, phase: 'block', timer: 1.20, counterTimer: 0.90, ang };
+            state.pendingBlockFinisher = { monsterId: m.id, phase: 'block', timer: 1.10, counterTimer: 0.70, ang };
             const blockCallout = ct.autoBlock ? `🛡️ STAR GUARD BLOCKED IT! +${bonusCoins}🪙` : `🛡️ NICE BLOCK! +${bonusCoins}🪙`;
             addPopup(state, midX, midY - 0.085, blockCallout, '#ffe85c', 1.42, { banner: true });
           } else {
@@ -1111,17 +1111,17 @@
               h.blockTimer = 0;
               h.guardFlash = 0;
               h.facing = fm.x >= h.x ? 1 : -1;
-              h.attackLunge = 0.34;
-              triggerHeroAttackPose(state, Math.max(HERO_ATTACK_POSE_DURATION, 1.15));
+              h.attackLunge = 0.30;
+              triggerHeroAttackPose(state, Math.max(HERO_ATTACK_POSE_DURATION, 0.90));
             }
             if (Array.isArray(state.popups)) {
               state.popups = state.popups.filter((p) => !(p && p.banner));
             }
             if (h) addPopup(state, h.x, h.y - 0.085, '⚡ COUNTER!', '#ffe85c', 1.22);
-            triggerActionSlowMo(state, 0.72, 0.48);
+            triggerActionSlowMo(state, 0.56, 0.48);
             if (Audio && Audio.swordSwing) Audio.swordSwing();
             pf.phase = 'counter';
-            pf.timer = (pf.counterTimer != null ? pf.counterTimer : 0.90) - overflow;
+            pf.timer = (pf.counterTimer != null ? pf.counterTimer : 0.70) - overflow;
             if (pf.timer <= 0) {
               state.pendingBlockFinisher = null;
               fm.finishingFromBlock = false;
