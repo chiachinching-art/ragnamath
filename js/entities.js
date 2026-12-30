@@ -432,6 +432,7 @@ window.StarlightEntities = (function () {
       },
       autoRoute: null,
       encounterHold: null,
+      pendingAutoEncounter: null,
       chestPausedHold: false,
       chestPausedProblem: null,
       chestPausedState: null,
@@ -1557,22 +1558,16 @@ window.StarlightEntities = (function () {
       }
 
       // Giant Bounce Mushroom / Ice Slide Ramp -> Island
-      // Skip accidental detour while an unrelated GO/tap auto-route is walking past.
+      // Only auto-launches when arriving from an explicit Bounce Pad tap (never on accidental walk-by!).
       if (
         h.bounceCooldown <= 0 &&
         World.LANDMARKS.bounceMushroom &&
-        (!state.autoRoute || state.autoRoute.allowBounce)
+        state.autoRoute &&
+        state.autoRoute.allowBounce
       ) {
         const mb = World.LANDMARKS.bounceMushroom;
         if (dist(h.x, h.y, mb.x, mb.y) <= mb.radius) {
-          state.autoRoute = null;
-          state.chestPausedHold = false;
-          Audio.bounceLaunch();
-          addBurst(state, mb.x, mb.y, 'bounce', 0.08);
-          addPopup(state, mb.x, mb.y - 0.045, mb.popup || 'BOING!! 🍄✨', '#ffef6b', 1.35);
-          startBounceArc(h, mb.target.x, mb.target.y, mb.peakZ || 0.22, mb.duration || 1.25, () => {
-            state.pendingToast = mb.landToast || '🏝️ Landed on River Island! Unlock the Bonus Math Chest!';
-          });
+          triggerBounceMushroom(state);
         }
       }
 
@@ -1625,9 +1620,32 @@ window.StarlightEntities = (function () {
 
       // Owl Sage NPC only opens Spellbook when explicitly tapped/clicked (never auto-pops on walk-by!)
 
-      // Meeting an Uncharged Monster -> Pop the "How many hits?" Question! (No Auto-Hit!)
+      // Auto-enter Round 2 for 2-round heavy monsters without requiring an extra tap!
       const activeCharged = getChargedMonster(state);
-      if (!activeCharged && h.safeSpawnTimer <= 0 && !isEncounterHeld(state) &&
+      if (state.pendingAutoEncounter) {
+        const pa = state.pendingAutoEncounter;
+        const am = (state.monsters || []).find((x) => x.alive && x.id === pa.monsterId) || null;
+        if (!am || am.charged || activeCharged) {
+          state.pendingAutoEncounter = null;
+        } else if (
+          !(state.counterTiming && !state.counterTiming.resolved) &&
+          !state.pendingCounterStart &&
+          !state.pendingBlockFinisher &&
+          !(state.catchBreathTimer > 0) &&
+          !(state.pendingCardDrops && state.pendingCardDrops.length > 0)
+        ) {
+          pa.timer -= rawDt;
+          if (pa.timer <= 0 && (h.blockTimer || 0) <= 0.06 && callbacks.onMonsterEncounter) {
+            state.pendingAutoEncounter = null;
+            am.engageCooldown = 0;
+            h.blockTimer = 0;
+            callbacks.onMonsterEncounter(am);
+          }
+        }
+      }
+
+      // Meeting an Uncharged Monster -> Pop the "How many hits?" Question! (No Auto-Hit!)
+      if (!activeCharged && !state.pendingAutoEncounter && h.safeSpawnTimer <= 0 && !isEncounterHeld(state) &&
           !(state.counterTiming && !state.counterTiming.resolved) &&
           !state.pendingCounterStart &&
           !state.pendingBlockFinisher &&
@@ -1932,12 +1950,29 @@ window.StarlightEntities = (function () {
     }
   }
 
+  function triggerBounceMushroom(state) {
+    if (!state || !state.hero || !World.LANDMARKS.bounceMushroom) return false;
+    const h = state.hero;
+    if (h.bounceArc || h.bounceCooldown > 0) return false;
+    const mb = World.LANDMARKS.bounceMushroom;
+    state.autoRoute = null;
+    state.chestPausedHold = false;
+    Audio.bounceLaunch();
+    addBurst(state, mb.x, mb.y, 'bounce', 0.08);
+    addPopup(state, mb.x, mb.y - 0.045, mb.popup || 'BOING!! 🍄✨', '#ffef6b', 1.35);
+    startBounceArc(h, mb.target.x, mb.target.y, mb.peakZ || 0.22, mb.duration || 1.25, () => {
+      state.pendingToast = mb.landToast || '🏝️ Landed on River Island! Unlock the Bonus Math Chest!';
+    });
+    return true;
+  }
+
   function isPlayerSafeFromBump(state) {
     if (!state || !state.hero) return true;
     const h = state.hero;
     if (h.bounceArc || h.safeSpawnTimer > 0) return true;
     if (h.isThinking || (h.thinkingShieldTimer || 0) > 0) return true;
     if (isEncounterHeld(state)) return true;
+    if (state.pendingAutoEncounter) return true;
     if (state.autoRoute || (state.time || 0) < (state.goShieldUntil || 0)) return true;
     if (state.pendingCardDrops && state.pendingCardDrops.length > 0) return true;
     if ((state.counterTiming && !state.counterTiming.resolved) || state.pendingCounterStart || state.pendingBlockFinisher) return true;
@@ -3761,6 +3796,7 @@ window.StarlightEntities = (function () {
     performActionSkill,
     setAutoRoute,
     clearAutoRoute,
+    triggerBounceMushroom,
     triggerIslandReturn,
     setEncounterHold,
     clearEncounterHold,

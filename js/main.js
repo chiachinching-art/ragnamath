@@ -262,6 +262,7 @@
       }
     }
     if (manual && Entities.clearEncounterHold) Entities.clearEncounterHold(gameState);
+    if (gameState.pendingAutoEncounter) gameState.pendingAutoEncounter = null;
     Audio.unlock();
     if (Audio.battleStart) Audio.battleStart();
     else Audio.skillOpen();
@@ -636,7 +637,8 @@
         return;
       }
 
-      // 1c. Tap Bounce Pad / Ice Slide Ramp (pad or floating pill) from mainland -> route with allowBounce!
+      // 1c. Tap Bounce Pad / Ice Slide Ramp (pad or floating pill) from mainland:
+      // If already near, bounce immediately on tap; if far away, walk over and bounce on arrival!
       const mbTap = World.LANDMARKS.bounceMushroom;
       const dMb = mbTap ? Math.min(Math.hypot(wpt.x - mbTap.x, wpt.y - mbTap.y), Math.hypot(wpt.x - mbTap.x, wpt.y - (mbTap.y - 0.042))) : 99;
       if (
@@ -644,7 +646,11 @@
         (!World.pointInIsland || !World.pointInIsland(gameState.hero.x, gameState.hero.y)) &&
         dMb < 0.062
       ) {
-        if (Entities.setAutoRoute) {
+        const heroNearPad = Math.hypot(gameState.hero.x - mbTap.x, gameState.hero.y - mbTap.y) <= Math.max((mbTap.radius || 0.048) + 0.04, 0.095);
+        if (heroNearPad && Entities.triggerBounceMushroom) {
+          Entities.triggerBounceMushroom(gameState);
+          if (Entities.addTapRipple) Entities.addTapRipple(gameState, mbTap.x, mbTap.y, '#ffcf66');
+        } else if (Entities.setAutoRoute) {
           Entities.setAutoRoute(gameState, mbTap.x, mbTap.y, mbTap.label || 'Bounce Pad', { allowBounce: true });
           if (Entities.addTapRipple) Entities.addTapRipple(gameState, mbTap.x, mbTap.y, '#ffcf66');
         }
@@ -1013,7 +1019,7 @@
           onClueRevealed: (res) => {
             UI.hideStandaloneHint();
             if (res && res.clue && UI.showNextStationBanner) {
-              UI.showNextStationBanner(res.clue, { halfTransition: !!res.halfTransition });
+              UI.showNextStationBanner(res.clue, { halfTransition: !!res.halfTransition, delayMs: 1500 });
             }
           },
           onMissionVictory: (res) => {

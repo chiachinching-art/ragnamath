@@ -9224,6 +9224,72 @@ test('Pet Tag-Team Dash-and-Hit (Option A): visibly dashes up to live monster an
   assert.ok(st2.pet.happyFlipTimer > 0, 'Cancelled pet assist must turn into a cheerful victory hop');
 });
 
+test('v67: 2-round monster auto-enters Round 2 & Bounce Pad requires explicit tap (no walk-by mis-bounce)', () => {
+  const sb = createSandbox();
+  sb.StarlightAssets = { get: () => null, getAnchor: () => ({ cx: 0.5, footY: 0.9 }), getWhiteFlash: () => null };
+  sb.StarlightAudio = {
+    swordSwing() {}, hitPop() {}, boing() {}, bounceLaunch() {}, coin() {}, apple() {}, starCard() {}, skillOpen() {},
+    skillBlast() {}, critFanfare() {}, wrongBonk() {}, hintChime() {}, chestOpen() {}, bossWarning() {},
+    levelUp() {}, petAttack() {}, petChirp() {}, shieldBlock() {},
+  };
+  loadScript(sb, 'js/biomes.js');
+  loadScript(sb, 'js/storage.js');
+  loadScript(sb, 'js/shop.js');
+  loadScript(sb, 'js/collection.js');
+  loadScript(sb, 'js/mathEngine.js');
+  loadScript(sb, 'js/world.js');
+  loadScript(sb, 'js/missions.js');
+  loadScript(sb, 'js/entitiesData.js');
+  loadScript(sb, 'js/entitiesCosmetics.js');
+  loadScript(sb, 'js/entitiesCombat.js');
+  loadScript(sb, 'js/entitiesBoss.js');
+  loadScript(sb, 'js/entities.js');
+
+  const W = sb.StarlightWorld;
+  const E = sb.StarlightEntities;
+  const M = sb.StarlightMath;
+
+  // 1. 2-round Heavy monster: after Round 1 finishes, automatically triggers onMonsterEncounter for Round 2
+  const st = E.createGameState(1, 'windmill_meadow');
+  const heavy = E.createMonster('tortoise', st.hero.x + 0.05, st.hero.y, false);
+  st.monsters = [heavy];
+  E.chargeMonsterEncounter(st, heavy, M.generateSessionProblem(1, 3), { speedCrit: true, usedHint: false, wrongAttempts: 0 });
+  heavy.counterCheckedThisRound = true;
+  // Finish all hits of Round 1
+  for (let t = 0; t < 4 && heavy.charged; t++) {
+    st.hero.hitCooldown = 0;
+    E.performManualHit(st);
+  }
+  assert.strictEqual(heavy.monsterRound, 2, 'Heavy monster must advance to Round 2 after Round 1 hits');
+  assert.ok(st.pendingAutoEncounter && st.pendingAutoEncounter.monsterId === heavy.id, 'Round 1 completion must queue pendingAutoEncounter for Round 2');
+  assert.strictEqual(E.isEncounterHeld(st), false, '2-round monster must NOT set encounterHold between Round 1 and Round 2');
+
+  let autoEncounteredMob = null;
+  for (let i = 0; i < 40; i++) {
+    E.update(st, 0.05, { dx: 0, dy: 0 }, {
+      onMonsterEncounter: (m) => { autoEncounteredMob = m; },
+    });
+    if (autoEncounteredMob) break;
+  }
+  assert.strictEqual(autoEncounteredMob && autoEncounteredMob.id, heavy.id, 'Round 2 must auto-trigger onMonsterEncounter without extra player tap');
+  assert.strictEqual(st.pendingAutoEncounter, null, 'pendingAutoEncounter must clear after auto-triggering');
+
+  // 2. Bounce Mushroom: walking onto it manually must NOT auto-bounce; explicit tap launches cleanly
+  const st2 = E.createGameState(1, 'windmill_meadow');
+  const mb = W.LANDMARKS.bounceMushroom;
+  assert.ok(mb, 'Windmill Meadow must have bounceMushroom landmark');
+  st2.hero.x = mb.x;
+  st2.hero.y = mb.y;
+  st2.hero.bounceCooldown = 0;
+  st2.autoRoute = null;
+  E.update(st2, 0.05, { dx: 0, dy: 0 }, {});
+  assert.strictEqual(st2.hero.bounceArc, null, 'Walking near/onto Bounce Mushroom manually must NOT auto-bounce');
+
+  const launched = E.triggerBounceMushroom(st2);
+  assert.strictEqual(launched, true, 'Explicit triggerBounceMushroom tap must launch hero');
+  assert.ok(st2.hero.bounceArc, 'Hero must enter bounceArc after explicit bounce tap');
+});
+
 Promise.all(asyncQueue).then(() => {
   console.log(`SUMMARY: ${passed} passed, ${failed} failed`);
   if (failed > 0) process.exit(1);

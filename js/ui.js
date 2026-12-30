@@ -28,6 +28,7 @@ window.StarlightUI = (function () {
   let returnToVictoryAfter = null;
   let gearReminderToastItemId = null;
   let pendingNextStationClue = null;
+  let nextStationDelayTimer = null;
   let nextStationHoldTimer = null;
   let nextStationFlyTimer = null;
   let nextStationPulseTimer = null;
@@ -531,7 +532,7 @@ window.StarlightUI = (function () {
     isSpotlightBlockingWorld: () => !!(guidePart && guidePart.isSpotlightBlockingWorld && guidePart.isSpotlightBlockingWorld()),
     isKeyAllowedDuringSpotlight: (k) => (guidePart && guidePart.isKeyAllowedDuringSpotlight ? guidePart.isKeyAllowedDuringSpotlight(k) : true),
     isBattleGuideActive: () => !!(guidePart && guidePart.isBattleGuideActive && guidePart.isBattleGuideActive()),
-    isNextStationBannerActive: () => !!(nextStationActive || pendingNextStationClue),
+    isNextStationBannerActive: () => !!(nextStationActive || nextStationDelayTimer || pendingNextStationClue),
     flushPendingNextStationBanner: () => flushPendingNextStationBanner(),
     nudgeSpotlight: () => guidePart && guidePart.triggerNudge && guidePart.triggerNudge(),
   };
@@ -1993,6 +1994,10 @@ window.StarlightUI = (function () {
   }
 
   function dismissNextStationBanner(clearPending) {
+    if (nextStationDelayTimer) {
+      clearTimeout(nextStationDelayTimer);
+      nextStationDelayTimer = null;
+    }
     if (nextStationHoldTimer) {
       clearTimeout(nextStationHoldTimer);
       nextStationHoldTimer = null;
@@ -2066,8 +2071,19 @@ window.StarlightUI = (function () {
     const hasPendingDrops = !!(gs && Array.isArray(gs.pendingCardDrops) && gs.pendingCardDrops.length > 0);
     const cardDropOpen = !!(els.cardDropModal && !els.cardDropModal.classList.contains('hidden'));
     if (cardDropOpen || hasPendingDrops || isModalOpen() || isMathActive()) {
-      pendingNextStationClue = { clue, opts };
+      pendingNextStationClue = { clue, opts: Object.assign({}, opts, { delayMs: 0 }) };
       return false;
+    }
+    const delayMs = Number(opts && opts.delayMs) || 0;
+    if (delayMs > 0) {
+      dismissNextStationBanner(true);
+      nextStationDelayTimer = setTimeout(() => {
+        nextStationDelayTimer = null;
+        const curGs = getGameStateCb ? getGameStateCb() : null;
+        if (curGs && curGs.mission && curGs.mission.phase !== 'clue') return;
+        showNextStationBanner(clue, Object.assign({}, opts, { delayMs: 0 }));
+      }, delayMs);
+      return true;
     }
     dismissNextStationBanner(true);
     if (els.nextStationBadge) {
@@ -2317,6 +2333,7 @@ window.StarlightUI = (function () {
               if (window.StarlightEntities.spawnSparkles) {
                 window.StarlightEntities.spawnSparkles(gs, gs.hero.x, gs.hero.y - 0.04, '#ffe866', 14, 0.09);
               }
+              if (guidePart && guidePart.notifyGuideEvent) guidePart.notifyGuideEvent('sticker_stamped');
               showToast(`✨ Stamped ${activeSt.icon} ${activeSt.name}!`);
             }
           } else {

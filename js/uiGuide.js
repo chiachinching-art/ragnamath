@@ -142,6 +142,8 @@
     let shopBoughtThisVisit = false;
     let shopCooldownDefeats = null;
     let shopCooldownCoins = null;
+    let pendingCloseGuide = null;
+    let pendingStickerWhere = false;
 
     function getGuidesSeen() {
       const Store = window.StarlightStorage;
@@ -255,6 +257,8 @@
       shopBoughtThisVisit = false;
       shopCooldownDefeats = null;
       shopCooldownCoins = null;
+      pendingCloseGuide = null;
+      pendingStickerWhere = false;
       hideSpotlight();
     }
 
@@ -439,7 +443,12 @@
         els.sgHole.style.height = `${h}px`;
         const isRound =
           activeTargetEl === els.hitActionBtn ||
-          (activeTargetEl.classList && activeTargetEl.classList.contains('skill-orb'));
+          (activeTargetEl.classList && (
+            activeTargetEl.classList.contains('skill-orb') ||
+            activeTargetEl.classList.contains('modal-close-btn') ||
+            activeTargetEl.classList.contains('emote-toggle-btn') ||
+            activeTargetEl.classList.contains('emote-pick-btn')
+          ));
         els.sgHole.style.borderRadius = isRound ? '50%' : '16px';
       }
 
@@ -768,6 +777,56 @@
       const nextStationShowing = !!(ctx.isNextStationBannerActive && ctx.isNextStationBannerActive());
       if (inBattle || mathOpen || state.pendingCounterStart || inBossDodge || hintOpen || nextStationShowing) return null;
 
+      // ================= MODAL CLOSE STEP (TEACH WHERE TO CLOSE AFTER ACTION) =================
+      if (pendingCloseGuide) {
+        const closeMap = {
+          album: { open: albumOpen, el: els.closeAlbumBtn },
+          shop: { open: shopOpen, el: els.closeShopBtn },
+          story: { open: storyOpen, el: els.closeStoryBtn },
+          daily: { open: dailyOpen, el: els.closeDailyBtn },
+        };
+        const targetInfo = closeMap[pendingCloseGuide.modal];
+        if (!targetInfo || !targetInfo.open) {
+          pendingCloseGuide = null;
+        } else if (targetInfo.el && isElementVisible(targetInfo.el)) {
+          return {
+            guide: pendingCloseGuide.guide || pendingCloseGuide.modal,
+            stepKey: `close_${pendingCloseGuide.modal}`,
+            badge: pendingCloseGuide.badge || '🦉 ALL DONE!',
+            text: pendingCloseGuide.text || 'Tap ✕ to close and return to your adventure!',
+            sub: pendingCloseGuide.sub || '',
+            targetEl: targetInfo.el,
+          };
+        }
+      }
+
+      // ================= STICKER LOCATION STEP (SHOW WHERE STICKER GOES AFTER BUYING) =================
+      if (pendingStickerWhere && !anyModalOpen) {
+        const trayOpen = !!(els.emoteTray && !els.emoteTray.classList.contains('hidden'));
+        if (trayOpen && els.emoteStickerBtn && isElementVisible(els.emoteStickerBtn)) {
+          return {
+            guide: 'sticker',
+            stepKey: 'sticker_stamp',
+            badge: '⭐ YOUR STICKER!',
+            text: 'Tap your Sticker to stamp it over your hero!',
+            sub: 'You can also pin up to 3 Stickers on your Start Page from Hero Profile!',
+            targetEl: els.emoteStickerBtn,
+            nodim: true,
+          };
+        }
+        if (els.emoteToggleBtn && isElementVisible(els.emoteToggleBtn)) {
+          return {
+            guide: 'sticker',
+            stepKey: 'sticker_open_tray',
+            badge: '⭐ YOUR STICKER!',
+            text: 'Your Sticker lives here! Tap 😊 to open!',
+            sub: 'Stamp your sticker above your hero anytime.',
+            targetEl: els.emoteToggleBtn,
+            nodim: true,
+          };
+        }
+      }
+
       // ================= GUIDE 1B: HEAL SKILL (FIRST TIME HP < 75%) =================
       if (!guides.heal && !sessionDismissed.heal && !anyModalOpen && state.hero) {
         const hpRatio = state.hero.maxHp > 0 ? (state.hero.hp / state.hero.maxHp) : 1;
@@ -1050,8 +1109,14 @@
       if (eventName === 'card_equipped') {
         const wasUnseen = !getGuidesSeen().album;
         markGuideSeen('album');
-        if (wasUnseen) {
-          hideSpotlight();
+        if (wasUnseen || activeGuide === 'album') {
+          pendingCloseGuide = {
+            modal: 'album',
+            guide: 'album',
+            badge: '🃏 MONSTER ALBUM',
+            text: 'All set! Tap ✕ to close the Album!',
+            sub: 'Head back to see your Lucky Charm floating beside your hero!',
+          };
           if (ctx.showToast) ctx.showToast('✨ Lucky Charm equipped! Look beside your hero!');
         }
       } else if (eventName === 'gear_bought') {
@@ -1064,6 +1129,7 @@
           matchedStep = SHOP_GUIDE_STEPS.find((s) => s.id === sid) || null;
         }
         const gs = ctx.getGameState ? ctx.getGameState() : null;
+        const isSticker = cat === 'sticker' || !!(matchedStep && matchedStep.id === 'sticker');
         if (matchedStep) {
           const wasStepUnseen = !getGuidesSeen().shopSteps[matchedStep.id];
           markGuideSeen('shopStep', { stepId: matchedStep.id });
@@ -1073,22 +1139,62 @@
               shopCooldownDefeats = Number(gs.hero.defeatedCount) || 0;
               shopCooldownCoins = Number(gs.hero.coins) || 0;
             }
-            hideSpotlight();
+            if (isSticker) {
+              pendingStickerWhere = true;
+            }
+            pendingCloseGuide = {
+              modal: 'shop',
+              guide: 'shop',
+              badge: matchedStep.buyBadge || '🛍️ COIN SHOP',
+              text: 'Awesome! Tap ✕ to close the Shop!',
+              sub: isSticker
+                ? "Now let's see where your new Sticker goes!"
+                : 'Head back to your adventure with your new upgrade!',
+            };
           }
         } else if (!cat) {
           const wasUnseen = !getGuidesSeen().shop;
           markGuideSeen('shop');
           if (wasUnseen) {
-            hideSpotlight();
+            pendingCloseGuide = {
+              modal: 'shop',
+              guide: 'shop',
+              badge: '🛍️ COIN SHOP',
+              text: 'Awesome! Tap ✕ to close the Shop!',
+              sub: 'Head back to your adventure with your new gear!',
+            };
             if (ctx.showToast) ctx.showToast('✨ Awesome new gear! Your hero looks amazing!');
           }
         }
       } else if (eventName === 'quest_claimed') {
         const wasUnseen = !getGuidesSeen().quest;
         markGuideSeen('quest');
-        if (wasUnseen) {
-          hideSpotlight();
+        if (wasUnseen || activeGuide === 'quest') {
+          const storyOpen = !!(els.storyModal && !els.storyModal.classList.contains('hidden'));
+          const dailyOpen = !!(els.dailyModal && !els.dailyModal.classList.contains('hidden'));
+          if (storyOpen) {
+            pendingCloseGuide = {
+              modal: 'story',
+              guide: 'quest',
+              badge: '📜 STORY REWARD!',
+              text: 'Prize claimed! Tap ✕ to close!',
+              sub: 'Head back to the world and keep exploring!',
+            };
+          } else if (dailyOpen) {
+            pendingCloseGuide = {
+              modal: 'daily',
+              guide: 'quest',
+              badge: '🌟 DAILY REWARD!',
+              text: 'Prize claimed! Tap ✕ to close!',
+              sub: 'Head back to the world and keep exploring!',
+            };
+          } else {
+            hideSpotlight();
+          }
         }
+      } else if (eventName === 'sticker_stamped') {
+        pendingStickerWhere = false;
+        if (activeGuide === 'sticker') hideSpotlight();
       } else if (eventName === 'class_skill_used') {
         const wasUnseen = !getGuidesSeen().classSkill;
         markGuideSeen('classSkill');
@@ -1127,9 +1233,11 @@
         markGuideSeen('battle');
         if (activeGuide === 'battle') hideSpotlight();
       } else if (eventName === 'album_closed') {
+        if (pendingCloseGuide && pendingCloseGuide.modal === 'album') pendingCloseGuide = null;
         sessionDismissed.album = true;
         if (activeGuide === 'album') hideSpotlight();
       } else if (eventName === 'shop_closed') {
+        if (pendingCloseGuide && pendingCloseGuide.modal === 'shop') pendingCloseGuide = null;
         if (shopBoughtThisVisit) {
           shopBoughtThisVisit = false;
         } else {
@@ -1137,6 +1245,9 @@
         }
         if (activeGuide === 'shop') hideSpotlight();
       } else if (eventName === 'quest_closed') {
+        if (pendingCloseGuide && (pendingCloseGuide.modal === 'story' || pendingCloseGuide.modal === 'daily')) {
+          pendingCloseGuide = null;
+        }
         sessionDismissed.quest = true;
         if (activeGuide === 'quest') hideSpotlight();
       }
@@ -1173,6 +1284,18 @@
     }
 
     function skipActiveGuide() {
+      if (pendingCloseGuide && activeStepKey && activeStepKey.startsWith('close_')) {
+        pendingCloseGuide = null;
+        if (Audio && Audio.hintChime) Audio.hintChime();
+        hideSpotlight();
+        return;
+      }
+      if (pendingStickerWhere && activeGuide === 'sticker') {
+        pendingStickerWhere = false;
+        if (Audio && Audio.hintChime) Audio.hintChime();
+        hideSpotlight();
+        return;
+      }
       if (replayMode) {
         replayMode = false;
         replayBaselineDefeats = null;
@@ -1201,6 +1324,8 @@
     function skipAllGuides() {
       replayMode = false;
       replayBaselineDefeats = null;
+      pendingCloseGuide = null;
+      pendingStickerWhere = false;
       const Store = window.StarlightStorage;
       if (Store && Store.updateSection) {
         const allSeen = {
