@@ -1458,6 +1458,14 @@
       return { hit: false, drySwing: true };
     }
 
+    function isBossDodgeActive(state) {
+      if (!state) return false;
+      if (getChargedMonster(state)) return false;
+      if (state.boss && state.boss.alive && (state.boss.counterTurnTimer || 0) > 0) return true;
+      if (Array.isArray(state.hazards) && state.hazards.length > 0) return true;
+      return false;
+    }
+
     function performClassSkill(state) {
       if (!state || !state.hero) return { ok: false, reason: 'invalid' };
       const UIRef = typeof window !== 'undefined' ? window.StarlightUI : null;
@@ -1466,6 +1474,9 @@
       }
       if ((state.counterTiming && !state.counterTiming.resolved) || state.pendingBlockFinisher) {
         return { ok: false, reason: 'counter' };
+      }
+      if (isBossDodgeActive(state)) {
+        return { ok: false, reason: 'boss_dodge' };
       }
       const h = state.hero;
       if (h.bounceArc) return { ok: false, reason: 'bouncing' };
@@ -1480,7 +1491,8 @@
 
       const m = getChargedMonster(state);
       const hasPausedQuestion = (state.monsters || []).some((mob) => mob.alive && mob.pausedProblem);
-      const allowWorldCrates = !m && !hasPausedQuestion;
+      const bossAlive = !!(state.boss && state.boss.alive);
+      const allowWorldCrates = !m && !hasPausedQuestion && !bossAlive && !isBossDodgeActive(state);
       const origin = getHeroVfxOrigin(hc.id, h);
 
       if (hc.id === 'knight') {
@@ -1728,11 +1740,16 @@
       if ((state && state.counterTiming && !state.counterTiming.resolved) || (state && state.pendingBlockFinisher)) {
         return { ok: false, reason: 'counter' };
       }
+      if (isBossDodgeActive(state)) {
+        return { ok: false, reason: 'boss_dodge' };
+      }
 
       const cdMult = (getActiveHeroClass().skillCooldownMult) || 1.0;
       h.cooldowns[skillId] = Number((sk.cooldown * cdMult).toFixed(2));
       triggerHeroAttackPose(state, HERO_ATTACK_POSE_DURATION);
       const m = getChargedMonster(state);
+      const hasPausedQuestion = (state.monsters || []).some((mob) => mob.alive && mob.pausedProblem);
+      const allowActionCrates = !m && !hasPausedQuestion && !(state.boss && state.boss.alive) && !isBossDodgeActive(state);
 
       if (skillId === 'frost_dash') {
         let dirX = Math.abs(h.vx) > 0.1 || Math.abs(h.vy) > 0.1 ? h.vx : h.facing;
@@ -1757,9 +1774,11 @@
           h.y = next.y;
           spawnAfterimage(state, h.x, h.y, h.facing, h.zHeight, true);
           spawnSparkles(state, h.x, h.y, '#7ef0ff', 4, 0.06);
-          state.crates.forEach((c) => {
-            if (c.alive && dist(h.x, h.y, c.x, c.y) <= 0.085) damageCrate(state, c, 25);
-          });
+          if (allowActionCrates) {
+            state.crates.forEach((c) => {
+              if (c.alive && dist(h.x, h.y, c.x, c.y) <= 0.085) damageCrate(state, c, 25);
+            });
+          }
         }
         // Chill nearby critters along the frost trail
         state.monsters.forEach((mob) => {
@@ -1807,10 +1826,12 @@
         if (Audio.whirlwind) Audio.whirlwind();
         else Audio.skillBlast('bash');
 
-        // Smash all nearby crates cleanly in one 360° whirlwind
-        state.crates.forEach((c) => {
-          if (c.alive && dist(h.x, h.y, c.x, c.y) <= 0.20) damageCrate(state, c, 50);
-        });
+        // Smash all nearby crates cleanly in one 360° whirlwind (only outside active duel/question/boss!)
+        if (allowActionCrates) {
+          state.crates.forEach((c) => {
+            if (c.alive && dist(h.x, h.y, c.x, c.y) <= 0.20) damageCrate(state, c, 50);
+          });
+        }
         // Gently bounce any uncharged nearby critters back playfully
         state.monsters.forEach((mob) => {
           if (!mob.alive || (m && mob.id === m.id)) return;
@@ -1867,12 +1888,14 @@
         if (Audio.prismBeam) Audio.prismBeam();
         else Audio.skillBlast('strike');
 
-        state.crates.forEach((c) => {
-          if (!c.alive) return;
-          const dLine = dist(c.x, c.y, tx, ty);
-          const dMid = dist(c.x, c.y, (h.x + tx) * 0.5, (h.y + ty) * 0.5);
-          if (dLine <= 0.11 || dMid <= 0.1) damageCrate(state, c, 35);
-        });
+        if (allowActionCrates) {
+          state.crates.forEach((c) => {
+            if (!c.alive) return;
+            const dLine = dist(c.x, c.y, tx, ty);
+            const dMid = dist(c.x, c.y, (h.x + tx) * 0.5, (h.y + ty) * 0.5);
+            if (dLine <= 0.11 || dMid <= 0.1) damageCrate(state, c, 35);
+          });
+        }
 
         if (m) {
           if (m.isBoss) {
@@ -1921,9 +1944,11 @@
         else Audio.skillBlast('bash');
         Audio.critFanfare();
 
-        state.crates.forEach((c) => {
-          if (c.alive && dist(tx, ty, c.x, c.y) <= 0.25) damageCrate(state, c, 50);
-        });
+        if (allowActionCrates) {
+          state.crates.forEach((c) => {
+            if (c.alive && dist(tx, ty, c.x, c.y) <= 0.25) damageCrate(state, c, 50);
+          });
+        }
 
         if (m) {
           if (m.isBoss) {

@@ -1,7 +1,4 @@
-/* ============================================================================
-   js/uiCoop.js — Co-op Party Lobby Modal, Per-Player Math Override & Active
-   Co-op HUD Pill (dedicated module to keep js/uiModals.js under 120 KB cap)
-   ============================================================================ */
+/* js/uiCoop.js — Co-op Party Lobby Modal, Per-Player Math Override & Co-op HUD Pill */
 (function () {
   'use strict';
   const parts = (window._StarlightUIParts = window._StarlightUIParts || {});
@@ -20,6 +17,7 @@
         createBtn: 'coopHostCreateBtn', copyBtn: 'coopCopyLinkBtn', copyTip: 'coopCopyTip',
         hostLeave: 'coopHostLeaveBtn', hostStatus: 'coopHostStatus', biomeSel: 'coopHostBiomeSelect',
         modeSel: 'coopHostModeSelect', levelSel: 'coopHostLevelSelect', startBtn: 'coopStartPartyBtn',
+        startNote: 'coopStartNote',
         joinInput: 'coopJoinCodeInput', joinBtn: 'coopJoinRoomBtn', readyBtn: 'coopGuestReadyBtn',
         guestLeave: 'coopGuestLeaveBtn', joinStatus: 'coopJoinStatus', roster: 'coopPartyRoster',
         countBadge: 'coopRosterCountBadge', mathMatch: 'coopMathMatchBtn', mathCustom: 'coopMathCustomBtn',
@@ -156,8 +154,15 @@
         c.startBtn.disabled = !isHost || st.status === 'loading';
         c.startBtn.textContent = `${st.inGame ? '▶ Launch Stage' : '▶ Start Party Adventure!'} (${Math.max(1, st.playerCount || 1)}/${Coop.MAX_PLAYERS})`;
       }
+      if (c.startNote) {
+        const b = B && B.getBiome ? B.getBiome(st.partyConfig.biomeId) : null;
+        const lbl = `${b ? `${b.icon} ${b.name}` : st.partyConfig.biomeId} (${Coop.formatModeLevel(st.partyConfig.questMode, st.partyConfig.multiplier)})`;
+        c.startNote.textContent = isHost && Math.max(1, st.playerCount || 1) === 1
+          ? `🗺️ Starts Mission 1 in ${lbl} solo (1/${Coop.MAX_PLAYERS}) — friends can join with code ${st.roomCode || '----'}.`
+          : `🗺️ Starts a fresh Co-op Mission 1 in ${lbl}.`;
+      }
       if (c.hostStatus) {
-        c.hostStatus.textContent = st.statusMessage || peerNote || (isGuest ? `In Room ${st.roomCode}. Leave first to host.` : 'Tap Create Room to get a 4-letter code for up to 3 friends!');
+        c.hostStatus.textContent = st.statusMessage || peerNote || (isGuest ? `In Room ${st.roomCode}. Leave first to host.` : 'Tap Create Room to get a 4-character code for up to 3 friends!');
         c.hostStatus.className = `cp-status${isErr ? ' is-err' : isHost ? ' is-ok' : ''}`;
       }
 
@@ -186,7 +191,7 @@
           msg = st.inGame ? `🟢 Playing in Room ${st.roomCode} — ${adv}` : `🟢 Joined Room ${st.roomCode} (${adv}) — waiting for Host!`;
         } else if (isGuestConnecting) {
           msg = `⏳ ${st.statusMessage || `Connecting to Room ${st.roomCode}…`}`;
-        } else if (!msg) msg = isHost ? `Hosting Room ${st.roomCode}. End Party first to join another room.` : 'Ask the Host for their 4-letter code (no I, O, 0, or 1).';
+        } else if (!msg) msg = isHost ? `Hosting Room ${st.roomCode}. End Party first to join another room.` : 'Ask the Host for their 4-character code (letters & numbers, no I, O, 0, or 1).';
         c.joinStatus.textContent = msg;
         c.joinStatus.className = `cp-status${isErr ? ' is-err' : isGuestJoined ? ' is-ok' : ''}`;
       }
@@ -222,6 +227,14 @@
       ctx.closeAllOverlays();
       if (wasStart && els.startPage) els.startPage.classList.remove('hidden');
       const st = Coop.getState();
+      if (st.role === 'solo') {
+        const gs = ctx.getGameState && ctx.getGameState(), M = window.StarlightMath;
+        Coop.setPartyConfig({
+          biomeId: (gs && gs.biomeId) || (M && M.getActiveBiome ? M.getActiveBiome() : 'windmill_meadow'),
+          questMode: (gs && gs.mission && gs.mission.questMode) || (M && M.getQuestMode ? M.getQuestMode() : 'multiply'),
+          multiplier: (gs && gs.mission && gs.mission.multiplier) || (M && M.getActiveSession ? M.getActiveSession() : 1),
+        });
+      }
       if (o.joinCode && c.joinInput) c.joinInput.value = String(o.joinCode).toUpperCase().slice(0, 4);
       setTab(o.tab || (o.joinCode || st.role === 'guest' ? 'join' : 'host'));
       Coop.refreshLocalProfile();

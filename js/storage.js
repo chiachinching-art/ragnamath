@@ -140,6 +140,12 @@ window.StarlightStorage = (function () {
             prism_beam: false,
             dragon_meteor: false,
           },
+          mapSkillPopups: {
+            frost_dash: false,
+            star_whirlwind: false,
+            prism_beam: false,
+            dragon_meteor: false,
+          },
         },
       },
       resume: null,
@@ -491,6 +497,7 @@ window.StarlightStorage = (function () {
           : null;
       if (isPlainObject(raw.profile.guidesSeen)) {
         const rawMapSkills = isPlainObject(raw.profile.guidesSeen.mapSkills) ? raw.profile.guidesSeen.mapSkills : {};
+        const rawMapPopups = isPlainObject(raw.profile.guidesSeen.mapSkillPopups) ? raw.profile.guidesSeen.mapSkillPopups : {};
         base.profile.guidesSeen = {
           battle: !!raw.profile.guidesSeen.battle,
           album: !!raw.profile.guidesSeen.album,
@@ -503,6 +510,12 @@ window.StarlightStorage = (function () {
             star_whirlwind: !!rawMapSkills.star_whirlwind,
             prism_beam: !!rawMapSkills.prism_beam,
             dragon_meteor: !!rawMapSkills.dragon_meteor,
+          },
+          mapSkillPopups: {
+            frost_dash: !!(rawMapPopups.frost_dash || rawMapSkills.frost_dash),
+            star_whirlwind: !!(rawMapPopups.star_whirlwind || rawMapSkills.star_whirlwind),
+            prism_beam: !!(rawMapPopups.prism_beam || rawMapSkills.prism_beam),
+            dragon_meteor: !!(rawMapPopups.dragon_meteor || rawMapSkills.dragon_meteor),
           },
         };
       }

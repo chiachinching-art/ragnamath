@@ -103,10 +103,22 @@
       if (!nextDrop) return false;
       activeCardDrop = nextDrop;
       const drop = activeCardDrop;
+      const Biomes = window.StarlightBiomes;
+      const resolvedCfg = (!drop.sprite && Biomes && Biomes.getMonsterConfig && drop.monsterId)
+        ? Biomes.getMonsterConfig(drop.monsterId, !!drop.isBoss)
+        : null;
+      const spriteKey = drop.sprite || (resolvedCfg && resolvedCfg.sprite) || 'monster_acorn';
       const spriteUrl = Assets && Assets.getSpritePreviewUrl
-        ? Assets.getSpritePreviewUrl(drop.sprite)
-        : `./assets/${drop.sprite || 'monster_acorn'}.webp`;
+        ? Assets.getSpritePreviewUrl(spriteKey)
+        : `./assets/${spriteKey}.webp`;
+      if (Assets && Assets.loadKeys && !Assets.get(spriteKey)) {
+        Assets.loadKeys([spriteKey]);
+      }
+      if (els.toastBanner) {
+        els.toastBanner.classList.add('hidden');
+      }
       if (els.cardDropImg) {
+        els.cardDropImg.removeAttribute('src');
         els.cardDropImg.src = spriteUrl;
         els.cardDropImg.alt = `${drop.name} monster card`;
       }

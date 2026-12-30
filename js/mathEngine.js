@@ -327,6 +327,26 @@ window.StarlightMath = (function () {
     }, 0);
   }
 
+  // Single authoritative mastery star count used for map unlocks and World Map display:
+  // best of session completion stars & table mastery stars for ×1..×10, plus +/− level stars.
+  function getTotalMasteryStars() {
+    let total = 0;
+    const sessStars = sessionProgress.starsBySession || {};
+    for (let m = 1; m <= 10; m++) {
+      const sStars = Number(sessStars[m]) || 0;
+      const mStars = Number(mastery[`x${m}`] && mastery[`x${m}`].stars) || 0;
+      total += Math.max(0, Math.min(3, Math.max(sStars, mStars)));
+    }
+    ['add', 'sub'].forEach((modeKey) => {
+      const map = (addSubProgress[modeKey] && addSubProgress[modeKey].starsBySession) || {};
+      Object.values(map).forEach((stars) => {
+        const n = Number(stars);
+        if (Number.isFinite(n)) total += Math.max(0, Math.min(3, n));
+      });
+    });
+    return total;
+  }
+
   function getPetEvolution(totalStars) {
     const total = totalStars == null ? getTotalSessionStars() : Math.max(0, Math.min(30, Number(totalStars) || 0));
     let current = PET_EVOLUTIONS[0];
@@ -1099,7 +1119,7 @@ window.StarlightMath = (function () {
     if (!biome) return true;
     if (sessionProgress.unlockAll || biome.unlockedByDefault) return true;
     const needStars = biome.unlockStars != null ? biome.unlockStars : (biome.order - 1) * 3;
-    if (getTotalSessionStars() >= needStars) return true;
+    if (getTotalMasteryStars() >= needStars) return true;
     const req = clampSession(biome.requiredSession || biome.order || 1);
     return sessionProgress.unlockedMax >= req;
   }
@@ -1211,6 +1231,7 @@ window.StarlightMath = (function () {
     completeSession,
     PET_EVOLUTIONS,
     getTotalSessionStars,
+    getTotalMasteryStars,
     getPetEvolution,
     getMastery(ruleId) {
       return mastery[ruleId] || { correct: 0, misses: 0, stars: 0 };

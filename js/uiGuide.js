@@ -29,6 +29,12 @@
         prism_beam: false,
         dragon_meteor: false,
       },
+      mapSkillPopups: {
+        frost_dash: false,
+        star_whirlwind: false,
+        prism_beam: false,
+        dragon_meteor: false,
+      },
     };
   }
 
@@ -52,6 +58,7 @@
       const g = prof.guidesSeen;
       if (g && typeof g === 'object') {
         const ms = g.mapSkills && typeof g.mapSkills === 'object' ? g.mapSkills : {};
+        const mp = g.mapSkillPopups && typeof g.mapSkillPopups === 'object' ? g.mapSkillPopups : {};
         return {
           battle: !!g.battle,
           album: !!g.album,
@@ -64,6 +71,12 @@
             star_whirlwind: !!ms.star_whirlwind,
             prism_beam: !!ms.prism_beam,
             dragon_meteor: !!ms.dragon_meteor,
+          },
+          mapSkillPopups: {
+            frost_dash: !!(mp.frost_dash || ms.frost_dash),
+            star_whirlwind: !!(mp.star_whirlwind || ms.star_whirlwind),
+            prism_beam: !!(mp.prism_beam || ms.prism_beam),
+            dragon_meteor: !!(mp.dragon_meteor || ms.dragon_meteor),
           },
         };
       }
@@ -81,6 +94,12 @@
           prism_beam: fallback,
           dragon_meteor: fallback,
         },
+        mapSkillPopups: {
+          frost_dash: fallback,
+          star_whirlwind: fallback,
+          prism_beam: fallback,
+          dragon_meteor: fallback,
+        },
       };
     }
 
@@ -89,8 +108,15 @@
       if (!Store || !Store.updateSection) return;
       const next = getGuidesSeen();
       if (key === 'mapSkill' && opts && opts.skillId && MAP_SKILL_IDS.includes(opts.skillId)) {
-        if (next.mapSkills[opts.skillId] && !opts.force) return;
+        if (next.mapSkills[opts.skillId] && next.mapSkillPopups[opts.skillId] && !opts.force) return;
         next.mapSkills[opts.skillId] = true;
+        next.mapSkillPopups[opts.skillId] = true;
+        Store.updateSection('profile', { guidesSeen: next });
+        return;
+      }
+      if (key === 'mapSkillPopup' && opts && opts.skillId && MAP_SKILL_IDS.includes(opts.skillId)) {
+        if (next.mapSkillPopups[opts.skillId] && !opts.force) return;
+        next.mapSkillPopups[opts.skillId] = true;
         Store.updateSection('profile', { guidesSeen: next });
         return;
       }
@@ -164,7 +190,7 @@
       const vw = window.innerWidth || 1280;
       const vh = window.innerHeight || 720;
       const r = activeTargetEl.getBoundingClientRect();
-      const pad = activeNoDim ? 0 : 7;
+      const pad = activeNoDim ? 5 : 7;
       const left = Math.max(0, Math.round(r.left - pad));
       const top = Math.max(0, Math.round(r.top - pad));
       const right = Math.min(vw, Math.round(r.right + pad));
@@ -197,16 +223,16 @@
           els.sgDimRight.style.width = `${Math.max(0, vw - right)}px`;
           els.sgDimRight.style.height = `${h}px`;
         }
-        if (els.sgHole) {
-          els.sgHole.style.left = `${left}px`;
-          els.sgHole.style.top = `${top}px`;
-          els.sgHole.style.width = `${w}px`;
-          els.sgHole.style.height = `${h}px`;
-          const isRound =
-            activeTargetEl === els.hitActionBtn ||
-            (activeTargetEl.classList && activeTargetEl.classList.contains('skill-orb'));
-          els.sgHole.style.borderRadius = isRound ? '50%' : '16px';
-        }
+      }
+      if (els.sgHole) {
+        els.sgHole.style.left = `${left}px`;
+        els.sgHole.style.top = `${top}px`;
+        els.sgHole.style.width = `${w}px`;
+        els.sgHole.style.height = `${h}px`;
+        const isRound =
+          activeTargetEl === els.hitActionBtn ||
+          (activeTargetEl.classList && activeTargetEl.classList.contains('skill-orb'));
+        els.sgHole.style.borderRadius = isRound ? '50%' : '16px';
       }
 
       const cx = left + w * 0.5;
@@ -221,7 +247,7 @@
 
       // Choose best placement (above, below, left, right) that fits cleanly inside viewport
       let place = 'below';
-      if (activeNoDim) {
+      if (activeStepKey === 'battle_answer' || activeStepKey === 'battle_block') {
         place = 'above';
       } else if (bottom + ptrOffset + bh + 18 <= vh) {
         place = 'below';
@@ -418,9 +444,10 @@
             text: `Nice! Now tap ${btnVerb} to strike!`,
             sub: 'Watch closely — the monster will swing back!',
             targetEl: els.hitActionBtn,
+            nodim: true,
           } : null;
         }
-        // Step 1: Tap GO! to walk to first monster (with reliable fallbacks so Replay Tour is never invisible!)
+        // Step 1: Tap GO! to walk to first monster (non-obscuring so hero & world stay clear!)
         if (els.questGoBtn && isElementVisible(els.questGoBtn) && !state.autoRoute) {
           return {
             guide: 'battle',
@@ -431,6 +458,7 @@
               : 'Tap GO! to meet your first monster!',
             sub: 'Your hero will walk right over automatically.',
             targetEl: els.questGoBtn,
+            nodim: true,
           };
         }
         if (isReplay && !state.autoRoute && els.hitActionBtn && isElementVisible(els.hitActionBtn)) {
@@ -441,6 +469,7 @@
             text: 'Tap FIGHT! to start your battle!',
             sub: 'Solve the spell, strike, then block in the gold zone!',
             targetEl: els.hitActionBtn,
+            nodim: true,
           };
         }
         if (isReplay && els.sessionsBtn && isElementVisible(els.sessionsBtn)) {
@@ -451,6 +480,7 @@
             text: 'Tap Maps to pick your next adventure!',
             sub: 'Start a fresh world to replay the full battle tour.',
             targetEl: els.sessionsBtn,
+            nodim: true,
           };
         }
         return null;
@@ -472,6 +502,7 @@
             text: 'Need more hearts? Tap HEAL to try it!',
             sub: (healInfo && healInfo.kidTip) || 'Answer 1 quick question to refill your hearts!',
             targetEl: els.skillHealBtn,
+            nodim: true,
           };
         }
       }
@@ -492,6 +523,7 @@
             text: `Tap ${skName} to try your power!`,
             sub: skTip,
             targetEl: els.skillClassBtn,
+            nodim: true,
           };
         }
       }
@@ -520,6 +552,7 @@
               text: `Tap ${sk.fullName} to try it out!`,
               sub: sk.kidTip || sk.desc,
               targetEl: btn,
+              nodim: true,
             };
           }
         }
@@ -559,6 +592,7 @@
                 text: 'Tap Monster Cards to open your Album!',
                 sub: 'See your collection and equip your new card.',
                 targetEl: els.albumBtn,
+                nodim: true,
               };
             }
             const bagBtn = els.hudBagToggleBtn || els.hudBagBtn;
@@ -570,6 +604,7 @@
                 text: 'You got a card! Tap your 🎒 Bag!',
                 sub: 'Your Monster Card Album is inside.',
                 targetEl: bagBtn,
+                nodim: true,
               };
             }
           }
@@ -605,6 +640,7 @@
               text: 'Enough coins! Tap here for the Coin Shop!',
               sub: 'Buy new gear and watch your hero power up.',
               targetEl: els.shopBtn,
+              nodim: true,
             };
           }
         }
@@ -612,7 +648,9 @@
 
       // ================= GUIDE 4: FIRST CLAIMABLE QUEST REWARD =================
       if (!guides.quest && !sessionDismissed.quest) {
-        const storySt = window.StarlightStory && window.StarlightStory.getStatus ? window.StarlightStory.getStatus() : null;
+        const storySt = window.StarlightStory && (window.StarlightStory.getState || window.StarlightStory.getStatus)
+          ? (window.StarlightStory.getState || window.StarlightStory.getStatus)()
+          : null;
         const dailySt = window.StarlightDaily && window.StarlightDaily.syncForToday
           ? window.StarlightDaily.syncForToday()
           : (window.StarlightDaily && window.StarlightDaily.getStatus ? window.StarlightDaily.getStatus() : null);
@@ -668,6 +706,7 @@
                   text: 'A Story prize is ready! Tap STORY!',
                   sub: 'Open it to claim your reward.',
                   targetEl: els.storyQuestBtn,
+                  nodim: true,
                 };
               }
               if (els.missionExpandBtn && isElementVisible(els.missionExpandBtn)) {
@@ -678,6 +717,7 @@
                   text: 'A Story prize is ready! Tap ▾ here!',
                   sub: 'Expand the bar to open STORY.',
                   targetEl: els.missionExpandBtn,
+                  nodim: true,
                 };
               }
             }
@@ -690,6 +730,7 @@
                   text: 'A Daily prize is ready! Tap Daily!',
                   sub: 'Open it to claim your reward.',
                   targetEl: els.dailyBtn,
+                  nodim: true,
                 };
               }
               const bagBtn = els.hudBagToggleBtn || els.hudBagBtn;
@@ -701,6 +742,7 @@
                   text: 'A Daily prize is ready! Tap your 🎒 Bag!',
                   sub: 'Your Daily Quest button is inside.',
                   targetEl: bagBtn,
+                  nodim: true,
                 };
               }
             }
@@ -761,7 +803,17 @@
           markGuideSeen('mapSkill', { skillId: sid });
           if (wasUnseen || activeStepKey === `mapSkill_${sid}`) {
             hideSpotlight();
+            if (wasUnseen && ctx.showToast) {
+              const Ent = window.StarlightEntities;
+              const sk = Ent && Ent.getSkillById ? Ent.getSkillById(sid) : null;
+              ctx.showToast(sk ? `✨ Awesome! ${sk.emoji} ${sk.fullName} mastered!` : '✨ Awesome new skill!');
+            }
           }
+        }
+      } else if (eventName === 'map_skill_popup_seen') {
+        const sid = payload && payload.skillId;
+        if (sid && MAP_SKILL_IDS.includes(sid)) {
+          markGuideSeen('mapSkillPopup', { skillId: sid });
         }
       } else if (eventName === 'battle_complete') {
         replayBaselineDefeats = null;
@@ -862,6 +914,7 @@
       notifyGuideEvent,
       resetAllGuides,
       skipActiveGuide,
+      markGuideSeen,
       hideSpotlight,
       isSpotlightBlockingWorld,
       getActiveGuideState,

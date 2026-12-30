@@ -81,7 +81,7 @@
 <button class="guide-card" type="button" data-guide-action="battle">
 <img src="./assets/monster_acorn.webp" alt="" />
 <span class="guide-card-title">⚔️ Battle &amp; Hint</span>
-<span class="guide-card-text">Solve, then tap HIT. 💡 Hint is always safe.</span>
+<span class="guide-card-text">Tap FIGHT!, solve, then STRIKE! / HIT!, BLOCK! in gold, and FINISH!</span>
 </button>
 <button class="guide-card" type="button" data-guide-action="map">
 <img src="./assets/map_windmill_meadow.webp" alt="" />
@@ -481,6 +481,7 @@ Joystick / WASD / GO · Space / HIT! · Q Skill · 2 Heal · P Shop · B Book ·
 <p class="sessions-subtitle">Step 1: Pick a World Map (1–5) · Step 2: Pick a Math Quest (×, ÷, + or −)!</p>
 </div>
 <div class="sessions-header-actions">
+<span id="sessionsMasteryStarsPill" class="album-summary-pill" title="Mastery stars earned from World Maps &amp; Math Tables (distinct from wallet Star Cards)">★ 0 Mastery Stars</span>
 <button id="sessionsCoopBtn" class="glossy-btn btn-purple btn-small" type="button">👥 Co-op</button>
 <label class="unlock-all-pill">
 <input type="checkbox" id="unlockAllToggle" />
@@ -816,7 +817,7 @@ PRACTICE! ▶
 <input type="checkbox" id="settingsVoiceToggle" />
 </label>
 <label class="toggle-row settings-select-row" for="settingsSubjectModeSelect">
-<span>📚 Subject Mode</span>
+<span>🔒 📚 Subject Mode (Parent)</span>
 <select id="settingsSubjectModeSelect" class="settings-select" aria-label="Subject Mode">
 <option value="mix">Mix (Math + Spelling)</option>
 <option value="math">Math Only</option>
@@ -824,7 +825,7 @@ PRACTICE! ▶
 </select>
 </label>
 <label class="toggle-row settings-select-row" for="settingsSpellingLevelSelect">
-<span>🔤 Spelling Level</span>
+<span>🔒 🔤 Spelling Level (Parent)</span>
 <select id="settingsSpellingLevelSelect" class="settings-select" aria-label="Spelling Level">
 <option value="auto">Auto (Match Math)</option>
 <option value="1">Level 1 · CVC Vowels</option>
@@ -840,19 +841,19 @@ PRACTICE! ▶
 </select>
 </label>
 <label class="toggle-row">
-<span>➕➖ Surprise + / − in Adventures</span>
+<span>🔒 ➕➖ Surprise + / − in Adventures (Parent)</span>
 <input type="checkbox" id="settingsMixAddSubToggle" checked />
 </label>
 <label class="toggle-row">
-<span>🗺️ Calibration Debug Overlay (Key: F8)</span>
+<span>🔒 🗺️ Calibration Debug Overlay (Key: F8) · Parent</span>
 <input type="checkbox" id="settingsDebugToggle" />
 </label>
 <label class="toggle-row">
-<span>🔓 Unlock All Multiplier Sessions (×1–×10)</span>
+<span>🔒 🔓 Unlock All Multiplier Sessions (×1–×10 · Parent)</span>
 <input type="checkbox" id="settingsUnlockAllToggle" />
 </label>
 <label class="toggle-row dev-toggle-row">
-<span>🛠️ Developer &amp; Test Mode (HUD Button &amp; Key: F9)</span>
+<span>🔒 🛠️ Developer &amp; Test Mode (HUD Button &amp; Key: F9 · Parent)</span>
 <input type="checkbox" id="settingsDevModeToggle" />
 </label>
 <div id="settingsDevOpenWrap" class="backup-btn-row hidden" style="margin-top:6px">
@@ -860,7 +861,7 @@ PRACTICE! ▶
 </div>
 </div>
 <div class="settings-section settings-backup">
-<h3 class="settings-heading">💾 Save Backup &amp; Transfer (v9)</h3>
+<h3 class="settings-heading">💾 Save Backup &amp; Transfer (v9) · 🔒 Import requires Parent PIN</h3>
 <div class="backup-btn-row">
 <button id="exportSaveFileBtn" class="glossy-btn btn-blue btn-small" type="button">⬇️ Download .json</button>
 <button id="importSaveFileBtn" class="glossy-btn btn-blue btn-small" type="button">⬆️ Load .json</button>
@@ -903,9 +904,16 @@ placeholder="Paste a save code here to import, or tap Copy Code to back up…"
 <div class="album-header">
 <div>
 <h2 class="sessions-title">🛠️ Developer &amp; Test Lab</h2>
-<p class="sessions-subtitle">Instant sandbox controls to test the Coin Shop, Pets, Action Skills, all 5 Maps, Bosses &amp; Album!</p>
+<p class="sessions-subtitle">Sandbox tests leave saved missions untouched; actions that change saved progress ask first.</p>
 </div>
 <div id="devStatusPill" class="album-summary-pill">🪙 0 Gold · Skills: 0/4</div>
+</div>
+<div id="devConfirmBar" class="sessions-confirm-bar hidden" role="alert">
+<span id="devConfirmText" class="sessions-confirm-text"></span>
+<div class="sessions-confirm-actions">
+<button id="devConfirmGoBtn" class="glossy-btn btn-orange btn-small" type="button">Yes, Apply</button>
+<button id="devConfirmCancelBtn" class="glossy-btn btn-blue btn-small" type="button">Cancel</button>
+</div>
 </div>
 <div class="dev-sections-grid">
 <div class="dev-card">
@@ -930,6 +938,7 @@ placeholder="Paste a save code here to import, or tap Copy Code to back up…"
 <button id="devFeverBtn" class="glossy-btn btn-orange btn-small" type="button">🌟 Rainbow Fever</button>
 <button id="devFullHealBtn" class="glossy-btn btn-green btn-small" type="button">❤️ Full Heal + Shield</button>
 <button id="devSpawnBossBtn" class="glossy-btn btn-orange btn-small" type="button">👑 Spawn Mission 10 Boss (Test)</button>
+<button id="devExitBossBtn" class="glossy-btn btn-blue btn-small hidden" type="button">↩️ Exit Test Boss</button>
 <button id="devClearStageBtn" class="glossy-btn btn-green btn-small" type="button">✅ Clear Current Squad</button>
 <button id="devLevelUpBtn" class="glossy-btn btn-blue btn-small" type="button">⬆️ Hero +1 Level</button>
 </div>
@@ -948,7 +957,7 @@ placeholder="Paste a save code here to import, or tap Copy Code to back up…"
 <div class="dev-card">
 <h3 class="settings-heading">🃏 Album, Daily &amp; Overlay</h3>
 <div class="dev-btn-grid">
-<button id="devUnlockAlbumBtn" class="glossy-btn btn-orange btn-small" type="button">✨ Unlock 20 Shiny Cards</button>
+<button id="devUnlockAlbumBtn" class="glossy-btn btn-orange btn-small" type="button">✨ Unlock All Shiny Cards</button>
 <button id="devCompleteDailyBtn" class="glossy-btn btn-green btn-small" type="button">🎯 Complete Daily Quest</button>
 <button id="devToggleDebugBtn" class="glossy-btn btn-blue btn-small" type="button">🗺️ Toggle Collision Debug</button>
 <button id="devGiveStarsBtn" class="glossy-btn btn-orange btn-small" type="button">⭐ Max Pet Evolution</button>
@@ -978,12 +987,13 @@ autocomplete="off"
 />
 <button id="parentPinUnlockBtn" class="glossy-btn btn-green btn-small" type="button">Unlock ▶</button>
 </div>
-<button id="parentForgotPinBtn" class="parent-link-btn" type="button">Forgot PIN? Reset with Adult Check</button>
+<button id="parentForgotPinBtn" class="parent-link-btn" type="button">Forgot PIN? Replace with Grown-Up Verification</button>
 <p id="parentPinError" class="save-status-text is-error"></p>
 </div>
 <div id="parentSetupGate" class="parent-pin-gate hidden">
-<h2 class="sessions-title">👨‍👩‍👧 Parent Setup</h2>
+<h2 id="parentSetupTitle" class="sessions-title">👨‍👩‍👧 Parent Setup</h2>
 <p class="sessions-subtitle">Solve this quick adult check and choose your private 4-digit Parent PIN.</p>
+<div id="parentResetWarning" class="parent-reset-warning hidden" role="alert">⚠️ <strong>Warning:</strong> Completing this check will permanently replace your saved 4-digit Parent PIN with a brand-new PIN.</div>
 <div id="parentAdultPrompt" class="parent-adult-prompt">Adult Check: What is 14 × 6?</div>
 <div class="parent-setup-inputs">
 <input
@@ -991,7 +1001,7 @@ id="parentAdultAnswerInput"
 class="parent-pin-input small"
 type="text"
 inputmode="numeric"
-maxlength="4"
+maxlength="5"
 placeholder="Answer"
 autocomplete="off"
 />
@@ -1004,6 +1014,21 @@ maxlength="4"
 placeholder="New 4-digit PIN"
 autocomplete="off"
 />
+</div>
+<div id="parentResetConfirmBox" class="parent-reset-confirm-box hidden">
+<input
+id="parentResetPhraseInput"
+class="parent-pin-input phrase"
+type="text"
+maxlength="16"
+placeholder="Type RESET PIN"
+autocomplete="off"
+aria-label="Type RESET PIN to confirm replacing the old Parent PIN"
+/>
+<label class="parent-reset-check">
+<input type="checkbox" id="parentResetConfirmCheck" />
+<span>I am a parent/guardian and want to replace the old Parent PIN.</span>
+</label>
 </div>
 <div>
 <button id="parentSetupUnlockBtn" class="glossy-btn btn-green btn-small" type="button">Set PIN &amp; Open ▶</button>
@@ -1057,7 +1082,7 @@ autocomplete="off"
 <div class="cp-hd">
 <div>
 <h2 id="coopModalTitle" class="sessions-title">👥 Co-op Party (Up to 4 Heroes)</h2>
-<p class="sessions-subtitle">Private 4-letter Room Code — zero accounts, zero chat, 100% kid-safe!</p>
+<p class="sessions-subtitle">Private 4-character Room Code (letters &amp; numbers) — zero accounts, zero chat, 100% kid-safe!</p>
 </div>
 <span id="coopRosterCountBadge" class="album-summary-pill">Preview · 1/4</span>
 </div>
@@ -1076,25 +1101,26 @@ autocomplete="off"
 <button id="coopHostLeaveBtn" class="glossy-btn btn-orange btn-small hidden" type="button">🚪 End Party</button>
 </div>
 </div>
-<p id="coopHostStatus" class="cp-status" aria-live="polite">Tap Create Room to get a 4-letter code for up to 3 friends!</p>
+<p id="coopHostStatus" class="cp-status" aria-live="polite">Tap Create Room to get a 4-character code for up to 3 friends!</p>
 <div class="cp-pickers">
 <label class="cp-field"><span>🗺️ World Map</span><select id="coopHostBiomeSelect" class="cp-sel"></select></label>
 <label class="cp-field"><span>🔢 Party Math</span><select id="coopHostModeSelect" class="cp-sel"><option value="multiply">✖️ Multiply (×)</option><option value="divide">➗ Divide (÷)</option><option value="add">➕ Addition (+)</option><option value="sub">➖ Subtraction (−)</option></select></label>
 <label class="cp-field"><span>⭐ Table / Level</span><select id="coopHostLevelSelect" class="cp-sel"></select></label>
 </div>
+<p id="coopStartNote" class="cp-start-note" aria-live="polite">🗺️ Starts a fresh Co-op Mission 1 on the selected World Map.</p>
 <div class="cp-start"><button id="coopStartPartyBtn" class="glossy-btn btn-green" type="button" disabled>▶ Start Party Adventure! (1/4)</button></div>
 </div>
 </div>
 <div id="coopPanelJoin" role="tabpanel" aria-labelledby="coopTabJoin" hidden>
 <div class="cp-box">
 <div class="cp-flex">
-<label class="cp-lbl" for="coopJoinCodeInput">4-Letter Room Code</label>
+<label class="cp-lbl" for="coopJoinCodeInput">4-Character Room Code</label>
 <input id="coopJoinCodeInput" class="cp-jinput" type="text" maxlength="4" placeholder="K7M9" autocomplete="off" spellcheck="false" />
 <button id="coopJoinRoomBtn" class="glossy-btn btn-green btn-small" type="button">🤝 Join Room</button>
 <button id="coopGuestReadyBtn" class="glossy-btn btn-green btn-small hidden" type="button">🙋 Tap When Ready!</button>
 <button id="coopGuestLeaveBtn" class="glossy-btn btn-orange btn-small hidden" type="button">🚪 Leave Party</button>
 </div>
-<p id="coopJoinStatus" class="cp-status" aria-live="polite">Ask the Host for their 4-letter code (no I, O, 0, or 1).</p>
+<p id="coopJoinStatus" class="cp-status" aria-live="polite">Ask the Host for their 4-character code (letters &amp; numbers, no I, O, 0, or 1).</p>
 </div>
 </div>
 <div class="cp-math">

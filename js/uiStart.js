@@ -10,7 +10,7 @@
 
   const TUTORIAL_STEPS = [
     { text: '🦉 Step 1/7 · Move: tap GO to walk to your quest, or use WASD / Joystick!', target: 'questGoBtn' },
-    { text: '⚔️ Step 2/7 · Battle: solve the math spell, then tap HIT! 1–3 times to skip-count to the answer!', target: 'hitActionBtn' },
+    { text: '⚔️ Step 2/7 · Battle: solve the math spell, then tap STRIKE! / HIT!, BLOCK! in gold, and FINISH!', target: 'hitActionBtn' },
     { text: '🗺️ Step 3/7 · Minimap: this little map shows you, critters and signposts. Tap it for the big map, then tap a place to auto-walk there!', target: 'minimapBtn' },
     { text: '💡 Step 4/7 · Hint: tap HINT during a question or clue for a picture trick. Hints are safe — they only make the fast-answer bonus smaller.', target: 'clueHintBtn', fallback: 'bookBtn' },
     { text: '📖 Step 5/7 · Learn: tap BOOK (or Owl Sage) to learn fact tricks and practise. Faster correct answers earn extra coins, but there is no rush.', target: 'bookBtn' },
@@ -335,7 +335,7 @@
         }
       } else if (action === 'battle') {
         ctx.holdEncountersAfterModal();
-        ctx.showToast('⚔️ Walk to a critter or tap FIGHT, solve the spell, then tap HIT! 💡 Hint is safe.');
+        ctx.showToast('⚔️ Walk to a critter or tap FIGHT!, solve the spell, tap STRIKE! / HIT!, BLOCK! in gold, and FINISH! 💡 Hint is safe.');
         if (els.hitActionBtn) {
           els.hitActionBtn.classList.remove('tutorial-highlight');
           void els.hitActionBtn.offsetWidth;

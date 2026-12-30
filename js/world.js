@@ -899,7 +899,7 @@ window.StarlightWorld = (function () {
       ctx.save();
       ctx.strokeStyle = isArctic
         ? `rgba(130, 238, 255, ${(0.55 + pulse * 0.4).toFixed(2)})`
-        : `rgba(255, 234, 110, ${(0.45 + pulse * 0.45).toFixed(2)})`;
+        : `rgba(255, 168, 130, ${(0.42 + pulse * 0.36).toFixed(2)})`;
       ctx.lineWidth = 3.5 * scale;
       ctx.beginPath();
       ctx.ellipse(mp.x, mp.y + 8 * scale, (44 + pulse * 8) * scale, (24 + pulse * 4) * scale, 0, 0, Math.PI * 2);
@@ -994,10 +994,12 @@ window.StarlightWorld = (function () {
         ctx.strokeStyle = `rgba(255, 232, 92, ${(0.75 + pulse * 0.25).toFixed(2)})`;
         ctx.lineWidth = 4 * scale;
       } else {
-        ctx.fillStyle = `rgba(255, 206, 110, ${(0.1 + pulse * 0.06).toFixed(2)})`;
-        ctx.strokeStyle = `rgba(255, 224, 132, ${(0.55 + pulse * 0.25).toFixed(2)})`;
-        ctx.lineWidth = 3 * scale;
-        ctx.setLineDash([10 * scale, 6 * scale]);
+        // Calm parchment ring on locked clearings so they never visually compete as yellow ellipses with the active target
+        const clueHighlight = isClueTarget ? 0.16 : 0;
+        ctx.fillStyle = `rgba(240, 228, 198, ${(0.07 + clueHighlight * 0.35).toFixed(2)})`;
+        ctx.strokeStyle = `rgba(232, 220, 192, ${(0.36 + pulse * 0.12).toFixed(2)})`;
+        ctx.lineWidth = 2.4 * scale;
+        ctx.setLineDash([10 * scale, 7 * scale]);
       }
 
       ctx.beginPath();
@@ -1375,30 +1377,35 @@ window.StarlightWorld = (function () {
     return Math.max(lo, Math.min(hi, v));
   }
 
-  function hasWalkableLineOfSight(ax, ay, bx, by) {
+  const HERO_PATH_RADIUS = 0.011;
+
+  function hasWalkableLineOfSight(ax, ay, bx, by, radius = HERO_PATH_RADIUS) {
     const dist = Math.hypot(bx - ax, by - ay);
-    const steps = Math.max(2, Math.ceil(dist / 0.006));
+    const steps = Math.max(2, Math.ceil(dist / 0.005));
     for (let i = 0; i < steps; i++) {
       const t = i / steps;
-      // Footprint-aware line: smoothing must not cut through bridge posts/edges.
-      if (!isWalkable(ax + (bx - ax) * t, ay + (by - ay) * t, 0.006)) return false;
+      // Footprint-aware line: smoothing must keep >= movement radius clearance from bridge corners/waterbanks.
+      if (!isWalkable(ax + (bx - ax) * t, ay + (by - ay) * t, radius)) return false;
     }
     return true;
   }
 
-  function findNearestWalkable(tx, ty) {
+  function findNearestWalkable(tx, ty, radius = HERO_PATH_RADIUS) {
     const cx = clampVal(tx, 0.04, 0.96);
     const cy = clampVal(ty, 0.06, 0.94);
-    if (isWalkable(cx, cy, 0.006)) return { x: cx, y: cy };
-    for (let r = 0.01; r <= 0.24; r += 0.01) {
-      for (let k = 0; k < 24; k++) {
-        const a = (k * Math.PI * 2) / 24;
-        const px = clampVal(cx + Math.cos(a) * r, 0.04, 0.96);
-        const py = clampVal(cy + Math.sin(a) * r, 0.06, 0.94);
-        if (isWalkable(px, py, 0.006)) return { x: px, y: py };
+    const tryRad = (rad) => {
+      if (isWalkable(cx, cy, rad)) return { x: cx, y: cy };
+      for (let r = 0.01; r <= 0.24; r += 0.01) {
+        for (let k = 0; k < 24; k++) {
+          const a = (k * Math.PI * 2) / 24;
+          const px = clampVal(cx + Math.cos(a) * r, 0.04, 0.96);
+          const py = clampVal(cy + Math.sin(a) * r, 0.06, 0.94);
+          if (isWalkable(px, py, rad)) return { x: px, y: py };
+        }
       }
-    }
-    return null;
+      return null;
+    };
+    return tryRad(radius) || (radius > 0.006 ? tryRad(0.006) : null);
   }
 
   function findNearestMainlandWalkable(tx, ty) {
@@ -1429,14 +1436,14 @@ window.StarlightWorld = (function () {
     return sp ? { x: sp.x, y: sp.y } : { x: 0.47, y: 0.47 };
   }
 
-  function findWalkablePath(sx, sy, tx, ty) {
-    const goal = findNearestWalkable(tx, ty);
+  function findWalkablePathWithRadius(sx, sy, tx, ty, clearRadius) {
+    const goal = findNearestWalkable(tx, ty, clearRadius);
     if (!goal) return null;
-    if (hasWalkableLineOfSight(sx, sy, goal.x, goal.y)) {
+    if (hasWalkableLineOfSight(sx, sy, goal.x, goal.y, clearRadius)) {
       return [{ x: goal.x, y: goal.y }];
     }
 
-    // Fine 8-directional A* grid with hero footprint clearance for bridge posts/edges.
+    // Fine 8-directional A* grid with hero footprint clearance (>= movement radius) for bridge posts/edges.
     const cols = 96;
     const rows = 54;
     const toCell = (x, y) => ({
@@ -1455,7 +1462,7 @@ window.StarlightWorld = (function () {
     for (let r = 0; r < rows; r++) {
       for (let c = 0; c < cols; c++) {
         const w = toWorld(c, r);
-        walkGrid[r * cols + c] = isWalkable(w.x, w.y, 0.006) ? 1 : 0;
+        walkGrid[r * cols + c] = isWalkable(w.x, w.y, clearRadius) ? 1 : 0;
       }
     }
     walkGrid[startCell.r * cols + startCell.c] = 1;
@@ -1542,7 +1549,7 @@ window.StarlightWorld = (function () {
     if (raw.length > 0) raw[raw.length - 1] = { x: goal.x, y: goal.y };
     else raw.push({ x: goal.x, y: goal.y });
 
-    // Smooth waypoints via line-of-sight pruning so walking feels natural
+    // Smooth waypoints via line-of-sight pruning using the same clearance radius so walking never snags corners
     const smoothed = [];
     let anchorX = sx;
     let anchorY = sy;
@@ -1550,7 +1557,7 @@ window.StarlightWorld = (function () {
     while (i < raw.length) {
       let furthest = i;
       for (let j = raw.length - 1; j > i; j--) {
-        if (hasWalkableLineOfSight(anchorX, anchorY, raw[j].x, raw[j].y)) {
+        if (hasWalkableLineOfSight(anchorX, anchorY, raw[j].x, raw[j].y, clearRadius)) {
           furthest = j;
           break;
         }
@@ -1561,6 +1568,13 @@ window.StarlightWorld = (function () {
       i = furthest + 1;
     }
     return smoothed;
+  }
+
+  function findWalkablePath(sx, sy, tx, ty) {
+    return (
+      findWalkablePathWithRadius(sx, sy, tx, ty, HERO_PATH_RADIUS) ||
+      findWalkablePathWithRadius(sx, sy, tx, ty, 0.006)
+    );
   }
 
   function drawAutoRoute(ctx, autoRoute, heroPos, time) {
