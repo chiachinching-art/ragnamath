@@ -1005,7 +1005,7 @@
             m.charged = false;
             m.hp = Math.max(1, Math.round(m.maxHp * 0.08));
             state.engagedMonsterId = null;
-            state.pendingBlockFinisher = { monsterId: m.id, phase: 'block', timer: 1.20, counterTimer: 0.50, ang };
+            state.pendingBlockFinisher = { monsterId: m.id, phase: 'block', timer: 1.20, counterTimer: 0.90, ang };
             const blockCallout = ct.autoBlock ? `🛡️ STAR GUARD BLOCKED IT! +${bonusCoins}🪙` : `🛡️ NICE BLOCK! +${bonusCoins}🪙`;
             addPopup(state, midX, midY - 0.085, blockCallout, '#ffe85c', 1.42, { banner: true });
           } else {
@@ -1111,17 +1111,17 @@
               h.blockTimer = 0;
               h.guardFlash = 0;
               h.facing = fm.x >= h.x ? 1 : -1;
-              h.attackLunge = 0.24;
-              triggerHeroAttackPose(state, HERO_ATTACK_POSE_DURATION);
+              h.attackLunge = 0.34;
+              triggerHeroAttackPose(state, Math.max(HERO_ATTACK_POSE_DURATION, 1.15));
             }
             if (Array.isArray(state.popups)) {
               state.popups = state.popups.filter((p) => !(p && p.banner));
             }
             if (h) addPopup(state, h.x, h.y - 0.085, '⚡ COUNTER!', '#ffe85c', 1.22);
-            triggerActionSlowMo(state, 0.56, 0.45);
+            triggerActionSlowMo(state, 0.72, 0.48);
             if (Audio && Audio.swordSwing) Audio.swordSwing();
             pf.phase = 'counter';
-            pf.timer = (pf.counterTimer != null ? pf.counterTimer : 0.50) - overflow;
+            pf.timer = (pf.counterTimer != null ? pf.counterTimer : 0.90) - overflow;
             if (pf.timer <= 0) {
               state.pendingBlockFinisher = null;
               fm.finishingFromBlock = false;
