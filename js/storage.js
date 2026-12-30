@@ -9,7 +9,7 @@ window.StarlightStorage = (function () {
   const ACTIVE_PROFILE_KEY = 'starlight_active_profile_v1';
   const LEGACY_MASTERY_KEY = 'starlight_math_mastery_v1';
   const LEGACY_SESSION_KEY = 'starlight_session_progress_v2';
-  const SCHEMA_VERSION = 11;
+  const SCHEMA_VERSION = 12;
   const PROFILE_IDS = [1, 2, 3];
   const HERO_CLASSES = ['knight', 'silk_ranger', 'astral_mystic', 'sunstone_artificer', 'jade_brawler'];
 
@@ -131,6 +131,14 @@ window.StarlightStorage = (function () {
           battle: false,
           album: false,
           shop: false,
+          shopSteps: {
+            weapon: false,
+            boots: false,
+            treat: false,
+            style: false,
+            sticker: false,
+            wand: false,
+          },
           quest: false,
           classSkill: false,
           heal: false,
@@ -498,10 +506,22 @@ window.StarlightStorage = (function () {
       if (isPlainObject(raw.profile.guidesSeen)) {
         const rawMapSkills = isPlainObject(raw.profile.guidesSeen.mapSkills) ? raw.profile.guidesSeen.mapSkills : {};
         const rawMapPopups = isPlainObject(raw.profile.guidesSeen.mapSkillPopups) ? raw.profile.guidesSeen.mapSkillPopups : {};
+        const rawShopSteps = isPlainObject(raw.profile.guidesSeen.shopSteps) ? raw.profile.guidesSeen.shopSteps : null;
+        const shopFallback = !!raw.profile.guidesSeen.shop;
+        const normShopSteps = {
+          weapon: rawShopSteps ? !!rawShopSteps.weapon : shopFallback,
+          boots: rawShopSteps ? !!rawShopSteps.boots : shopFallback,
+          treat: rawShopSteps ? !!rawShopSteps.treat : shopFallback,
+          style: rawShopSteps ? !!rawShopSteps.style : shopFallback,
+          sticker: rawShopSteps ? !!rawShopSteps.sticker : shopFallback,
+          wand: rawShopSteps ? !!rawShopSteps.wand : shopFallback,
+        };
+        const allShopStepsDone = Object.values(normShopSteps).every(Boolean);
         base.profile.guidesSeen = {
           battle: !!raw.profile.guidesSeen.battle,
           album: !!raw.profile.guidesSeen.album,
-          shop: !!raw.profile.guidesSeen.shop,
+          shop: !!(raw.profile.guidesSeen.shop || allShopStepsDone),
+          shopSteps: normShopSteps,
           quest: !!raw.profile.guidesSeen.quest,
           classSkill: !!raw.profile.guidesSeen.classSkill,
           heal: !!raw.profile.guidesSeen.heal,
@@ -701,6 +721,26 @@ window.StarlightStorage = (function () {
         },
       };
       next.schemaVersion = 11;
+      return next;
+    },
+    11: function migrateV11ToV12(raw) {
+      const next = JSON.parse(JSON.stringify(raw));
+      if (!isPlainObject(next.profile)) next.profile = {};
+      const prevSeen = isPlainObject(next.profile.guidesSeen) ? next.profile.guidesSeen : {};
+      const prevShopDone = !!prevSeen.shop;
+      const prevSteps = isPlainObject(prevSeen.shopSteps) ? prevSeen.shopSteps : null;
+      next.profile.guidesSeen = Object.assign({}, prevSeen, {
+        shop: prevShopDone,
+        shopSteps: {
+          weapon: prevSteps ? !!prevSteps.weapon : prevShopDone,
+          boots: prevSteps ? !!prevSteps.boots : prevShopDone,
+          treat: prevSteps ? !!prevSteps.treat : prevShopDone,
+          style: prevSteps ? !!prevSteps.style : prevShopDone,
+          sticker: prevSteps ? !!prevSteps.sticker : prevShopDone,
+          wand: prevSteps ? !!prevSteps.wand : prevShopDone,
+        },
+      });
+      next.schemaVersion = 12;
       return next;
     },
   };

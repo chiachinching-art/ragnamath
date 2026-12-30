@@ -530,10 +530,10 @@ test('Storage Versioning: default v2 schema, legacy migration, export/import, sa
   loadScript(sb1, 'js/storage.js');
   const S1 = sb1.StarlightStorage;
   assert.strictEqual(S1.STORAGE_KEY, 'starlight_save_v1');
-  assert.strictEqual(S1.SCHEMA_VERSION, 11);
+  assert.strictEqual(S1.SCHEMA_VERSION, 12);
 
   const def = S1.getSave();
-  assert.strictEqual(def.schemaVersion, 11);
+  assert.strictEqual(def.schemaVersion, 12);
   assert.deepStrictEqual(
     JSON.parse(JSON.stringify(def.hero)),
     { name: 'Star Knight', level: 1, xp: 0, xpNext: 100, coins: 0, starCards: 0 }
@@ -558,7 +558,7 @@ test('Storage Versioning: default v2 schema, legacy migration, export/import, sa
   loadScript(sb2, 'js/storage.js');
   const S2 = sb2.StarlightStorage;
   const migrated = S2.getSave();
-  assert.strictEqual(migrated.schemaVersion, 11);
+  assert.strictEqual(migrated.schemaVersion, 12);
   assert.strictEqual(migrated.math.mastery.x2.correct, 8);
   assert.strictEqual(migrated.math.mastery.x2.stars, 2);
   assert.strictEqual(migrated.math.sessions.activeSession, 3);
@@ -761,7 +761,7 @@ test('Storage Hardening: strict session keys, updateSection draft mutation, futu
   sbFuture.localStorage.setItem('starlight_session_progress_v2', JSON.stringify({ activeSession: 4 }));
   loadScript(sbFuture, 'js/storage.js');
   const SF = sbFuture.StarlightStorage;
-  assert.strictEqual(SF.getSave().schemaVersion, 11, 'In-memory fallback should be safe v9');
+  assert.strictEqual(SF.getSave().schemaVersion, 12, 'In-memory fallback should be safe v9');
   SF.updateHero({ coins: 5 });
   assert.strictEqual(SF.saveNow(), false, 'Write lock must prevent overwriting newer schemaVersion in localStorage');
   assert.strictEqual(
@@ -1875,14 +1875,14 @@ test('Save v3 migration & Local Kid Profiles: v1/v2 saves migrate cleanly, profi
   loadScript(sb, 'js/storage.js');
   const S = sb.StarlightStorage;
   const save = S.getSave();
-  assert.strictEqual(save.schemaVersion, 11);
+  assert.strictEqual(save.schemaVersion, 12);
   assert.strictEqual(save.hero.coins, 77);
   assert.strictEqual(save.shop.equipped.sword, 'sword_frost');
   assert.strictEqual(save.shop.equipped.shield, 'default');
   assert.strictEqual(save.shop.equipped.boots, 'default');
   assert.strictEqual(save.shop.equipped.armour, 'default');
   assert.strictEqual(save.profile.tutorialDone, true, 'Returning players with progress skip beginner tutorial');
-  assert.strictEqual(JSON.parse(sb.localStorage.getItem('starlight_save_v1')).schemaVersion, 11, 'Migrated save persisted');
+  assert.strictEqual(JSON.parse(sb.localStorage.getItem('starlight_save_v1')).schemaVersion, 12, 'Migrated save persisted');
 
   // Switch to Player 2 -> fresh isolated save with beginner tutorial enabled!
   const sw2 = S.switchProfile(2);
@@ -2024,7 +2024,7 @@ test('Landscape-only, resume, safe spawn, chest reward, HIT explanation & path p
   st.hero.x = 0.44; st.hero.y = 0.72; st.hero.hp = 77;
   const resume = E.serializeResume(st);
   S.updateSection('resume', resume);
-  assert.strictEqual(S.getSave().schemaVersion, 11);
+  assert.strictEqual(S.getSave().schemaVersion, 12);
   assert.strictEqual(S.getSave().resume.stageIndex, 2);
   const restored = E.createGameState(2, 'arctic_pairs', 'multiply', S.getSave().resume);
   assert.strictEqual(restored.resumed, true);
@@ -2119,7 +2119,7 @@ test('Guidance & rewards: tutorial, fast bonus, gear reminder, 30% cards/pity, s
   }));
   loadScript(sbMig, 'js/storage.js');
   const mig = sbMig.StarlightStorage.getSave();
-  assert.strictEqual(mig.schemaVersion, 11);
+  assert.strictEqual(mig.schemaVersion, 12);
   assert.strictEqual(mig.collection.monsters.acorn.cardOwned, true, 'Old card must not be taken away');
   assert.strictEqual(mig.collection.monsters.acorn.copies, 1);
   assert.strictEqual(mig.collection.cardPityMisses, 0);
@@ -2261,7 +2261,7 @@ test('Kid quests: GO auto-walk, picture guide, daily stars 1/3/5, Owl/Sparky sto
   }));
   loadScript(sbMig, 'js/storage.js');
   const mig = sbMig.StarlightStorage.getSave();
-  assert.strictEqual(mig.schemaVersion, 11);
+  assert.strictEqual(mig.schemaVersion, 12);
   assert.strictEqual(mig.hero.coins, 33);
   assert.strictEqual(mig.daily.starClaims.length, 0);
   assert.strictEqual(mig.story.claimed.length, 0);
@@ -2699,7 +2699,7 @@ test('Milestone 1: v6->v7 migration (3 profiles), Lucky Monster Card slot, RO em
   loadScript(sbMig, 'js/storage.js');
   const SM = sbMig.StarlightStorage;
   const s1 = SM.getSave();
-  assert.strictEqual(s1.schemaVersion, 11, 'v6 save must migrate to schema v9');
+  assert.strictEqual(s1.schemaVersion, 12, 'v6 save must migrate to schema v9');
   assert.strictEqual(s1.hero.name, 'Hero One');
   assert.strictEqual(s1.hero.coins, 88);
   assert.strictEqual(s1.collection.equippedCard, null, 'v7 adds collection.equippedCard default null');
@@ -2710,13 +2710,13 @@ test('Milestone 1: v6->v7 migration (3 profiles), Lucky Monster Card slot, RO em
   // Verify Profiles 2 and 3 migrate cleanly with progress intact
   SM.switchProfile(2);
   const s2 = SM.getSave();
-  assert.strictEqual(s2.schemaVersion, 11);
+  assert.strictEqual(s2.schemaVersion, 12);
   assert.strictEqual(s2.hero.name, 'Hero Two');
   assert.strictEqual(s2.hero.coins, 42);
   assert.strictEqual(s2.profile.heroClass, 'knight');
   SM.switchProfile(3);
   const s3 = SM.getSave();
-  assert.strictEqual(s3.schemaVersion, 11);
+  assert.strictEqual(s3.schemaVersion, 12);
   assert.strictEqual(s3.hero.name, 'Hero Three');
   assert.strictEqual(s3.hero.coins, 15);
   SM.switchProfile(1);
@@ -3545,7 +3545,7 @@ test('Checkpoint B: No Ground Tap, Option B Hold, Zero Mid-Run Modals, Boss Sign
   assert.strictEqual(pin4.ok, false, '4th sticker pin must be gently rejected instead of silently shifting');
   assert.strictEqual(pin4.error, '3 stickers max — unpin one first!');
   assert.deepStrictEqual(Shop.getPinnedStickers(), ['sticker_crown', 'sticker_owl', 'sticker_dragon'], 'Pinned stickers stay intact at max 3 until user unpins one');
-  assert.strictEqual(S.getSave().schemaVersion, 11, 'pinnedStickers preserves schema v9');
+  assert.strictEqual(S.getSave().schemaVersion, 12, 'pinnedStickers preserves schema v9');
   assert.strictEqual(Shop.getActiveSticker().id, 'sticker_crown');
 
   // Boss final KO auto-stamps active sticker overhead!
@@ -5034,10 +5034,10 @@ test('Surprise + / - in Adventures: Schema v8 migration, biome caps & generateAd
 
   const S = sb.StarlightStorage;
   const M = sb.StarlightMath;
-  assert.strictEqual(S.SCHEMA_VERSION, 11, 'SCHEMA_VERSION must be 9');
+  assert.strictEqual(S.SCHEMA_VERSION, 12, 'SCHEMA_VERSION must be 9');
 
   const p1 = S.getSave();
-  assert.strictEqual(p1.schemaVersion, 11);
+  assert.strictEqual(p1.schemaVersion, 12);
   assert.strictEqual(p1.hero.coins, 64);
   assert.strictEqual(p1.math.sessions.unlockAll, true);
   assert.strictEqual(p1.math.sessions.mixAddSub, true, 'v7 -> v8 defaults mixAddSub to true');
@@ -5045,14 +5045,14 @@ test('Surprise + / - in Adventures: Schema v8 migration, biome caps & generateAd
 
   // Per-profile independence: Slot 2 turns mixAddSub OFF while Slot 1 stays ON
   S.switchProfile(2);
-  assert.strictEqual(S.getSave().schemaVersion, 11);
+  assert.strictEqual(S.getSave().schemaVersion, 12);
   assert.strictEqual(S.getSave().math.sessions.mixAddSub, true);
   M.setMixAddSub(false);
   assert.strictEqual(M.getMixAddSub(), false);
   assert.strictEqual(S.getSave().math.sessions.mixAddSub, false);
 
   S.switchProfile(3);
-  assert.strictEqual(S.getSave().schemaVersion, 11);
+  assert.strictEqual(S.getSave().schemaVersion, 12);
   assert.strictEqual(M.getMixAddSub(), true, 'Slot 3 keeps default true');
 
   S.switchProfile(1);
@@ -5062,7 +5062,7 @@ test('Surprise + / - in Adventures: Schema v8 migration, biome caps & generateAd
   S.switchProfile(2);
   const exported = S.exportSaveString();
   const parsedExp = JSON.parse(exported);
-  assert.strictEqual(parsedExp.schemaVersion, 11);
+  assert.strictEqual(parsedExp.schemaVersion, 12);
   assert.strictEqual(parsedExp.math.sessions.mixAddSub, false);
   const impRes = S.importSaveString(exported);
   assert.strictEqual(impRes.ok, true);
@@ -6416,9 +6416,9 @@ test('v43 Save Migration v8->v9: preserves progress, defaults subjectMode to mix
   const S = sb.StarlightStorage;
   const Sp = sb.StarlightSpelling;
 
-  assert.strictEqual(S.SCHEMA_VERSION, 11);
+  assert.strictEqual(S.SCHEMA_VERSION, 12);
   const save = S.getSave();
-  assert.strictEqual(save.schemaVersion, 11);
+  assert.strictEqual(save.schemaVersion, 12);
   assert.strictEqual(save.hero.coins, 95);
   assert.strictEqual(save.hero.name, 'Maple');
   assert.strictEqual(save.math.totalAnswered, 18);
@@ -6998,7 +6998,7 @@ test('v47 Phase 1 Task 2: Tiered 1-Hit/2-Hit Duels & Timing Bar Counter Engine',
   assert.strictEqual(niceRes.outcome, 'nice', 'Tap inside sweet spot must succeed');
   assert.strictEqual(niceRes.bonusCoins, 2, 'Nice counter must award 2 bonus coins');
   assert.ok(st.hero.coins >= coinsBefore + 2, 'Coins must include +2 counter bonus');
-  assert.ok(st.hero.blockTimer >= 1.2, 'Hero must hold block pose long enough to feel chunky (>= 1.2s)');
+  assert.ok(st.hero.blockTimer >= 1.1, 'Hero must hold block pose long enough to feel chunky (>= 1.1s)');
   assert.strictEqual(st.hero.guardFlash, 0, 'Nice block must NOT draw opaque blue guardFlash bubble over the hero block pose');
   assert.strictEqual(acorn.alive, true, 'Monster must stay alive briefly during Block-and-Tumble showcase beat');
   assert.strictEqual(acorn.finishingFromBlock, true, 'Monster must be flagged finishingFromBlock while tumbling');
@@ -7394,7 +7394,7 @@ test('v50 Contextual Spotlight Onboarding: v9->v10 migration, 4 contextual guide
   const Col = sb.StarlightCollection;
 
   // 1. Fresh save starts with schema v10 and all 4 guides unseen
-  assert.strictEqual(S.SCHEMA_VERSION, 11);
+  assert.strictEqual(S.SCHEMA_VERSION, 12);
   const fresh = S.getSave();
   assert.strictEqual(fresh.profile.guidesSeen.battle, false);
   assert.strictEqual(fresh.profile.guidesSeen.album, false);
@@ -7409,7 +7409,7 @@ test('v50 Contextual Spotlight Onboarding: v9->v10 migration, 4 contextual guide
   }));
   assert.strictEqual(imp.ok, true);
   const v9Returning = S.getSave();
-  assert.strictEqual(v9Returning.schemaVersion, 11);
+  assert.strictEqual(v9Returning.schemaVersion, 12);
   assert.strictEqual(v9Returning.profile.guidesSeen.battle, true);
   assert.strictEqual(v9Returning.profile.guidesSeen.album, true);
   assert.strictEqual(v9Returning.profile.guidesSeen.shop, true);
@@ -7504,7 +7504,7 @@ test('v50 Contextual Spotlight Onboarding: v9->v10 migration, 4 contextual guide
   st.hero.coins = 500;
   step = guide.resolveActiveGuideStep(st);
   assert.strictEqual(step.guide, 'shop');
-  assert.strictEqual(step.stepKey, 'shop_open', 'Affordable gear must spotlight Coin Shop button');
+  assert.strictEqual(step.stepKey, 'shop_open_weapon', 'Affordable gear must spotlight Coin Shop button');
   guide.notifyGuideEvent('gear_bought');
   assert.strictEqual(guide.getGuidesSeen().shop, true, 'Buying gear must mark shop guide seen');
 
@@ -7947,7 +7947,7 @@ test('Schema v10 -> v11 skill guide flags & kid-friendly skill metadata (v55)', 
 
   const Store = s.StarlightStorage;
   const ED = s._StarlightEntitiesParts.data;
-  assert.strictEqual(Store.SCHEMA_VERSION, 11, 'SCHEMA_VERSION must be 11');
+  assert.strictEqual(Store.SCHEMA_VERSION, 12, 'SCHEMA_VERSION must be 11');
 
   const fresh = Store.getSave();
   assert.strictEqual(fresh.profile.guidesSeen.classSkill, false, 'Fresh profile guidesSeen.classSkill must be false');
@@ -7970,7 +7970,7 @@ test('Schema v10 -> v11 skill guide flags & kid-friendly skill metadata (v55)', 
   const imp10 = Store.importSaveString(JSON.stringify(returningV10));
   assert.strictEqual(imp10.ok, true, 'v10 import must succeed');
   const migrated = Store.getSave();
-  assert.strictEqual(migrated.schemaVersion, 11, 'Migrated save must be v11');
+  assert.strictEqual(migrated.schemaVersion, 12, 'Migrated save must be v11');
   assert.strictEqual(migrated.profile.guidesSeen.battle, true, 'Existing battle flag preserved');
   assert.strictEqual(migrated.profile.guidesSeen.shop, false, 'Existing shop flag preserved');
   assert.strictEqual(migrated.profile.guidesSeen.classSkill, true, 'Returning player classSkill marked seen');
@@ -8357,6 +8357,139 @@ test('v58 Muse QA Fixes: bridge GO pathing, idempotent Story Claim, mastery star
   assert.strictEqual(/Royal Armor|iron-armored|prism armor|Hero leveled up|words practiced/i.test(fs.readFileSync(path.join(root, 'js/main.js'), 'utf8') + fs.readFileSync(path.join(root, 'js/biomes.js'), 'utf8') + uiSrc), false, 'Visible copy must use consistent British English');
   assert.ok(uiSrc.includes('notifyGuideEvent: (ev, payload) => guidePart && guidePart.notifyGuideEvent(ev, payload)'), 'UI facade must forward guide event payloads');
   assert.strictEqual(uiSrc.includes('guideApi'), false, 'closeSkillUnlockPopup must not reference undefined guideApi');
+});
+
+test('v60: 1.80s counter animation, tighter block knockback, 6-stop Coin Shop guide & fresh SW art reload', () => {
+  const sb = createSandbox();
+  sb.StarlightAssets = { get: () => null, getAnchor: () => ({ cx: 0.5, footY: 0.9 }), getWhiteFlash: () => null, loadKeys: () => Promise.resolve([]) };
+  sb.StarlightAudio = {
+    swordSwing() {}, hitPop() {}, boing() {}, bounceLaunch() {}, coin() {}, apple() {},
+    starCard() {}, skillOpen() {}, skillBlast() {}, critFanfare() {}, wrongBonk() {},
+    hintChime() {}, chestOpen() {}, bossWarning() {}, levelUp() {}, footstep() {},
+    petAttack() {}, petChirp() {}, shieldBlock() {}, frostDash() {}, whirlwind() {}, prismBeam() {}, meteorCrash() {},
+  };
+  loadScript(sb, 'js/biomes.js');
+  loadScript(sb, 'js/storage.js');
+  loadScript(sb, 'js/collection.js');
+  loadScript(sb, 'js/shop.js');
+  loadScript(sb, 'js/mathEngine.js');
+  loadScript(sb, 'js/world.js');
+  loadScript(sb, 'js/missions.js');
+  loadScript(sb, 'js/entitiesData.js');
+  loadScript(sb, 'js/entitiesCosmetics.js');
+  loadScript(sb, 'js/entitiesCombat.js');
+  loadScript(sb, 'js/entitiesBoss.js');
+  loadScript(sb, 'js/entities.js');
+  loadScript(sb, 'js/uiGuide.js');
+
+  const S = sb.StarlightStorage;
+  const E = sb.StarlightEntities;
+  const Shop = sb.StarlightShop;
+
+  // 1. Counter animation 1.80s total (1.10s block + 0.70s counter) & tighter knockback
+  S.resetSave();
+  const st = E.createGameState(1, 'windmill_meadow', 'multiply');
+  const mob = st.monsters.find((m) => m.alive && !m.isBoss);
+  assert.ok(mob, 'Stage 1 has alive regular monster');
+  st.hero.x = mob.x - 0.06;
+  st.hero.y = mob.y;
+  E.chargeMonsterEncounter(st, mob, { a: 1, b: 2, op: '×', answer: 2 });
+  st.hero.hitCooldown = 0;
+  E.performManualHit(st);
+  assert.ok(st.counterTiming, 'Timing bar opens after Big Strike');
+  const preBlockDist = Math.hypot(mob.x - st.hero.x, mob.y - st.hero.y);
+  st.counterTiming.showcaseTimer = 0;
+  st.counterTiming.leadInTimer = 0;
+  st.counterTiming.graceTimer = 0;
+  st.counterTiming.progress = (st.counterTiming.sweetStart + st.counterTiming.sweetEnd) * 0.5;
+  const res = E.attemptCounterTiming(st);
+  assert.strictEqual(res && res.outcome, 'nice');
+  assert.ok(st.pendingBlockFinisher, 'Pending block finisher queued');
+  assert.strictEqual(st.pendingBlockFinisher.phase, 'block');
+  assert.strictEqual(st.pendingBlockFinisher.timer, 1.10, 'Beat 1 block hold must be 1.10s');
+  assert.strictEqual(st.pendingBlockFinisher.counterTimer, 0.70, 'Beat 2 counter hold must be 0.70s (1.80s total)');
+  const postBlockDist = Math.hypot(mob.x - st.hero.x, mob.y - st.hero.y);
+  assert.ok(postBlockDist - preBlockDist <= 0.032, `Regular monster knockback must stay tight (got +${(postBlockDist - preBlockDist).toFixed(4)})`);
+
+  // 2. Save migration v11 -> v12 preserves returning players' completed shop flag
+  const returningV11 = S.getSave();
+  returningV11.schemaVersion = 11;
+  returningV11.profile.guidesSeen.shop = true;
+  delete returningV11.profile.guidesSeen.shopSteps;
+  assert.strictEqual(S.importSaveString(JSON.stringify(returningV11)).ok, true);
+  const migrated = S.getSave();
+  assert.strictEqual(migrated.schemaVersion, 12);
+  assert.strictEqual(migrated.profile.guidesSeen.shop, true);
+  assert.strictEqual(migrated.profile.guidesSeen.shopSteps.weapon, true);
+  assert.strictEqual(migrated.profile.guidesSeen.shopSteps.wand, true);
+
+  // 3. Progressive 6-stop Coin Shop guide walks Weapon -> Boots -> Treat -> Style -> Sticker -> Wand
+  S.resetSave();
+  const mockRect = () => ({ left: 100, top: 100, right: 160, bottom: 160, width: 60, height: 60 });
+  const makeBtn = () => ({ classList: { contains: () => false, add() {}, remove() {}, toggle() {} }, disabled: false, getBoundingClientRect: mockRect, style: {}, addEventListener() {} });
+  let curState = E.createGameState(1, 'windmill_meadow', 'multiply');
+  const fakeEls = {
+    spotlightGuide: { classList: { contains: () => false, add() {}, remove() {}, toggle() {} } },
+    sgHole: { style: {} }, sgPointer: { style: {} }, sgBubble: { style: {}, getBoundingClientRect: () => ({ width: 220, height: 70 }) },
+    sgBadge: {}, sgText: {}, sgSub: { classList: { add() {}, remove() {} } },
+    shopBtn: makeBtn(),
+  };
+  const guide = sb._StarlightUIParts.createGuide({
+    els: fakeEls,
+    getGameState: () => curState,
+    isStartPageOpen: () => false,
+    isPortrait: () => false,
+    isMathActive: () => false,
+    isModalOpen: () => false,
+    showToast() {},
+  });
+  guide.notifyGuideEvent('battle_complete');
+  guide.notifyGuideEvent('class_skill_used');
+
+  // With 0 coins, no shop stop triggers yet
+  curState.hero.coins = 0;
+  S.updateHero({ coins: 0 });
+  assert.strictEqual(guide.getPendingShopGuideStep(curState), null, 'No shop guide step with 0 coins');
+
+  // Walk through all 6 stops in order (verifying cooldown after each buy + resume after next defeat)
+  const expectedOrder = ['weapon', 'boots', 'treat', 'style', 'sticker', 'wand'];
+  expectedOrder.forEach((stepId, idx) => {
+    curState.hero.coins = 100;
+    S.updateHero({ coins: 100 });
+    const pending = guide.getPendingShopGuideStep(curState);
+    assert.ok(pending && pending.step && pending.step.id === stepId, `Stop ${idx + 1} must be ${stepId}`);
+    const stepUi = guide.resolveActiveGuideStep(curState);
+    assert.ok(stepUi && stepUi.guide === 'shop' && stepUi.shopStepId === stepId, `Spotlight must target ${stepId}`);
+    const buyRes = Shop.buyItem(pending.targetItem.id, pending.targetItem.category, curState);
+    assert.strictEqual(buyRes.ok, true, `Buying guided item for ${stepId} must succeed`);
+    guide.notifyGuideEvent('gear_bought', { category: pending.targetItem.category, id: pending.targetItem.id });
+    assert.strictEqual(guide.getPendingShopGuideStep(curState), null, 'Must not immediately chain another shop guide in same visit');
+    guide.notifyGuideEvent('shop_closed');
+    assert.strictEqual(guide.getPendingShopGuideStep(curState), null, 'Must wait until next battle/coin gain before next shop stop');
+    curState.hero.defeatedCount += 1;
+  });
+  assert.strictEqual(guide.getGuidesSeen().shop, true, 'All 6 shop stops complete marks guidesSeen.shop = true');
+  assert.strictEqual(guide.getPendingShopGuideStep(curState), null, 'No further shop steps after all 6 complete');
+
+  // 4. Auto-skip already-owned categories (if player bought weapon on their own, jump straight to boots)
+  S.resetSave();
+  curState = E.createGameState(1, 'windmill_meadow', 'multiply');
+  curState.hero.coins = 100;
+  S.updateHero({ coins: 100 });
+  guide.resetAllGuides(curState);
+  guide.notifyGuideEvent('battle_complete');
+  guide.notifyGuideEvent('class_skill_used');
+  const sword = Shop.getCatalog('sword').find((it) => it.price > 0);
+  assert.strictEqual(Shop.buyItem(sword.id, 'sword', curState).ok, true);
+  const skippedTo = guide.getPendingShopGuideStep(curState);
+  assert.ok(skippedTo && skippedTo.step.id === 'boots', 'Owning a weapon already must auto-skip to boots');
+
+  // 5. SW cache version & fresh reload + Picture Guide copy
+  const swSrc = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
+  const htmlSrc = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+  assert.ok(swSrc.includes("starlight-meadows-v60"), 'sw.js must bump to v60');
+  assert.ok(swSrc.includes("cache: 'reload'"), 'sw.js precache install must reload fresh assets');
+  assert.ok(htmlSrc.includes('capes, wings, pets, stickers'), 'Start Page Picture Guide must mention Coin Shop variety');
 });
 
 Promise.all(asyncQueue).then(() => {

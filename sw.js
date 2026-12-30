@@ -5,7 +5,7 @@
    ============================================================================ */
 'use strict';
 
-const CACHE_NAME = 'starlight-meadows-v59';
+const CACHE_NAME = 'starlight-meadows-v60';
 
 const CORE_PRECACHE = [
   './',
@@ -59,7 +59,15 @@ self.addEventListener('install', (event) => {
   event.waitUntil(
     caches
       .open(CACHE_NAME)
-      .then((cache) => cache.addAll(CORE_PRECACHE))
+      .then((cache) =>
+        Promise.all(
+          CORE_PRECACHE.map((url) =>
+            fetch(new Request(url, { cache: 'reload' }))
+              .then((resp) => (resp && resp.ok ? cache.put(url, resp) : cache.add(url)))
+              .catch(() => cache.add(url))
+          )
+        )
+      )
       .then(() => self.skipWaiting())
   );
 });

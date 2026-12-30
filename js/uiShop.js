@@ -192,9 +192,10 @@
     }
 
     function closeAlbumModal() {
+      const wasOpen = !!(els.albumModal && !els.albumModal.classList.contains('hidden'));
       ctx.holdEncountersAfterModal();
       if (els.albumModal) els.albumModal.classList.add('hidden');
-      if (ctx.notifyGuideEvent) ctx.notifyGuideEvent('album_closed');
+      if (wasOpen && ctx.notifyGuideEvent) ctx.notifyGuideEvent('album_closed');
       ctx.reopenVictoryIfNeeded('album');
     }
 
@@ -603,6 +604,12 @@
 
     function openShopModal() {
       ctx.closeAllOverlays();
+      const gs = ctx.getGameState ? ctx.getGameState() : null;
+      const pendingShop = ctx.getPendingShopGuideStep ? ctx.getPendingShopGuideStep(gs) : null;
+      if (pendingShop && pendingShop.step && SHOP_GROUPS[pendingShop.step.group]) {
+        activeShopGroup = pendingShop.step.group;
+        activeShopCategory = pendingShop.step.cat || 'all';
+      }
       renderShopModal();
       if (els.shopModal) els.shopModal.classList.remove('hidden');
       startShopPreviewLoop();
@@ -610,10 +617,11 @@
     }
 
     function closeShopModal() {
+      const wasOpen = !!(els.shopModal && !els.shopModal.classList.contains('hidden'));
       ctx.holdEncountersAfterModal();
       stopShopPreviewLoop();
       if (els.shopModal) els.shopModal.classList.add('hidden');
-      if (ctx.notifyGuideEvent) ctx.notifyGuideEvent('shop_closed');
+      if (wasOpen && ctx.notifyGuideEvent) ctx.notifyGuideEvent('shop_closed');
       ctx.reopenVictoryIfNeeded('shop');
     }
 
@@ -695,6 +703,8 @@
         items = items.map((it) => (it.category === 'sword' ? Shop.getWeaponDisplay(it) : it));
       }
       els.shopGrid.innerHTML = '';
+      const pendingShopGuide = ctx.getPendingShopGuideStep ? ctx.getPendingShopGuideStep(gs) : null;
+      const guidedItem = pendingShopGuide && pendingShopGuide.targetItem ? pendingShopGuide.targetItem : null;
       let markedGuideBuy = false;
 
       items.forEach((it) => {
@@ -759,7 +769,8 @@
         `;
 
         const actionBtn = card.querySelector('.shop-action-btn');
-        if (!markedGuideBuy && !owned && !disabled) {
+        const isGuidedTarget = !!(guidedItem && it.id === guidedItem.id && it.category === guidedItem.category && !disabled);
+        if (isGuidedTarget || (!guidedItem && !markedGuideBuy && !owned && !disabled)) {
           actionBtn.setAttribute('data-guide-target', 'buy-first-gear');
           markedGuideBuy = true;
         }
@@ -793,7 +804,7 @@
           } else {
             const res = Shop.buyItem(it.id, it.category, gs);
             if (res.ok) {
-              if (ctx.notifyGuideEvent) ctx.notifyGuideEvent('gear_bought');
+              if (ctx.notifyGuideEvent) ctx.notifyGuideEvent('gear_bought', { category: it.category, id: it.id });
               if (it.category === 'treat') {
                 if (Audio.petChirp) Audio.petChirp();
                 else Audio.chestOpen();

@@ -14,12 +14,100 @@
 
   const GUIDE_KEYS = ['battle', 'album', 'shop', 'quest', 'classSkill', 'heal'];
   const MAP_SKILL_IDS = ['frost_dash', 'star_whirlwind', 'prism_beam', 'dragon_meteor'];
+  const SHOP_GUIDE_STEPS = [
+    {
+      id: 'weapon',
+      group: 'gear',
+      cat: 'sword',
+      categories: ['sword'],
+      openBadge: '⚔️ FIRST WEAPON!',
+      openText: 'Enough coins! Open the Coin Shop for your first Weapon!',
+      openSub: 'Weapons make your hero look epic and boost your power.',
+      buyBadge: '⚔️ COIN SHOP · 1/6',
+      buyText: 'Tap Buy to get your first Weapon!',
+      buySub: 'Watch your hero swing it live in the preview!',
+    },
+    {
+      id: 'boots',
+      group: 'gear',
+      cat: 'boots',
+      categories: ['boots'],
+      openBadge: '👟 FASTER BOOTS!',
+      openText: 'Saved up again! Open the Coin Shop for Boots!',
+      openSub: 'Boots let your hero run faster around every world.',
+      buyBadge: '👟 COIN SHOP · 2/6',
+      buyText: 'Tap Buy to get your first Boots!',
+      buySub: 'Battle gear slots stack up to make your hero stronger!',
+    },
+    {
+      id: 'treat',
+      group: 'pets',
+      cat: 'treat',
+      categories: ['treat'],
+      openBadge: '🍪 PET TREATS!',
+      openText: 'Open the Coin Shop to feed your Pet!',
+      openSub: 'Visit the Pets tab to grow your pet friendship.',
+      buyBadge: '🍪 COIN SHOP · 3/6',
+      buyText: 'Tap Feed to give your pet a Starlight Treat!',
+      buySub: 'More treats unlock a golden glow and tiny crown!',
+    },
+    {
+      id: 'style',
+      group: 'style',
+      cat: 'all',
+      categories: ['cape', 'hat', 'wing'],
+      openBadge: '🧥 HERO DRESS-UP!',
+      openText: 'Enough coins! Open the Coin Shop for Style!',
+      openSub: 'Try Capes, Hats & Wings in the Style tab!',
+      buyBadge: '🧥 COIN SHOP · 4/6',
+      buyText: 'Tap Buy to dress up your hero!',
+      buySub: 'Every Cape, Hat & Wing shows live on your hero!',
+    },
+    {
+      id: 'sticker',
+      group: 'sticker',
+      cat: 'sticker',
+      categories: ['sticker'],
+      openBadge: '⭐ FUN STICKERS!',
+      openText: 'Open the Coin Shop to grab a Sticker!',
+      openSub: 'Stamp stickers in the world or pin them on your Start Page!',
+      buyBadge: '⭐ COIN SHOP · 5/6',
+      buyText: 'Tap Buy to collect your first Sticker!',
+      buySub: 'Tap the smiley button in-game to stamp it anytime!',
+    },
+    {
+      id: 'wand',
+      group: 'consumable',
+      cat: 'consumable',
+      categories: ['consumable'],
+      openBadge: '🪄 MAGIC WANDS!',
+      openText: 'Open the Coin Shop to try a 50/50 Wand!',
+      openSub: 'Wands hide two wrong answers on tricky questions!',
+      buyBadge: '🪄 COIN SHOP · 6/6',
+      buyText: 'Tap Buy to pack a 50/50 Star Wand!',
+      buySub: 'Use it during any hard question for a gentle boost!',
+    },
+  ];
+  const SHOP_STEP_IDS = SHOP_GUIDE_STEPS.map((s) => s.id);
+
+  function getDefaultShopSteps(val) {
+    const v = !!val;
+    return {
+      weapon: v,
+      boots: v,
+      treat: v,
+      style: v,
+      sticker: v,
+      wand: v,
+    };
+  }
 
   function getDefaultGuidesSeen() {
     return {
       battle: false,
       album: false,
       shop: false,
+      shopSteps: getDefaultShopSteps(false),
       quest: false,
       classSkill: false,
       heal: false,
@@ -50,6 +138,9 @@
     let nudgeTimer = null;
     let replayBaselineDefeats = null;
     let sessionDismissed = {};
+    let shopBoughtThisVisit = false;
+    let shopCooldownDefeats = null;
+    let shopCooldownCoins = null;
 
     function getGuidesSeen() {
       const Store = window.StarlightStorage;
@@ -59,10 +150,22 @@
       if (g && typeof g === 'object') {
         const ms = g.mapSkills && typeof g.mapSkills === 'object' ? g.mapSkills : {};
         const mp = g.mapSkillPopups && typeof g.mapSkillPopups === 'object' ? g.mapSkillPopups : {};
+        const ss = g.shopSteps && typeof g.shopSteps === 'object' ? g.shopSteps : null;
+        const shopFallback = !!g.shop;
+        const shopSteps = {
+          weapon: ss ? !!ss.weapon : shopFallback,
+          boots: ss ? !!ss.boots : shopFallback,
+          treat: ss ? !!ss.treat : shopFallback,
+          style: ss ? !!ss.style : shopFallback,
+          sticker: ss ? !!ss.sticker : shopFallback,
+          wand: ss ? !!ss.wand : shopFallback,
+        };
+        const allShopDone = SHOP_STEP_IDS.every((id) => shopSteps[id]);
         return {
           battle: !!g.battle,
           album: !!g.album,
-          shop: !!g.shop,
+          shop: !!(g.shop || allShopDone),
+          shopSteps,
           quest: !!g.quest,
           classSkill: !!g.classSkill,
           heal: !!g.heal,
@@ -85,6 +188,7 @@
         battle: fallback,
         album: fallback,
         shop: fallback,
+        shopSteps: getDefaultShopSteps(fallback),
         quest: fallback,
         classSkill: fallback,
         heal: fallback,
@@ -120,9 +224,21 @@
         Store.updateSection('profile', { guidesSeen: next });
         return;
       }
+      if (key === 'shopStep' && opts && opts.stepId && SHOP_STEP_IDS.includes(opts.stepId)) {
+        if (next.shopSteps[opts.stepId] && !opts.force) return;
+        next.shopSteps[opts.stepId] = true;
+        if (SHOP_STEP_IDS.every((id) => next.shopSteps[id])) {
+          next.shop = true;
+        }
+        Store.updateSection('profile', { guidesSeen: next });
+        return;
+      }
       if (!GUIDE_KEYS.includes(key)) return;
       if (next[key] && !(opts && opts.force)) return;
       next[key] = true;
+      if (key === 'shop') {
+        next.shopSteps = getDefaultShopSteps(true);
+      }
       const patch = { guidesSeen: next };
       if (key === 'battle') {
         patch.tutorialDone = true;
@@ -144,7 +260,88 @@
       replayBaselineDefeats = state && state.hero ? (state.hero.defeatedCount || 0) : null;
       if (state && state.autoRoute) state.autoRoute = null;
       sessionDismissed = {};
+      shopBoughtThisVisit = false;
+      shopCooldownDefeats = null;
+      shopCooldownCoins = null;
       hideSpotlight();
+    }
+
+    function isShopStepSatisfied(step, shopState, Shop) {
+      if (!step || !Shop || !shopState) return false;
+      if (step.id === 'treat') {
+        const pf = shopState.petFriendship || {};
+        return Object.keys(pf).some((k) => pf[k] && (Number(pf[k].treats) || 0) > 0);
+      }
+      if (step.id === 'wand') {
+        return !!((shopState.consumables && Number(shopState.consumables.fiftyFifty)) > 0);
+      }
+      for (let i = 0; i < step.categories.length; i++) {
+        const cat = step.categories[i];
+        const items = Shop.getCatalog ? Shop.getCatalog(cat) : [];
+        for (let j = 0; j < items.length; j++) {
+          const it = items[j];
+          if (it && it.price > 0 && Shop.isOwned && Shop.isOwned(it.id, it.category)) {
+            return true;
+          }
+        }
+      }
+      return false;
+    }
+
+    function findAffordableItemForStep(step, shopState, Shop) {
+      if (!step || !Shop || !shopState) return null;
+      const coins = Number(shopState.coins) || 0;
+      let best = null;
+      for (let i = 0; i < step.categories.length; i++) {
+        const cat = step.categories[i];
+        const items = Shop.getCatalog ? Shop.getCatalog(cat) : [];
+        for (let j = 0; j < items.length; j++) {
+          const it = items[j];
+          if (!it || !(it.price > 0)) continue;
+          if (coins < it.price) continue;
+          if (Shop.isItemMapUnlocked && !Shop.isItemMapUnlocked(it)) continue;
+          const repeatable = it.category === 'treat' || it.category === 'consumable';
+          if (!repeatable && Shop.isOwned && Shop.isOwned(it.id, it.category)) continue;
+          if (!best || it.price < best.price) {
+            best = it;
+          }
+        }
+      }
+      return best;
+    }
+
+    function getPendingShopGuideStep(state) {
+      const Shop = window.StarlightShop;
+      if (!Shop || !Shop.getShopState || !Shop.getCatalog) return null;
+      const guides = getGuidesSeen();
+      if (guides.shop || sessionDismissed.shop || shopBoughtThisVisit) return null;
+
+      if (shopCooldownDefeats !== null && state && state.hero) {
+        const curDefeats = Number(state.hero.defeatedCount) || 0;
+        const curCoins = Number(state.hero.coins) || 0;
+        const prevCoins = shopCooldownCoins != null ? shopCooldownCoins : curCoins;
+        if (curDefeats <= shopCooldownDefeats && curCoins <= prevCoins) {
+          return null;
+        }
+        shopCooldownDefeats = null;
+        shopCooldownCoins = null;
+      }
+
+      const shopState = Shop.getShopState(state);
+      for (let i = 0; i < SHOP_GUIDE_STEPS.length; i++) {
+        const step = SHOP_GUIDE_STEPS[i];
+        if (guides.shopSteps[step.id]) continue;
+        if (isShopStepSatisfied(step, shopState, Shop)) {
+          markGuideSeen('shopStep', { stepId: step.id });
+          continue;
+        }
+        const targetItem = findAffordableItemForStep(step, shopState, Shop);
+        if (targetItem) {
+          return { step, targetItem };
+        }
+        return null;
+      }
+      return null;
     }
 
     function isElementVisible(el) {
@@ -616,10 +813,11 @@
         }
       }
 
-      // ================= GUIDE 3: FIRST AFFORDABLE COIN SHOP GEAR =================
-      if (!guides.shop && !sessionDismissed.shop && window.StarlightShop && window.StarlightShop.getNextEquipment) {
-        const nextGear = window.StarlightShop.getNextEquipment(state);
-        if (nextGear && nextGear.affordable) {
+      // ================= GUIDE 3: PROGRESSIVE 6-STOP COIN SHOP TOUR =================
+      if (!guides.shop && !sessionDismissed.shop) {
+        const pendingShop = getPendingShopGuideStep(state);
+        if (pendingShop && pendingShop.step) {
+          const step = pendingShop.step;
           if (shopOpen) {
             const buyTarget = els.shopGrid
               ? els.shopGrid.querySelector('[data-guide-target="buy-first-gear"]')
@@ -627,10 +825,11 @@
             if (buyTarget) {
               return {
                 guide: 'shop',
-                stepKey: 'shop_buy',
-                badge: '🛍️ COIN SHOP',
-                text: `Tap to get ${nextGear.name || 'your first gear'}!`,
-                sub: 'Watch your hero wear it live in the preview!',
+                stepKey: `shop_buy_${step.id}`,
+                shopStepId: step.id,
+                badge: step.buyBadge,
+                text: step.buyText,
+                sub: step.buySub,
                 targetEl: buyTarget,
                 scrollIntoView: true,
               };
@@ -640,10 +839,11 @@
           if (!anyModalOpen && els.shopBtn && isElementVisible(els.shopBtn)) {
             return {
               guide: 'shop',
-              stepKey: 'shop_open',
-              badge: '🪙 SHOP READY!',
-              text: 'Enough coins! Tap here for the Coin Shop!',
-              sub: 'Buy new gear and watch your hero power up.',
+              stepKey: `shop_open_${step.id}`,
+              shopStepId: step.id,
+              badge: step.openBadge,
+              text: step.openText,
+              sub: step.openSub,
               targetEl: els.shopBtn,
               nodim: true,
             };
@@ -776,11 +976,33 @@
           if (ctx.showToast) ctx.showToast('✨ Lucky Charm equipped! Look beside your hero!');
         }
       } else if (eventName === 'gear_bought') {
-        const wasUnseen = !getGuidesSeen().shop;
-        markGuideSeen('shop');
-        if (wasUnseen) {
-          hideSpotlight();
-          if (ctx.showToast) ctx.showToast('✨ Awesome new gear! Your hero looks amazing!');
+        const cat = payload && payload.category ? String(payload.category) : null;
+        let matchedStep = null;
+        if (cat) {
+          matchedStep = SHOP_GUIDE_STEPS.find((s) => s.categories.includes(cat)) || null;
+        } else if (activeStepKey && activeStepKey.startsWith('shop_buy_')) {
+          const sid = activeStepKey.slice('shop_buy_'.length);
+          matchedStep = SHOP_GUIDE_STEPS.find((s) => s.id === sid) || null;
+        }
+        const gs = ctx.getGameState ? ctx.getGameState() : null;
+        if (matchedStep) {
+          const wasStepUnseen = !getGuidesSeen().shopSteps[matchedStep.id];
+          markGuideSeen('shopStep', { stepId: matchedStep.id });
+          if (wasStepUnseen || activeGuide === 'shop') {
+            shopBoughtThisVisit = true;
+            if (gs && gs.hero) {
+              shopCooldownDefeats = Number(gs.hero.defeatedCount) || 0;
+              shopCooldownCoins = Number(gs.hero.coins) || 0;
+            }
+            hideSpotlight();
+          }
+        } else if (!cat) {
+          const wasUnseen = !getGuidesSeen().shop;
+          markGuideSeen('shop');
+          if (wasUnseen) {
+            hideSpotlight();
+            if (ctx.showToast) ctx.showToast('✨ Awesome new gear! Your hero looks amazing!');
+          }
         }
       } else if (eventName === 'quest_claimed') {
         const wasUnseen = !getGuidesSeen().quest;
@@ -828,7 +1050,11 @@
         sessionDismissed.album = true;
         if (activeGuide === 'album') hideSpotlight();
       } else if (eventName === 'shop_closed') {
-        sessionDismissed.shop = true;
+        if (shopBoughtThisVisit) {
+          shopBoughtThisVisit = false;
+        } else {
+          sessionDismissed.shop = true;
+        }
         if (activeGuide === 'shop') hideSpotlight();
       } else if (eventName === 'quest_closed') {
         sessionDismissed.quest = true;
@@ -855,6 +1081,11 @@
         const sid = activeStepKey.slice('mapSkill_'.length);
         markGuideSeen('mapSkill', { skillId: sid });
         sessionDismissed[activeStepKey] = true;
+        if (Audio && Audio.hintChime) Audio.hintChime();
+      } else if (activeGuide === 'shop' && activeStepKey && (activeStepKey.startsWith('shop_open_') || activeStepKey.startsWith('shop_buy_'))) {
+        const sid = activeStepKey.replace(/^shop_(?:open|buy)_/, '');
+        markGuideSeen('shopStep', { stepId: sid });
+        sessionDismissed.shop = true;
         if (Audio && Audio.hintChime) Audio.hintChime();
       } else if (activeGuide) {
         markGuideSeen(activeGuide);
@@ -924,6 +1155,8 @@
       isSpotlightBlockingWorld,
       getActiveGuideState,
       getGuidesSeen,
+      getPendingShopGuideStep,
+      SHOP_GUIDE_STEPS,
     };
   };
 })();
