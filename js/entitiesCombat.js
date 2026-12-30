@@ -224,16 +224,21 @@
       if (!state || !state.hero || !m || !m.alive) return false;
       const h = state.hero;
       if (h.bounceArc) return false;
-      const minSep = m.isBoss ? 0.105 : 0.084;
-      const minDx = m.isBoss ? 0.068 : 0.056;
+      const minSep = m.isBoss ? 0.078 : 0.056;
+      const minDx = m.isBoss ? 0.062 : 0.044;
+      const maxSep = m.isBoss ? 0.096 : 0.068;
+      const idealSep = m.isBoss ? 0.084 : 0.060;
       const dx = h.x - m.x;
       const dy = h.y - m.y;
       const d = Math.hypot(dx, dy);
-      if (d >= minSep && Math.abs(dx) >= minDx) return false;
+      const tooClose = d < minSep || Math.abs(dx) < minDx;
+      const tooFar = !!(opts.pullCloser && d > maxSep);
+      if (!tooClose && !tooFar) return false;
 
       const side = Math.abs(dx) > 0.004 ? (dx >= 0 ? 1 : -1) : (h.facing ? -h.facing : -1);
-      const targetDy = Math.max(-0.024, Math.min(0.024, dy));
-      const targetDx = side * Math.max(minDx, Math.sqrt(Math.max(0.0004, minSep * minSep - targetDy * targetDy)));
+      const targetDy = Math.max(-0.020, Math.min(0.020, dy));
+      const desiredSep = tooFar ? idealSep : minSep;
+      const targetDx = side * Math.max(minDx, Math.sqrt(Math.max(0.0004, desiredSep * desiredSep - targetDy * targetDy)));
       const goalHx = m.x + targetDx;
       const goalHy = m.y + targetDy;
       const blend = opts.instant ? 1 : Math.min(1, (opts.dt || 0.016) * 14);
@@ -246,7 +251,7 @@
         h.y = resH.y;
         // If hero is backed up against a wall/boundary, gently nudge the monster away too
         const afterD = Math.hypot(h.x - m.x, h.y - m.y);
-        if (afterD < minSep * 0.92 || Math.abs(h.x - m.x) < minDx * 0.88) {
+        if (tooClose && (afterD < minSep * 0.92 || Math.abs(h.x - m.x) < minDx * 0.88)) {
           const remX = (h.x - targetDx) - m.x;
           const remY = (h.y - targetDy) - m.y;
           const resM = World.resolveMovement(m.x, m.y, m.x + remX * blend, m.y + remY * blend, 0.009);
@@ -514,8 +519,8 @@
       monster.stunTimer = Math.max(monster.stunTimer, 0.6);
       state.engagedMonsterId = monster.id;
 
-      // Face each other cleanly with comfortable side-by-side duel spacing
-      ensureDuelSpacing(state, monster, { instant: true });
+      // Face each other cleanly with tight close-up melee spacing
+      ensureDuelSpacing(state, monster, { instant: true, pullCloser: true });
       h.facing = monster.x >= h.x ? 1 : -1;
       monster.facing = -h.facing;
 
@@ -1110,6 +1115,7 @@
             if (h) {
               h.blockTimer = 0;
               h.guardFlash = 0;
+              ensureDuelSpacing(state, fm, { instant: true, pullCloser: true });
               h.facing = fm.x >= h.x ? 1 : -1;
               h.attackLunge = 0.30;
               triggerHeroAttackPose(state, Math.max(HERO_ATTACK_POSE_DURATION, 0.90));
@@ -1175,6 +1181,7 @@
       // Player is actively swinging at a charged monster: clear spawn/post-modal grace shields!
       if ((h.thinkingShieldTimer || 0) > 0) h.thinkingShieldTimer = 0;
       if ((h.safeSpawnTimer || 0) > 0) h.safeSpawnTimer = 0;
+      ensureDuelSpacing(state, m, { instant: true, pullCloser: true });
       const ang = Math.atan2(m.y - h.y, m.x - h.x);
       const nf = m.x >= h.x ? 1 : -1;
       if (nf !== h.facing) {

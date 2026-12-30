@@ -247,6 +247,15 @@
       Store.updateSection('profile', patch);
     }
 
+    function resetGuideSession() {
+      replayBaselineDefeats = null;
+      sessionDismissed = {};
+      shopBoughtThisVisit = false;
+      shopCooldownDefeats = null;
+      shopCooldownCoins = null;
+      hideSpotlight();
+    }
+
     function resetAllGuides(state) {
       const Store = window.StarlightStorage;
       if (Store && Store.updateSection) {
@@ -257,13 +266,9 @@
           guidesSeen: getDefaultGuidesSeen(),
         });
       }
+      resetGuideSession();
       replayBaselineDefeats = state && state.hero ? (state.hero.defeatedCount || 0) : null;
       if (state && state.autoRoute) state.autoRoute = null;
-      sessionDismissed = {};
-      shopBoughtThisVisit = false;
-      shopCooldownDefeats = null;
-      shopCooldownCoins = null;
-      hideSpotlight();
     }
 
     function isShopStepSatisfied(step, shopState, Shop) {
@@ -395,31 +400,29 @@
       const w = Math.max(0, right - left);
       const h = Math.max(0, bottom - top);
 
-      if (!activeNoDim) {
-        if (els.sgDimTop) {
-          els.sgDimTop.style.left = '0px';
-          els.sgDimTop.style.top = '0px';
-          els.sgDimTop.style.width = `${vw}px`;
-          els.sgDimTop.style.height = `${top}px`;
-        }
-        if (els.sgDimBottom) {
-          els.sgDimBottom.style.left = '0px';
-          els.sgDimBottom.style.top = `${bottom}px`;
-          els.sgDimBottom.style.width = `${vw}px`;
-          els.sgDimBottom.style.height = `${Math.max(0, vh - bottom)}px`;
-        }
-        if (els.sgDimLeft) {
-          els.sgDimLeft.style.left = '0px';
-          els.sgDimLeft.style.top = `${top}px`;
-          els.sgDimLeft.style.width = `${left}px`;
-          els.sgDimLeft.style.height = `${h}px`;
-        }
-        if (els.sgDimRight) {
-          els.sgDimRight.style.left = `${right}px`;
-          els.sgDimRight.style.top = `${top}px`;
-          els.sgDimRight.style.width = `${Math.max(0, vw - right)}px`;
-          els.sgDimRight.style.height = `${h}px`;
-        }
+      if (els.sgDimTop) {
+        els.sgDimTop.style.left = '0px';
+        els.sgDimTop.style.top = '0px';
+        els.sgDimTop.style.width = `${vw}px`;
+        els.sgDimTop.style.height = `${top}px`;
+      }
+      if (els.sgDimBottom) {
+        els.sgDimBottom.style.left = '0px';
+        els.sgDimBottom.style.top = `${bottom}px`;
+        els.sgDimBottom.style.width = `${vw}px`;
+        els.sgDimBottom.style.height = `${Math.max(0, vh - bottom)}px`;
+      }
+      if (els.sgDimLeft) {
+        els.sgDimLeft.style.left = '0px';
+        els.sgDimLeft.style.top = `${top}px`;
+        els.sgDimLeft.style.width = `${left}px`;
+        els.sgDimLeft.style.height = `${h}px`;
+      }
+      if (els.sgDimRight) {
+        els.sgDimRight.style.left = `${right}px`;
+        els.sgDimRight.style.top = `${top}px`;
+        els.sgDimRight.style.width = `${Math.max(0, vw - right)}px`;
+        els.sgDimRight.style.height = `${h}px`;
       }
       if (els.sgHole) {
         els.sgHole.style.left = `${left}px`;
@@ -474,9 +477,15 @@
         dirClass = 'dir-up';
       } else if (place === 'above') {
         let anchorTop = top;
-        if (activeStepKey === 'battle_answer' && els.mathBar && isElementVisible(els.mathBar)) {
-          const mbRect = els.mathBar.getBoundingClientRect();
-          anchorTop = Math.min(top, Math.round(mbRect.top - 4));
+        if (activeStepKey === 'battle_answer') {
+          if (els.mathOverlayStack && isElementVisible(els.mathOverlayStack)) {
+            const stackRect = els.mathOverlayStack.getBoundingClientRect();
+            anchorTop = Math.min(anchorTop, Math.round(stackRect.top - 6));
+          }
+          if (els.mathBar && isElementVisible(els.mathBar)) {
+            const mbRect = els.mathBar.getBoundingClientRect();
+            anchorTop = Math.min(anchorTop, Math.round(mbRect.top - 6));
+          }
         }
         px = cx;
         py = Math.max(24, anchorTop - ptrOffset);
@@ -574,6 +583,13 @@
 
     function resolveActiveGuideStep(state) {
       if (!state || !window.StarlightStorage) return null;
+      // Never evaluate or auto-complete guides while an async profile switch is still loading the new profile's session
+      const activeProfileId = window.StarlightStorage.getActiveProfileId
+        ? window.StarlightStorage.getActiveProfileId()
+        : null;
+      if (activeProfileId != null && state.profileId != null && state.profileId !== activeProfileId) {
+        return null;
+      }
       // Pause all onboarding guides during Start Page, Rotate Gate, Co-op, Boss, or Catch-Your-Breath
       if (ctx.isStartPageOpen && ctx.isStartPageOpen()) return null;
       if (ctx.isPortrait && ctx.isPortrait()) return null;
@@ -615,7 +631,7 @@
           return null;
         }
         if (mathOpen) {
-          const target = els.mathAnswersRow || els.mathChoices || els.mathBar || els.mathQuestion;
+          const target = els.mathBar || els.mathAnswersRow || els.mathChoices || els.mathQuestion;
           return target ? {
             guide: 'battle',
             stepKey: 'battle_answer',
@@ -1071,18 +1087,34 @@
       }
     }
 
+    function isSpotlightActive() {
+      return !!(els.spotlightGuide && !els.spotlightGuide.classList.contains('hidden') && activeGuide);
+    }
+
     function isSpotlightBlockingWorld() {
-      if (!els.spotlightGuide || els.spotlightGuide.classList.contains('hidden')) return false;
-      if (activeNoDim) return false;
-      return (
-        activeStepKey === 'battle_go' ||
-        activeGuide === 'album' ||
-        activeGuide === 'shop' ||
-        activeGuide === 'quest' ||
-        activeGuide === 'classSkill' ||
-        activeGuide === 'heal' ||
-        activeGuide === 'mapSkill'
-      );
+      if (!isSpotlightActive()) return false;
+      // Keep the timing bar sweeping live during the BLOCK! tutorial beat
+      if (activeStepKey === 'battle_block') return false;
+      return true;
+    }
+
+    function isKeyAllowedDuringSpotlight(key) {
+      if (!isSpotlightActive()) return true;
+      const k = String(key || '').toLowerCase();
+      if (k === 'escape') return true;
+      if (activeStepKey === 'battle_answer') {
+        return k === '1' || k === '2' || k === '3' || k === '4' || k === 'h' || k === 'v';
+      }
+      if (activeStepKey === 'battle_hit' || activeStepKey === 'battle_block') {
+        return k === ' ' || k === 'enter' || k === '1';
+      }
+      if (activeStepKey === 'skill_class') return k === 'q';
+      if (activeStepKey === 'skill_heal') return k === '2';
+      if (activeStepKey === 'mapSkill_frost_dash') return k === '3';
+      if (activeStepKey === 'mapSkill_star_whirlwind') return k === '4';
+      if (activeStepKey === 'mapSkill_prism_beam') return k === '5';
+      if (activeStepKey === 'mapSkill_dragon_meteor') return k === '6';
+      return false;
     }
 
     function skipActiveGuide() {
@@ -1151,11 +1183,15 @@
       updateSpotlightGuide,
       resolveActiveGuideStep,
       notifyGuideEvent,
+      resetGuideSession,
       resetAllGuides,
       skipActiveGuide,
       markGuideSeen,
       hideSpotlight,
+      isSpotlightActive,
       isSpotlightBlockingWorld,
+      isKeyAllowedDuringSpotlight,
+      triggerNudge,
       getActiveGuideState,
       getGuidesSeen,
       getPendingShopGuideStep,

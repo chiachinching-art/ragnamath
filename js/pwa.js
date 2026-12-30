@@ -8,6 +8,14 @@ window.StarlightPWA = (function () {
   let deferredPrompt = null;
   let installed = false;
   let swRegistered = false;
+  let swRegistration = null;
+  let hadController = false;
+  let updatePending = false;
+  let reloadingForUpdate = false;
+  let updatePollTimer = null;
+  let lastUpdateCheckMs = 0;
+  let controllerListenerBound = false;
+  const UPDATE_CHECK_COOLDOWN_MS = 60000;
   const listeners = new Set();
 
   function notify() {
@@ -49,13 +57,106 @@ window.StarlightPWA = (function () {
     return proto === 'https:' || proto === 'http:';
   }
 
+  function isSafeToAutoReload() {
+    if (typeof window === 'undefined') return true;
+    const UI = window.StarlightUI;
+    if (UI && UI.isMathActive && UI.isMathActive()) return false;
+    const debugBridge = window.__STARLIGHT__;
+    const gs = debugBridge && debugBridge.state ? debugBridge.state : null;
+    if (gs) {
+      if (gs.counterTiming && !gs.counterTiming.resolved) return false;
+      if (gs.pendingBlockFinisher) return false;
+      if (gs.boss && gs.boss.alive && (gs.boss.counterTurnTimer || 0) > 0) return false;
+    }
+    return true;
+  }
+
+  function performUpdateReload() {
+    if (reloadingForUpdate) return;
+    reloadingForUpdate = true;
+    updatePending = false;
+    if (updatePollTimer) {
+      clearInterval(updatePollTimer);
+      updatePollTimer = null;
+    }
+    try {
+      if (window.StarlightStorage && window.StarlightStorage.saveNow) {
+        window.StarlightStorage.saveNow();
+      }
+    } catch (_) {}
+    try {
+      if (typeof window !== 'undefined' && window.location && typeof window.location.reload === 'function') {
+        window.location.reload();
+      }
+    } catch (_) {}
+  }
+
+  function maybeReloadForUpdate() {
+    if (!updatePending || reloadingForUpdate) return false;
+    if (isSafeToAutoReload()) {
+      performUpdateReload();
+      return true;
+    }
+    if (!updatePollTimer && typeof setInterval === 'function') {
+      try {
+        if (window.StarlightUI && window.StarlightUI.showToast) {
+          window.StarlightUI.showToast('✨ New update ready! Refreshing right after this battle...');
+        }
+      } catch (_) {}
+      updatePollTimer = setInterval(() => {
+        if (!updatePending || reloadingForUpdate) {
+          clearInterval(updatePollTimer);
+          updatePollTimer = null;
+          return;
+        }
+        if (isSafeToAutoReload()) {
+          performUpdateReload();
+        }
+      }, 1500);
+    }
+    return false;
+  }
+
+  function checkForUpdate(force) {
+    if (!swRegistration || typeof swRegistration.update !== 'function') return Promise.resolve(false);
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) return Promise.resolve(false);
+    const now = Date.now();
+    if (!force && now - lastUpdateCheckMs < UPDATE_CHECK_COOLDOWN_MS) {
+      return Promise.resolve(false);
+    }
+    lastUpdateCheckMs = now;
+    try {
+      return swRegistration
+        .update()
+        .then(() => true)
+        .catch(() => false);
+    } catch (_) {
+      return Promise.resolve(false);
+    }
+  }
+
   function registerServiceWorker() {
     if (!canRegisterSw()) return Promise.resolve(false);
     try {
+      hadController = !!(navigator.serviceWorker && navigator.serviceWorker.controller);
+      if (!controllerListenerBound && navigator.serviceWorker && typeof navigator.serviceWorker.addEventListener === 'function') {
+        controllerListenerBound = true;
+        navigator.serviceWorker.addEventListener('controllerchange', () => {
+          if (!hadController) {
+            hadController = true;
+            return;
+          }
+          updatePending = true;
+          notify();
+          maybeReloadForUpdate();
+        });
+      }
       return navigator.serviceWorker
         .register('./sw.js')
-        .then(() => {
+        .then((reg) => {
+          swRegistration = reg || null;
           swRegistered = true;
+          lastUpdateCheckMs = Date.now();
           notify();
           return true;
         })
@@ -102,6 +203,7 @@ window.StarlightPWA = (function () {
       installed: isInst,
       canInstall: !isInst && !!deferredPrompt,
       swRegistered,
+      updatePending,
       iosHint: !isInst && !deferredPrompt && isIosSafari(),
     };
   }
@@ -117,6 +219,21 @@ window.StarlightPWA = (function () {
     if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
       window.addEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
       window.addEventListener('appinstalled', handleAppInstalled);
+      window.addEventListener('focus', () => {
+        if (updatePending) maybeReloadForUpdate();
+        checkForUpdate(false);
+      });
+      window.addEventListener('online', () => {
+        checkForUpdate(true);
+      });
+    }
+    if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+      document.addEventListener('visibilitychange', () => {
+        if (!document.hidden) {
+          if (updatePending) maybeReloadForUpdate();
+          checkForUpdate(false);
+        }
+      });
     }
     registerServiceWorker();
   }
@@ -124,6 +241,7 @@ window.StarlightPWA = (function () {
   return {
     init,
     registerServiceWorker,
+    checkForUpdate,
     handleBeforeInstallPrompt,
     handleAppInstalled,
     triggerInstall,
