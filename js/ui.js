@@ -1982,16 +1982,44 @@ window.StarlightUI = (function () {
       els.settingsSoundToggle.checked = !m;
     });
     if (els.fullscreenBtn) {
+      const isStandaloneApp =
+        (typeof window !== 'undefined' && window.navigator && window.navigator.standalone === true) ||
+        (typeof window !== 'undefined' && window.matchMedia &&
+          (window.matchMedia('(display-mode: standalone)').matches || window.matchMedia('(display-mode: fullscreen)').matches));
+      if (isStandaloneApp) {
+        els.fullscreenBtn.classList.add('hidden');
+      }
       els.fullscreenBtn.addEventListener('click', () => {
         const doc = document;
         const el = doc.documentElement;
         const isFs = doc.fullscreenElement || doc.webkitFullscreenElement;
+        const ua = (typeof navigator !== 'undefined' && navigator.userAgent) || '';
+        const isIPhone = /iPhone|iPod/i.test(ua);
         if (!isFs) {
-          const req = el.requestFullscreen || el.webkitRequestFullscreen;
-          if (req) req.call(el).catch(() => {});
+          const req = !isIPhone && (el.requestFullscreen || el.webkitRequestFullscreen);
+          if (req) {
+            try {
+              const p = req.call(el);
+              if (p && typeof p.catch === 'function') {
+                p.catch(() => {
+                  showToast('📱 For Full Screen: tap Share → Add to Home Screen!');
+                });
+              }
+            } catch (_) {
+              showToast('📱 For Full Screen: tap Share → Add to Home Screen!');
+            }
+          } else {
+            Audio.hintChime();
+            showToast('📱 For Full Screen on iPhone: tap Safari Share → Add to Home Screen!');
+          }
         } else {
           const exit = doc.exitFullscreen || doc.webkitExitFullscreen;
-          if (exit) exit.call(doc).catch(() => {});
+          if (exit) {
+            try {
+              const p = exit.call(doc);
+              if (p && typeof p.catch === 'function') p.catch(() => {});
+            } catch (_) {}
+          }
         }
       });
     }
