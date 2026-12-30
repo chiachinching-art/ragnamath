@@ -1263,9 +1263,9 @@ test('Parent PIN Report: Adult-gate setup (no leaked 1234), custom PIN verificat
   assert.strictEqual(P.hasCustomPin(), false, 'Fresh save must require adult-gate PIN setup');
   assert.strictEqual(P.verifyPin('1234'), false, 'Default 1234 must not unlock before setup');
   const htmlSrc = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
-  const uiSrc = readUiSource();
-  assert.strictEqual(htmlSrc.includes('1234'), false, 'index.html must not leak default PIN 1234');
-  assert.strictEqual(uiSrc.includes('1234'), false, 'js/ui.js must not leak default PIN 1234');
+  const parentSrc = fs.readFileSync(path.join(root, 'js/parentReport.js'), 'utf8');
+  assert.strictEqual(htmlSrc.includes('1234'), false, 'index.html must not leak any PIN or Developer password');
+  assert.strictEqual(parentSrc.includes('1234'), false, 'js/parentReport.js must not leak default Parent PIN 1234');
 
   // Adult math check validates properly
   const ch = P.generateAdultChallenge();
@@ -3836,8 +3836,8 @@ test('Milestone 1 — Pause state preservation, Parent-gated admin controls, Col
 
   assert.ok(mainSrc.includes('monster.pausedState') && mainSrc.includes('gameState.chestPausedState'), 'main.js must persist monster & chest pausedState across pause');
   assert.ok(uiSrc.includes('opts.pausedState') && uiSrc.includes('if (cancelled && cb) cb(pauseState)'), 'uiModals.js must save & restore hint/wrong/elapsed pausedState');
-  assert.ok(uiSrc.includes("requireParentGate('open Developer & Test Lab'"), 'openDevModal / F9 must require Parent gate');
-  assert.ok(uiSrc.includes("requireParentGate('enable Developer & Test Mode'"), 'Settings Dev Mode toggle must require Parent gate');
+  assert.ok(uiSrc.includes("requireDevGate('open Developer & Test Lab'"), 'openDevModal / F9 must require Developer Password gate');
+  assert.ok(uiSrc.includes("requireDevGate('enable Developer & Test Mode'"), 'Settings Dev Mode toggle must require Developer Password gate');
   assert.ok(uiSrc.includes("requireParentGate('unlock all maps & sessions'"), 'Unlock All toggles must require Parent gate');
   assert.ok(uiSrc.includes("requireParentGate('reset all progress, stars & coins'"), 'Save Reset must require Parent gate');
   assert.ok(uiSrc.includes('const isShiny = !!(prog.cardOwned && prog.shiny)'), 'Album UI must guard SHINY badge with prog.cardOwned');
@@ -7619,7 +7619,7 @@ test('Onboarding v51 regression fixes: mathAnswersRow, FINISH caption, Replay To
   assert.strictEqual(step && step.stepKey, 'battle_go', 'Replay Tour must restart at Step 1/4 (battle_go) even after prior kills');
   assert.strictEqual(step.nodim, true, 'World-view battle_go spotlight must not obscure the hero and world with a dim veil');
   guide.updateSpotlightGuide(st);
-  assert.strictEqual(guide.isSpotlightBlockingWorld(), false, 'Non-dimmed world spotlight must not freeze movement or obscure the world');
+  assert.strictEqual(guide.isSpotlightBlockingWorld(), true, 'Active guide spotlight must hold the world until the child completes or skips it');
 
   // 4. Closing Album X dismisses Album guide for session (no nag-loop)
   guide.notifyGuideEvent('battle_complete');
@@ -7892,7 +7892,7 @@ test('v54: Missed timing bar plays monster strike + hero hurt reaction, and duel
   // Charging an encounter should ensure clear side-by-side spacing so the monster is never hidden behind the hero
   E.chargeMonsterEncounter(st, mob, M.generateSessionProblem(1, 3));
   const sepAfterCharge = Math.hypot(st.hero.x - mob.x, st.hero.y - mob.y);
-  assert.ok(sepAfterCharge >= 0.075, `Duel spacing after charge must be >= 0.075, got ${sepAfterCharge.toFixed(4)}`);
+  assert.ok(sepAfterCharge >= 0.052 && sepAfterCharge <= 0.072, `Duel spacing after charge must stay in tight melee range (0.052..0.072), got ${sepAfterCharge.toFixed(4)}`);
   assert.ok(Math.abs(st.hero.x - mob.x) >= 0.045, `Hero and monster must have clear horizontal separation, got ${Math.abs(st.hero.x - mob.x).toFixed(4)}`);
 
   // Even if the player pushes the joystick directly into the dueling monster, soft spacing prevents overlapping on top of it
@@ -7903,7 +7903,7 @@ test('v54: Missed timing bar plays monster strike + hero hurt reaction, and duel
     E.update(st, 0.05, { moveX: dx / d, moveY: dy / d }, {});
   }
   const sepAfterWalkIn = Math.hypot(st.hero.x - mob.x, st.hero.y - mob.y);
-  assert.ok(sepAfterWalkIn >= 0.070, `Walking into a dueling monster must not overlap sprites, got ${sepAfterWalkIn.toFixed(4)}`);
+  assert.ok(sepAfterWalkIn >= 0.052, `Walking into a dueling monster must not overlap sprites, got ${sepAfterWalkIn.toFixed(4)}`);
 
   // Trigger Strike -> Timing Bar -> Miss!
   st.hero.hitCooldown = 0;
@@ -8562,7 +8562,122 @@ test('v61 QA Fix Pass: Dev Lab shiny unlock, Arctic chest, profile slot names, b
   const mainSrc = fs.readFileSync(path.join(root, 'js/main.js'), 'utf8');
   assert.ok(mainSrc.includes('function clearMovementInputs(') && mainSrc.includes('visibilitychange'), 'js/main.js must clear movement inputs on blur/visibilitychange');
   const swSrc = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
-  assert.ok(swSrc.includes("starlight-meadows-v61"), 'sw.js must bump to v61');
+  assert.ok(/starlight-meadows-v6[1-9]/.test(swSrc), 'sw.js must be bumped to v61+');
+});
+
+test('v62 Polish Pass: New-profile guide isolation, guide hold lock, tablet question clearance, tight melee reach, PWA auto-refresh & Dev Password 1234', () => {
+  const sb = createSandbox();
+  sb.StarlightAudio = {
+    unlock() {}, swordSwing() {}, hitPop() {}, boing() {}, coin() {}, apple() {}, starCard() {},
+    skillOpen() {}, skillBlast() {}, critFanfare() {}, bossWarning() {}, levelUp() {}, hintChime() {}, wrongBonk() {},
+    frostDash() {}, prismBeam() {}, meteorCrash() {}, whirlwind() {}, petAttack() {}, shieldBlock() {},
+  };
+  loadScript(sb, 'js/storage.js');
+  loadScript(sb, 'js/biomes.js');
+  loadScript(sb, 'js/assets.js');
+  loadScript(sb, 'js/mathEngine.js');
+  loadScript(sb, 'js/world.js');
+  loadScript(sb, 'js/missions.js');
+  loadScript(sb, 'js/collection.js');
+  loadScript(sb, 'js/shop.js');
+  loadScript(sb, 'js/entitiesData.js');
+  loadScript(sb, 'js/entitiesCosmetics.js');
+  loadScript(sb, 'js/entitiesCombat.js');
+  loadScript(sb, 'js/entitiesBoss.js');
+  loadScript(sb, 'js/entities.js');
+  loadScript(sb, 'js/uiGuide.js');
+  loadScript(sb, 'js/pwa.js');
+
+  const Store = sb.StarlightStorage;
+  const E = sb.StarlightEntities;
+  const W = sb.StarlightWorld;
+
+  // 1. Profile switch race guard: switching from Profile 1 (with defeats) to fresh Profile 2 must NEVER mark Profile 2 battle guide seen
+  Store.resetSave();
+  const st1 = E.createGameState(1, 'windmill_meadow', 'multiply');
+  st1.profileId = 1;
+  st1.hero.defeatedCount = 2;
+  const makeEl = (rect) => ({
+    classList: {
+      _set: new Set(),
+      add(c) { this._set.add(c); },
+      remove(c) { this._set.delete(c); },
+      toggle(c, f) { if (f === undefined) { if (this._set.has(c)) this._set.delete(c); else this._set.add(c); } else if (f) this._set.add(c); else this._set.delete(c); },
+      contains(c) { return this._set.has(c); },
+    },
+    style: {},
+    disabled: false,
+    textContent: '',
+    getBoundingClientRect: () => rect || { left: 400, top: 480, right: 880, bottom: 680, width: 480, height: 200 },
+  });
+  const fakeEls = {
+    spotlightGuide: makeEl(),
+    sgDimTop: makeEl(),
+    sgDimBottom: makeEl(),
+    sgDimLeft: makeEl(),
+    sgDimRight: makeEl(),
+    sgHole: makeEl(),
+    sgPointer: makeEl(),
+    sgBubble: makeEl({ left: 0, top: 0, right: 280, bottom: 90, width: 280, height: 90 }),
+    sgBadge: makeEl(),
+    sgText: makeEl(),
+    sgSub: makeEl(),
+    questGoBtn: makeEl({ left: 500, top: 60, right: 620, bottom: 96, width: 120, height: 36 }),
+    hitActionBtn: makeEl({ left: 900, top: 600, right: 980, bottom: 680, width: 80, height: 80 }),
+    mathOverlayStack: makeEl({ left: 212, top: 520, right: 812, bottom: 750, width: 600, height: 230 }),
+    mathBar: makeEl({ left: 212, top: 520, right: 812, bottom: 750, width: 600, height: 230 }),
+    mathAnswersRow: makeEl({ left: 230, top: 660, right: 794, bottom: 736, width: 564, height: 76 }),
+  };
+  let mathActive = false;
+  const guide = sb._StarlightUIParts.createGuide({
+    els: fakeEls,
+    getGameState: () => st1,
+    isStartPageOpen: () => false,
+    isPortrait: () => false,
+    isMathActive: () => mathActive,
+    isModalOpen: () => false,
+    showToast() {},
+  });
+  Store.switchProfile(2);
+  // Evaluating guide with stale Profile 1 state while Profile 2 is active must return null and leave Profile 2 battle guide unseen
+  assert.strictEqual(guide.resolveActiveGuideStep(st1), null, 'Stale profile state must not trigger or auto-complete new profile guide');
+  assert.strictEqual(guide.getGuidesSeen().battle, false, 'Profile 2 battle guide must stay unseen after profile switch');
+
+  // Fresh Profile 2 state must start battle_go guide and hold the world
+  guide.resetGuideSession();
+  const st2 = E.createGameState(1, 'windmill_meadow', 'multiply');
+  st2.profileId = 2;
+  guide.updateSpotlightGuide(st2);
+  assert.strictEqual(guide.getActiveGuideState().stepKey, 'battle_go', 'Fresh Profile 2 must start First Battle Step 1/4');
+  assert.strictEqual(guide.isSpotlightBlockingWorld(), true, 'Active battle_go guide must hold world movement/monsters');
+  assert.strictEqual(guide.isKeyAllowedDuringSpotlight('w'), false, 'Movement keys must be held while guide is active');
+  assert.strictEqual(guide.isKeyAllowedDuringSpotlight('escape'), true, 'Escape must remain allowed to skip guide');
+
+  // 2. Tablet battle_answer placement: bubble bottom must sit cleanly above mathOverlayStack top
+  sb.innerWidth = 1024;
+  sb.innerHeight = 768;
+  mathActive = true;
+  guide.updateSpotlightGuide(st2);
+  assert.strictEqual(guide.getActiveGuideState().stepKey, 'battle_answer', 'Math open must advance to battle_answer');
+  const bubbleTop = parseInt(fakeEls.sgBubble.style.top, 10);
+  assert.ok(bubbleTop + 90 <= 520, `Tablet guide bubble bottom (${bubbleTop + 90}) must stay above question card top (520)`);
+
+  // 3. Tight close-up melee spacing pulls hero closer when monster is far away
+  const m = st2.monsters.find((x) => x.alive);
+  assert.ok(m, 'Need alive monster');
+  st2.hero.x = m.x - 0.14;
+  st2.hero.y = m.y;
+  E.chargeMonsterEncounter(st2, m, { a: 1, b: 3, op: '×', answer: 3 });
+  const closeDist = Math.hypot(st2.hero.x - m.x, st2.hero.y - m.y);
+  assert.ok(closeDist <= 0.072 && closeDist >= 0.052, `Hero must close into tight melee distance (0.052..0.072), got ${closeDist.toFixed(4)}`);
+
+  // 4. PWA auto-refresh & Dev Password 1234 structural checks
+  const pwaSrc = fs.readFileSync(path.join(root, 'js/pwa.js'), 'utf8');
+  const uiSrc = readUiSource();
+  const swSrc = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
+  assert.ok(pwaSrc.includes('controllerchange') && pwaSrc.includes('checkForUpdate'), 'pwa.js must check for updates and auto-refresh on controllerchange');
+  assert.ok(uiSrc.includes("const DEV_PASSWORD = '1234'") && uiSrc.includes('function requireDevGate('), 'uiModals.js must enforce dedicated 1234 Developer Password');
+  assert.ok(swSrc.includes('starlight-meadows-v62'), 'sw.js must bump to v62');
 });
 
 Promise.all(asyncQueue).then(() => {

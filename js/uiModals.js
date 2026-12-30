@@ -1705,9 +1705,11 @@
       Audio.hintChime();
     }
 
+    const DEV_PASSWORD = '1234';
+
     function openDevModal(opts) {
-      if (!(opts && opts.parentApproved) && window.StarlightParent) {
-        requireParentGate('open Developer & Test Lab', () => openDevModal({ parentApproved: true }));
+      if (!(opts && opts.devApproved)) {
+        requireDevGate('open Developer & Test Lab', () => openDevModal({ devApproved: true }));
         return;
       }
       ctx.closeAllOverlays();
@@ -1919,12 +1921,22 @@
     /* ---------- Parent PIN Gate & Learning Report Modal ---------- */
     function syncParentGateCopy() {
       const act = pendingParentAction;
+      const isDevGate = !!(act && act.devOnly);
+      const pinTitle = els.parentPinGate && els.parentPinGate.querySelector('.sessions-title');
       const pinSub = els.parentPinGate && els.parentPinGate.querySelector('.sessions-subtitle');
       const setupSub = els.parentSetupGate && els.parentSetupGate.querySelector('.sessions-subtitle');
+      if (pinTitle) {
+        pinTitle.textContent = isDevGate ? '🛠️ Developer Access' : '👨‍👩‍👧 Parent Corner';
+      }
       if (pinSub) {
-        pinSub.textContent = act
+        pinSub.textContent = isDevGate
+          ? `Enter the 4-digit Developer Password to ${act.label}.`
+          : act
           ? `Enter your 4-digit Parent PIN to ${act.label}.`
           : 'Enter your private 4-digit Parent PIN to view accuracy, weak facts, study time, and table mastery.';
+      }
+      if (els.parentForgotPinBtn) {
+        els.parentForgotPinBtn.classList.toggle('hidden', isDevGate);
       }
       if (els.parentSetupTitle) {
         els.parentSetupTitle.textContent = isForgotPinResetMode ? '🔐 Replace Forgotten Parent PIN' : '👨‍👩‍👧 Parent Setup';
@@ -1960,7 +1972,16 @@
         if (onApproved) onApproved();
         return;
       }
-      pendingParentAction = { label: actionLabel, onApproved, onCancel };
+      pendingParentAction = { label: actionLabel, onApproved, onCancel, devOnly: false };
+      openParentModal({ keepPending: true });
+    }
+
+    function requireDevGate(actionLabel, onApproved, onCancel) {
+      if (!els.parentModal) {
+        if (onApproved) onApproved();
+        return;
+      }
+      pendingParentAction = { label: actionLabel, onApproved, onCancel, devOnly: true };
       openParentModal({ keepPending: true });
     }
 
@@ -1997,7 +2018,8 @@
       syncParentGateCopy();
       els.parentModal.classList.remove('hidden');
 
-      if (window.StarlightParent && window.StarlightParent.hasCustomPin()) {
+      const isDevGate = !!(pendingParentAction && pendingParentAction.devOnly);
+      if (isDevGate || (window.StarlightParent && window.StarlightParent.hasCustomPin())) {
         if (els.parentSetupGate) els.parentSetupGate.classList.add('hidden');
         if (els.parentPinGate) els.parentPinGate.classList.remove('hidden');
         if (els.parentPinInput) {
@@ -2390,17 +2412,16 @@
       if (els.settingsDevModeToggle) {
         els.settingsDevModeToggle.addEventListener('change', () => {
           const wantOn = els.settingsDevModeToggle.checked;
-          if (wantOn && window.StarlightParent && !settingsParentUnlocked) {
+          if (wantOn) {
             els.settingsDevModeToggle.checked = false;
-            requireParentGate('enable Developer & Test Mode', () => {
-              settingsParentUnlocked = true;
+            requireDevGate('enable Developer & Test Mode', () => {
               ctx.saveDevModeFlag(true);
               ctx.showToast('🛠️ Developer Mode ON! Use 🛠️ DEV or F9 anytime.');
             });
             return;
           }
-          ctx.saveDevModeFlag(wantOn);
-          ctx.showToast(ctx.getDevModeEnabled() ? '🛠️ Developer Mode ON! Use 🛠️ DEV or F9 anytime.' : '🛠️ Developer Mode OFF');
+          ctx.saveDevModeFlag(false);
+          ctx.showToast('🛠️ Developer Mode OFF');
         });
       }
       if (els.openDevPanelFromSettingsBtn) {
@@ -3011,7 +3032,24 @@
         els.closeParentDoneBtn.addEventListener('click', closeParentModal);
       }
       function tryUnlockParentPin() {
-        if (!window.StarlightParent || !els.parentPinInput) return;
+        if (!els.parentPinInput) return;
+        const isDevGate = !!(pendingParentAction && pendingParentAction.devOnly);
+        if (isDevGate) {
+          const entered = String(els.parentPinInput.value || '').trim();
+          if (entered === DEV_PASSWORD) {
+            if (els.parentPinError) els.parentPinError.textContent = '';
+            const act = pendingParentAction;
+            pendingParentAction = null;
+            closeParentModal({ approved: true });
+            Audio.hintChime();
+            if (act && act.onApproved) act.onApproved();
+          } else {
+            if (els.parentPinError) els.parentPinError.textContent = 'Incorrect Developer Password.';
+            Audio.wrongBonk();
+          }
+          return;
+        }
+        if (!window.StarlightParent) return;
         if (window.StarlightParent.verifyPin(els.parentPinInput.value)) {
           if (els.parentPinError) els.parentPinError.textContent = '';
           if (pendingParentAction) {

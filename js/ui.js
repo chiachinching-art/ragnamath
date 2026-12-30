@@ -514,8 +514,12 @@ window.StarlightUI = (function () {
     updateSpotlightGuide: (st) => guidePart && guidePart.updateSpotlightGuide(st),
     notifyGuideEvent: (ev, payload) => guidePart && guidePart.notifyGuideEvent(ev, payload),
     getPendingShopGuideStep: (state) => (guidePart && guidePart.getPendingShopGuideStep ? guidePart.getPendingShopGuideStep(state) : null),
+    resetGuideSession: () => guidePart && guidePart.resetGuideSession && guidePart.resetGuideSession(),
     resetAllGuides: (st) => guidePart && guidePart.resetAllGuides(st),
+    isSpotlightActive: () => !!(guidePart && guidePart.isSpotlightActive && guidePart.isSpotlightActive()),
     isSpotlightBlockingWorld: () => !!(guidePart && guidePart.isSpotlightBlockingWorld && guidePart.isSpotlightBlockingWorld()),
+    isKeyAllowedDuringSpotlight: (k) => (guidePart && guidePart.isKeyAllowedDuringSpotlight ? guidePart.isKeyAllowedDuringSpotlight(k) : true),
+    nudgeSpotlight: () => guidePart && guidePart.triggerNudge && guidePart.triggerNudge(),
   };
 
   const startPart = parts.createStart(uiCtx);
@@ -2361,8 +2365,12 @@ window.StarlightUI = (function () {
     updateSpotlightGuide: (st) => guidePart && guidePart.updateSpotlightGuide(st),
     notifyGuideEvent: (ev, payload) => guidePart && guidePart.notifyGuideEvent(ev, payload),
     getPendingShopGuideStep: (state) => (guidePart && guidePart.getPendingShopGuideStep ? guidePart.getPendingShopGuideStep(state) : null),
+    resetGuideSession: () => guidePart && guidePart.resetGuideSession && guidePart.resetGuideSession(),
     resetAllGuides: (st) => guidePart && guidePart.resetAllGuides(st),
+    isSpotlightActive: () => !!(guidePart && guidePart.isSpotlightActive && guidePart.isSpotlightActive()),
     isSpotlightBlockingWorld: () => !!(guidePart && guidePart.isSpotlightBlockingWorld && guidePart.isSpotlightBlockingWorld()),
+    isKeyAllowedDuringSpotlight: (k) => (guidePart && guidePart.isKeyAllowedDuringSpotlight ? guidePart.isKeyAllowedDuringSpotlight(k) : true),
+    nudgeSpotlight: () => guidePart && guidePart.triggerNudge && guidePart.triggerNudge(),
     skipActiveGuide: () => guidePart && guidePart.skipActiveGuide(),
     getActiveGuideState: () => (guidePart && guidePart.getActiveGuideState ? guidePart.getActiveGuideState() : null),
   };

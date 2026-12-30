@@ -1627,7 +1627,7 @@ window.StarlightEntities = (function () {
           const m = state.monsters[i];
           if (!m.alive || m.charged || m.finishingFromBlock || m.engageCooldown > 0) continue;
           if (m.isBoss && ((m.counterTurnTimer || 0) > 0 || m.minionShieldActive)) continue;
-          const meetRadius = m.isBoss ? 0.115 : 0.092;
+          const meetRadius = m.isBoss ? 0.088 : 0.066;
           if (dist(h.x, h.y, m.x, m.y) <= meetRadius) {
             m.engageCooldown = 2.2;
             callbacks.onMonsterEncounter(m);

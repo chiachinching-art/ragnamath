@@ -318,7 +318,7 @@
       return {
         active: true,
         useAtkPose: true,
-        lungePx: -3.5 + 13.5 * ease,
+        lungePx: -4 + 20 * ease,
         rot: -0.14 + 0.27 * ease,
         scaleX: 1 + 0.06 * pop,
         scaleY: 1 - 0.03 * pop,
@@ -331,7 +331,7 @@
     return {
       active: true,
       useAtkPose: true,
-      lungePx: 10 * holdFade,
+      lungePx: 16 * holdFade,
       rot: 0.13 * holdFade,
       scaleX: 1 + 0.02 * holdFade,
       scaleY: 1,

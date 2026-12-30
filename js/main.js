@@ -727,6 +727,13 @@
       }
       Audio.unlock();
 
+      if (UI.isSpotlightActive && UI.isSpotlightActive()) {
+        if (UI.isKeyAllowedDuringSpotlight && !UI.isKeyAllowedDuringSpotlight(key)) {
+          e.preventDefault();
+          if (UI.nudgeSpotlight) UI.nudgeSpotlight();
+          return;
+        }
+      }
       if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].includes(key)) {
         e.preventDefault();
       }
@@ -755,8 +762,9 @@
       }
 
       if (key === 'escape') {
-        if (UI.isSpotlightBlockingWorld && UI.isSpotlightBlockingWorld() && UI.skipActiveGuide) {
+        if (UI.isSpotlightActive && UI.isSpotlightActive() && UI.skipActiveGuide) {
           UI.skipActiveGuide();
+          return;
         }
         UI.closeAllOverlays();
         return;
@@ -901,6 +909,9 @@
   }
 
   function getMoveInput() {
+    if (UI.isSpotlightActive && UI.isSpotlightActive()) {
+      return { moveX: 0, moveY: 0 };
+    }
     let mx = 0;
     let my = 0;
     if (keys['w'] || keys['arrowup']) my -= 1;
@@ -1127,6 +1138,7 @@
     if (Storage && Storage.subscribe) {
       Storage.subscribe((save, reason) => {
         if (reason === 'import' || reason === 'reset' || reason === 'profile') {
+          if (UI && UI.resetGuideSession) UI.resetGuideSession();
           startSession(MathEngine.getActiveSession(), {
             biomeId: MathEngine.getActiveBiome ? MathEngine.getActiveBiome() : 'windmill_meadow',
             questMode: MathEngine.getQuestMode ? MathEngine.getQuestMode() : 'multiply',
