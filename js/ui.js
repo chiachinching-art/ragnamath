@@ -143,6 +143,7 @@ window.StarlightUI = (function () {
       counterTimingSweet: document.getElementById('counterTimingSweet'),
       counterTimingNeedle: document.getElementById('counterTimingNeedle'),
       counterTimingLabel: document.getElementById('counterTimingLabel'),
+      counterTimingBuff: document.getElementById('counterTimingBuff'),
       mpBarFill: document.getElementById('mpBarFill'),
       mpBarText: document.getElementById('mpBarText'),
       xpBarFill: document.getElementById('xpBarFill'),
@@ -901,13 +902,20 @@ window.StarlightUI = (function () {
       if (btn) btn.classList.toggle('skill-recharge-pop', rechargePop);
     });
     if (els.counterTimingHud) {
-      const ct = state.counterTiming && !state.counterTiming.resolved ? state.counterTiming : null;
+      const rawCt = state.counterTiming && !state.counterTiming.resolved ? state.counterTiming : null;
+      const ct = rawCt && !((rawCt.showcaseTimer || 0) > 0) ? rawCt : null;
       els.counterTimingHud.classList.toggle('hidden', !ct);
       if (ct) {
         const inLeadIn = (ct.leadInTimer || 0) > 0;
         const inSweet = !inLeadIn && ct.progress >= (ct.sweetStart - 0.045) && ct.progress <= (ct.sweetEnd + 0.045);
+        const hasSlowBuff = (ct.slowMult || 1) < 0.9;
+        const hasWideBuff = (ct.wideMult || 1) > 1.1;
+        const hasAutoBlock = !!ct.autoBlock;
         els.counterTimingHud.classList.toggle('in-sweet', inSweet);
         els.counterTimingHud.classList.toggle('lead-in', inLeadIn);
+        els.counterTimingHud.classList.toggle('buff-slow', hasSlowBuff);
+        els.counterTimingHud.classList.toggle('buff-wide', hasWideBuff);
+        els.counterTimingHud.classList.toggle('buff-autoblock', hasAutoBlock);
         if (els.counterTimingSweet) {
           els.counterTimingSweet.style.left = `${(ct.sweetStart * 100).toFixed(1)}%`;
           els.counterTimingSweet.style.width = `${Math.max(8, (ct.sweetEnd - ct.sweetStart) * 100).toFixed(1)}%`;
@@ -915,19 +923,35 @@ window.StarlightUI = (function () {
         if (els.counterTimingNeedle) {
           els.counterTimingNeedle.style.left = `${Math.max(0, Math.min(100, ct.progress * 100)).toFixed(1)}%`;
         }
+        if (els.counterTimingBuff) {
+          const pills = [];
+          if (hasAutoBlock) pills.push('🛡️ AUTO-BLOCK!');
+          if (hasSlowBuff) pills.push(ct.slowKind === 'web' ? '🕸️ WEB SLOW!' : '❄️ FROST SLOW!');
+          if (hasWideBuff) pills.push('✨ WIDE GOLD!');
+          if (pills.length) {
+            els.counterTimingBuff.textContent = pills.join(' · ');
+            els.counterTimingBuff.classList.remove('hidden');
+          } else {
+            els.counterTimingBuff.textContent = '';
+            els.counterTimingBuff.classList.add('hidden');
+          }
+        }
         if (els.counterTimingLabel) {
-          els.counterTimingLabel.textContent = ct.autoBlock
+          els.counterTimingLabel.textContent = hasAutoBlock
             ? '🛡️ STAR GUARD AUTO-BLOCK!'
             : inLeadIn
             ? '👀 GET READY TO BLOCK...'
             : inSweet
             ? '✨ TAP BLOCK NOW! ✨'
-            : ct.slowMult < 0.9
+            : hasSlowBuff
             ? '❄️ SLOWED — TAP IN GOLD!'
+            : hasWideBuff
+            ? '✨ BIG GOLD ZONE — TAP!'
             : '🛡️ TAP BLOCK IN GOLD!';
         }
       } else {
-        els.counterTimingHud.classList.remove('in-sweet', 'lead-in');
+        els.counterTimingHud.classList.remove('in-sweet', 'lead-in', 'buff-slow', 'buff-wide', 'buff-autoblock');
+        if (els.counterTimingBuff) els.counterTimingBuff.classList.add('hidden');
       }
     }
     els.mpBarFill.style.width = `${Math.max(0, Math.min(100, (h.mp / h.maxMp) * 100))}%`;

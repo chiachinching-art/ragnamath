@@ -1560,3 +1560,9 @@ to {transform: translate(-50%,-50%) scale(1.05);}
   .skill-guide-name {font-size: 12px;}
   .skill-guide-tip {font-size: 11px;}
 }
+/* Timing Bar Skill Buff Pills & Glows */
+.counter-timing-buff {display: inline-flex;align-items: center;gap: 4px;padding: 1px 8px;border-radius: 999px;background: #fff2b2;border: 2px solid #4c2b1a;color: #4c2b1a;font-family: var(--font-display);font-size: 10.5px;font-weight: 900;letter-spacing: 0.02em;white-space: nowrap;box-shadow: 0 2px 0 rgba(76,43,26,0.3);}
+.counter-timing-hud.buff-slow {border-color: #36b8e8;box-shadow: 0 5px 0 #1f5c78,0 0 18px rgba(108,232,255,0.55);}
+.counter-timing-hud.buff-slow .counter-timing-buff {background: linear-gradient(180deg,#dffaff 0%,#9aefff 100%);color: #0e4a63;}
+.counter-timing-hud.buff-wide .counter-timing-sweet {box-shadow: inset 0 0 10px rgba(255,255,255,0.75),0 0 12px rgba(255,216,64,0.85);}
+.counter-timing-hud.buff-autoblock {border-color: #ffe259;box-shadow: 0 5px 0 #6b3b06,0 0 18px rgba(255,224,92,0.65);}

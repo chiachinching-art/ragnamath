@@ -3372,14 +3372,14 @@ test('Checkpoint A: 5 Attack-Pose WebPs, Unique Class Skills (Q), Upgraded Biome
   const stMob = st.monsters[0];
   E.chargeMonsterEncounter(st, stMob, M.generateSessionProblem(1, 3), { speedCrit: false });
   E.performManualHit(st);
-  assert.strictEqual(st.hero.attackPoseTimer, 0.62, 'Charged HIT must set attackPoseTimer to 0.62s');
+  assert.strictEqual(st.hero.attackPoseTimer, 0.72, 'Charged HIT must set attackPoseTimer to 0.72s');
   st.counterTiming = null;
   stMob.charged = false;
   st.hero.attackPoseTimer = 0;
   st.hero.hitCooldown = 0;
   st.monsters.forEach((m) => { m.x = 0.9; m.y = 0.9; });
   E.performManualHit(st);
-  assert.strictEqual(st.hero.attackPoseTimer, 0.62, 'Dry swing HIT must set attackPoseTimer to 0.62s');
+  assert.strictEqual(st.hero.attackPoseTimer, 0.72, 'Dry swing HIT must set attackPoseTimer to 0.72s');
 
   // 3. All 5 Hero Class Skills (Q) unlock from Map 1, switch cleanly, and execute unique effects
   const expectedSkills = [
@@ -3405,7 +3405,7 @@ test('Checkpoint A: 5 Attack-Pose WebPs, Unique Class Skills (Q), Upgraded Biome
     const res = E.performClassSkill(st);
     assert.strictEqual(res.ok, true, `${cls} class skill must succeed from Map 1`);
     assert.strictEqual(res.classSkill, id);
-    assert.strictEqual(st.hero.attackPoseTimer, 0.62, `${cls} class skill must trigger 0.62s attack pose`);
+    assert.strictEqual(st.hero.attackPoseTimer, 0.72, `${cls} class skill must trigger 0.72s attack pose`);
     assert.ok(st.hero.cooldowns.class_skill > 0, `${cls} class skill must enter cooldown`);
     if (cls === 'knight') assert.ok(st.hero.shieldTimer >= 4.0, 'Star Guard must grant golden shield');
     if (cls === 'silk_ranger') assert.strictEqual(testCoin.magnetized, true, 'Silk Trap must magnetize nearby coins');
@@ -4903,7 +4903,7 @@ test('Persistent On-Hero Equipment (All 5 Classes + Walking Boots) & Kid-Readabl
   const agentsMd = fs.readFileSync(path.join(root, 'AGENTS.md'), 'utf8');
   assert.ok(agentsMd.includes('persistent, unmistakable visual effect directly on the hero'), 'AGENTS.md must codify persistent on-hero equipment rule');
   assert.ok(agentsMd.includes('0.62s'), 'AGENTS.md must document kid-readable 0.62s attack pose timing');
-  assert.strictEqual(E.HERO_ATTACK_POSE_DURATION, 0.62, 'HERO_ATTACK_POSE_DURATION must be 0.62s');
+  assert.strictEqual(E.HERO_ATTACK_POSE_DURATION, 0.72, 'HERO_ATTACK_POSE_DURATION must be 0.72s');
 
   // 2. 3-beat attack motion curve: anticipation wind-up -> forward lunge -> readable follow-through hold
   const idleM = cosmetics.computeHeroAttackMotion(0, 0.62);
@@ -4991,7 +4991,7 @@ test('Persistent On-Hero Equipment (All 5 Classes + Walking Boots) & Kid-Readabl
   const mob = st.monsters[0];
   E.chargeMonsterEncounter(st, mob, M.generateSessionProblem(2, 3), { speedCrit: false });
   E.performManualHit(st);
-  assert.strictEqual(st.hero.attackPoseTimer, 0.62, 'Astral Mystic charged HIT must hold 0.62s attack pose');
+  assert.strictEqual(st.hero.attackPoseTimer, 0.72, 'Astral Mystic charged HIT must hold 0.72s attack pose');
   assert.ok(st.hero.hitCooldown >= 0.38, 'hitCooldown must be >= 0.38s so kids can see the swing');
   const lastFx = st.classEffects[st.classEffects.length - 1];
   assert.ok(lastFx && lastFx.maxLife >= 0.55, 'Regular non-Knight hit VFX must last >= 0.55s');
@@ -7781,8 +7781,8 @@ test('v53 Retest QA Fixes: BLOCK world-damage immunity + GET READY, single-tap F
   // Tap during GET READY -> must return grace (NOT early miss!)
   const earlyTap = E.attemptCounterTiming(st1);
   assert.strictEqual(earlyTap.outcome, 'grace', 'Tapping during GET READY must return grace, never auto-miss');
-  // Simulate 1.2s of live world frames (crossing GET READY + into sweep) -> hero MUST take ZERO damage before tap!
-  for (let i = 0; i < 24; i++) {
+  // Simulate 1.5s of live world frames (crossing Hero Showcase + GET READY + into sweep) -> hero MUST take ZERO damage before tap!
+  for (let i = 0; i < 30; i++) {
     E.update(st1, 0.05, { moveX: 0, moveY: 0 }, {});
   }
   assert.strictEqual(st1.hero.hp, hpBefore, 'Hero must NOT take world attack or sibling bump damage before tapping BLOCK');
@@ -8082,6 +8082,88 @@ test('Interactive Try-It skill spotlights: Class Skill, HEAL & Map Skills (v55)'
   guide.notifyGuideEvent('map_skill_used', { skillId: 'frost_dash' });
   assert.strictEqual(guide.getGuidesSeen().mapSkills.frost_dash, true, 'map_skill_used must persist mapSkills.frost_dash = true');
   assert.strictEqual(guide.getGuidesSeen().mapSkills.star_whirlwind, false, 'Other map skills must remain false');
+});
+
+test('Hero Action Showcase beat, mini impact slow-mo, extended skill durations & freeze/web/stun state (v55)', () => {
+  const s = createSandbox();
+  s.StarlightAssets = { get: () => null, getAnchor: () => ({ cx: 0.5, footY: 0.9 }), getWhiteFlash: () => null, loadKeys: () => Promise.resolve([]) };
+  s.StarlightAudio = {
+    swordSwing() {}, hitPop() {}, boing() {}, coin() {}, apple() {}, starCard() {}, skillOpen() {},
+    skillBlast() {}, critFanfare() {}, wrongBonk() {}, hintChime() {}, chestOpen() {}, bossWarning() {},
+    levelUp() {}, petAttack() {}, petChirp() {}, frostDash() {}, whirlwind() {}, prismBeam() {}, meteorCrash() {}, shieldBlock() {},
+  };
+  loadScript(s, 'js/biomes.js');
+  loadScript(s, 'js/storage.js');
+  loadScript(s, 'js/collection.js');
+  loadScript(s, 'js/shop.js');
+  loadScript(s, 'js/mathEngine.js');
+  loadScript(s, 'js/world.js');
+  loadScript(s, 'js/missions.js');
+  loadScript(s, 'js/entities.js');
+
+  const E = s.StarlightEntities;
+  assert.strictEqual(E.HERO_ATTACK_POSE_DURATION, 0.72, 'HERO_ATTACK_POSE_DURATION must be 0.72s for clear eye tracking');
+
+  const st = E.createGameState(1, 1);
+  st.biomeId = 'dragon_castle';
+  const mob = st.monsters.find((m) => m.alive);
+  assert.ok(mob, 'Expected an alive monster');
+  mob.monsterMaxRounds = 2;
+  mob.monsterRound = 1;
+  E.chargeMonsterEncounter(st, mob, { answer: 6, speedBonus: false });
+
+  // 1. Frost Dash sets 5.0s frost slow, 5.5s timingSlowTimer, 0.72s showcaseTimer & mini actionSlowMo
+  const frostRes = E.performActionSkill(st, 'frost_dash');
+  assert.strictEqual(frostRes.ok, true);
+  assert.ok(st.counterTiming && !st.counterTiming.resolved, 'counterTiming must exist with showcaseTimer active');
+  assert.ok(st.counterTiming.showcaseTimer >= 0.70, `Expected >= 0.70s showcase beat for skill, got ${st.counterTiming.showcaseTimer}`);
+  assert.ok(st.actionSlowMo && st.actionSlowMo.timer > 0 && st.actionSlowMo.minScale <= 0.55, 'Hero skill hit must trigger brief mini impact slow-mo');
+  assert.ok(mob.slowTimer >= 5.0, `Frost Dash must set slowTimer >= 5.0s, got ${mob.slowTimer}`);
+  assert.strictEqual(mob.slowKind, 'frost', 'Frost Dash must tag slowKind = frost');
+  assert.ok(st.hero.timingSlowTimer >= 5.5, `Frost Dash must set timingSlowTimer >= 5.5s, got ${st.hero.timingSlowTimer}`);
+
+  // 2. During showcaseTimer: player is safe from bumps, buff timers paused, attemptCounterTiming returns grace
+  const slowBefore = mob.slowTimer;
+  const tSlowBefore = st.hero.timingSlowTimer;
+  const hpBefore = st.hero.hp;
+  assert.strictEqual(E.attemptCounterTiming(st).outcome, 'grace', 'Tapping during showcase beat must be safe grace');
+  E.update(st, 0.25, { moveX: 0, moveY: 0 }, {});
+  assert.strictEqual(st.hero.hp, hpBefore, 'Hero HP must remain safe during showcase beat');
+  assert.strictEqual(mob.slowTimer, slowBefore, 'mob.slowTimer must pause during showcaseTimer');
+  assert.strictEqual(st.hero.timingSlowTimer, tSlowBefore, 'hero.timingSlowTimer must pause during showcaseTimer');
+
+  // 3. Advancing past showcase beat opens the Timing Bar with crisp 0.42s leadInTimer
+  for (let i = 0; i < 12; i++) E.update(st, 0.06, { moveX: 0, moveY: 0 }, {});
+  assert.strictEqual(st.counterTiming.showcaseTimer, 0, 'showcaseTimer must reach 0 after showcase beat');
+  assert.ok(st.counterTiming.leadInTimer <= 0.60, `Showcase-preceded Timing Bar leadInTimer must be <= 0.60s, got ${st.counterTiming.leadInTimer}`);
+
+  // 4. Nice Block triggers mini impact slow-mo
+  st.counterTiming.leadInTimer = 0;
+  st.counterTiming.graceTimer = 0;
+  st.counterTiming.progress = (st.counterTiming.sweetStart + st.counterTiming.sweetEnd) * 0.5;
+  st.actionSlowMo = null;
+  const blk = E.attemptCounterTiming(st);
+  assert.strictEqual(blk.outcome, 'nice');
+  assert.ok(st.actionSlowMo && st.actionSlowMo.timer > 0, 'Nice Block parry must trigger mini impact slow-mo');
+
+  // 5. Prism Beam sets >= 2.6s stun on 2-round monster
+  st.pendingBlockFinisher = null;
+  mob.finishingFromBlock = false;
+  mob.alive = true;
+  mob.stunTimer = 0;
+  st.hero.cooldowns.prism_beam = 0;
+  E.chargeMonsterEncounter(st, mob, { answer: 6, speedBonus: false });
+  mob.monsterRound = 1;
+  mob.monsterMaxRounds = 2;
+  const beamRes = E.performActionSkill(st, 'prism_beam');
+  assert.strictEqual(beamRes.ok, true, `Prism Beam must succeed, got ${JSON.stringify(beamRes)}`);
+  assert.ok(mob.stunTimer >= 2.6, `Prism Beam must stun for >= 2.6s, got ${mob.stunTimer}`);
+
+  // 6. Catch-Your-Breath clears counterTiming & actionSlowMo
+  st.actionSlowMo = { timer: 0.3, maxTimer: 0.4, minScale: 0.48 };
+  E.triggerCatchYourBreath(st);
+  assert.strictEqual(st.counterTiming, null, 'Catch-Your-Breath must clear counterTiming');
+  assert.strictEqual(st.actionSlowMo, null, 'Catch-Your-Breath must clear actionSlowMo');
 });
 
 Promise.all(asyncQueue).then(() => {
