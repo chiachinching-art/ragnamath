@@ -4002,13 +4002,12 @@ test('Milestone 1 — Epic Boss Overhaul: 10 Boss WebPs, scaled 3/3/4/4/5 rounds
   assert.ok(st1.hazards.length >= 1, 'Boss counter-turn must launch signature telegraphed hazard zone(s)');
   assert.strictEqual(st1.loots.filter((l) => l.kind === 'apple').length, 0, 'Boss must NOT drop heal apple after Round 1');
 
-  // Test DODGED when hero steps clear of hazard before 1.6s detonation (clear 0.07s hitStop first)
+  // Test DODGED when hero steps clear of hazard before 3.0s detonation (clear 0.07s hitStop first)
   const hpBeforeDodge = st1.hero.hp;
   st1.hero.x = Math.min(0.9, boss1.x + 0.28);
   st1.hero.y = boss1.y;
   E.update(st1, 0.1, { moveX: 0, moveY: 0 }, {});
-  E.update(st1, 0.9, { moveX: 0, moveY: 0 }, {});
-  E.update(st1, 0.9, { moveX: 0, moveY: 0 }, {});
+  for (let k = 0; k < 4; k++) E.update(st1, 0.8, { moveX: 0, moveY: 0 }, {});
   assert.strictEqual(st1.hero.hp, hpBeforeDodge, 'Stepping clear of hazard must take 0 damage');
   assert.ok(st1.popups.some((p) => p.text.includes('DODGED')), 'Stepping clear must award 💨 DODGED! popup');
 
@@ -4017,8 +4016,7 @@ test('Milestone 1 — Epic Boss Overhaul: 10 Boss WebPs, scaled 3/3/4/4/5 rounds
   E.startBossCounterTurn(st1, boss1, { fromRoundBreak: false });
   st1.hero.x = st1.hazards[0].x;
   st1.hero.y = st1.hazards[0].y;
-  E.update(st1, 0.9, { moveX: 0, moveY: 0 }, {});
-  E.update(st1, 0.9, { moveX: 0, moveY: 0 }, {});
+  for (let k = 0; k < 4; k++) E.update(st1, 0.8, { moveX: 0, moveY: 0 }, {});
   const dmgTaken = hpBeforeHit - st1.hero.hp;
   const minExp = Math.floor(st1.hero.maxHp * 0.15);
   const maxExp = Math.ceil(st1.hero.maxHp * 0.22);
@@ -4030,8 +4028,7 @@ test('Milestone 1 — Epic Boss Overhaul: 10 Boss WebPs, scaled 3/3/4/4/5 rounds
   st1.hero.x = st1.hazards[0].x;
   st1.hero.y = st1.hazards[0].y;
   st1.hero.isThinking = true;
-  E.update(st1, 0.9, { moveX: 0, moveY: 0 }, {});
-  E.update(st1, 0.9, { moveX: 0, moveY: 0 }, {});
+  for (let k = 0; k < 4; k++) E.update(st1, 0.8, { moveX: 0, moveY: 0 }, {});
   assert.strictEqual(st1.hero.hp, hpBeforeSafe, 'Thinking Shield must protect hero from Boss hazard damage');
   st1.hero.isThinking = false;
 
@@ -4086,11 +4083,11 @@ test('Milestone 1 — Epic Boss Overhaul: 10 Boss WebPs, scaled 3/3/4/4/5 rounds
     assert.strictEqual(b.bossPhase, 2);
     assert.strictEqual(b.minionsSummoned, false, 'Minions wait until Round 1 counter-turn finishes');
 
-    // Clear hitStop and step past the 2.8s counter-turn
+    // Clear hitStop and step past the 4.2s counter-turn
     stM.hero.x = 0.08;
     stM.hero.y = 0.08;
     E.update(stM, 0.1, { moveX: 0, moveY: 0 }, {});
-    for (let step = 0; step < 6; step++) E.update(stM, 0.55, { moveX: 0, moveY: 0 }, {});
+    for (let step = 0; step < 8; step++) E.update(stM, 0.55, { moveX: 0, moveY: 0 }, {});
     assert.strictEqual(b.minionsSummoned, true, `${biomeId} Boss must summon minions at start of Round 2`);
     assert.strictEqual(b.minionShieldActive, true, `${biomeId} Boss must enable Minion Guard shield`);
     const helpers = stM.monsters.filter((m) => m.alive && m.isSummonedMinion);
@@ -11231,6 +11228,55 @@ test('v82 Task 2: 3-5 hit combos, 5-hit Spelling callouts, chunky Biome Skills, 
   assert.strictEqual(boss.alive, true, 'Boss Round 3 must NOT die on Hit 1');
   assert.strictEqual(r3Hit1.hitsDone, 1, 'Boss Round 3 Hit 1 must record hitsDone = 1');
   assert.strictEqual(boss.charged, true, 'Boss Round 3 must stay charged after Hit 1');
+});
+
+test('v82 Task 3: 3-second Boss 3-2-1 dodge countdown, wave-deduped countdownTick audio & Co-op sync', () => {
+  const sb = createSandbox();
+  const tickCalls = [];
+  ['js/audio.js', 'js/storage.js', 'js/biomes.js', 'js/assets.js', 'js/mathEngine.js', 'js/world.js', 'js/missions.js', 'js/collection.js', 'js/shop.js', 'js/entitiesData.js', 'js/entitiesCosmetics.js', 'js/entitiesCombat.js', 'js/entitiesBoss.js', 'js/entities.js'].forEach((p) => loadScript(sb, p));
+  const A = sb.StarlightAudio;
+  const E = sb.StarlightEntities;
+
+  assert.strictEqual(typeof A.countdownTick, 'function', 'StarlightAudio.countdownTick(sec) must exist');
+  const origTick = A.countdownTick;
+  A.countdownTick = (sec) => {
+    tickCalls.push(sec);
+    return origTick.call(A, sec);
+  };
+
+  // 1. Polar Bear launches 3 simultaneous icicle hazards at 3.0s delay & fires countdownTick ONCE per second (3, 2, 1)
+  const st = E.createGameState(2, 'arctic_pairs', 'multiply');
+  const boss = E.createMonster('polar_bear', st.hero.x + 0.14, st.hero.y, true);
+  st.monsters = [boss];
+  st.boss = boss;
+  st.hero.x = Math.min(0.92, boss.x + 0.25); // clear of hazards
+
+  const hazards = E.startBossCounterTurn(st, boss, { fromRoundBreak: true });
+  assert.strictEqual(hazards.length, 3, 'Polar Bear must launch 3 icicle hazards');
+  assert.strictEqual(hazards[0].delay, 3.0, 'Boss hazard telegraph delay must be 3.0s');
+  assert.strictEqual(hazards[0].maxDelay, 3.0, 'Boss hazard maxDelay must be 3.0s');
+  assert.ok(boss.counterTurnTimer >= 4.0, `boss.counterTurnTimer must be >= 4.0s, got ${boss.counterTurnTimer}`);
+  assert.strictEqual(boss.poseState, 'skill', 'Boss must enter skill pose');
+
+  // Step through 3.2s in 0.2s increments
+  for (let i = 0; i < 16; i++) {
+    E.update(st, 0.2, { moveX: 0, moveY: 0 }, {});
+  }
+  assert.deepStrictEqual(tickCalls, [3, 2, 1], `Multi-hazard Boss wave must play countdownTick once per beat [3, 2, 1], got ${JSON.stringify(tickCalls)}`);
+
+  // 2. Co-op Boss sync also uses 3.0s delay
+  const stCoop = E.createGameState(2, 'arctic_pairs', 'multiply');
+  const boss2 = E.createMonster('polar_bear', stCoop.hero.x + 0.14, stCoop.hero.y, true);
+  stCoop.monsters = [boss2];
+  stCoop.boss = boss2;
+  E.applyCoopBossSync(stCoop, {
+    bossPhase: 2,
+    poseState: 'skill',
+    hazards: [{ x: boss2.x, y: boss2.y, r: 0.06, kind: 'icicle' }],
+  });
+  assert.strictEqual(stCoop.hazards.length, 1);
+  assert.strictEqual(stCoop.hazards[0].delay, 3.0, 'Co-op synced Boss hazard must use 3.0s delay');
+  assert.strictEqual(stCoop.hazards[0].maxDelay, 3.0, 'Co-op synced Boss hazard must use 3.0s maxDelay');
 });
 
 Promise.all(asyncQueue).then(() => {

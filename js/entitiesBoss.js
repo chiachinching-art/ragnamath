@@ -167,7 +167,7 @@
       const h = state.hero || { x: boss.x - 0.1, y: boss.y };
       const id = boss.monsterId || boss.type || 'elder_tortoise';
       const waveId = nextId();
-      const delay = 1.6;
+      const delay = 3.0;
       const created = [];
 
       const pushHz = (spec) => {
@@ -323,18 +323,23 @@
         }
       }
 
-      boss.counterTurnTimer = 2.8;
+      boss.counterTurnTimer = 4.2;
       boss.pantTimer = 0;
       boss.stunTimer = 0;
       boss.chargeState = 'idle';
       if (World && World.clearCinematicZoom) World.clearCinematicZoom();
       if (deps.cancelMonsterAttack) deps.cancelMonsterAttack(boss);
-      boss.engageCooldown = Math.max(boss.engageCooldown || 0, 2.8);
-      setBossPose(boss, 'skill', 1.95);
+      boss.engageCooldown = Math.max(boss.engageCooldown || 0, 4.2);
+      setBossPose(boss, 'skill', 3.35);
 
       const hazards = launchBossSignatureAttack(state, boss, opts);
+      if (hazards.length > 0) {
+        if (!state.hazardWaveTicks) state.hazardWaveTicks = {};
+        state.hazardWaveTicks[hazards[0].waveId] = 3;
+        if (Audio && Audio.countdownTick) Audio.countdownTick(3);
+      }
       const firstLbl = (hazards[0] && hazards[0].label) || 'Signature Skill';
-      boss.taunt = { text: `⚡ ${firstLbl}! Step clear!`, timer: 2.3 };
+      boss.taunt = { text: `⚡ ${firstLbl}! 3… 2… 1! Step clear!`, timer: 3.3 };
       deps.addPopup(state, boss.x, boss.y - 0.1, `⚠️ DODGE ${firstLbl.toUpperCase()}!`, '#ffe066', 1.28);
       if (Audio && Audio.bossWarning) Audio.bossWarning();
       broadcastBossSync(state, boss, hazards);
@@ -401,22 +406,25 @@
       if (pkt.poseState) {
         const poseDur = Number.isFinite(Number(pkt.poseDuration))
           ? Number(pkt.poseDuration)
-          : (pkt.poseState === 'skill' ? 1.95 : 0.90);
+          : (pkt.poseState === 'skill' ? 3.35 : 0.90);
         setBossPose(boss, pkt.poseState, poseDur);
       }
       if (Array.isArray(pkt.hazards) && pkt.hazards.length > 0) {
         if (!Array.isArray(state.hazards)) state.hazards = [];
         const waveId = nextId();
-        boss.counterTurnTimer = Math.max(boss.counterTurnTimer || 0, 2.5);
+        boss.counterTurnTimer = Math.max(boss.counterTurnTimer || 0, 4.0);
         pkt.hazards.forEach((hSpec) => {
           const meta = SYNC_HAZARD_META[hSpec.kind] || SYNC_HAZARD_META.quake;
           state.hazards.push({
             id: nextId(), waveId, bossId: boss.id, bossName: boss.name || 'Boss',
             kind: meta.kind, style: hSpec.kind || 'quake', icon: meta.icon, label: meta.label, color: meta.color,
-            x: hSpec.x, y: hSpec.y, radius: hSpec.r || 0.062, delay: 1.6, maxDelay: 1.6,
+            x: hSpec.x, y: hSpec.y, radius: hSpec.r || 0.062, delay: 3.0, maxDelay: 3.0,
             detonated: false, flashTimer: 0, waveResolved: false,
           });
         });
+        if (!state.hazardWaveTicks) state.hazardWaveTicks = {};
+        state.hazardWaveTicks[waveId] = 3;
+        if (Audio && Audio.countdownTick) Audio.countdownTick(3);
         deps.addPopup(state, boss.x, boss.y - 0.1, `⚠️ DODGE ${((SYNC_HAZARD_META[pkt.hazards[0].kind] || SYNC_HAZARD_META.quake).label).toUpperCase()}!`, '#ffe066', 1.25);
         if (Audio && Audio.bossWarning) Audio.bossWarning();
       }
@@ -822,12 +830,23 @@
 
       // 3. Telegraphed Boss Hazards countdown & detonation
       if (!Array.isArray(state.hazards) || state.hazards.length === 0) return;
+      if (!state.hazardWaveTicks) state.hazardWaveTicks = {};
       const newlyDetonatedWaves = new Set();
+      const waveTickChecked = new Set();
 
       for (let i = state.hazards.length - 1; i >= 0; i--) {
         const hz = state.hazards[i];
         if (!hz.detonated) {
           hz.delay -= simDt;
+          if (hz.delay > 0 && !waveTickChecked.has(hz.waveId)) {
+            waveTickChecked.add(hz.waveId);
+            const secLeft = Math.max(1, Math.min(3, Math.ceil(hz.delay)));
+            const prevSec = state.hazardWaveTicks[hz.waveId];
+            if (prevSec == null || secLeft < prevSec) {
+              state.hazardWaveTicks[hz.waveId] = secLeft;
+              if (Audio && Audio.countdownTick) Audio.countdownTick(secLeft);
+            }
+          }
           if (hz.delay <= 0) {
             hz.detonated = true;
             hz.flashTimer = 0.35;
@@ -855,6 +874,7 @@
       }
 
       newlyDetonatedWaves.forEach((wid) => {
+        if (state.hazardWaveTicks) delete state.hazardWaveTicks[wid];
         const wave = state.hazards.filter((hz) => hz.waveId === wid && !hz.waveResolved);
         if (wave.length === 0) return;
         wave.forEach((hz) => { hz.waveResolved = true; });
@@ -864,22 +884,95 @@
 
     function drawBossHazards(ctx, state, scale) {
       if (!state || !Array.isArray(state.hazards) || state.hazards.length === 0) return;
+
+      // Boss Charge-Up Aura & Overhead 3-2-1 Countdown Pill while hazards are telegraphing!
+      const activeHazards = state.hazards.filter((h) => !h.detonated);
+      const boss = state.boss && state.boss.alive ? state.boss : null;
+      if (boss && activeHazards.length > 0) {
+        const leadHz = activeHazards[0];
+        const bPos = World.worldToScreen(boss.x, boss.y);
+        const prog = Math.max(0, Math.min(1, 1 - leadHz.delay / Math.max(0.1, leadHz.maxDelay || 3.0)));
+        const secLeft = Math.max(1, Math.min(3, Math.ceil(leadHz.delay)));
+        const beatFrac = 1 - (leadHz.delay - Math.floor(leadHz.delay));
+        const popScale = 1 + Math.max(0, 1 - beatFrac * 3.5) * 0.22;
+        const auraCol = leadHz.color || '#ffe066';
+        const auraR = (38 + prog * 18) * scale;
+
+        ctx.save();
+        // Swirling Boss energy charge-up rings on ground plane
+        ctx.strokeStyle = auraCol;
+        ctx.lineWidth = (3.0 + prog * 2.0) * scale;
+        ctx.globalAlpha = 0.55 + prog * 0.35;
+        ctx.beginPath();
+        ctx.ellipse(bPos.x, bPos.y, auraR, auraR * 0.55, 0, state.time * 4.2, state.time * 4.2 + Math.PI * 1.45);
+        ctx.stroke();
+
+        ctx.strokeStyle = '#fff6c2';
+        ctx.lineWidth = 2.2 * scale;
+        ctx.beginPath();
+        ctx.ellipse(bPos.x, bPos.y, auraR * 0.72, auraR * 0.40, 0, -state.time * 5.6, -state.time * 5.6 + Math.PI * 1.25);
+        ctx.stroke();
+
+        // Converging charge sparks
+        for (let s = 0; s < 6; s++) {
+          const sa = state.time * 3.2 + (s * Math.PI * 2) / 6;
+          const sr = auraR * (1.15 - ((state.time * 1.8 + s * 0.17) % 1) * 0.75);
+          const sx = bPos.x + Math.cos(sa) * sr;
+          const sy = bPos.y - 16 * scale + Math.sin(sa) * sr * 0.52;
+          ctx.fillStyle = s % 2 === 0 ? '#fff9d6' : auraCol;
+          ctx.beginPath();
+          ctx.arc(sx, sy, (2.6 + prog * 1.6) * scale, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // Bold Boss overhead 3-2-1 countdown callout pill
+        const pillText = secLeft === 3 ? '⏳ 3… STEP CLEAR!' : secLeft === 2 ? '⏳ 2… RUN!' : '⏳ 1… JUMP CLEAR!';
+        const pillY = Math.max(66 * scale, bPos.y - (boss.size || 120) * 0.62 * scale);
+        ctx.translate(bPos.x, pillY);
+        ctx.scale(popScale, popScale);
+        ctx.font = `900 ${Math.max(13, Math.round(16 * scale))}px "Fredoka", "Nunito", sans-serif`;
+        const tw = ctx.measureText(pillText).width;
+        const pw = tw + 22 * scale;
+        const ph = 28 * scale;
+        ctx.fillStyle = secLeft === 1 ? 'rgba(186, 36, 26, 0.92)' : 'rgba(64, 28, 12, 0.88)';
+        ctx.strokeStyle = secLeft === 1 ? '#ffe85c' : auraCol;
+        ctx.lineWidth = 2.8 * scale;
+        ctx.beginPath();
+        if (ctx.roundRect) ctx.roundRect(-pw / 2, -ph / 2, pw, ph, ph / 2);
+        else ctx.rect(-pw / 2, -ph / 2, pw, ph);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.lineWidth = 3.2 * scale;
+        ctx.strokeStyle = '#4c2b1a';
+        ctx.strokeText(pillText, 0, 1);
+        ctx.fillStyle = secLeft === 1 ? '#fff48f' : '#ffffff';
+        ctx.fillText(pillText, 0, 1);
+        ctx.restore();
+      }
+
       state.hazards.forEach((hz) => {
         const p = World.worldToScreen(hz.x, hz.y);
         const rx = hz.radius * World.camera.mapW;
         const ry = rx * 0.62;
         ctx.save();
         if (!hz.detonated) {
-          const progress = Math.max(0, Math.min(1, 1 - hz.delay / Math.max(0.1, hz.maxDelay)));
-          const pulse = 0.5 + 0.5 * Math.sin(state.time * 16);
+          const maxD = Math.max(0.1, hz.maxDelay || 3.0);
+          const progress = Math.max(0, Math.min(1, 1 - hz.delay / maxD));
+          const secLeft = Math.max(1, Math.min(3, Math.ceil(hz.delay)));
+          const beatFrac = 1 - (hz.delay - Math.floor(hz.delay));
+          const badgeScale = 1 + Math.max(0, 1 - beatFrac * 3.8) * 0.28;
+          const pulse = 0.5 + 0.5 * Math.sin(state.time * (secLeft === 1 ? 22 : 14));
 
           // Light translucent base so the hero is NEVER obscured by heavy ground ovals
-          ctx.fillStyle = `rgba(218, 38, 38, ${(0.10 + progress * 0.08).toFixed(2)})`;
+          ctx.fillStyle = `rgba(218, 38, 38, ${(0.10 + progress * 0.10).toFixed(2)})`;
           ctx.beginPath();
           ctx.ellipse(p.x, p.y, rx, ry, 0, 0, Math.PI * 2);
           ctx.fill();
 
-          // Crisp expanding inner countdown ring (clean outline + soft rim instead of solid opaque blotch)
+          // Crisp expanding inner countdown ring
           ctx.fillStyle = `rgba(255, 196, 64, ${(0.10 + progress * 0.16).toFixed(2)})`;
           ctx.strokeStyle = `rgba(255, 224, 96, ${(0.45 + progress * 0.5).toFixed(2)})`;
           ctx.lineWidth = 2.2 * scale;
@@ -888,9 +981,9 @@
           ctx.fill();
           ctx.stroke();
 
-          // Crisp storybook outer perimeter warning ring + cardinal danger ticks
+          // Crisp storybook outer perimeter warning ring
           ctx.strokeStyle = '#4c2b1a';
-          ctx.lineWidth = 4.0 * scale;
+          ctx.lineWidth = 4.4 * scale;
           ctx.beginPath();
           ctx.ellipse(p.x, p.y, rx, ry, 0, 0, Math.PI * 2);
           ctx.stroke();
@@ -903,11 +996,38 @@
           ctx.stroke();
           ctx.setLineDash([]);
 
-          // Center hazard icon
-          ctx.font = `${Math.max(13, Math.round(18 * scale))}px sans-serif`;
+          // Smooth bright radial countdown sweep arc around perimeter
+          ctx.strokeStyle = secLeft === 1 ? '#ff4d4d' : (hz.color || '#ffe066');
+          ctx.lineWidth = 3.8 * scale;
+          ctx.beginPath();
+          ctx.ellipse(p.x, p.y, rx, ry, 0, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * progress);
+          ctx.stroke();
+
+          // Center hazard icon + bouncy storybook 3-2-1 countdown badge
+          ctx.font = `${Math.max(13, Math.round(17 * scale))}px sans-serif`;
           ctx.textAlign = 'center';
           ctx.textBaseline = 'middle';
-          ctx.fillText(hz.icon || '⚠️', p.x, p.y);
+          ctx.fillText(hz.icon || '⚠️', p.x - 13 * scale, p.y);
+
+          ctx.save();
+          ctx.translate(p.x + 12 * scale, p.y);
+          ctx.scale(badgeScale, badgeScale);
+          const br = Math.max(11, 13 * scale);
+          ctx.fillStyle = secLeft === 1 ? '#ff4d3d' : '#ffae38';
+          ctx.strokeStyle = '#4c2b1a';
+          ctx.lineWidth = 2.8 * scale;
+          ctx.beginPath();
+          ctx.arc(0, 0, br, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+
+          ctx.font = `900 ${Math.max(13, Math.round(16 * scale))}px "Fredoka", "Nunito", sans-serif`;
+          ctx.lineWidth = 3.0 * scale;
+          ctx.strokeStyle = '#4c2b1a';
+          ctx.strokeText(String(secLeft), 0, 1);
+          ctx.fillStyle = '#ffffff';
+          ctx.fillText(String(secLeft), 0, 1);
+          ctx.restore();
         } else {
           const u = Math.max(0, hz.flashTimer / 0.35);
           ctx.globalAlpha = u * 0.85;
