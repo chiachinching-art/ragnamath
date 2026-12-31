@@ -819,7 +819,11 @@ window.StarlightUI = (function () {
   }
 
   function closeBigMapModal() {
+    const wasOpen = !!(els.bigMapModal && !els.bigMapModal.classList.contains('hidden'));
     if (els.bigMapModal) els.bigMapModal.classList.add('hidden');
+    if (wasOpen && guidePart && guidePart.notifyGuideEvent) {
+      guidePart.notifyGuideEvent('minimap_closed');
+    }
   }
 
   function onWrongZoneGentle(evt) {
@@ -2225,7 +2229,15 @@ window.StarlightUI = (function () {
         flyNextStationBanner();
       });
     }
-    els.hitActionBtn.addEventListener('click', () => callbacks.onHitAction());
+    const armHudTapGuard = (e) => {
+      if (e && e.stopPropagation) e.stopPropagation();
+      const gs = getGameStateCb ? getGameStateCb() : null;
+      if (gs) gs.hudTapGuardUntil = (gs.time || 0) + 0.42;
+    };
+    [els.hitActionBtn, els.skillClassBtn, els.skillHealBtn, els.skillFrostBtn, els.skillSpinBtn, els.skillBeamBtn, els.skillMeteorBtn].forEach((btn) => {
+      if (btn) btn.addEventListener('pointerdown', armHudTapGuard);
+    });
+    els.hitActionBtn.addEventListener('click', (e) => { e.stopPropagation(); callbacks.onHitAction(); });
     if (els.counterTimingHud) {
       els.counterTimingHud.addEventListener('click', (e) => {
         e.stopPropagation();
@@ -2233,14 +2245,16 @@ window.StarlightUI = (function () {
       });
     }
     if (els.skillClassBtn) {
-      els.skillClassBtn.addEventListener('click', () => {
+      els.skillClassBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
         if (onClassSkillCb) onClassSkillCb();
       });
     }
-    els.skillHealBtn.addEventListener('click', () => callbacks.onHealTap());
+    els.skillHealBtn.addEventListener('click', (e) => { e.stopPropagation(); callbacks.onHealTap(); });
     [els.skillFrostBtn, els.skillSpinBtn, els.skillBeamBtn, els.skillMeteorBtn].forEach((btn) => {
       if (!btn) return;
-      btn.addEventListener('click', () => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
         clearSkillHighlight(btn.dataset.actionSkill);
         if (onActionSkillCb) onActionSkillCb(btn.dataset.actionSkill);
       });
@@ -2477,7 +2491,8 @@ window.StarlightUI = (function () {
         const route = window.StarlightEntities.setAutoRoute(gs, targetX, targetY, label);
         if (route && route.ok) {
           Audio.hintChime();
-          closeBigMapModal();
+          if (guidePart && guidePart.notifyGuideEvent) guidePart.notifyGuideEvent('minimap_routed');
+          if (els.bigMapModal) els.bigMapModal.classList.add('hidden');
           showToast(`🧭 Auto-routing to ${label}! (Move joystick anytime to cancel)`);
         } else {
           if (Audio.wrongDeiDei) Audio.wrongDeiDei();

@@ -12,7 +12,7 @@
 
   const parts = (window._StarlightUIParts = window._StarlightUIParts || {});
 
-  const GUIDE_KEYS = ['battle', 'album', 'shop', 'quest', 'classSkill', 'heal'];
+  const GUIDE_KEYS = ['battle', 'minimap', 'album', 'shop', 'quest', 'classSkill', 'heal'];
   const MAP_SKILL_IDS = ['frost_dash', 'star_whirlwind', 'prism_beam', 'dragon_meteor'];
   const SHOP_GUIDE_STEPS = [
     {
@@ -105,6 +105,7 @@
   function getDefaultGuidesSeen() {
     return {
       battle: false,
+      minimap: false,
       album: false,
       shop: false,
       shopSteps: getDefaultShopSteps(false),
@@ -145,6 +146,45 @@
     let pendingCloseGuide = null;
     let pendingStickerWhere = false;
     let pendingStickerPin = false;
+    // "One Spot, One New Feature" calm pacing: never stack multiple different
+    // secondary feature spotlights at the same mission clearing/spot.
+    let featureSpotLock = null; // { spotKey: string, guide: string } | null
+
+    function getCurrentSpotKey(state) {
+      if (!state) return 'windmill_meadow:0';
+      const bId = state.biomeId || 'windmill_meadow';
+      const stIdx = state.mission && Number.isFinite(Number(state.mission.stageIndex))
+        ? Number(state.mission.stageIndex)
+        : 0;
+      return `${bId}:${stIdx}`;
+    }
+
+    function canShowSecondaryFeatureAtSpot(state, guideId) {
+      if (!state) return true;
+      const spotKey = getCurrentSpotKey(state);
+      // Spot 0 (Mission 1) is reserved for First Battle + Minimap travel guide only,
+      // so kids never get bombarded with Shop + Album + Skills right after their first critter!
+      const stIdx = state.mission && Number.isFinite(Number(state.mission.stageIndex))
+        ? Number(state.mission.stageIndex)
+        : 0;
+      if (stIdx === 0 && (state.biomeId || 'windmill_meadow') === 'windmill_meadow' && guideId !== 'minimap' && guideId !== 'heal') {
+        return false;
+      }
+      if (!featureSpotLock) return true;
+      if (featureSpotLock.spotKey !== spotKey) {
+        featureSpotLock = null;
+        return true;
+      }
+      return featureSpotLock.guide === guideId;
+    }
+
+    function claimFeatureSpot(state, guideId) {
+      if (!state || !guideId) return;
+      const spotKey = getCurrentSpotKey(state);
+      if (!featureSpotLock || featureSpotLock.spotKey !== spotKey) {
+        featureSpotLock = { spotKey, guide: guideId };
+      }
+    }
 
     function getGuidesSeen() {
       const Store = window.StarlightStorage;
@@ -167,6 +207,7 @@
         const allShopDone = SHOP_STEP_IDS.every((id) => shopSteps[id]);
         return {
           battle: !!g.battle,
+          minimap: !!g.minimap,
           album: !!g.album,
           shop: !!(g.shop || allShopDone),
           shopSteps,
@@ -190,6 +231,7 @@
       const fallback = !!prof.tutorialDone;
       return {
         battle: fallback,
+        minimap: fallback,
         album: fallback,
         shop: fallback,
         shopSteps: getDefaultShopSteps(fallback),
@@ -261,6 +303,7 @@
       pendingCloseGuide = null;
       pendingStickerWhere = false;
       pendingStickerPin = false;
+      featureSpotLock = null;
       hideSpotlight();
     }
 
@@ -469,9 +512,12 @@
 
       // Choose best placement (above, below, left, right) that fits cleanly inside viewport
       let place = 'below';
+      const isBigMapPickStep = activeStepKey === 'minimap_pick';
       if (activeStepKey === 'battle_answer') {
         place = 'above';
-      } else if (activeStepKey === 'battle_hit' || activeStepKey === 'battle_block') {
+      } else if (activeStepKey === 'minimap_open') {
+        place = (left - ptrOffset - bw - 18 >= 0) ? 'left' : 'below';
+      } else if (activeStepKey === 'battle_hit' || activeStepKey === 'battle_block' || activeStepKey === 'skill_class' || activeStepKey === 'skill_heal' || (activeStepKey && activeStepKey.startsWith('mapSkill_'))) {
         place = (left - ptrOffset - bw - 18 >= 0) ? 'left' : 'above';
       } else if (bottom + ptrOffset + bh + 18 <= vh) {
         place = 'below';
@@ -490,7 +536,15 @@
       let ptrChar = '👇';
       let dirClass = '';
 
-      if (isShopBuyStep) {
+      if (isBigMapPickStep) {
+        // Keep the entire Big Map canvas unobstructed so kids can clearly see & tap every numbered signpost!
+        bx = Math.max(10, Math.min(vw - bw - 10, cx - bw * 0.5));
+        by = Math.max(10, Math.min(vh - bh - 10, vh - bh - 12));
+        px = cx;
+        py = Math.max(24, by - 14);
+        ptrChar = '👆';
+        dirClass = 'dir-up';
+      } else if (isShopBuyStep) {
         // Dock bubble in the left preview column (mobile) or preview banner (desktop) so the item card stays 100% visible!
         const previewEl = document.querySelector('#shopModal .shop-preview-banner');
         const pr = previewEl && isElementVisible(previewEl) ? previewEl.getBoundingClientRect() : null;
@@ -673,6 +727,7 @@
       const shopOpen = !!(els.shopModal && !els.shopModal.classList.contains('hidden'));
       const storyOpen = !!(els.storyModal && !els.storyModal.classList.contains('hidden'));
       const dailyOpen = !!(els.dailyModal && !els.dailyModal.classList.contains('hidden'));
+      const bigMapOpen = !!(els.bigMapModal && !els.bigMapModal.classList.contains('hidden'));
       const cardDropOpen = !!(els.cardDropModal && !els.cardDropModal.classList.contains('hidden'));
       const anyModalOpen = !!(ctx.isModalOpen && ctx.isModalOpen());
 
@@ -735,6 +790,22 @@
             nodim: true,
           } : null;
         }
+        // Step 1: If already right next to an alive monster, point straight to FIGHT! instead of saying "Tap GO!"
+        const nearAliveMob = !!(
+          state.hero &&
+          (state.monsters || []).some((mob) => mob.alive && !mob.charged && Math.hypot(mob.x - state.hero.x, mob.y - state.hero.y) <= 0.13)
+        );
+        if (nearAliveMob && !state.autoRoute && els.hitActionBtn && isElementVisible(els.hitActionBtn)) {
+          return {
+            guide: 'battle',
+            stepKey: 'battle_go',
+            badge: '🦉 FIRST BATTLE · 1/4',
+            text: 'You are right here! Tap FIGHT! to battle!',
+            sub: 'Solve the spell, strike, then block in the gold zone!',
+            targetEl: els.hitActionBtn,
+            nodim: true,
+          };
+        }
         // Step 1: Tap GO! to walk to first monster (non-obscuring so hero & world stay clear!)
         if (els.questGoBtn && isElementVisible(els.questGoBtn) && !state.autoRoute) {
           return {
@@ -777,6 +848,95 @@
       );
       const hintOpen = !!(ctx.isHintOpen && ctx.isHintOpen());
       const nextStationShowing = !!(ctx.isNextStationBannerActive && ctx.isNextStationBannerActive());
+      // ================= GUIDE 1A: MINIMAP TRAVEL GUIDE (RIGHT AFTER FIRST BATTLE CLUE) =================
+      if (!guides.minimap && !sessionDismissed.minimap && !inBattle && !mathOpen && !state.pendingCounterStart && !inBossDodge && !hintOpen && !nextStationShowing) {
+        const hasClue = !!(state.mission && state.mission.phase === 'clue' && state.mission.activeClue);
+        if (hasClue) {
+          const cluePrompt = state.mission.activeClue.prompt || 'the next signpost';
+          if (bigMapOpen && els.bigMapCanvas && isElementVisible(els.bigMapCanvas)) {
+            claimFeatureSpot(state, 'minimap');
+            return {
+              guide: 'minimap',
+              stepKey: 'minimap_pick',
+              badge: '🗺️ BIG MAP · 2/2',
+              text: `Tap the answer spot for ${cluePrompt}!`,
+              sub: 'Tap that numbered circle on the map and your hero will walk right there!',
+              targetEl: els.bigMapCanvas,
+              nodim: true,
+            };
+          }
+          if (!anyModalOpen && !state.autoRoute && els.minimapBtn && isElementVisible(els.minimapBtn)) {
+            claimFeatureSpot(state, 'minimap');
+            return {
+              guide: 'minimap',
+              stepKey: 'minimap_open',
+              badge: '🗺️ MINIMAP · 1/2',
+              text: 'Tap the Minimap to open the Big Map!',
+              sub: `Find the signpost for ${cluePrompt} and tap it to walk there!`,
+              targetEl: els.minimapBtn,
+              nodim: true,
+            };
+          }
+        }
+      }
+
+      // ================= GUIDE 1C (CHARGED BATTLE): HERO CLASS SKILL & MAP SKILLS =================
+      // Offensive skills require a target so kids never waste cooldown! Show Class/Map Skill spotlights
+      // when a monster is charged (or anytime for Knight's defensive Star Guard), paced 1 new feature per spot.
+      if (!anyModalOpen && !mathOpen && !activeCounter && !state.pendingBlockFinisher && !state.pendingCounterStart && !inBossDodge && !hintOpen && state.hero && Ent) {
+        const hcNow = Ent.getActiveHeroClass ? Ent.getActiveHeroClass() : { id: 'knight', name: 'Hero' };
+        const canFireClassNow = hcNow.id === 'knight' ? !inBattle || !!charged : !!charged;
+        if (!guides.classSkill && !sessionDismissed.classSkill && canFireClassNow && canShowSecondaryFeatureAtSpot(state, 'classSkill')) {
+          const classCd = (state.hero.cooldowns && state.hero.cooldowns.class_skill) || 0;
+          if (classCd <= 0.05 && els.skillClassBtn && isElementVisible(els.skillClassBtn)) {
+            const sk = Ent.getClassSkill ? Ent.getClassSkill(hcNow.id) : null;
+            const skName = (sk && sk.fullName) || 'Hero Skill';
+            const skEmoji = (sk && sk.emoji) || '✨';
+            const skTip = (sk && (sk.kidTip || sk.desc)) || 'Tap here to test your hero power!';
+            claimFeatureSpot(state, 'classSkill');
+            return {
+              guide: 'classSkill',
+              stepKey: 'skill_class',
+              badge: `${skEmoji} NEW HERO SKILL!`,
+              text: `Tap ${skName} to try your power!`,
+              sub: skTip,
+              targetEl: els.skillClassBtn,
+              nodim: true,
+            };
+          }
+        }
+        if (charged && Ent.ACTION_SKILLS && Ent.isSkillUnlocked) {
+          const skillBtnMap = {
+            frost_dash: els.skillFrostBtn,
+            star_whirlwind: els.skillSpinBtn,
+            prism_beam: els.skillBeamBtn,
+            dragon_meteor: els.skillMeteorBtn,
+          };
+          for (let i = 0; i < Ent.ACTION_SKILLS.length; i++) {
+            const sk = Ent.ACTION_SKILLS[i];
+            if (!sk || !MAP_SKILL_IDS.includes(sk.id)) continue;
+            if (guides.mapSkills[sk.id] || sessionDismissed[`mapSkill_${sk.id}`]) continue;
+            if (!Ent.isSkillUnlocked(sk.id, state)) continue;
+            if (!canShowSecondaryFeatureAtSpot(state, `mapSkill_${sk.id}`)) continue;
+            const cd = (state.hero.cooldowns && state.hero.cooldowns[sk.id]) || 0;
+            const btn = skillBtnMap[sk.id];
+            if (cd <= 0.05 && btn && isElementVisible(btn)) {
+              claimFeatureSpot(state, `mapSkill_${sk.id}`);
+              return {
+                guide: 'mapSkill',
+                stepKey: `mapSkill_${sk.id}`,
+                skillId: sk.id,
+                badge: `${sk.emoji} NEW WORLD SKILL!`,
+                text: `Tap ${sk.fullName} to try it out!`,
+                sub: sk.kidTip || sk.desc,
+                targetEl: btn,
+                nodim: true,
+              };
+            }
+          }
+        }
+      }
+
       if (inBattle || mathOpen || state.pendingCounterStart || inBossDodge || hintOpen || nextStationShowing) return null;
 
       // ================= MODAL CLOSE STEP (TEACH WHERE TO CLOSE AFTER ACTION) =================
@@ -856,11 +1016,12 @@
       }
 
       // ================= GUIDE 1B: HEAL SKILL (FIRST TIME HP < 75%) =================
-      if (!guides.heal && !sessionDismissed.heal && !anyModalOpen && state.hero) {
+      if (!guides.heal && !sessionDismissed.heal && !anyModalOpen && state.hero && canShowSecondaryFeatureAtSpot(state, 'heal')) {
         const hpRatio = state.hero.maxHp > 0 ? (state.hero.hp / state.hero.maxHp) : 1;
         const healCd = (state.hero.cooldowns && state.hero.cooldowns.heal) || 0;
         if (hpRatio < 0.75 && healCd <= 0.05 && els.skillHealBtn && isElementVisible(els.skillHealBtn)) {
           const healInfo = Ent && Ent.HEAL_SKILL_INFO ? Ent.HEAL_SKILL_INFO : null;
+          claimFeatureSpot(state, 'heal');
           return {
             guide: 'heal',
             stepKey: 'skill_heal',
@@ -873,59 +1034,8 @@
         }
       }
 
-      // ================= GUIDE 1C: HERO CLASS SKILL (MAP 1+) =================
-      if (!guides.classSkill && !sessionDismissed.classSkill && !anyModalOpen && state.hero && Ent) {
-        const classCd = (state.hero.cooldowns && state.hero.cooldowns.class_skill) || 0;
-        if (classCd <= 0.05 && els.skillClassBtn && isElementVisible(els.skillClassBtn)) {
-          const hc = Ent.getActiveHeroClass ? Ent.getActiveHeroClass() : { id: 'knight', name: 'Hero' };
-          const sk = Ent.getClassSkill ? Ent.getClassSkill(hc.id) : null;
-          const skName = (sk && sk.fullName) || 'Hero Skill';
-          const skEmoji = (sk && sk.emoji) || '✨';
-          const skTip = (sk && (sk.kidTip || sk.desc)) || 'Tap here to test your hero power!';
-          return {
-            guide: 'classSkill',
-            stepKey: 'skill_class',
-            badge: `${skEmoji} NEW HERO SKILL!`,
-            text: `Tap ${skName} to try your power!`,
-            sub: skTip,
-            targetEl: els.skillClassBtn,
-            nodim: true,
-          };
-        }
-      }
-
-      // ================= GUIDE 1D: NEWLY UNLOCKED MAP SKILLS (MAPS 2-5) =================
-      if (!anyModalOpen && state.hero && Ent && Ent.ACTION_SKILLS && Ent.isSkillUnlocked) {
-        const skillBtnMap = {
-          frost_dash: els.skillFrostBtn,
-          star_whirlwind: els.skillSpinBtn,
-          prism_beam: els.skillBeamBtn,
-          dragon_meteor: els.skillMeteorBtn,
-        };
-        for (let i = 0; i < Ent.ACTION_SKILLS.length; i++) {
-          const sk = Ent.ACTION_SKILLS[i];
-          if (!sk || !MAP_SKILL_IDS.includes(sk.id)) continue;
-          if (guides.mapSkills[sk.id] || sessionDismissed[`mapSkill_${sk.id}`]) continue;
-          if (!Ent.isSkillUnlocked(sk.id, state)) continue;
-          const cd = (state.hero.cooldowns && state.hero.cooldowns[sk.id]) || 0;
-          const btn = skillBtnMap[sk.id];
-          if (cd <= 0.05 && btn && isElementVisible(btn)) {
-            return {
-              guide: 'mapSkill',
-              stepKey: `mapSkill_${sk.id}`,
-              skillId: sk.id,
-              badge: `${sk.emoji} NEW WORLD SKILL!`,
-              text: `Tap ${sk.fullName} to try it out!`,
-              sub: sk.kidTip || sk.desc,
-              targetEl: btn,
-              nodim: true,
-            };
-          }
-        }
-      }
-
       // ================= GUIDE 2: FIRST MONSTER CARD ALBUM =================
-      if (!guides.album && !sessionDismissed.album && window.StarlightCollection && window.StarlightCollection.getSummary) {
+      if (!guides.album && !sessionDismissed.album && (albumOpen || canShowSecondaryFeatureAtSpot(state, 'album')) && window.StarlightCollection && window.StarlightCollection.getSummary) {
         const stats = window.StarlightCollection.getSummary();
         const equipped = window.StarlightCollection.getEquippedCardId
           ? window.StarlightCollection.getEquippedCardId()
@@ -953,6 +1063,7 @@
           }
           if (!anyModalOpen) {
             if (els.albumBtn && isElementVisible(els.albumBtn)) {
+              claimFeatureSpot(state, 'album');
               return {
                 guide: 'album',
                 stepKey: 'album_open',
@@ -965,6 +1076,7 @@
             }
             const bagBtn = els.hudBagToggleBtn || els.hudBagBtn;
             if (bagBtn && isElementVisible(bagBtn)) {
+              claimFeatureSpot(state, 'album');
               return {
                 guide: 'album',
                 stepKey: 'album_bag',
@@ -980,7 +1092,7 @@
       }
 
       // ================= GUIDE 3: PROGRESSIVE 6-STOP COIN SHOP TOUR =================
-      if (!guides.shop && !sessionDismissed.shop) {
+      if (!guides.shop && !sessionDismissed.shop && (shopOpen || canShowSecondaryFeatureAtSpot(state, 'shop'))) {
         const pendingShop = getPendingShopGuideStep(state);
         if (pendingShop && pendingShop.step) {
           const step = pendingShop.step;
@@ -989,6 +1101,7 @@
               ? els.shopGrid.querySelector('[data-guide-target="buy-first-gear"]')
               : null;
             if (buyTarget) {
+              claimFeatureSpot(state, 'shop');
               return {
                 guide: 'shop',
                 stepKey: `shop_buy_${step.id}`,
@@ -1003,6 +1116,7 @@
             return null;
           }
           if (!anyModalOpen && els.shopBtn && isElementVisible(els.shopBtn)) {
+            claimFeatureSpot(state, 'shop');
             return {
               guide: 'shop',
               stepKey: `shop_open_${step.id}`,
@@ -1018,7 +1132,7 @@
       }
 
       // ================= GUIDE 4: FIRST CLAIMABLE QUEST REWARD =================
-      if (!guides.quest && !sessionDismissed.quest) {
+      if (!guides.quest && !sessionDismissed.quest && (storyOpen || dailyOpen || canShowSecondaryFeatureAtSpot(state, 'quest'))) {
         const storySt = window.StarlightStory && (window.StarlightStory.getState || window.StarlightStory.getStatus)
           ? (window.StarlightStory.getState || window.StarlightStory.getStatus)()
           : null;
@@ -1070,6 +1184,7 @@
           if (!anyModalOpen) {
             if (storyReady) {
               if (els.storyQuestBtn && isElementVisible(els.storyQuestBtn)) {
+                claimFeatureSpot(state, 'quest');
                 return {
                   guide: 'quest',
                   stepKey: 'quest_open_story',
@@ -1081,6 +1196,7 @@
                 };
               }
               if (els.missionExpandBtn && isElementVisible(els.missionExpandBtn)) {
+                claimFeatureSpot(state, 'quest');
                 return {
                   guide: 'quest',
                   stepKey: 'quest_expand_story',
@@ -1094,6 +1210,7 @@
             }
             if (dailyReady) {
               if (els.dailyBtn && isElementVisible(els.dailyBtn)) {
+                claimFeatureSpot(state, 'quest');
                 return {
                   guide: 'quest',
                   stepKey: 'quest_open_daily',
@@ -1106,6 +1223,7 @@
               }
               const bagBtn = els.hudBagToggleBtn || els.hudBagBtn;
               if (bagBtn && isElementVisible(bagBtn)) {
+                claimFeatureSpot(state, 'quest');
                 return {
                   guide: 'quest',
                   stepKey: 'quest_bag_daily',
@@ -1163,6 +1281,7 @@
           markGuideSeen('shopStep', { stepId: matchedStep.id });
           if (wasStepUnseen || activeGuide === 'shop') {
             shopBoughtThisVisit = true;
+            if (gs) claimFeatureSpot(gs, 'shop');
             if (gs && gs.hero) {
               shopCooldownDefeats = Number(gs.hero.defeatedCount) || 0;
               shopCooldownCoins = Number(gs.hero.coins) || 0;
@@ -1264,6 +1383,19 @@
         if (sid && MAP_SKILL_IDS.includes(sid)) {
           markGuideSeen('mapSkillPopup', { skillId: sid });
         }
+      } else if (eventName === 'minimap_routed') {
+        const wasUnseen = !getGuidesSeen().minimap;
+        markGuideSeen('minimap');
+        const gsNow = ctx.getGameState ? ctx.getGameState() : null;
+        if (gsNow) claimFeatureSpot(gsNow, 'minimap');
+        if (wasUnseen || activeGuide === 'minimap') {
+          hideSpotlight();
+        }
+      } else if (eventName === 'minimap_closed') {
+        if (activeGuide === 'minimap') {
+          sessionDismissed.minimap = true;
+          hideSpotlight();
+        }
       } else if (eventName === 'battle_complete') {
         replayMode = false;
         replayBaselineDefeats = null;
@@ -1277,6 +1409,9 @@
         if (pendingCloseGuide && pendingCloseGuide.modal === 'shop') pendingCloseGuide = null;
         if (shopBoughtThisVisit) {
           shopBoughtThisVisit = false;
+          // Lock the rest of this mission spot so a second shop stop or other feature doesn't pile on right away!
+          const gsClose = ctx.getGameState ? ctx.getGameState() : null;
+          if (gsClose) claimFeatureSpot(gsClose, 'shop_done');
         } else {
           sessionDismissed.shop = true;
         }
@@ -1311,6 +1446,7 @@
       if (activeStepKey === 'battle_hit' || activeStepKey === 'battle_block') {
         return k === ' ' || k === 'enter' || k === '1';
       }
+      if (activeStepKey === 'minimap_open') return k === 'm';
       if (activeStepKey === 'skill_class') return k === 'q';
       if (activeStepKey === 'skill_heal') return k === '2';
       if (activeStepKey === 'mapSkill_frost_dash') return k === '3';
@@ -1369,6 +1505,7 @@
       if (Store && Store.updateSection) {
         const allSeen = {
           battle: true,
+          minimap: true,
           album: true,
           shop: true,
           shopSteps: getDefaultShopSteps(true),

@@ -10,12 +10,12 @@
 
   function getHeroCosmeticSpread(classId, isPreview) {
     const base = {
-      knight: { wingSpanMul: 1.06, capeFlare: 4, capeScale: 1.04, shieldX: 0.23, shieldY: -0.26, shieldScale: 0.94 },
-      silk_ranger: { wingSpanMul: 1.28, capeFlare: 14, capeScale: 1.12, shieldX: 0.24, shieldY: -0.26, shieldScale: 0.90 },
-      astral_mystic: { wingSpanMul: 1.32, capeFlare: 16, capeScale: 1.16, shieldX: 0.25, shieldY: -0.25, shieldScale: 0.90 },
-      sunstone_artificer: { wingSpanMul: 1.22, capeFlare: 12, capeScale: 1.10, shieldX: 0.23, shieldY: -0.26, shieldScale: 0.92 },
-      jade_brawler: { wingSpanMul: 1.30, capeFlare: 15, capeScale: 1.14, shieldX: 0.26, shieldY: -0.25, shieldScale: 0.92 },
-    }[classId] || { wingSpanMul: 1.06, capeFlare: 4, capeScale: 1.04, shieldX: 0.23, shieldY: -0.26, shieldScale: 0.94 };
+      knight: { wingSpanMul: 1.06, capeFlare: 4, capeScale: 1.04, shieldX: 0.16, shieldY: -0.27, shieldScale: 0.92 },
+      silk_ranger: { wingSpanMul: 1.28, capeFlare: 14, capeScale: 1.12, shieldX: 0.17, shieldY: -0.27, shieldScale: 0.88 },
+      astral_mystic: { wingSpanMul: 1.32, capeFlare: 16, capeScale: 1.16, shieldX: 0.18, shieldY: -0.26, shieldScale: 0.88 },
+      sunstone_artificer: { wingSpanMul: 1.22, capeFlare: 12, capeScale: 1.10, shieldX: 0.16, shieldY: -0.27, shieldScale: 0.90 },
+      jade_brawler: { wingSpanMul: 1.30, capeFlare: 15, capeScale: 1.14, shieldX: 0.18, shieldY: -0.26, shieldScale: 0.90 },
+    }[classId] || { wingSpanMul: 1.06, capeFlare: 4, capeScale: 1.04, shieldX: 0.16, shieldY: -0.27, shieldScale: 0.92 };
     if (!isPreview) return base;
     return {
       wingSpanMul: base.wingSpanMul * 1.08,
@@ -1944,8 +1944,9 @@
     const liftL = Math.pow(Math.max(0, Math.cos(walkPhase)), 1.25);
     const liftR = Math.pow(Math.max(0, -Math.cos(walkPhase)), 1.25);
     const passPeak = Math.abs(Math.cos(walkPhase));
-    const bodyBob = passPeak * 3.0 * scale;
-    const torsoLean = 0.026 + strideL * 0.032;
+    const bodyBob = passPeak * 3.4 * scale;
+    const torsoLean = 0.035 + strideL * 0.048;
+    const armCounterShiftX = -strideL * 1.8 * scale;
 
     // Dynamic grounded directional shadow (widens slightly at stride extension, tightens at passing)
     const shRx = size * (0.33 + Math.abs(strideL) * 0.035 - passPeak * 0.02);
@@ -2022,8 +2023,9 @@
     ctx.scale(baseSx, baseSy);
     const hipMidX = drawX + ((rig.hipL[0] + rig.hipR[0]) * 0.5) * size;
     const hipMidY = drawY + ((rig.hipL[1] + rig.hipR[1]) * 0.5) * size;
-    ctx.translate(hipMidX, hipMidY - bodyBob);
+    ctx.translate(hipMidX + armCounterShiftX, hipMidY - bodyBob);
     ctx.rotate(torsoLean);
+    ctx.scale(1 + Math.abs(strideL) * 0.018, 1 - passPeak * 0.015);
     ctx.translate(-hipMidX, -hipMidY);
 
     ctx.beginPath();
@@ -2466,31 +2468,44 @@
         : worldSpread;
       drawHeroShieldOverlay(ctx, info.pos.x, info.pos.y - info.zPx, info.size, cosmeticScale, drawFacing, drawRot, state.time, shopVis.shield, atkWorldSpread);
     }
-    if (info && usingHurtFlinch && hurtElapsed < 0.34) {
-      // Storybook impact flash & comic bonk ring (source-over, never muddy)
+    if (info && usingHurtFlinch && hurtElapsed < 0.42) {
+      // Crisp hurt recoil impact + comic sweat-drops & ouch cue cleanly above head (never covering hero face!)
       ctx.save();
-      const ringU = Math.min(1, hurtElapsed / 0.34);
+      const ringU = Math.min(1, hurtElapsed / 0.42);
       const hx = info.pos.x;
-      const hy = info.pos.y - info.zPx - info.size * 0.48;
+      const hy = info.pos.y - info.zPx - info.size * 0.50;
+      const dir = h.hurtDir || 1;
       ctx.globalAlpha = (1 - ringU) * 0.85;
       ctx.strokeStyle = '#4c2b1a';
-      ctx.lineWidth = Math.max(3, 5.2 * cosmeticScale);
+      ctx.lineWidth = Math.max(2.6, 4.4 * cosmeticScale);
       ctx.beginPath();
-      ctx.arc(hx, hy, info.size * (0.28 + ringU * 0.36), 0, Math.PI * 2);
+      ctx.arc(hx, hy, info.size * (0.24 + ringU * 0.28), 0, Math.PI * 2);
       ctx.stroke();
       ctx.strokeStyle = '#ff6b4a';
-      ctx.lineWidth = Math.max(1.8, 3.0 * cosmeticScale);
+      ctx.lineWidth = Math.max(1.6, 2.6 * cosmeticScale);
       ctx.beginPath();
-      ctx.arc(hx, hy, info.size * (0.28 + ringU * 0.36), 0, Math.PI * 2);
+      ctx.arc(hx, hy, info.size * (0.24 + ringU * 0.28), 0, Math.PI * 2);
       ctx.stroke();
-      if (hurtElapsed < 0.24) {
-        ctx.font = `700 ${Math.max(14, Math.round(18 * cosmeticScale))}px Fredoka, sans-serif`;
+      // Animated comic sweat/shock arcs flying off crown
+      ctx.strokeStyle = '#fff5b8';
+      ctx.lineWidth = Math.max(1.8, 2.2 * cosmeticScale);
+      for (let sp = 0; sp < 3; sp++) {
+        const ang = (dir > 0 ? -0.9 : Math.PI + 0.9) + (sp - 1) * 0.35;
+        const r0 = info.size * (0.36 + ringU * 0.16);
+        const r1 = r0 + 8 * cosmeticScale;
+        ctx.beginPath();
+        ctx.moveTo(hx + Math.cos(ang) * r0, hy - info.size * 0.22 + Math.sin(ang) * r0);
+        ctx.lineTo(hx + Math.cos(ang) * r1, hy - info.size * 0.22 + Math.sin(ang) * r1);
+        ctx.stroke();
+      }
+      if (hurtElapsed < 0.26) {
+        ctx.font = `700 ${Math.max(13, Math.round(17 * cosmeticScale))}px Fredoka, sans-serif`;
         ctx.textAlign = 'center';
-        ctx.fillText('💥', hx - (h.hurtDir || 1) * info.size * 0.26, hy - info.size * 0.22 - ringU * 8 * cosmeticScale);
+        ctx.fillText('💥', hx - dir * info.size * 0.34, hy - info.size * 0.34 - ringU * 8 * cosmeticScale);
       }
       ctx.font = `900 ${Math.max(12, Math.round(15 * cosmeticScale))}px Fredoka, sans-serif`;
       ctx.textAlign = 'center';
-      ctx.fillText(hurtElapsed < 0.18 ? '😖' : '💫', hx + (h.hurtDir || 1) * info.size * 0.24, hy - info.size * 0.44 - ringU * 6 * cosmeticScale);
+      ctx.fillText(hurtElapsed < 0.22 ? '😖' : '💫', hx + dir * info.size * 0.32, hy - info.size * 0.56 - ringU * 6 * cosmeticScale);
       ctx.restore();
     }
     if (info && usingHealCast) {
@@ -2512,12 +2527,18 @@
       ctx.arc(hx, bodyY, glowR, 0, Math.PI * 2);
       ctx.fill();
 
-      // Soft warm golden uplift halo ring at feet
+      // Soft warm golden uplift halo rings & casting rune arcs (unmistakable active healing cast!)
       ctx.globalAlpha = 0.85 * fadeEnv;
       ctx.strokeStyle = '#ffe259';
       ctx.lineWidth = Math.max(2.4, 3.4 * cosmeticScale);
       ctx.beginPath();
       ctx.ellipse(hx, hy - healU * info.size * 0.52, info.size * (0.44 - healU * 0.08), info.size * 0.15, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.strokeStyle = '#ff8cc8';
+      ctx.lineWidth = Math.max(1.8, 2.4 * cosmeticScale);
+      const castSpin = healU * Math.PI * 3.5;
+      ctx.beginPath();
+      ctx.ellipse(hx, hy - info.size * (0.24 + healU * 0.44), info.size * 0.36, info.size * 0.11, 0, castSpin, castSpin + Math.PI * 1.15);
       ctx.stroke();
 
       // 7 bright floating pink-and-red storybook hearts rising around the hero!

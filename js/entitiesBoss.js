@@ -636,8 +636,11 @@
         if (rp) rp.shieldTimer = Math.max(rp.shieldTimer || 0, 4.0);
         if (dist(h.x, h.y, sx, sy) <= 0.40) {
           const amt = Math.round(h.maxHp * 0.25);
+          const beforeHp = h.hp;
           h.hp = Math.min(h.maxHp, h.hp + amt); h.shieldTimer = Math.max(h.shieldTimer || 0, 4.5);
-          deps.addBurst(state, h.x, h.y, 'heal', 0.1); deps.addPopup(state, h.x, h.y - 0.075, `💚 ${who} HEAL +${amt} HP 🛡️`, '#7aff95', 1.2);
+          const gained = Math.max(0, Math.round(h.hp - beforeHp));
+          deps.addBurst(state, h.x, h.y, 'heal', 0.1);
+          deps.addPopup(state, h.x, h.y - 0.075, gained > 0 ? `💚 ${who} HEAL +${gained} HP 🛡️` : `💚 ${who} Shield 🛡️`, '#7aff95', 1.2);
           if (Audio && Audio.skillBlast) Audio.skillBlast('heal');
         }
         return true;
@@ -868,28 +871,31 @@
           const progress = Math.max(0, Math.min(1, 1 - hz.delay / Math.max(0.1, hz.maxDelay)));
           const pulse = 0.5 + 0.5 * Math.sin(state.time * 16);
 
-          // Outer warning base
-          ctx.fillStyle = `rgba(218, 38, 38, ${(0.18 + progress * 0.14).toFixed(2)})`;
+          // Light translucent base so the hero is NEVER obscured by heavy ground ovals
+          ctx.fillStyle = `rgba(218, 38, 38, ${(0.10 + progress * 0.08).toFixed(2)})`;
           ctx.beginPath();
           ctx.ellipse(p.x, p.y, rx, ry, 0, 0, Math.PI * 2);
           ctx.fill();
 
-          // Expanding red-and-gold fill telegraph showing exact detonation timing
-          ctx.fillStyle = `rgba(255, 168, 38, ${(0.22 + progress * 0.32).toFixed(2)})`;
+          // Crisp expanding inner countdown ring (clean outline + soft rim instead of solid opaque blotch)
+          ctx.fillStyle = `rgba(255, 196, 64, ${(0.10 + progress * 0.16).toFixed(2)})`;
+          ctx.strokeStyle = `rgba(255, 224, 96, ${(0.45 + progress * 0.5).toFixed(2)})`;
+          ctx.lineWidth = 2.2 * scale;
           ctx.beginPath();
           ctx.ellipse(p.x, p.y, rx * progress, ry * progress, 0, 0, Math.PI * 2);
           ctx.fill();
+          ctx.stroke();
 
-          // Crisp storybook gold + dark rim
+          // Crisp storybook outer perimeter warning ring + cardinal danger ticks
           ctx.strokeStyle = '#4c2b1a';
-          ctx.lineWidth = 4.2 * scale;
+          ctx.lineWidth = 4.0 * scale;
           ctx.beginPath();
           ctx.ellipse(p.x, p.y, rx, ry, 0, 0, Math.PI * 2);
           ctx.stroke();
 
           ctx.strokeStyle = pulse > 0.5 ? '#ffe066' : '#ff5442';
-          ctx.lineWidth = 2.6 * scale;
-          ctx.setLineDash([8 * scale, 5 * scale]);
+          ctx.lineWidth = 2.4 * scale;
+          ctx.setLineDash([9 * scale, 6 * scale]);
           ctx.beginPath();
           ctx.ellipse(p.x, p.y, rx, ry, 0, 0, Math.PI * 2);
           ctx.stroke();

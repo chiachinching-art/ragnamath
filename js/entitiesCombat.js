@@ -2135,15 +2135,26 @@
       if ((h.cooldowns.class_skill || 0) > 0.05) {
         return { ok: false, reason: 'cooldown', skill: sk, remaining: h.cooldowns.class_skill };
       }
-      const cdMult = hc.skillCooldownMult || 1.0;
-      h.cooldowns.class_skill = Number((sk.cooldown * cdMult).toFixed(2));
-      applySharedSkillPause(state, 'class_skill');
-      triggerHeroAttackPose(state, HERO_ATTACK_POSE_DURATION);
-
       const m = getChargedMonster(state);
       const hasPausedQuestion = (state.monsters || []).some((mob) => mob.alive && mob.pausedProblem);
       const bossAlive = !!(state.boss && state.boss.alive);
       const allowWorldCrates = !m && !hasPausedQuestion && !bossAlive && !isBossDodgeActive(state);
+      // Kid-friendly no-target protection: offensive class skills (TRAP, NOVA, VOLLEY, SMASH)
+      // never burn their cooldown firing at empty air! Star Guard (Knight) is defensive so it always casts.
+      if (hc.id !== 'knight') {
+        const crateRange = hc.id === 'sunstone_artificer' ? 0.34 : hc.id === 'silk_ranger' ? 0.22 : 0.25;
+        const hasNearbyCrate = allowWorldCrates && (state.crates || []).some((c) => c.alive && dist(h.x, h.y, c.x, c.y) <= crateRange);
+        const hasChargedInRange = !!(m && m.alive && dist(h.x, h.y, m.x, m.y) <= 0.38);
+        if (!hasChargedInRange && !hasNearbyCrate) {
+          addPopup(state, h.x, h.y - 0.075, '🎯 Find a monster first — skill saved!', '#ffe878', 1.15);
+          return { ok: false, reason: 'no_target', skill: sk, message: '🎯 Find a monster first — skill saved!' };
+        }
+      }
+      if (m && m.alive) h.facing = m.x >= h.x ? 1 : -1;
+      const cdMult = hc.skillCooldownMult || 1.0;
+      h.cooldowns.class_skill = Number((sk.cooldown * cdMult).toFixed(2));
+      applySharedSkillPause(state, 'class_skill');
+      triggerHeroAttackPose(state, HERO_ATTACK_POSE_DURATION);
       const origin = getHeroVfxOrigin(hc.id, h);
 
       if (hc.id === 'knight') {
@@ -2310,11 +2321,11 @@
         // warm golden-pink sparkles rise around Sunstone Artificer to highlight his +15% HP heal!
         const healAmt = Math.max(10, Math.round((h.maxHp || 120) * 0.15));
         h.sunHealGlowTimer = 1.10;
-        if (h.hp < h.maxHp) {
-          h.hp = Math.min(h.maxHp, h.hp + healAmt);
-          addPopup(state, h.x, h.y - 0.10, `💖 +${healAmt} HP!`, '#ff96cc', 1.22);
-        } else {
-          addPopup(state, h.x, h.y - 0.10, '💖 +15% HP (Full)!', '#ff96cc', 1.12);
+        const hpBeforeVolley = h.hp;
+        h.hp = Math.min(h.maxHp, h.hp + healAmt);
+        const actualVolleyHeal = Math.max(0, Math.round(h.hp - hpBeforeVolley));
+        if (actualVolleyHeal > 0) {
+          addPopup(state, h.x, h.y - 0.10, `💖 +${actualVolleyHeal} HP!`, '#ff96cc', 1.22);
         }
         // Rising warm golden-pink sparkles around hero
         for (let sp = 0; sp < 14; sp++) {
@@ -2474,13 +2485,23 @@
         return { ok: false, reason: 'boss_dodge' };
       }
 
+      const m = getChargedMonster(state);
+      const hasPausedQuestion = (state.monsters || []).some((mob) => mob.alive && mob.pausedProblem);
+      const allowActionCrates = !m && !hasPausedQuestion && !(state.boss && state.boss.alive) && !isBossDodgeActive(state);
+      // Kid-friendly no-target protection: never waste FROST / SPIN / BEAM / METEOR cooldown on empty air!
+      const actionCrateRange = skillId === 'prism_beam' ? 0.36 : skillId === 'star_whirlwind' ? 0.22 : 0.26;
+      const hasActionCrate = allowActionCrates && (state.crates || []).some((c) => c.alive && dist(h.x, h.y, c.x, c.y) <= actionCrateRange);
+      const hasSpinMob = skillId === 'star_whirlwind' && (state.monsters || []).some((mob) => mob.alive && dist(h.x, h.y, mob.x, mob.y) <= 0.22);
+      if (!m && !hasActionCrate && !hasSpinMob) {
+        addPopup(state, h.x, h.y - 0.075, '🎯 Find a monster first — skill saved!', '#ffe878', 1.15);
+        return { ok: false, reason: 'no_target', skill: sk, message: '🎯 Find a monster first — skill saved!' };
+      }
+      if (m && m.alive) h.facing = m.x >= h.x ? 1 : -1;
+
       const cdMult = (getActiveHeroClass().skillCooldownMult) || 1.0;
       h.cooldowns[skillId] = Number((sk.cooldown * cdMult).toFixed(2));
       applySharedSkillPause(state, skillId);
       triggerHeroAttackPose(state, HERO_ATTACK_POSE_DURATION);
-      const m = getChargedMonster(state);
-      const hasPausedQuestion = (state.monsters || []).some((mob) => mob.alive && mob.pausedProblem);
-      const allowActionCrates = !m && !hasPausedQuestion && !(state.boss && state.boss.alive) && !isBossDodgeActive(state);
 
       if (skillId === 'frost_dash') {
         const startX = h.x;
@@ -2520,7 +2541,7 @@
           sy: startY - 0.024,
           tx: m ? m.x : h.x,
           ty: (m ? m.y : h.y) - 0.024,
-          delay: 0,
+          delay: 0.08,
           life: 0.72,
           maxLife: 0.72,
         });
@@ -2741,7 +2762,9 @@
       const h = state.hero;
       const isCrit = !!opts.speedCrit;
       const healAmt = Math.round(h.maxHp * (isCrit ? 0.55 : 0.4));
+      const hpBeforeHeal = h.hp;
       h.hp = Math.min(h.maxHp, h.hp + healAmt);
+      const actualHeal = Math.max(0, Math.round(h.hp - hpBeforeHeal));
       h.shieldTimer = isCrit ? 8.0 : 6.0;
       h.healCastTimer = 1.05;
       h.cooldowns.heal = h.maxCooldowns.heal;
@@ -2761,7 +2784,14 @@
         });
       }
       spawnSparkles(state, h.x, h.y - 0.02, '#ffe46b', 18, 0.09);
-      addPopup(state, h.x, h.y - 0.07, `💖 +${healAmt} HP!`, '#ff88c2', 1.3);
+      addPopup(
+        state,
+        h.x,
+        h.y - 0.07,
+        actualHeal > 0 ? `💖 +${actualHeal} HP!` : '🛡️ Full HP! Golden Shield!',
+        actualHeal > 0 ? '#ff88c2' : '#ffe866',
+        1.3
+      );
       Audio.skillBlast('heal');
       if (typeof window !== 'undefined' && window.StarlightCoop && window.StarlightCoop.isInCoop && window.StarlightCoop.isInCoop()) {
         window.StarlightCoop.sendSkillRipple('heal', h.x, h.y);
@@ -2986,7 +3016,7 @@
       spawnSparkles(state, m.x, m.y, '#ffe866', m.isBoss ? 30 : (m.isGoldenWanted || m.isMiniBoss) ? 20 : 8, 0.1);
       Audio.boing();
 
-      if (typeof window !== 'undefined' && window.StarlightCollection) {
+      if (!state.devSandboxBoss && typeof window !== 'undefined' && window.StarlightCollection) {
         const colRes = window.StarlightCollection.recordDefeat(
           m.monsterId || m.type,
           m.questionLabel,
@@ -3118,7 +3148,7 @@
           crownVy: 0,
         });
       }
-      if (typeof window !== 'undefined' && window.StarlightStorage && window.StarlightStorage.updateSection) {
+      if (!state.devSandboxBoss && typeof window !== 'undefined' && window.StarlightStorage && window.StarlightStorage.updateSection) {
         window.StarlightStorage.updateSection('resume', serializeResume(state));
       }
     }

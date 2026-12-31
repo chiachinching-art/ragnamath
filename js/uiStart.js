@@ -229,6 +229,13 @@
         startHeroAtkKey = null;
       }
       closeStartPanels();
+      const curGs = ctx.getGameState ? ctx.getGameState() : null;
+      if (curGs && !curGs.devSandboxBoss && window.StarlightEntities) {
+        if (window.StarlightEntities.syncHeroToStorage) window.StarlightEntities.syncHeroToStorage(curGs);
+        if (Store.hasProgress && Store.hasProgress() && window.StarlightEntities.serializeResume) {
+          Store.updateSection('resume', window.StarlightEntities.serializeResume(curGs));
+        }
+      }
       Store.switchProfile(profileId);
       if (window.StarlightCoop && window.StarlightCoop.refreshLocalProfile) {
         window.StarlightCoop.refreshLocalProfile();

@@ -720,8 +720,10 @@
         if (Audio.answerCorrect) Audio.answerCorrect();
         else Audio.coin();
         const isSpelling = isSpellingProblem(problem);
+        const gsAns = ctx.getGameState ? ctx.getGameState() : null;
+        const inDevSandbox = !!(gsAns && gsAns.devSandboxBoss);
         if (isSpelling) {
-          if (window.StarlightSpelling && window.StarlightSpelling.recordSpellingResult) {
+          if (!inDevSandbox && window.StarlightSpelling && window.StarlightSpelling.recordSpellingResult) {
             window.StarlightSpelling.recordSpellingResult(
               problem.word,
               true,
@@ -732,10 +734,10 @@
           if (window.StarlightVoice && window.StarlightVoice.speakSpellingConfirm) {
             window.StarlightVoice.speakSpellingConfirm(problem);
           }
-        } else {
+        } else if (!inDevSandbox) {
           MathEngine.recordResult(problem.ruleId, true, activeMath.usedHint || activeMath.wrongAttempts > 0, problem);
         }
-        if (window.StarlightDaily) {
+        if (!inDevSandbox && window.StarlightDaily) {
           const dRes = window.StarlightDaily.recordMathSolve(1);
           if (dRes.justCompleted) {
             ctx.showToast('🎁 Daily Quest Complete! Tap 🎯 to claim your chosen reward!');
@@ -761,11 +763,13 @@
         activeMath.critTimer = 0; // Guessing wrong cancels Speed Crit so thinking beats mashing!
         activeMath.guessCooldown = 0.75; // Gentle think-pause before next try
         const isSpelling = isSpellingProblem(problem);
+        const gsWrongCheck = ctx.getGameState ? ctx.getGameState() : null;
+        const inDevSandboxWrong = !!(gsWrongCheck && gsWrongCheck.devSandboxBoss);
         if (isSpelling) {
-          if (window.StarlightSpelling && window.StarlightSpelling.recordSpellingResult) {
+          if (!inDevSandboxWrong && window.StarlightSpelling && window.StarlightSpelling.recordSpellingResult) {
             window.StarlightSpelling.recordSpellingResult(problem.word, false, activeMath.usedHint);
           }
-        } else {
+        } else if (!inDevSandboxWrong) {
           MathEngine.recordResult(problem.ruleId, false, activeMath.usedHint, problem);
         }
         if (activeMath.onWrong) activeMath.onWrong();
@@ -2411,10 +2415,18 @@
               if (els.profileNameInput && typeof els.profileNameInput.blur === 'function') {
                 els.profileNameInput.blur();
               }
+              const curGs = ctx.getGameState ? ctx.getGameState() : null;
+              if (curGs && !curGs.devSandboxBoss && window.StarlightEntities) {
+                if (window.StarlightEntities.syncHeroToStorage) window.StarlightEntities.syncHeroToStorage(curGs);
+                if (Store.hasProgress && Store.hasProgress() && window.StarlightEntities.serializeResume) {
+                  Store.updateSection('resume', window.StarlightEntities.serializeResume(curGs));
+                }
+              }
               Store.switchProfile(p.id);
               Audio.critFanfare();
               closeProfileModal();
-              ctx.showToast(`🪪 Switched to ${Store.getSave().hero.name}!`);
+              const switchedInfo = (Store.listProfiles ? Store.listProfiles() : []).find((sp) => sp.id === p.id);
+              ctx.showToast(`🪪 Switched to ${(switchedInfo && switchedInfo.name) || p.name || Store.getSave().hero.name}!`);
             }
           });
           els.profileSlotsGrid.appendChild(card);
@@ -2581,7 +2593,7 @@
             if (!gs.devSandboxBoss && window.StarlightEntities.serializeResume) {
               const snap = window.StarlightEntities.serializeResume(gs);
               gs.devSandboxResumeSnapshot = snap;
-              if (window.StarlightStorage && window.StarlightStorage.updateSection) {
+              if (window.StarlightStorage && window.StarlightStorage.updateSection && window.StarlightStorage.hasProgress && window.StarlightStorage.hasProgress()) {
                 window.StarlightStorage.updateSection('resume', snap);
               }
             }
@@ -2615,9 +2627,9 @@
           const sw = onSwitch();
           closeDevModal();
           if (sw && snap) {
-            sw(snap.multiplier || 1, snap.biomeId || 'windmill_meadow', snap.questMode || 'multiply', { resume: snap });
+            sw(snap.multiplier || 1, snap.biomeId || 'windmill_meadow', snap.questMode || 'multiply', { resume: snap, skipHeroSync: true });
           } else if (sw) {
-            sw(MathEngine.getActiveSession(), MathEngine.getActiveBiome(), MathEngine.getQuestMode());
+            sw(MathEngine.getActiveSession(), MathEngine.getActiveBiome(), MathEngine.getQuestMode(), { skipHeroSync: true, freshReset: true });
           }
           ctx.showToast('↩️ Exited Test Boss — real mission restored!');
         });
@@ -2885,7 +2897,7 @@
         ctx.setLastVictory(null);
         ctx.setReturnToVictoryAfter(null);
         const sw = onSwitch();
-        if (sw) sw(nextM, nextBiome, nextMode);
+        if (sw) sw(nextM, nextBiome, nextMode, { freshReset: true });
       });
       els.victoryReplayBtn.addEventListener('click', () => {
         const replayM = Number(els.victoryReplayBtn.dataset.replayMult || 1);
@@ -2895,7 +2907,7 @@
         ctx.setLastVictory(null);
         ctx.setReturnToVictoryAfter(null);
         const sw = onSwitch();
-        if (sw) sw(replayM, replayBiome, replayMode);
+        if (sw) sw(replayM, replayBiome, replayMode, { freshReset: true });
       });
       els.victoryMapBtn.addEventListener('click', () => {
         closeVictoryModal();

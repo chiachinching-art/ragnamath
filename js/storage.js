@@ -9,7 +9,7 @@ window.StarlightStorage = (function () {
   const ACTIVE_PROFILE_KEY = 'starlight_active_profile_v1';
   const LEGACY_MASTERY_KEY = 'starlight_math_mastery_v1';
   const LEGACY_SESSION_KEY = 'starlight_session_progress_v2';
-  const SCHEMA_VERSION = 12;
+  const SCHEMA_VERSION = 13;
   const PROFILE_IDS = [1, 2, 3];
   const HERO_CLASSES = ['knight', 'silk_ranger', 'astral_mystic', 'sunstone_artificer', 'jade_brawler'];
 
@@ -129,6 +129,7 @@ window.StarlightStorage = (function () {
         gearReminderItemId: null,
         guidesSeen: {
           battle: false,
+          minimap: false,
           album: false,
           shop: false,
           shopSteps: {
@@ -519,6 +520,7 @@ window.StarlightStorage = (function () {
         const allShopStepsDone = Object.values(normShopSteps).every(Boolean);
         base.profile.guidesSeen = {
           battle: !!raw.profile.guidesSeen.battle,
+          minimap: !!raw.profile.guidesSeen.minimap,
           album: !!raw.profile.guidesSeen.album,
           shop: !!(raw.profile.guidesSeen.shop || allShopStepsDone),
           shopSteps: normShopSteps,
@@ -741,6 +743,21 @@ window.StarlightStorage = (function () {
         },
       });
       next.schemaVersion = 12;
+      return next;
+    },
+    12: function migrateV12ToV13(raw) {
+      const next = JSON.parse(JSON.stringify(raw));
+      if (!isPlainObject(next.profile)) next.profile = {};
+      const prevSeen = isPlainObject(next.profile.guidesSeen) ? next.profile.guidesSeen : {};
+      const hasProg =
+        !!next.profile.tutorialDone ||
+        !!prevSeen.battle ||
+        (isPlainObject(next.hero) && ((Number(next.hero.coins) || 0) > 0 || (Number(next.hero.level) || 1) > 1)) ||
+        (isPlainObject(next.math) && isPlainObject(next.math.sessions) && (Number(next.math.sessions.unlockedMax) || 1) > 1);
+      next.profile.guidesSeen = Object.assign({}, prevSeen, {
+        minimap: typeof prevSeen.minimap === 'boolean' ? prevSeen.minimap : hasProg,
+      });
+      next.schemaVersion = 13;
       return next;
     },
   };
@@ -992,6 +1009,20 @@ window.StarlightStorage = (function () {
     return activeProfileId;
   }
 
+  function hasResumeProgress(resume) {
+    if (!isPlainObject(resume)) return false;
+    const st = isPlainObject(resume.stats) ? resume.stats : null;
+    return !!(
+      (Number(resume.stageIndex) || 0) > 0 ||
+      resume.phase === 'clue' ||
+      !!resume.chestOpened ||
+      (Number(resume.defeatedInStage) || 0) > 0 ||
+      (Number(resume.bossPhase) || 0) > 0 ||
+      (Array.isArray(resume.factsMastered) && resume.factsMastered.length > 0) ||
+      (st && ((Number(st.monstersDefeated) || 0) > 0 || (Number(st.correctAnswers) || 0) > 0 || (Number(st.coinsEarned) || 0) > 0))
+    );
+  }
+
   function hasProgress(save) {
     const s = isPlainObject(save) ? save : getSave();
     const hero = isPlainObject(s.hero) ? s.hero : {};
@@ -1002,12 +1033,17 @@ window.StarlightStorage = (function () {
       : 0;
     const monsters = isPlainObject(s.collection) && isPlainObject(s.collection.monsters)
       ? Object.keys(s.collection.monsters).length : 0;
+    const ownedItems = isPlainObject(s.shop) && Array.isArray(s.shop.owned) ? s.shop.owned.length : 0;
+    const storyClaimed = isPlainObject(s.story) && Array.isArray(s.story.claimed) ? s.story.claimed.length : 0;
+    const dailyProg = isPlainObject(s.daily) ? (Number(s.daily.questProgress) || 0) : 0;
     return !!(
       (Number(hero.level) || 1) > 1 || (Number(hero.xp) || 0) > 0 ||
       (Number(hero.coins) || 0) > 0 || (Number(hero.starCards) || 0) > 0 ||
       (Number(math.totalAnswered) || 0) > 0 || stars > 0 ||
       (isPlainObject(s.spelling) && (Number(s.spelling.totalAnswered) || 0) > 0) ||
-      (Number(sessions.unlockedMax) || 1) > 1 || monsters > 0 || s.resume ||
+      (Number(sessions.unlockedMax) || 1) > 1 || monsters > 0 ||
+      ownedItems > 0 || storyClaimed > 0 || dailyProg > 0 ||
+      hasResumeProgress(s.resume) ||
       (isPlainObject(s.parent) && (Number(s.parent.sessionsCompleted) || 0) > 0)
     );
   }

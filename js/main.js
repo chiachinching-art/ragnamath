@@ -60,12 +60,28 @@
     UI.closeAllOverlays();
     if (
       gameState &&
+      !gameState.devSandboxBoss &&
       !options.skipHeroSync &&
       Entities.syncHeroToStorage &&
       (!Storage || !Storage.getActiveProfileId || gameState.profileId == null || gameState.profileId === Storage.getActiveProfileId())
     ) {
       Entities.syncHeroToStorage(gameState);
     }
+    const prevSameProfile = !!(
+      gameState &&
+      !gameState.devSandboxBoss &&
+      !options.skipHeroSync &&
+      !options.resume &&
+      !options.freshReset &&
+      (!Storage || !Storage.getActiveProfileId || gameState.profileId == null || gameState.profileId === Storage.getActiveProfileId())
+    );
+    const carryOverHero = prevSameProfile && gameState.hero
+      ? {
+          hp: gameState.hero.hp,
+          maxHp: gameState.hero.maxHp,
+          cooldowns: gameState.hero.cooldowns ? Object.assign({}, gameState.hero.cooldowns) : null,
+        }
+      : null;
 
     const isCoopSession = !!options.coopSession;
     const isDevWarp = !!options.devWarp;
@@ -139,6 +155,19 @@
       : null;
     gameState = Entities.createGameState(safeMultiplier, biome ? biome.id : 'windmill_meadow', targetMode, resume, coopOpts);
     gameState.profileId = Storage && Storage.getActiveProfileId ? Storage.getActiveProfileId() : 1;
+    // Prevent map-warp cooldown/HP exploits while still allowing full HP on fresh boot, profile switch, or Victory Next Map!
+    if (carryOverHero && gameState.hero) {
+      if (carryOverHero.cooldowns && gameState.hero.cooldowns) {
+        Object.keys(gameState.hero.cooldowns).forEach((k) => {
+          const prevCd = Number(carryOverHero.cooldowns[k]) || 0;
+          const maxCd = (gameState.hero.maxCooldowns && gameState.hero.maxCooldowns[k]) || 30;
+          if (prevCd > 0) gameState.hero.cooldowns[k] = Math.min(maxCd, prevCd);
+        });
+      }
+      if (Number.isFinite(carryOverHero.hp) && carryOverHero.hp > 0) {
+        gameState.hero.hp = Math.min(gameState.hero.maxHp, Math.max(1, Math.round(carryOverHero.hp)));
+      }
+    }
     if (UI && UI.updateHud) UI.updateHud(gameState);
     if (isCoopSession && Entities.syncRemotePlayers) {
       Entities.syncRemotePlayers(gameState);
@@ -147,7 +176,7 @@
     if (isCoopSession && options.targetZoneId && Missions.alignTargetZone && gameState.mission.phase === 'clue') {
       Missions.alignTargetZone(gameState.mission, options.targetZoneId);
     }
-    if (Storage && Storage.updateSection) {
+    if (Storage && Storage.updateSection && Storage.hasProgress && Storage.hasProgress()) {
       Storage.updateSection('resume', Entities.serializeResume ? Entities.serializeResume(gameState) : null);
     }
     const modePrefix =
@@ -429,6 +458,9 @@
     const res = Entities.performClassSkill(gameState);
     if (res && res.ok) {
       if (UI.notifyGuideEvent) UI.notifyGuideEvent('class_skill_used');
+    } else if (res && !res.ok && res.reason === 'no_target') {
+      if (Audio && Audio.hintChime) Audio.hintChime();
+      UI.showToast(res.message || '🎯 Find a monster first — skill saved!');
     } else if (res && !res.ok && res.reason === 'cooldown' && res.skill) {
       UI.showToast(`⏳ ${res.skill.emoji} ${res.skill.fullName} recharging (${Math.ceil(res.remaining)}s)!`);
     } else if (res && !res.ok && res.reason === 'boss_dodge') {
@@ -467,6 +499,9 @@
       if (res.reason === 'locked' && res.message) {
         Audio.wrongBonk();
         UI.showToast(res.message);
+      } else if (res.reason === 'no_target') {
+        if (Audio && Audio.hintChime) Audio.hintChime();
+        UI.showToast(res.message || '🎯 Find a monster first — skill saved!');
       } else if (res.reason === 'cooldown' && res.skill) {
         UI.showToast(`⏳ ${res.skill.emoji} ${res.skill.fullName} recharging (${Math.ceil(res.remaining)}s)!`);
       } else if (res.reason === 'boss_dodge') {
@@ -962,7 +997,20 @@
   function saveResumeNow() {
     if (!gameState || gameState.devSandboxBoss || !Storage || !Storage.updateSection || !Entities.serializeResume) return;
     if (Storage.getActiveProfileId && gameState.profileId != null && gameState.profileId !== Storage.getActiveProfileId()) return;
-    Storage.updateSection('resume', Entities.serializeResume(gameState));
+    const snap = Entities.serializeResume(gameState);
+    if (!Storage.hasProgress || !Storage.hasProgress()) {
+      const hasSnapProg = !!(
+        snap && (
+          (snap.stageIndex || 0) > 0 ||
+          snap.phase === 'clue' ||
+          snap.chestOpened ||
+          (snap.defeatedInStage || 0) > 0 ||
+          (snap.stats && ((snap.stats.monstersDefeated || 0) > 0 || (snap.stats.correctAnswers || 0) > 0 || (snap.stats.coinsEarned || 0) > 0))
+        )
+      );
+      if (!hasSnapProg) return;
+    }
+    Storage.updateSection('resume', snap);
   }
 
   function loop(ts) {
