@@ -128,6 +128,7 @@ window.StarlightEntities = (function () {
     spawnBossKoGhost,
     updateBossSystems,
     drawBossHazards,
+    drawBossSkillVfx,
     drawBossKoGhosts,
   } = bossMod;
 
@@ -464,6 +465,7 @@ window.StarlightEntities = (function () {
       goShieldUntil: 0,
       petProjectiles: [],
       hazards: [],
+      bossSkillVfx: [],
       koGhosts: [],
       remotePlayers: {},
       coopSeed,
@@ -898,9 +900,13 @@ window.StarlightEntities = (function () {
     scaledWave.forEach((group) => {
       for (let k = 0; k < group.count; k++) {
         const ang = (idx / Math.max(1, totalCount)) * Math.PI * 2 + 0.5;
-        const r = group.isBoss ? 0.012 : 0.042;
-        let sx = zone.x + Math.cos(ang) * r;
-        let sy = zone.y + Math.sin(ang) * r * 0.72;
+        const primaryR = group.isBoss ? 0.012 : totalCount >= 4 ? 0.054 : 0.042;
+        let sx = zone.x + Math.cos(ang) * primaryR;
+        let sy = zone.y + Math.sin(ang) * primaryR * 0.72;
+        if (!World.isWalkable(sx, sy) && primaryR > 0.042) {
+          sx = zone.x + Math.cos(ang) * 0.042;
+          sy = zone.y + Math.sin(ang) * 0.042 * 0.72;
+        }
         if (!World.isWalkable(sx, sy)) {
           sx = zone.x;
           sy = zone.y;
@@ -4041,6 +4047,7 @@ window.StarlightEntities = (function () {
     }
 
     drawCombatVfx(ctx, state, scale);
+    drawBossSkillVfx(ctx, state, scale);
     drawFinisherBanner(ctx, state, scale);
 
     // Reserve hero's center combat zone so wide reward banners float clearly

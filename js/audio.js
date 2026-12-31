@@ -843,6 +843,15 @@ window.StarlightAudio = (function () {
       this.bossRoar();
     },
 
+    countdownTick(sec) {
+      // Gentle ascending wooden-bell / marimba chime for Boss 3... 2... 1! dodge countdown
+      const n = Math.max(1, Math.min(3, Math.round(Number(sec) || 1)));
+      const freq = n === 3 ? 440 : n === 2 ? 554.37 : 698.46;
+      const gain = n === 1 ? 0.19 : 0.15;
+      tone(freq, freq * 1.01, 0.14, 'triangle', gain, 0);
+      tone(freq * 2, freq * 2, 0.09, 'sine', gain * 0.45, 0.01);
+    },
+
     levelUp() {
       const notes = [523.25, 659.25, 783.99, 1046.5, 1318.51];
       notes.forEach((n, i) => {

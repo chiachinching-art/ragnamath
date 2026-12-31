@@ -167,7 +167,7 @@
       const h = state.hero || { x: boss.x - 0.1, y: boss.y };
       const id = boss.monsterId || boss.type || 'elder_tortoise';
       const waveId = nextId();
-      const delay = 1.6;
+      const delay = 3.0;
       const created = [];
 
       const pushHz = (spec) => {
@@ -323,18 +323,23 @@
         }
       }
 
-      boss.counterTurnTimer = 2.8;
+      boss.counterTurnTimer = 4.2;
       boss.pantTimer = 0;
       boss.stunTimer = 0;
       boss.chargeState = 'idle';
       if (World && World.clearCinematicZoom) World.clearCinematicZoom();
       if (deps.cancelMonsterAttack) deps.cancelMonsterAttack(boss);
-      boss.engageCooldown = Math.max(boss.engageCooldown || 0, 2.8);
-      setBossPose(boss, 'skill', 1.95);
+      boss.engageCooldown = Math.max(boss.engageCooldown || 0, 4.2);
+      setBossPose(boss, 'skill', 3.35);
 
       const hazards = launchBossSignatureAttack(state, boss, opts);
+      if (hazards.length > 0) {
+        if (!state.hazardWaveTicks) state.hazardWaveTicks = {};
+        state.hazardWaveTicks[hazards[0].waveId] = 3;
+        if (Audio && Audio.countdownTick) Audio.countdownTick(3);
+      }
       const firstLbl = (hazards[0] && hazards[0].label) || 'Signature Skill';
-      boss.taunt = { text: `⚡ ${firstLbl}! Step clear!`, timer: 2.3 };
+      boss.taunt = { text: `⏳ 3… ${firstLbl}! Step clear!`, timer: 3.3 };
       deps.addPopup(state, boss.x, boss.y - 0.1, `⚠️ DODGE ${firstLbl.toUpperCase()}!`, '#ffe066', 1.28);
       if (Audio && Audio.bossWarning) Audio.bossWarning();
       broadcastBossSync(state, boss, hazards);
@@ -401,22 +406,25 @@
       if (pkt.poseState) {
         const poseDur = Number.isFinite(Number(pkt.poseDuration))
           ? Number(pkt.poseDuration)
-          : (pkt.poseState === 'skill' ? 1.95 : 0.90);
+          : (pkt.poseState === 'skill' ? 3.35 : 0.90);
         setBossPose(boss, pkt.poseState, poseDur);
       }
       if (Array.isArray(pkt.hazards) && pkt.hazards.length > 0) {
         if (!Array.isArray(state.hazards)) state.hazards = [];
         const waveId = nextId();
-        boss.counterTurnTimer = Math.max(boss.counterTurnTimer || 0, 2.5);
+        boss.counterTurnTimer = Math.max(boss.counterTurnTimer || 0, 4.0);
         pkt.hazards.forEach((hSpec) => {
           const meta = SYNC_HAZARD_META[hSpec.kind] || SYNC_HAZARD_META.quake;
           state.hazards.push({
             id: nextId(), waveId, bossId: boss.id, bossName: boss.name || 'Boss',
             kind: meta.kind, style: hSpec.kind || 'quake', icon: meta.icon, label: meta.label, color: meta.color,
-            x: hSpec.x, y: hSpec.y, radius: hSpec.r || 0.062, delay: 1.6, maxDelay: 1.6,
+            x: hSpec.x, y: hSpec.y, radius: hSpec.r || 0.062, delay: 3.0, maxDelay: 3.0,
             detonated: false, flashTimer: 0, waveResolved: false,
           });
         });
+        if (!state.hazardWaveTicks) state.hazardWaveTicks = {};
+        state.hazardWaveTicks[waveId] = 3;
+        if (Audio && Audio.countdownTick) Audio.countdownTick(3);
         deps.addPopup(state, boss.x, boss.y - 0.1, `⚠️ DODGE ${((SYNC_HAZARD_META[pkt.hazards[0].kind] || SYNC_HAZARD_META.quake).label).toUpperCase()}!`, '#ffe066', 1.25);
         if (Audio && Audio.bossWarning) Audio.bossWarning();
       }
@@ -432,7 +440,9 @@
       const scaled = list.map((g) => Object.assign({}, g));
       if (n <= 1 || scaled.some((g) => g.isBoss)) return scaled;
       const mates = n - 1;
-      const extra = COOP_EARLY_BIOMES.has(biomeId) ? mates : Math.max(1, Math.min(2, Math.ceil(mates * 0.67)));
+      const baseTotal = scaled.reduce((sum, g) => sum + (g.count || 0), 0);
+      const rawExtra = COOP_EARLY_BIOMES.has(biomeId) ? mates : Math.max(1, Math.min(2, Math.ceil(mates * 0.67)));
+      const extra = Math.min(rawExtra, Math.max(0, 6 - baseTotal));
       const targets = scaled.filter((g) => !COOP_HEAVY_TYPES.has(g.type));
       const pool = targets.length ? targets : scaled;
       for (let i = 0; i < extra; i++) pool[i % pool.length].count += 1;
@@ -773,6 +783,14 @@
         }
       }
 
+      // 1b. Boss Signature Skill & Phase-Up Spectacle VFX decay
+      if (Array.isArray(state.bossSkillVfx) && state.bossSkillVfx.length > 0) {
+        for (let i = state.bossSkillVfx.length - 1; i >= 0; i--) {
+          state.bossSkillVfx[i].life -= simDt;
+          if (state.bossSkillVfx[i].life <= 0) state.bossSkillVfx.splice(i, 1);
+        }
+      }
+
       const boss = state.boss && state.boss.alive ? state.boss : null;
 
       // 2. Boss pose, counter-turn, Minion Guard & periodic counter-turn timers
@@ -820,18 +838,48 @@
 
       // 3. Telegraphed Boss Hazards countdown & detonation
       if (!Array.isArray(state.hazards) || state.hazards.length === 0) return;
+      if (!state.hazardWaveTicks) state.hazardWaveTicks = {};
       const newlyDetonatedWaves = new Set();
+      const waveTickChecked = new Set();
 
       for (let i = state.hazards.length - 1; i >= 0; i--) {
         const hz = state.hazards[i];
         if (!hz.detonated) {
           hz.delay -= simDt;
+          if (hz.delay > 0 && !waveTickChecked.has(hz.waveId)) {
+            waveTickChecked.add(hz.waveId);
+            const secLeft = Math.max(1, Math.min(3, Math.ceil(hz.delay)));
+            const prevSec = state.hazardWaveTicks[hz.waveId];
+            if (prevSec == null || secLeft < prevSec) {
+              state.hazardWaveTicks[hz.waveId] = secLeft;
+              if (Audio && Audio.countdownTick) Audio.countdownTick(secLeft);
+              if (boss && boss.alive) {
+                const lbl = hz.label || 'Boss Skill';
+                boss.taunt = {
+                  text: secLeft === 3 ? `⏳ 3… ${lbl}! Step clear!` : secLeft === 2 ? `⏳ 2… ${lbl}! Run!` : `⏳ 1… JUMP CLEAR!`,
+                  timer: Math.max(1.2, hz.delay + 0.35),
+                };
+              }
+            }
+          }
           if (hz.delay <= 0) {
             hz.detonated = true;
             hz.flashTimer = 0.35;
             newlyDetonatedWaves.add(hz.waveId);
             deps.addBurst(state, hz.x, hz.y, hz.style === 'meteor' ? 'bash' : 'bounce', hz.radius * 1.15);
             deps.spawnSparkles(state, hz.x, hz.y, hz.color || '#ffae38', 18, 0.12);
+            if (!Array.isArray(state.bossSkillVfx)) state.bossSkillVfx = [];
+            state.bossSkillVfx.push({
+              id: nextId(),
+              style: hz.style || 'quake',
+              x: hz.x,
+              y: hz.y,
+              radius: hz.radius || 0.064,
+              color: hz.color || '#ffae38',
+              life: 0.92,
+              maxLife: 0.92,
+              seed: (hz.id || 1) * 1.37,
+            });
             if (hz.style === 'meteor' && Array.isArray(state.meteors)) {
               state.meteors.push({
                 tx: hz.x,
@@ -853,6 +901,7 @@
       }
 
       newlyDetonatedWaves.forEach((wid) => {
+        if (state.hazardWaveTicks) delete state.hazardWaveTicks[wid];
         const wave = state.hazards.filter((hz) => hz.waveId === wid && !hz.waveResolved);
         if (wave.length === 0) return;
         wave.forEach((hz) => { hz.waveResolved = true; });
@@ -861,23 +910,94 @@
     }
 
     function drawBossHazards(ctx, state, scale) {
-      if (!state || !Array.isArray(state.hazards) || state.hazards.length === 0) return;
+      if (!state) return;
+
+      // Subtle pulsing Boss Persistent Aura beneath any alive Final Boss (escalates per round!)
+      const boss = state.boss && state.boss.alive ? state.boss : null;
+      if (boss) {
+        const bPos = World.worldToScreen(boss.x, boss.y);
+        const phase = boss.bossPhase || 1;
+        const auraPulse = 0.5 + 0.5 * Math.sin(state.time * (3.2 + phase * 1.1));
+        const baseR = (44 + phase * 5 + auraPulse * 6) * scale;
+        const auraColor = phase >= 3 ? '#ff5ca8' : phase === 2 ? '#ff9d3b' : '#ffe066';
+        ctx.save();
+        ctx.strokeStyle = auraColor;
+        ctx.lineWidth = (2.6 + phase * 0.6) * scale;
+        ctx.globalAlpha = 0.34 + auraPulse * 0.24;
+        ctx.beginPath();
+        ctx.ellipse(bPos.x, bPos.y + 3 * scale, baseR, baseR * 0.48, 0, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.strokeStyle = '#fff5c2';
+        ctx.lineWidth = 1.6 * scale;
+        ctx.setLineDash([7 * scale, 7 * scale]);
+        ctx.beginPath();
+        ctx.ellipse(bPos.x, bPos.y + 3 * scale, baseR * 0.78, baseR * 0.38, 0, state.time * 1.5, state.time * 1.5 + Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.restore();
+      }
+
+      if (!Array.isArray(state.hazards) || state.hazards.length === 0) return;
+
+      // Boss Charge-Up Aura while hazards are telegraphing!
+      const activeHazards = state.hazards.filter((h) => !h.detonated);
+      if (boss && activeHazards.length > 0) {
+        const leadHz = activeHazards[0];
+        const bPos = World.worldToScreen(boss.x, boss.y);
+        const prog = Math.max(0, Math.min(1, 1 - leadHz.delay / Math.max(0.1, leadHz.maxDelay || 3.0)));
+        const auraCol = leadHz.color || '#ffe066';
+        const auraR = (38 + prog * 18) * scale;
+
+        ctx.save();
+        // Swirling Boss energy charge-up rings on ground plane
+        ctx.strokeStyle = auraCol;
+        ctx.lineWidth = (3.0 + prog * 2.0) * scale;
+        ctx.globalAlpha = 0.55 + prog * 0.35;
+        ctx.beginPath();
+        ctx.ellipse(bPos.x, bPos.y, auraR, auraR * 0.55, 0, state.time * 4.2, state.time * 4.2 + Math.PI * 1.45);
+        ctx.stroke();
+
+        ctx.strokeStyle = '#fff6c2';
+        ctx.lineWidth = 2.2 * scale;
+        ctx.beginPath();
+        ctx.ellipse(bPos.x, bPos.y, auraR * 0.72, auraR * 0.40, 0, -state.time * 5.6, -state.time * 5.6 + Math.PI * 1.25);
+        ctx.stroke();
+
+        // Converging charge sparks
+        for (let s = 0; s < 6; s++) {
+          const sa = state.time * 3.2 + (s * Math.PI * 2) / 6;
+          const sr = auraR * (1.15 - ((state.time * 1.8 + s * 0.17) % 1) * 0.75);
+          const sx = bPos.x + Math.cos(sa) * sr;
+          const sy = bPos.y - 16 * scale + Math.sin(sa) * sr * 0.52;
+          ctx.fillStyle = s % 2 === 0 ? '#fff9d6' : auraCol;
+          ctx.beginPath();
+          ctx.arc(sx, sy, (2.6 + prog * 1.6) * scale, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+
       state.hazards.forEach((hz) => {
         const p = World.worldToScreen(hz.x, hz.y);
         const rx = hz.radius * World.camera.mapW;
         const ry = rx * 0.62;
         ctx.save();
         if (!hz.detonated) {
-          const progress = Math.max(0, Math.min(1, 1 - hz.delay / Math.max(0.1, hz.maxDelay)));
-          const pulse = 0.5 + 0.5 * Math.sin(state.time * 16);
+          const maxD = Math.max(0.1, hz.maxDelay || 3.0);
+          const progress = Math.max(0, Math.min(1, 1 - hz.delay / maxD));
+          const secLeft = Math.max(1, Math.min(3, Math.ceil(hz.delay)));
+          const beatFrac = 1 - (hz.delay - Math.floor(hz.delay));
+          const badgeScale = 1 + Math.max(0, 1 - beatFrac * 3.8) * 0.28;
+          const pulse = 0.5 + 0.5 * Math.sin(state.time * (secLeft === 1 ? 22 : 14));
 
           // Light translucent base so the hero is NEVER obscured by heavy ground ovals
-          ctx.fillStyle = `rgba(218, 38, 38, ${(0.10 + progress * 0.08).toFixed(2)})`;
+          ctx.fillStyle = `rgba(218, 38, 38, ${(0.10 + progress * 0.10).toFixed(2)})`;
           ctx.beginPath();
           ctx.ellipse(p.x, p.y, rx, ry, 0, 0, Math.PI * 2);
           ctx.fill();
 
-          // Crisp expanding inner countdown ring (clean outline + soft rim instead of solid opaque blotch)
+          // Crisp expanding inner countdown ring
           ctx.fillStyle = `rgba(255, 196, 64, ${(0.10 + progress * 0.16).toFixed(2)})`;
           ctx.strokeStyle = `rgba(255, 224, 96, ${(0.45 + progress * 0.5).toFixed(2)})`;
           ctx.lineWidth = 2.2 * scale;
@@ -886,9 +1006,9 @@
           ctx.fill();
           ctx.stroke();
 
-          // Crisp storybook outer perimeter warning ring + cardinal danger ticks
+          // Crisp storybook outer perimeter warning ring
           ctx.strokeStyle = '#4c2b1a';
-          ctx.lineWidth = 4.0 * scale;
+          ctx.lineWidth = 4.4 * scale;
           ctx.beginPath();
           ctx.ellipse(p.x, p.y, rx, ry, 0, 0, Math.PI * 2);
           ctx.stroke();
@@ -901,11 +1021,38 @@
           ctx.stroke();
           ctx.setLineDash([]);
 
-          // Center hazard icon
-          ctx.font = `${Math.max(13, Math.round(18 * scale))}px sans-serif`;
+          // Smooth bright radial countdown sweep arc around perimeter
+          ctx.strokeStyle = secLeft === 1 ? '#ff4d4d' : (hz.color || '#ffe066');
+          ctx.lineWidth = 3.8 * scale;
+          ctx.beginPath();
+          ctx.ellipse(p.x, p.y, rx, ry, 0, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * progress);
+          ctx.stroke();
+
+          // Center hazard icon + bouncy storybook 3-2-1 countdown badge
+          ctx.font = `${Math.max(13, Math.round(17 * scale))}px sans-serif`;
           ctx.textAlign = 'center';
           ctx.textBaseline = 'middle';
-          ctx.fillText(hz.icon || '⚠️', p.x, p.y);
+          ctx.fillText(hz.icon || '⚠️', p.x - 13 * scale, p.y);
+
+          ctx.save();
+          ctx.translate(p.x + 12 * scale, p.y);
+          ctx.scale(badgeScale, badgeScale);
+          const br = Math.max(11, 13 * scale);
+          ctx.fillStyle = secLeft === 1 ? '#ff4d3d' : '#ffae38';
+          ctx.strokeStyle = '#4c2b1a';
+          ctx.lineWidth = 2.8 * scale;
+          ctx.beginPath();
+          ctx.arc(0, 0, br, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+
+          ctx.font = `900 ${Math.max(13, Math.round(16 * scale))}px "Fredoka", "Nunito", sans-serif`;
+          ctx.lineWidth = 3.0 * scale;
+          ctx.strokeStyle = '#4c2b1a';
+          ctx.strokeText(String(secLeft), 0, 1);
+          ctx.fillStyle = '#ffffff';
+          ctx.fillText(String(secLeft), 0, 1);
+          ctx.restore();
         } else {
           const u = Math.max(0, hz.flashTimer / 0.35);
           ctx.globalAlpha = u * 0.85;
@@ -916,6 +1063,247 @@
           ctx.strokeStyle = '#fff5b8';
           ctx.lineWidth = 3.5 * scale;
           ctx.stroke();
+        }
+        ctx.restore();
+      });
+    }
+
+    function drawBossSkillVfx(ctx, state, scale) {
+      if (!state || !Array.isArray(state.bossSkillVfx) || state.bossSkillVfx.length === 0) return;
+      state.bossSkillVfx.forEach((fx) => {
+        const p = World.worldToScreen(fx.x, fx.y);
+        const rx = Math.max(26 * scale, (fx.radius || 0.064) * World.camera.mapW);
+        const ry = rx * 0.62;
+        const maxL = Math.max(0.1, fx.maxLife || 0.9);
+        const u = Math.max(0, Math.min(1, 1 - fx.life / maxL));
+        const fade = u < 0.7 ? 1 : Math.max(0, 1 - (u - 0.7) / 0.3);
+        const seed = fx.seed || 1;
+
+        ctx.save();
+        ctx.globalAlpha = fade;
+
+        if (fx.style === 'quake') {
+          // Elder Tortoise: cracked-earth shockwave rings + 7 erupting storybook boulders
+          ctx.strokeStyle = '#4c2b1a';
+          ctx.lineWidth = 3.2 * scale;
+          ctx.beginPath();
+          ctx.ellipse(p.x, p.y, rx * (0.5 + u * 0.7), ry * (0.5 + u * 0.7), 0, 0, Math.PI * 2);
+          ctx.stroke();
+
+          ctx.strokeStyle = '#f5c24b';
+          ctx.lineWidth = 2.4 * scale;
+          for (let c = 0; c < 6; c++) {
+            const ca = seed + (c * Math.PI * 2) / 6;
+            ctx.beginPath();
+            ctx.moveTo(p.x + Math.cos(ca) * rx * 0.25, p.y + Math.sin(ca) * ry * 0.25);
+            ctx.lineTo(p.x + Math.cos(ca + 0.12) * rx * (0.65 + u * 0.35), p.y + Math.sin(ca + 0.12) * ry * (0.65 + u * 0.35));
+            ctx.stroke();
+          }
+
+          for (let b = 0; b < 7; b++) {
+            const ba = seed * 0.7 + (b * Math.PI * 2) / 7;
+            const hop = Math.sin(Math.min(1, u * 1.25) * Math.PI) * (34 + (b % 3) * 10) * scale;
+            const bx = p.x + Math.cos(ba) * rx * (0.72 + u * 0.28);
+            const by = p.y + Math.sin(ba) * ry * (0.72 + u * 0.28) - hop;
+            const br = (9 + (b % 3) * 3) * scale;
+            ctx.save();
+            ctx.translate(bx, by);
+            ctx.rotate(ba + u * 3.2);
+            ctx.fillStyle = b % 2 === 0 ? '#c49154' : '#9c6e3d';
+            ctx.strokeStyle = '#4c2b1a';
+            ctx.lineWidth = 2.4 * scale;
+            ctx.beginPath();
+            ctx.moveTo(-br, -br * 0.3);
+            ctx.lineTo(-br * 0.3, -br);
+            ctx.lineTo(br * 0.85, -br * 0.55);
+            ctx.lineTo(br, br * 0.5);
+            ctx.lineTo(-br * 0.4, br * 0.85);
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+            ctx.restore();
+          }
+        } else if (fx.style === 'icicle') {
+          // Frost Polar Bear: 3 plunging faceted ice spears + frosty floor starburst
+          const drop = Math.min(1, u * 3.4);
+          const impactU = Math.max(0, (u - 0.22) / 0.78);
+          if (impactU > 0) {
+            ctx.strokeStyle = '#76e8ff';
+            ctx.lineWidth = 2.6 * scale;
+            for (let r = 0; r < 6; r++) {
+              const ra = (r * Math.PI * 2) / 6 + 0.3;
+              ctx.beginPath();
+              ctx.moveTo(p.x, p.y);
+              ctx.lineTo(p.x + Math.cos(ra) * rx * (0.4 + impactU * 0.65), p.y + Math.sin(ra) * ry * (0.4 + impactU * 0.65));
+              ctx.stroke();
+            }
+          }
+          for (let k = -1; k <= 1; k++) {
+            const ix = p.x + k * 14 * scale;
+            const iy = p.y - (1 - drop) * 95 * scale - (k === 0 ? 0 : 6 * scale);
+            const hIce = (34 - Math.abs(k) * 7) * scale;
+            const wIce = (10 - Math.abs(k) * 2) * scale;
+            ctx.fillStyle = k === 0 ? '#a8f4ff' : '#6de0ff';
+            ctx.strokeStyle = '#4c2b1a';
+            ctx.lineWidth = 2.4 * scale;
+            ctx.beginPath();
+            ctx.moveTo(ix, iy);
+            ctx.lineTo(ix - wIce, iy - hIce * 0.78);
+            ctx.lineTo(ix, iy - hIce);
+            ctx.lineTo(ix + wIce, iy - hIce * 0.78);
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+            ctx.fillStyle = '#ffffff';
+            ctx.beginPath();
+            ctx.moveTo(ix - wIce * 0.35, iy - hIce * 0.72);
+            ctx.lineTo(ix, iy - hIce * 0.9);
+            ctx.lineTo(ix + wIce * 0.12, iy - hIce * 0.35);
+            ctx.closePath();
+            ctx.fill();
+          }
+        } else if (fx.style === 'spore') {
+          // Mushroom King: 3 bouncy spotted toadstools + rising rainbow spore bubbles
+          const pop = Math.min(1, u * 3.8);
+          const squish = 1 + Math.sin(pop * Math.PI) * 0.25;
+          const colors = ['#d482ff', '#ff7cc8', '#78e8a8'];
+          for (let m = -1; m <= 1; m++) {
+            const mx = p.x + m * 15 * scale;
+            const my = p.y + Math.abs(m) * 4 * scale;
+            const capR = (13 - Math.abs(m) * 2.5) * scale * pop;
+            const stemH = (16 - Math.abs(m) * 3) * scale * pop * squish;
+            ctx.fillStyle = '#fff3d6';
+            ctx.strokeStyle = '#4c2b1a';
+            ctx.lineWidth = 2.2 * scale;
+            ctx.beginPath();
+            ctx.rect(mx - capR * 0.38, my - stemH, capR * 0.76, stemH);
+            ctx.fill();
+            ctx.stroke();
+
+            ctx.fillStyle = colors[(m + 1) % colors.length];
+            ctx.beginPath();
+            ctx.arc(mx, my - stemH, capR, Math.PI, 0);
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+
+            ctx.fillStyle = '#fff9e6';
+            ctx.beginPath();
+            ctx.arc(mx - capR * 0.32, my - stemH - capR * 0.42, capR * 0.18, 0, Math.PI * 2);
+            ctx.arc(mx + capR * 0.28, my - stemH - capR * 0.32, capR * 0.15, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          for (let sp = 0; sp < 7; sp++) {
+            const sa = seed + sp * 1.1 + u * 2.2;
+            const sx = p.x + Math.cos(sa) * rx * (0.35 + u * 0.55);
+            const sy = p.y - (10 + u * 48 + (sp % 3) * 8) * scale;
+            ctx.fillStyle = colors[sp % colors.length];
+            ctx.strokeStyle = '#4c2b1a';
+            ctx.lineWidth = 1.6 * scale;
+            ctx.beginPath();
+            ctx.arc(sx, sy, (4.2 + (sp % 2) * 2) * scale, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+          }
+        } else if (fx.style === 'crystal') {
+          // Crystal Wyrm: 5 jagged erupting amethyst & cyan crystal spires + diamond glints
+          const rise = Math.min(1, u * 3.5);
+          const spires = [
+            { dx: -18, h: 28, w: 7, col: '#9d6bff' },
+            { dx: -8, h: 42, w: 9, col: '#c78cff' },
+            { dx: 2, h: 48, w: 10, col: '#78f0ff' },
+            { dx: 12, h: 36, w: 8, col: '#c78cff' },
+            { dx: 20, h: 24, w: 6, col: '#9d6bff' },
+          ];
+          spires.forEach((sp, idx) => {
+            const sx = p.x + sp.dx * scale;
+            const sh = sp.h * scale * rise;
+            const sw = sp.w * scale;
+            ctx.fillStyle = sp.col;
+            ctx.strokeStyle = '#4c2b1a';
+            ctx.lineWidth = 2.2 * scale;
+            ctx.beginPath();
+            ctx.moveTo(sx - sw, p.y);
+            ctx.lineTo(sx - sw * 0.65, p.y - sh * 0.72);
+            ctx.lineTo(sx, p.y - sh);
+            ctx.lineTo(sx + sw * 0.65, p.y - sh * 0.72);
+            ctx.lineTo(sx + sw, p.y);
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+            if (idx === 2) {
+              ctx.fillStyle = '#ffffff';
+              ctx.beginPath();
+              ctx.moveTo(sx, p.y - sh * 0.92);
+              ctx.lineTo(sx - sw * 0.35, p.y - sh * 0.45);
+              ctx.lineTo(sx + sw * 0.15, p.y - sh * 0.45);
+              ctx.closePath();
+              ctx.fill();
+            }
+          });
+        } else if (fx.style === 'meteor') {
+          // Dragon Lord: glowing molten lava fissures + jagged fire ring + rising embers
+          ctx.strokeStyle = '#4c2b1a';
+          ctx.lineWidth = 4.2 * scale;
+          ctx.beginPath();
+          ctx.ellipse(p.x, p.y, rx * (0.65 + u * 0.45), ry * (0.65 + u * 0.45), 0, 0, Math.PI * 2);
+          ctx.stroke();
+
+          ctx.strokeStyle = '#ff6a1a';
+          ctx.lineWidth = 3.2 * scale;
+          for (let f = 0; f < 6; f++) {
+            const fa = seed + (f * Math.PI * 2) / 6;
+            const midR = rx * 0.48;
+            const endR = rx * (0.85 + u * 0.25);
+            ctx.beginPath();
+            ctx.moveTo(p.x, p.y);
+            ctx.lineTo(p.x + Math.cos(fa + 0.18) * midR, p.y + Math.sin(fa + 0.18) * midR * 0.62);
+            ctx.lineTo(p.x + Math.cos(fa) * endR, p.y + Math.sin(fa) * endR * 0.62);
+            ctx.stroke();
+          }
+          for (let e = 0; e < 8; e++) {
+            const ea = seed + e * 0.9;
+            const ex = p.x + Math.cos(ea) * rx * (0.25 + u * 0.65);
+            const ey = p.y - (8 + u * 54 + (e % 3) * 9) * scale;
+            ctx.fillStyle = e % 2 === 0 ? '#ffe85c' : '#ff6a1a';
+            ctx.strokeStyle = '#4c2b1a';
+            ctx.lineWidth = 1.5 * scale;
+            ctx.beginPath();
+            ctx.arc(ex, ey, (3.8 + (e % 2) * 1.8) * scale, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+          }
+        } else if (fx.style === 'phase_up') {
+          // Dramatic Boss Phase-Up Roar: twin expanding energy shockwaves + radial star beams!
+          const r1 = rx * (0.45 + u * 1.35);
+          const r2 = rx * (0.25 + u * 0.95);
+          ctx.strokeStyle = '#4c2b1a';
+          ctx.lineWidth = 5.0 * scale;
+          ctx.beginPath();
+          ctx.ellipse(p.x, p.y, r1, r1 * 0.56, 0, 0, Math.PI * 2);
+          ctx.stroke();
+
+          ctx.strokeStyle = fx.color || '#ffae38';
+          ctx.lineWidth = 3.2 * scale;
+          ctx.beginPath();
+          ctx.ellipse(p.x, p.y, r1, r1 * 0.56, 0, 0, Math.PI * 2);
+          ctx.stroke();
+
+          ctx.strokeStyle = '#fff5b8';
+          ctx.lineWidth = 2.4 * scale;
+          ctx.beginPath();
+          ctx.ellipse(p.x, p.y, r2, r2 * 0.56, 0, 0, Math.PI * 2);
+          ctx.stroke();
+
+          for (let ray = 0; ray < 8; ray++) {
+            const ra = (ray * Math.PI * 2) / 8 + u * 0.9;
+            ctx.strokeStyle = ray % 2 === 0 ? '#ffe85c' : (fx.color || '#ff7aa8');
+            ctx.lineWidth = 2.6 * scale;
+            ctx.beginPath();
+            ctx.moveTo(p.x + Math.cos(ra) * r2 * 0.55, p.y - 18 * scale + Math.sin(ra) * r2 * 0.35);
+            ctx.lineTo(p.x + Math.cos(ra) * r1 * 0.95, p.y - 18 * scale + Math.sin(ra) * r1 * 0.52);
+            ctx.stroke();
+          }
         }
         ctx.restore();
       });
@@ -1165,6 +1553,7 @@
       spawnBossKoGhost,
       updateBossSystems,
       drawBossHazards,
+      drawBossSkillVfx,
       drawBossKoGhosts,
     };
   };
