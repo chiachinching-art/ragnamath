@@ -1323,6 +1323,10 @@ window.StarlightUI = (function () {
         closeEmoteTray();
         closeMobileHudDrawers();
       }
+      if (els.emoteDock) {
+        const emoteHidden = inBattleFocus || isMathActive() || isHintOpen();
+        els.emoteDock.setAttribute('aria-hidden', String(emoteHidden));
+      }
       if ((prevBattleFocus !== inBattleFocus || prevBossActive !== bossAliveNow) && els.toastBanner && !els.toastBanner.classList.contains('hidden')) {
         positionToastBelowHud();
       }

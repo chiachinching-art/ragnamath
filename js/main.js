@@ -485,6 +485,8 @@
       UI.showToast(res.message || '🎯 Find a monster first — skill saved!');
     } else if (res && !res.ok && res.reason === 'cooldown' && res.skill) {
       UI.showToast(`⏳ ${res.skill.emoji} ${res.skill.fullName} recharging (${Math.ceil(res.remaining)}s)!`);
+    } else if (res && !res.ok && res.reason === 'counter') {
+      UI.showToast('🛡️ Tap BLOCK first, then tap Q!');
     } else if (res && !res.ok && res.reason === 'boss_dodge') {
       UI.showToast('⚠️ Dodge the Boss attack first, then tap Q!');
     }
@@ -526,6 +528,8 @@
         UI.showToast(res.message || '🎯 Find a monster first — skill saved!');
       } else if (res.reason === 'cooldown' && res.skill) {
         UI.showToast(`⏳ ${res.skill.emoji} ${res.skill.fullName} recharging (${Math.ceil(res.remaining)}s)!`);
+      } else if (res.reason === 'counter') {
+        UI.showToast('🛡️ Tap BLOCK first, then use your skill!');
       } else if (res.reason === 'boss_dodge') {
         UI.showToast('⚠️ Dodge the Boss attack first!');
       }

@@ -3208,8 +3208,18 @@ window.StarlightEntities = (function () {
     // Monsters & Boss
     state.monsters.forEach((m) => {
       if (!m.alive) return;
+      let sortY = m.y + (m.atkState === 'strike' ? 0.025 : 0);
+      if (state.hero && !state.hero.bounceArc) {
+        const hdx = Math.abs(state.hero.x - m.x);
+        const hdy = m.y - state.hero.y;
+        if (m.isBoss && hdx < 0.17 && hdy >= 0 && hdy <= 0.15) {
+          sortY = Math.min(sortY, state.hero.y - 0.008);
+        } else if (!m.isBoss && m.atkState !== 'strike' && hdx < 0.085 && hdy >= 0 && hdy <= 0.075) {
+          sortY = Math.min(sortY, state.hero.y - 0.006);
+        }
+      }
       renderList.push({
-        y: m.y + (m.atkState === 'strike' ? 0.025 : 0),
+        y: sortY,
         draw: () => {
           const basePos = World.worldToScreen(m.x, m.y);
           const mobDepth = World.getDepthScale ? World.getDepthScale(m.y) : 1;
