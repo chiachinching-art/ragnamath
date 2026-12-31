@@ -634,16 +634,21 @@ window.StarlightEntities = (function () {
       Assets.loadKeys(keysToLoad);
     }
     if (state && state.hero) {
-      // Never carry class skill cooldowns or class-specific buffs across hero switches
-      if (state.hero.cooldowns) {
-        state.hero.cooldowns.class_skill = 0;
-      }
+      // Clear class-specific buffs/shields on hero switch (no lingering Star Guard rings!)
+      // while preserving remaining class_skill cooldown (clamped to new hero max) to prevent cooldown-reset exploits.
       state.hero.autoBlockCharges = 0;
+      state.hero.shieldTimer = 0;
+      state.hero.guardFlash = 0;
       state.hero.timingSlowTimer = 0;
       state.hero.timingGentleSlowTimer = 0;
       state.hero.timingWideTimer = 0;
       state.hero.sunHealGlowTimer = 0;
       applyEquipment(state);
+      if (state.hero.cooldowns && state.hero.maxCooldowns) {
+        const curCd = Number(state.hero.cooldowns.class_skill) || 0;
+        const maxCd = Number(state.hero.maxCooldowns.class_skill) || 20;
+        state.hero.cooldowns.class_skill = curCd > 0 ? Math.min(maxCd, curCd) : 0;
+      }
       spawnSparkles(state, state.hero.x, state.hero.y - 0.02, cls.accentColor || '#ffe866', 18, 0.1);
     }
     return { ok: true, heroClass: cls };
@@ -711,7 +716,7 @@ window.StarlightEntities = (function () {
   }
 
   function syncHeroToStorage(state) {
-    if (!state || !state.hero) return;
+    if (!state || !state.hero || state.devSandboxBoss) return;
     const store = typeof window !== 'undefined' && window.StarlightStorage ? window.StarlightStorage : null;
     if (!store) return;
     if (store.getActiveProfileId && state.profileId != null && state.profileId !== store.getActiveProfileId()) return;
@@ -1711,6 +1716,7 @@ window.StarlightEntities = (function () {
 
       // Meeting an Uncharged Monster -> Pop the "How many hits?" Question! (No Auto-Hit!)
       if (!activeCharged && !state.pendingAutoEncounter && h.safeSpawnTimer <= 0 && !isEncounterHeld(state) &&
+          !((state.hudTapGuardUntil || 0) > (state.time || 0)) &&
           !(state.counterTiming && !state.counterTiming.resolved) &&
           !state.pendingCounterStart &&
           !state.pendingBlockFinisher &&
@@ -2451,9 +2457,11 @@ window.StarlightEntities = (function () {
       addPopup(state, h.x, h.y - 0.105, '🔥 EMBER GUARD!', '#ffb347', 1.15);
     }
     const canCatchBreath = !!(o.fromDuelCounter || o.isHazard);
+    const hpBefore = h.hp;
     h.hp = canCatchBreath ? Math.max(0, h.hp - finalDmg) : Math.max(1, h.hp - finalDmg);
+    const actualLoss = Math.max(0, Math.round(hpBefore - h.hp));
     const isBigHit = !!(o.fromDuelCounter || o.isHazard || (sourceMonster && sourceMonster.isBoss));
-    const hurtDur = isBigHit ? 0.78 : 0.48;
+    const hurtDur = isBigHit ? 0.82 : 0.56;
     h.attackPoseTimer = 0;
     h.finisherPoseTimer = 0;
     h.attackWindup = 0;
@@ -2487,7 +2495,11 @@ window.StarlightEntities = (function () {
     }
     Audio.hitPop();
     const bumpName = o.label || (sourceMonster && sourceMonster.name ? `${sourceMonster.name} hit! ` : 'Critter bump! ');
-    const dmgLabel = blocked > 0 ? `🛡️ ${bumpName}-${finalDmg} HP (-${blocked} Blocked)` : `💥 ${bumpName}-${finalDmg} HP`;
+    const dmgLabel = actualLoss <= 0
+      ? `🛡️ ${bumpName}Held at 1 HP!`
+      : blocked > 0
+      ? `🛡️ ${bumpName}-${actualLoss} HP (-${blocked} Blocked)`
+      : `💥 ${bumpName}-${actualLoss} HP`;
     addPopup(state, h.x, h.y - 0.048, dmgLabel, blocked > 0 ? '#9be8ff' : '#ff7878', blocked > 0 ? 1.08 : 1.05);
 
     if (canCatchBreath && h.hp <= 0) {

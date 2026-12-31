@@ -888,6 +888,141 @@ window.StarlightWorld = (function () {
     ctx.restore();
   }
 
+  function drawBiomeBouncePadObject(ctx, x, y, scale, biomeId, pulse) {
+    if (!biomeId || biomeId === 'windmill_meadow') return; // Meadow has its giant mushroom painted on the map art
+    ctx.save();
+    ctx.translate(x, y);
+    const bounceSqX = 1 + pulse * 0.04;
+    const bounceSqY = 1 - pulse * 0.03;
+    ctx.scale(bounceSqX, bounceSqY);
+
+    // Grounded contact shadow
+    ctx.fillStyle = 'rgba(22, 34, 24, 0.30)';
+    ctx.beginPath();
+    ctx.ellipse(0, 12 * scale, 34 * scale, 14 * scale, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    if (biomeId === 'arctic_pairs') {
+      // Crystal Ice Slide Ramp with snowy lip & glowing upward chevrons
+      const g = ctx.createLinearGradient(-28 * scale, -18 * scale, 28 * scale, 16 * scale);
+      g.addColorStop(0, '#eefcff');
+      g.addColorStop(0.45, '#8ee8ff');
+      g.addColorStop(1, '#3da8e6');
+      ctx.fillStyle = g;
+      ctx.strokeStyle = '#4c2b1a';
+      ctx.lineWidth = Math.max(2.2, 3.0 * scale);
+      ctx.lineJoin = 'round';
+      ctx.beginPath();
+      ctx.moveTo(-30 * scale, 10 * scale);
+      ctx.quadraticCurveTo(-4 * scale, 6 * scale, 24 * scale, -16 * scale);
+      ctx.lineTo(30 * scale, -6 * scale);
+      ctx.quadraticCurveTo(4 * scale, 16 * scale, -26 * scale, 18 * scale);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      // Snowy highlight crest
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = Math.max(1.5, 2.2 * scale);
+      ctx.beginPath();
+      ctx.moveTo(-22 * scale, 8 * scale);
+      ctx.quadraticCurveTo(-2 * scale, 4 * scale, 21 * scale, -12 * scale);
+      ctx.stroke();
+      // Upward glide chevron
+      ctx.strokeStyle = '#fff9d6';
+      ctx.lineWidth = Math.max(1.8, 2.4 * scale);
+      ctx.beginPath();
+      ctx.moveTo(-4 * scale, 4 * scale);
+      ctx.lineTo(4 * scale, -3 * scale);
+      ctx.lineTo(12 * scale, 2 * scale);
+      ctx.stroke();
+    } else if (biomeId === 'mushroom_forest') {
+      // Plump Glowing Forest Bounce Mushroom Cap on a sturdy stem
+      ctx.fillStyle = '#f5e4c3';
+      ctx.strokeStyle = '#4c2b1a';
+      ctx.lineWidth = Math.max(2.2, 3.0 * scale);
+      ctx.beginPath();
+      ctx.roundRect(-12 * scale, -2 * scale, 24 * scale, 16 * scale, 6 * scale);
+      ctx.fill();
+      ctx.stroke();
+      const capGrad = ctx.createRadialGradient(-6 * scale, -18 * scale, 4 * scale, 0, -8 * scale, 34 * scale);
+      capGrad.addColorStop(0, '#f3b8ff');
+      capGrad.addColorStop(0.55, '#b855e8');
+      capGrad.addColorStop(1, '#6f28a8');
+      ctx.fillStyle = capGrad;
+      ctx.beginPath();
+      ctx.ellipse(0, -8 * scale, 32 * scale, 17 * scale, 0, Math.PI, Math.PI * 2);
+      ctx.quadraticCurveTo(32 * scale, 4 * scale, 0, 4 * scale);
+      ctx.quadraticCurveTo(-32 * scale, 4 * scale, -32 * scale, -8 * scale);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      // Golden glowing cap spots
+      ctx.fillStyle = '#ffe97d';
+      [[-15, -10, 4.5], [2, -16, 5.2], [16, -9, 4.0], [-4, -4, 3.2]].forEach(([sx, sy, sr]) => {
+        ctx.beginPath();
+        ctx.arc(sx * scale, sy * scale, sr * scale, 0, Math.PI * 2);
+        ctx.fill();
+      });
+    } else if (biomeId === 'crystal_cave') {
+      // Faceted Amethyst & Cyan Crystal Warp Plinth
+      const padG = ctx.createRadialGradient(0, -2 * scale, 4 * scale, 0, 2 * scale, 34 * scale);
+      padG.addColorStop(0, '#e8fbff');
+      padG.addColorStop(0.5, '#7de6ff');
+      padG.addColorStop(1, '#794ce0');
+      ctx.fillStyle = padG;
+      ctx.strokeStyle = '#4c2b1a';
+      ctx.lineWidth = Math.max(2.2, 3.0 * scale);
+      ctx.beginPath();
+      ctx.ellipse(0, 4 * scale, 32 * scale, 15 * scale, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      // Three crystalline spires
+      [[-16, 0, 8, 18, '#c78cff'], [0, -2, 10, 24, '#7ef0ff'], [16, 0, 8, 17, '#d89eff']].forEach(([cx, cy, cw, ch, col]) => {
+        ctx.fillStyle = col;
+        ctx.beginPath();
+        ctx.moveTo(cx * scale, (cy - ch) * scale);
+        ctx.lineTo((cx + cw * 0.55) * scale, (cy - ch * 0.35) * scale);
+        ctx.lineTo((cx + cw * 0.45) * scale, cy * scale);
+        ctx.lineTo((cx - cw * 0.45) * scale, cy * scale);
+        ctx.lineTo((cx - cw * 0.55) * scale, (cy - ch * 0.35) * scale);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      });
+    } else {
+      // Dragon Castle (or fallback): Ornate Golden-Bronze Dragon Wing Updraft Pad
+      const dg = ctx.createRadialGradient(0, 2 * scale, 3 * scale, 0, 4 * scale, 34 * scale);
+      dg.addColorStop(0, '#fff4b8');
+      dg.addColorStop(0.55, '#ffae38');
+      dg.addColorStop(1, '#b84b18');
+      ctx.fillStyle = dg;
+      ctx.strokeStyle = '#4c2b1a';
+      ctx.lineWidth = Math.max(2.2, 3.0 * scale);
+      ctx.beginPath();
+      ctx.ellipse(0, 5 * scale, 33 * scale, 15 * scale, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      // Stylized twin gold dragon wings flaring from the pad rim
+      ctx.fillStyle = '#ffd55a';
+      [-1, 1].forEach((dir) => {
+        ctx.beginPath();
+        ctx.moveTo(dir * 16 * scale, 4 * scale);
+        ctx.quadraticCurveTo(dir * 34 * scale, -14 * scale, dir * 38 * scale, -4 * scale);
+        ctx.quadraticCurveTo(dir * 28 * scale, 4 * scale, dir * 18 * scale, 10 * scale);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      });
+      // Rising warm wind swirl
+      ctx.strokeStyle = '#fff9d1';
+      ctx.lineWidth = Math.max(1.8, 2.4 * scale);
+      ctx.beginPath();
+      ctx.arc(0, -4 * scale - pulse * 5 * scale, 10 * scale, Math.PI * 1.1, Math.PI * 1.9);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
   function drawInteractivePads(ctx, scale, opts) {
     lastPadLabelRects = [];
     const pulse = 0.5 + 0.5 * Math.sin(ambientTime * 3.6);
@@ -899,6 +1034,7 @@ window.StarlightWorld = (function () {
     const mb = activeBiome.landmarks.bounceMushroom;
     if (mb && !heroOnIsland && !inDuel) {
       const mp = worldToScreen(mb.x, mb.y);
+      drawBiomeBouncePadObject(ctx, mp.x, mp.y, scale, activeBiome.id, pulse);
       ctx.save();
       ctx.strokeStyle = isArctic
         ? `rgba(130, 238, 255, ${(0.55 + pulse * 0.4).toFixed(2)})`
@@ -927,6 +1063,14 @@ window.StarlightWorld = (function () {
       const rpos = worldToScreen(rp.x, rp.y);
       if (!Number.isFinite(rpos.x) || !Number.isFinite(rpos.y)) return;
       ctx.save();
+      // Crisp storybook stepping-stone return pad so the return zone is always unmistakable
+      ctx.fillStyle = isArctic ? '#bceeff' : '#f2dfba';
+      ctx.strokeStyle = '#4c2b1a';
+      ctx.lineWidth = Math.max(2, 2.6 * scale);
+      ctx.beginPath();
+      ctx.ellipse(rpos.x, rpos.y + 2 * scale, 26 * scale, 13 * scale, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
       const grad = ctx.createRadialGradient(rpos.x, rpos.y, 2 * scale, rpos.x, rpos.y, 34 * scale);
       grad.addColorStop(0, `rgba(180, 250, 255, ${(0.75 + pulse * 0.25).toFixed(2)})`);
       grad.addColorStop(0.55, `rgba(92, 214, 255, ${(0.35 + pulse * 0.25).toFixed(2)})`);
