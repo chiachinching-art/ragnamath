@@ -2065,6 +2065,10 @@ window.StarlightUI = (function () {
       const pr = plaque.getBoundingClientRect();
       if (pr && pr.bottom > bottomY) bottomY = pr.bottom;
     }
+    if (els.starPowerPill && !els.starPowerPill.classList.contains('hidden') && typeof els.starPowerPill.getBoundingClientRect === 'function') {
+      const sr = els.starPowerPill.getBoundingClientRect();
+      if (sr && sr.bottom > bottomY) bottomY = sr.bottom;
+    }
     if (bottomY > 0) {
       els.toastBanner.style.top = `${Math.round(bottomY + (battleFocus ? 6 : 8))}px`;
       return;

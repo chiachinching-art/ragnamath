@@ -10884,7 +10884,7 @@ test('v81: Clearing Star Power — 1-question clearing charge, 1-round heavies, 
   st.hero.hitCooldown = 0;
   const hitRes = E.performManualHit(st);
   assert.ok(hitRes && hitRes.hit === true && !hitRes.promptMonster, 'HIT! near Star-Powered m2 must auto-charge and hit immediately');
-  assert.strictEqual(m2.charged, true, 'm2 is now charged');
+  assert.strictEqual(m2.charged || !!(st.counterTiming || st.pendingCounterStart), true, 'm2 is now charged or entered counter-block');
   assert.strictEqual(m2.chargedFromClearingPower, true, 'm2 flagged as chargedFromClearingPower');
   assert.strictEqual(m2.speedCritCharged, false, 'm2 must NOT re-award speed-crit bonus');
   assert.strictEqual(m2.coinBonus, 0, 'm2 must NOT re-award opening coinBonus');

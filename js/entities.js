@@ -3805,7 +3805,11 @@ window.StarlightEntities = (function () {
             const topY = basePos.y - info.size * 0.94 - info.zPx - stunLift + Math.sin(state.time * 3 + m.id) * 2.5 * scale;
             drawClampedPillLabel(
               ctx,
-              heldNow ? '⚔️ Tap FIGHT!' : '❓ Meet to Battle!',
+              canAutoChargeMonster(state, m)
+                ? '⚡ Ready to Fight!'
+                : heldNow
+                ? '⚔️ Tap FIGHT!'
+                : '❓ Meet to Battle!',
               basePos.x,
               topY,
               {
