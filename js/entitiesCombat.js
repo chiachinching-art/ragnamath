@@ -543,33 +543,97 @@
       return triggerEntityEmote(state, state.hero, emoji, duration, opts);
     }
 
+    function clearClearingCharge(state) {
+      if (state) state.clearingCharge = null;
+    }
+
+    function canAutoChargeMonster(state, monster) {
+      if (!state || !monster || !monster.alive || monster.charged || monster.finishingFromBlock) return false;
+      if (monster.isSummonedMinion) return true;
+      if (monster.isBoss) return false;
+      const cc = state.clearingCharge;
+      const curStage = state.mission ? state.mission.stageIndex : 0;
+      if (!cc || !cc.active || cc.stageIndex !== curStage) return false;
+      if (monster.isMiniBoss && (monster.monsterRound || 1) >= 2) return false;
+      const Coop = typeof window !== 'undefined' ? window.StarlightCoop : null;
+      const inCoop = !!(Coop && Coop.isInCoop && Coop.isInCoop());
+      if (inCoop && (monster.sealsTotal || 1) > 1) return false;
+      return true;
+    }
+
+    function isClearingStarPowerActive(state) {
+      if (!state || !state.clearingCharge || !state.clearingCharge.active) return false;
+      const curStage = state.mission ? state.mission.stageIndex : 0;
+      if (state.clearingCharge.stageIndex !== curStage) return false;
+      return (state.monsters || []).some((m) => {
+        if (!m || !m.alive) return false;
+        if (m.charged) return !m.isBoss && !(m.isMiniBoss && (m.monsterRound || 1) >= 2);
+        return canAutoChargeMonster(state, m);
+      });
+    }
+
+    function getClearingStarPowerRemaining(state) {
+      if (!isClearingStarPowerActive(state)) return 0;
+      let count = 0;
+      (state.monsters || []).forEach((m) => {
+        if (!m || !m.alive || m.isBoss) return;
+        if (m.isMiniBoss && (m.monsterRound || 1) >= 2) return;
+        if (m.charged || canAutoChargeMonster(state, m)) count += 1;
+      });
+      return count;
+    }
+
+    function autoChargeFromClearingPower(state, monster) {
+      if (!canAutoChargeMonster(state, monster)) return null;
+      if (monster.isSummonedMinion) {
+        return chargeMonsterEncounter(
+          state,
+          monster,
+          { a: 1, b: 1, op: '×', answer: 2, prompt: 'Minion Guard' },
+          { fromSummonedMinion: true, coinBonus: 0, speedCrit: false }
+        );
+      }
+      const prob = (state.clearingCharge && state.clearingCharge.problem) || { a: 1, b: 1, op: '×', answer: 1, prompt: '' };
+      return chargeMonsterEncounter(state, monster, prob, { fromClearingPower: true, coinBonus: 0, speedCrit: false });
+    }
+
     function chargeMonsterEncounter(state, monster, problem, opts = {}) {
       if (!monster || !monster.alive || !problem) return null;
       const h = state.hero;
-      const isSpelling = problem.subject === 'spelling';
-      const isAddSub = !isSpelling && (problem.op === '+' || problem.op === '−' || (state.mission && (state.mission.questMode === 'add' || state.mission.questMode === 'sub')));
-      const isDivide = !isSpelling && !isAddSub && (problem.op === '÷' || (state.mission && state.mission.questMode === 'divide'));
-      let step = isSpelling || isDivide || isAddSub ? 1 : Math.max(1, state.mission ? state.mission.multiplier : 1);
-      if (!isSpelling && !isDivide && !isAddSub && problem.answer % step !== 0 && Number(problem.a) > 0 && problem.answer % Number(problem.a) === 0) {
+      const fromClearingPower = !!(opts && opts.fromClearingPower);
+      const fromSummonedMinion = !!(opts && opts.fromSummonedMinion);
+      const isSpelling = !fromSummonedMinion && problem.subject === 'spelling';
+      const isAddSub = !isSpelling && !fromSummonedMinion && (problem.op === '+' || problem.op === '−' || (state.mission && (state.mission.questMode === 'add' || state.mission.questMode === 'sub')));
+      const isDivide = !isSpelling && !isAddSub && !fromSummonedMinion && (problem.op === '÷' || (state.mission && state.mission.questMode === 'divide'));
+      let step = isSpelling || isDivide || isAddSub || fromSummonedMinion ? 1 : Math.max(1, state.mission ? state.mission.multiplier : 1);
+      if (!isSpelling && !isDivide && !isAddSub && !fromSummonedMinion && problem.answer % step !== 0 && Number(problem.a) > 0 && problem.answer % Number(problem.a) === 0) {
         step = Number(problem.a);
       }
       const CoopCharge = typeof window !== 'undefined' ? window.StarlightCoop : null;
       const inCoopCharge = !!(CoopCharge && CoopCharge.isInCoop && CoopCharge.isInCoop());
-      const tier = getMonsterStrengthTier(monster, monster.isBoss);
       const monsterMaxRounds = monster.isBoss
         ? (monster.bossMaxPhases || 3)
-        : (tier >= 3 && !(inCoopCharge && (monster.sealsTotal || 1) > 1) ? 2 : 1);
+        : fromSummonedMinion
+        ? 1
+        : (monster.isMiniBoss && !(inCoopCharge && (monster.sealsTotal || 1) > 1) ? 2 : 1);
       monster.monsterMaxRounds = monsterMaxRounds;
       monster.monsterRound = Math.max(1, Math.min(monsterMaxRounds, monster.monsterRound || 1));
       monster.sliverFinish = false;
       monster.tumbleTimer = 0;
 
       const mobTier = mTierFromMonster(monster);
-      const isZeroAnswer = !isSpelling && Number(problem && problem.answer) === 0;
-      const totalTaps = isZeroAnswer ? 1 : (monster.isBoss || mobTier >= 2 || monster.isMiniBoss || monster.isGoldenWanted ? 3 : 2);
+      const isZeroAnswer = !isSpelling && !fromSummonedMinion && Number(problem && problem.answer) === 0;
+      const totalTaps = fromSummonedMinion
+        ? 2
+        : isZeroAnswer
+        ? 1
+        : (monster.isBoss || mobTier >= 2 || monster.isMiniBoss || monster.isGoldenWanted ? 3 : 2);
       let milestones;
       let spellingCallouts = null;
-      if (isSpelling) {
+      if (fromSummonedMinion) {
+        spellingCallouts = ['⚡ HIT 1!', '⭐ GUARD DOWN!'];
+        milestones = [1, 2];
+      } else if (isSpelling) {
         const word = String(problem.word || problem.answer || 'STAR').toUpperCase();
         const Sp = typeof window !== 'undefined' ? window.StarlightSpelling : null;
         if (Sp && typeof Sp.buildSpellingHitCallouts === 'function') {
@@ -618,61 +682,83 @@
       monster.hitsTotal = totalTaps;
       monster.hitsDone = 0;
       monster.counterCheckedThisRound = false;
-      monster.targetValue = isSpelling ? String(problem.word || problem.answer || '') : problem.answer;
-      const coinBonus = Number.isFinite(Number(opts.coinBonus))
+      monster.targetValue = fromSummonedMinion ? 'Minion Guard' : isSpelling ? String(problem.word || problem.answer || '') : problem.answer;
+      const coinBonus = (fromClearingPower || fromSummonedMinion)
+        ? 0
+        : Number.isFinite(Number(opts.coinBonus))
         ? Math.max(0, Math.round(Number(opts.coinBonus)))
         : opts.speedCrit ? 3 : 0;
-      const speedCrit = typeof opts.speedCrit === 'boolean' ? opts.speedCrit : coinBonus >= 3;
+      const speedCrit = (fromClearingPower || fromSummonedMinion)
+        ? false
+        : (typeof opts.speedCrit === 'boolean' ? opts.speedCrit : coinBonus >= 3);
+      monster.chargedFromClearingPower = fromClearingPower;
+      monster.coinBonus = coinBonus;
       monster.speedCritCharged = speedCrit;
       monster.cleanFastAnswer = !!(speedCrit && !opts.usedHint && (opts.wrongAttempts || 0) === 0);
       monster.coinBonusCharged = coinBonus;
-      monster.questionLabel = isSpelling
+      monster.questionLabel = fromSummonedMinion
+        ? 'Minion Guard'
+        : isSpelling
         ? String(problem.word || problem.answer || '')
         : `${problem.a} ${problem.op || '×'} ${problem.b} = ${problem.answer}`;
       monster.chargeState = 'idle';
       monster.stunTimer = Math.max(monster.stunTimer, 0.6);
       state.engagedMonsterId = monster.id;
 
+      // Activate Clearing Star Power on Question 1 for non-Boss / non-Mini-Boss-Round-2 encounters
+      if (!fromClearingPower && !fromSummonedMinion && !monster.isBoss && !(monster.isMiniBoss && (monster.monsterRound || 1) >= 2)) {
+        state.clearingCharge = {
+          active: true,
+          stageIndex: state.mission ? state.mission.stageIndex : 0,
+          problem: Object.assign({}, problem),
+          label: monster.questionLabel,
+        };
+      }
+
       // Face each other cleanly with tight close-up melee spacing
       ensureDuelSpacing(state, monster, { instant: true, pullCloser: true });
       h.facing = monster.x >= h.x ? 1 : -1;
       monster.facing = -h.facing;
 
-      // Reward Fever Combo & Speed Crit
-      h.comboCount += 1;
-      if (h.comboCount >= 3 && h.feverTimer <= 0) {
-        h.feverTimer = h.feverDuration;
-        state.pendingToast = '🌈 FEVER COMBO! x3 — Double Gold & Rainbow Trails!';
-        Audio.critFanfare();
-        spawnSparkles(state, h.x, h.y, '#ff7be5', 22, 0.12);
-      } else if (speedCrit) {
-        Audio.critFanfare();
-      } else {
+      // Reward Fever Combo & Speed Crit (skip on Clearing Star Power / summoned minion re-charges)
+      if (fromClearingPower || fromSummonedMinion) {
         Audio.skillOpen();
-      }
+      } else {
+        h.comboCount += 1;
+        if (h.comboCount >= 3 && h.feverTimer <= 0) {
+          h.feverTimer = h.feverDuration;
+          state.pendingToast = '🌈 FEVER COMBO! x3 — Double Gold & Rainbow Trails!';
+          Audio.critFanfare();
+          spawnSparkles(state, h.x, h.y, '#ff7be5', 22, 0.12);
+        } else if (speedCrit) {
+          Audio.critFanfare();
+        } else {
+          Audio.skillOpen();
+        }
 
-      recordSessionAnswer(state, opts);
-      const hc = getActiveHeroClass();
-      const mysticFastBonus =
-        hc.fastAnswerBonus && (opts.fast || speedCrit) && !opts.usedHint && (opts.wrongAttempts || 0) === 0
-          ? hc.fastAnswerBonus
-          : 0;
-      const effectiveCoinBonus = coinBonus + mysticFastBonus;
-      if (effectiveCoinBonus > 0) {
-        const feverBonus = h.feverTimer > 0 && coinBonus > 0 ? 2 : 0;
-        const bonus = effectiveCoinBonus + feverBonus;
-        awardCoins(state, bonus, 'speed');
-        const baseLabel = opts.usedHint
-          ? `🦉 Hint bonus +${coinBonus}🪙`
-          : mysticFastBonus > 0
-          ? `✨ Fast +${coinBonus}🪙 + Mystic +${mysticFastBonus}🪙`
-          : speedCrit
-          ? `⚡ Fast answer +${coinBonus}🪙`
-          : `✨ Answer bonus +${coinBonus}🪙`;
-        const label = feverBonus > 0
-          ? `${baseLabel} · 🌈 Fever +${feverBonus}🪙 = +${bonus}🪙`
-          : `${baseLabel}!`;
-        addPopup(state, h.x, h.y - 0.08, label, '#ffe54d', 1.25);
+        recordSessionAnswer(state, opts);
+        const hc = getActiveHeroClass();
+        const mysticFastBonus =
+          hc.fastAnswerBonus && (opts.fast || speedCrit) && !opts.usedHint && (opts.wrongAttempts || 0) === 0
+            ? hc.fastAnswerBonus
+            : 0;
+        const effectiveCoinBonus = coinBonus + mysticFastBonus;
+        if (effectiveCoinBonus > 0) {
+          const feverBonus = h.feverTimer > 0 && coinBonus > 0 ? 2 : 0;
+          const bonus = effectiveCoinBonus + feverBonus;
+          awardCoins(state, bonus, 'speed');
+          const baseLabel = opts.usedHint
+            ? `🦉 Hint bonus +${coinBonus}🪙`
+            : mysticFastBonus > 0
+            ? `✨ Fast +${coinBonus}🪙 + Mystic +${mysticFastBonus}🪙`
+            : speedCrit
+            ? `⚡ Fast answer +${coinBonus}🪙`
+            : `✨ Answer bonus +${coinBonus}🪙`;
+          const label = feverBonus > 0
+            ? `${baseLabel} · 🌈 Fever +${feverBonus}🪙 = +${bonus}🪙`
+            : `${baseLabel}!`;
+          addPopup(state, h.x, h.y - 0.08, label, '#ffe54d', 1.25);
+        }
       }
 
       const totalGroups = 1;
@@ -2062,7 +2148,14 @@
       if (h.hitCooldown > 0) return { hit: false, reason: 'cooldown' };
       const hc = getActiveHeroClass();
 
-      const m = getChargedMonster(state);
+      let m = getChargedMonster(state);
+      if (!m) {
+        const nearbyAuto = findNearestUnchargedMonster(state, hc.hitReach || 0.16);
+        if (nearbyAuto && canAutoChargeMonster(state, nearbyAuto)) {
+          autoChargeFromClearingPower(state, nearbyAuto);
+          m = getChargedMonster(state);
+        }
+      }
       if (m) {
         const nextStep = Math.max(1, Math.min(3, (m.hitsDone || 0) + 1));
         h.hitCooldown = 0.16;
@@ -2156,7 +2249,14 @@
       if ((h.cooldowns.class_skill || 0) > 0.05) {
         return { ok: false, reason: 'cooldown', skill: sk, remaining: h.cooldowns.class_skill };
       }
-      const m = getChargedMonster(state);
+      let m = getChargedMonster(state);
+      if (!m) {
+        const nearbyAuto = findNearestUnchargedMonster(state, 0.28);
+        if (nearbyAuto && canAutoChargeMonster(state, nearbyAuto)) {
+          autoChargeFromClearingPower(state, nearbyAuto);
+          m = getChargedMonster(state);
+        }
+      }
       const hasPausedQuestion = (state.monsters || []).some((mob) => mob.alive && mob.pausedProblem);
       const bossAlive = !!(state.boss && state.boss.alive);
       const allowWorldCrates = !m && !hasPausedQuestion && !bossAlive && !isBossDodgeActive(state);
@@ -2506,7 +2606,14 @@
         return { ok: false, reason: 'boss_dodge' };
       }
 
-      const m = getChargedMonster(state);
+      let m = getChargedMonster(state);
+      if (!m) {
+        const nearbyAuto = findNearestUnchargedMonster(state, 0.28);
+        if (nearbyAuto && canAutoChargeMonster(state, nearbyAuto)) {
+          autoChargeFromClearingPower(state, nearbyAuto);
+          m = getChargedMonster(state);
+        }
+      }
       const hasPausedQuestion = (state.monsters || []).some((mob) => mob.alive && mob.pausedProblem);
       const allowActionCrates = !m && !hasPausedQuestion && !(state.boss && state.boss.alive) && !isBossDodgeActive(state);
       // Kid-friendly no-target protection: never waste FROST / SPIN / BEAM / METEOR cooldown on empty air!
@@ -2980,9 +3087,24 @@
       ensureSessionStats(state).monstersDefeated += 1;
       ensureStageStats(state).critters += 1;
 
-      setEncounterHold(state);
+      const hasAutoChargeNext = (state.monsters || []).some((other) => other.id !== m.id && canAutoChargeMonster(state, other));
+      if (!hasAutoChargeNext) {
+        setEncounterHold(state);
+      }
       const totalInStage = (state.monsters || []).length;
       const aliveAfter = (state.monsters || []).filter((x) => x.alive).length;
+      if (hasAutoChargeNext && !m.isBoss && isClearingStarPowerActive(state)) {
+        const cueDelay = Math.max(0, Number(bonusOpts && bonusOpts.rewardDelay) || 0);
+        addPopup(
+          state,
+          state.hero.x,
+          state.hero.y - 0.11,
+          '⚡ STAR POWER! Keep fighting!',
+          '#ffe97d',
+          1.05,
+          cueDelay > 0 ? { delay: cueDelay + 0.12 } : undefined
+        );
+      }
       const defeatedInStage = Math.max(0, totalInStage - aliveAfter);
       const feverMult = state.hero.feverTimer > 0 ? 2 : 1;
       const goldenMult = m.isGoldenWanted ? 2 : 1;
@@ -6054,6 +6176,11 @@
       addClassHitVfx,
       triggerEntityEmote,
       triggerHeroEmote,
+      clearClearingCharge,
+      canAutoChargeMonster,
+      isClearingStarPowerActive,
+      getClearingStarPowerRemaining,
+      autoChargeFromClearingPower,
       chargeMonsterEncounter,
       awardTeamAssist,
       advanceBossRound,

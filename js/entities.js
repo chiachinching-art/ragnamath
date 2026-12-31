@@ -149,7 +149,13 @@ window.StarlightEntities = (function () {
     triggerHeroAttackPose,
     triggerEntityEmote,
     triggerHeroEmote,
+    clearClearingCharge,
+    canAutoChargeMonster,
+    isClearingStarPowerActive,
+    getClearingStarPowerRemaining,
+    autoChargeFromClearingPower,
     chargeMonsterEncounter,
+    killMonster,
     awardTeamAssist,
     addTapRipple,
     petTheCompanion,
@@ -445,6 +451,7 @@ window.StarlightEntities = (function () {
       autoRoute: null,
       encounterHold: null,
       pendingAutoEncounter: null,
+      clearingCharge: null,
       chestPausedHold: false,
       chestPausedProblem: null,
       chestPausedState: null,
@@ -1743,6 +1750,10 @@ window.StarlightEntities = (function () {
           if (m.isBoss && ((m.counterTurnTimer || 0) > 0 || m.minionShieldActive)) continue;
           const meetRadius = m.isBoss ? 0.088 : 0.066;
           if (dist(h.x, h.y, m.x, m.y) <= meetRadius) {
+            if (canAutoChargeMonster(state, m)) {
+              autoChargeFromClearingPower(state, m);
+              break;
+            }
             m.engageCooldown = 2.2;
             callbacks.onMonsterEncounter(m);
             break;
@@ -1756,6 +1767,7 @@ window.StarlightEntities = (function () {
       const aliveCount = state.monsters.filter((m) => m.alive).length;
       if (aliveCount === 0) {
         state.engagedMonsterId = null;
+        state.clearingCharge = null;
         if (state.devSandboxBoss) {
           if (!state.devSandboxBossCleared) {
             state.devSandboxBossCleared = true;
@@ -4341,6 +4353,12 @@ window.StarlightEntities = (function () {
     setEncounterHold,
     clearEncounterHold,
     isEncounterHeld,
+    clearClearingCharge,
+    canAutoChargeMonster,
+    isClearingStarPowerActive,
+    getClearingStarPowerRemaining,
+    autoChargeFromClearingPower,
+    killMonster,
     addTapRipple,
     petTheCompanion,
     triggerPetBattleAssist,
