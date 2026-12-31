@@ -917,32 +917,199 @@
 
     function drawBossKoGhosts(ctx, state, scale, drawAnimatedSprite) {
       if (!state || !Array.isArray(state.koGhosts) || state.koGhosts.length === 0) return;
-      const bossCharScale = World && World.getCharacterScaleMultiplier ? World.getCharacterScaleMultiplier(true) : 1;
       state.koGhosts.forEach((g) => {
         const isBossGhost = g.isBoss !== false;
         const u = Math.max(0, Math.min(1, 1 - g.life / Math.max(0.05, g.maxLife)));
-        const spin = u * Math.PI * (isBossGhost ? 4 : 3.2) * (g.facing || 1);
-        const shrink = Math.max(0.2, 1 - u * 0.55);
-        const hopZ = isBossGhost ? 0 : Math.sin(u * Math.PI) * 0.052;
-        const alpha = Math.max(0, 1 - u);
+        const fKind = g.finisherClassId || null;
+        const pushDir = g.heroFacing || 1;
         const ghostCharScale = World && World.getCharacterScaleMultiplier ? World.getCharacterScaleMultiplier(isBossGhost) : 1;
         const ghostDepth = World && World.getDepthScale ? World.getDepthScale(g.y) : 1;
-        const info = drawAnimatedSprite(ctx, g.sprite, g.x, g.y, g.size * ghostCharScale * ghostDepth, {
+
+        let gx = g.x;
+        let gy = g.y;
+        let hopZ = isBossGhost ? 0 : Math.sin(u * Math.PI) * 0.052;
+        let spin = u * Math.PI * (isBossGhost ? 4 : 3.2) * (g.facing || 1);
+        let sx = Math.max(0.2, 1 - u * 0.55);
+        let sy = sx;
+        let alpha = Math.max(0, 1 - u);
+        let flash = u < 0.25 ? 0.2 : 0;
+        let drawCocoon = false;
+        let drawSmoke = false;
+        let drawSurprise = false;
+
+        if (fKind === 'knight') {
+          // Star Cross-Slash: holds briefly for X-cut, then tumbles backwards head-over-heels!
+          if (u < 0.22) {
+            spin = 0; hopZ = 0; sx = 1; sy = 1; alpha = 1; flash = u > 0.16 ? 0.24 : 0;
+          } else {
+            const tu = (u - 0.22) / 0.78;
+            const ease = 1 - Math.pow(1 - tu, 2.2);
+            gx = g.x + pushDir * 0.088 * ease;
+            hopZ = Math.sin(Math.min(1, tu * 1.25) * Math.PI) * 0.055;
+            spin = pushDir * tu * Math.PI * 3.8;
+            sx = Math.max(0.45, 1 - tu * 0.45);
+            sy = sx;
+            alpha = tu > 0.75 ? Math.max(0, 1 - (tu - 0.75) / 0.25) : 1;
+            flash = tu < 0.20 ? 0.24 : 0;
+          }
+        } else if (fKind === 'jade_brawler') {
+          // Emerald Sky-Drop: squishes flat & sinks slightly into the crater for a funny half-second before popping!
+          if (u < 0.18) {
+            spin = 0; hopZ = 0; sx = 1; sy = 1; alpha = 1; flash = 0;
+          } else if (u < 0.80) {
+            const su = (u - 0.18) / 0.62;
+            const jiggle = Math.sin(su * Math.PI * 6) * Math.max(0, 1 - su * 1.6) * 0.14;
+            gy = g.y + 0.011;
+            hopZ = 0;
+            spin = 0;
+            sx = 1.56 + jiggle;
+            sy = Math.max(0.28, 0.34 - jiggle * 0.45);
+            alpha = 1;
+            flash = su < 0.18 ? 0.22 : 0;
+          } else {
+            const popU = (u - 0.80) / 0.20;
+            gy = g.y + 0.011;
+            hopZ = popU * 0.032;
+            spin = 0;
+            sx = 1.45 * (1 - popU * 0.75);
+            sy = 0.40 * (1 + popU * 0.8);
+            alpha = Math.max(0, 1 - popU);
+            flash = 0.18;
+          }
+        } else if (fKind === 'sunstone_artificer') {
+          // Solar Cannon: slides backwards across the dirt with comical puffs of smoke!
+          if (u < 0.18) {
+            spin = 0; hopZ = 0; sx = 1; sy = 1; alpha = 1; flash = 0;
+          } else {
+            const su = (u - 0.18) / 0.82;
+            const ease = 1 - Math.pow(1 - su, 2.4);
+            gx = g.x + pushDir * 0.088 * ease;
+            hopZ = 0;
+            spin = pushDir * (0.24 * Math.min(1, su * 3) + Math.sin(su * 24) * 0.05);
+            sx = 0.92;
+            sy = 1.06;
+            alpha = su > 0.76 ? Math.max(0, 1 - (su - 0.76) / 0.24) : 1;
+            flash = su < 0.22 ? 0.24 : 0;
+            drawSmoke = true;
+          }
+        } else if (fKind === 'silk_ranger') {
+          // Ribbon Spiral: wrapped tightly into a spinning silk cocoon, twirls like a dizzy top, then pops open!
+          if (u < 0.20) {
+            spin = 0; hopZ = 0; sx = 1; sy = 1; alpha = 1; flash = 0;
+          } else if (u < 0.74) {
+            const tu = (u - 0.20) / 0.54;
+            const topSpin = Math.cos(tu * Math.PI * 10);
+            sx = Math.max(0.32, Math.abs(topSpin)) * 0.94;
+            sy = 1.04 + Math.sin(tu * Math.PI * 8) * 0.05;
+            spin = Math.sin(tu * Math.PI * 6) * 0.22;
+            hopZ = 0.012 + Math.abs(Math.sin(tu * Math.PI * 4)) * 0.014;
+            alpha = 1;
+            flash = 0;
+            drawCocoon = true;
+          } else {
+            const popU = (u - 0.74) / 0.26;
+            hopZ = 0.02 + popU * 0.03;
+            sx = 1.2 * (1 - popU);
+            sy = 1.2 * (1 - popU);
+            spin = pushDir * popU * Math.PI * 2;
+            alpha = Math.max(0, 1 - popU);
+            flash = popU < 0.45 ? 0.25 : 0;
+          }
+        } else if (fKind === 'astral_mystic') {
+          // Constellation Nova: floats upward in surprise above the glowing sigil, then bursts in starlight!
+          const floatEase = Math.sin(Math.min(1, u / 0.76) * Math.PI * 0.5);
+          hopZ = 0.010 + floatEase * 0.068;
+          spin = Math.sin(u * Math.PI * 7) * 0.18;
+          sx = u > 0.76 ? Math.max(0.15, 1 - (u - 0.76) / 0.24) : 1.0;
+          sy = sx;
+          alpha = u > 0.78 ? Math.max(0, 1 - (u - 0.78) / 0.22) : 1;
+          flash = (u >= 0.44 && u <= 0.62) ? 0.25 : 0;
+          drawSurprise = u >= 0.10 && u <= 0.74;
+        }
+
+        const info = drawAnimatedSprite(ctx, g.sprite, gx, gy, g.size * ghostCharScale * ghostDepth, {
           facing: g.facing,
           zHeight: hopZ,
           rotation: spin,
-          scaleX: shrink,
-          scaleY: shrink,
+          scaleX: sx,
+          scaleY: sy,
           alpha,
-          hitFlash: u < 0.25 ? 0.2 : 0,
+          hitFlash: flash,
         });
-        const p = info ? info.pos : World.worldToScreen(g.x, g.y);
+        const p = info ? info.pos : World.worldToScreen(gx, gy);
+        const zPx = info ? info.zPx : hopZ * World.camera.mapH;
+        const mSize = info ? info.size : g.size * scale;
+
         ctx.save();
+        // Silk Ranger: bright pink-white-cyan cocoon bands wrapped tightly around the twirling monster!
+        if (drawCocoon) {
+          const cy = p.y - zPx - mSize * 0.46;
+          const rx = mSize * 0.36;
+          const ry = mSize * 0.42;
+          ctx.fillStyle = 'rgba(255, 224, 245, 0.42)';
+          ctx.strokeStyle = '#4c2b1a';
+          ctx.lineWidth = 3.2 * scale;
+          ctx.beginPath();
+          ctx.ellipse(p.x, cy, rx, ry, spin * 0.4, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          for (let b = -2; b <= 2; b++) {
+            const by = cy + b * (ry * 0.34);
+            const bw = rx * Math.max(0.52, Math.cos(b * 0.46));
+            ctx.strokeStyle = '#4c2b1a';
+            ctx.lineWidth = 4.2 * scale;
+            ctx.beginPath();
+            ctx.moveTo(p.x - bw, by - 3 * scale);
+            ctx.quadraticCurveTo(p.x, by + 6 * scale, p.x + bw, by - 3 * scale);
+            ctx.stroke();
+            ctx.strokeStyle = b % 2 === 0 ? '#ff6fb7' : b === 1 ? '#5ee8ff' : '#ffffff';
+            ctx.lineWidth = 2.4 * scale;
+            ctx.stroke();
+          }
+        }
+
+        // Sunstone Artificer: comical cartoon smoke puffs curling up from the sliding monster!
+        if (drawSmoke) {
+          const su = Math.max(0, (u - 0.18) / 0.82);
+          for (let k = 0; k < 5; k++) {
+            const kt = Math.max(0, su - k * 0.09);
+            if (kt <= 0) continue;
+            const px = p.x - pushDir * (10 + k * 9 + kt * 16) * scale;
+            const py = p.y - mSize * 0.35 - (kt * 44 + (k % 2) * 8) * scale;
+            const pr = (7.5 + kt * 7) * scale;
+            ctx.globalAlpha = Math.max(0, (1 - kt * 1.1) * 0.88);
+            ctx.fillStyle = k % 2 === 0 ? '#f0ebe4' : '#ded6cc';
+            ctx.strokeStyle = '#4c2b1a';
+            ctx.lineWidth = 2.0 * scale;
+            ctx.beginPath();
+            ctx.arc(px, py, pr, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+          }
+        }
+
+        // Astral Mystic: surprised comic exclamation mark beside the levitating monster!
+        if (drawSurprise) {
+          ctx.globalAlpha = 1;
+          ctx.font = `900 ${Math.round(18 * scale)}px "Fredoka", sans-serif`;
+          ctx.textAlign = 'center';
+          ctx.lineWidth = 3.2 * scale;
+          ctx.strokeStyle = '#4c2b1a';
+          ctx.strokeText('❗', p.x + mSize * 0.38, p.y - zPx - mSize * 0.80);
+          ctx.fillStyle = '#ffe55c';
+          ctx.fillText('❗', p.x + mSize * 0.38, p.y - zPx - mSize * 0.80);
+        }
+
         ctx.globalAlpha = Math.max(0, 1 - u * 0.85);
         // Dizzy stars orbiting the KO'd monster/boss
-        ctx.font = `${Math.round((isBossGhost ? 22 : 16) * scale)}px sans-serif`;
-        ctx.textAlign = 'center';
-        ctx.fillText('💫', p.x + Math.cos(u * 14) * (isBossGhost ? 28 : 20) * scale, p.y - (isBossGhost ? 54 : 38) * scale);
+        if (u >= 0.18) {
+          ctx.font = `${Math.round((isBossGhost ? 22 : 16) * scale)}px sans-serif`;
+          ctx.textAlign = 'center';
+          const dizzyY = fKind === 'jade_brawler'
+            ? p.y - 24 * scale
+            : p.y - zPx - (isBossGhost ? 54 : 40) * scale;
+          ctx.fillText('💫', p.x + Math.cos(u * 14) * (isBossGhost ? 28 : 20) * scale, dizzyY);
+        }
 
         // Crown popping & arcing off for Bosses!
         if (isBossGhost) {

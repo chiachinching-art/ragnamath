@@ -2138,15 +2138,113 @@
       rot += Math.sin(vicU * Math.PI * 6) * 0.08;
     }
     const usingFinisherPose = !usingBlockPose && !usingHurtFlinch && ((h.finisherPoseTimer || 0) > 0 || victoryRaisePose);
+    const activeHeroCls = data.getActiveHeroClass();
     let finisherLungePx = 0;
+    let finisherDashOffX = 0;
+    let finisherDashOffY = 0;
+    let finisherExtraZ = 0;
     if (usingFinisherPose) {
-      const fDur = Math.max(0.2, h.finisherPoseDuration || 0.72);
+      const fDur = Math.max(0.2, h.finisherPoseDuration || 0.92);
       const fElapsed = Math.max(0, fDur - (h.finisherPoseTimer || 0));
       const fU = Math.min(1, fElapsed / fDur);
-      const pop = fU < 0.25 ? Math.sin((fU / 0.25) * Math.PI * 0.5) : 1 - Math.max(0, (fU - 0.65) / 0.35);
-      sx *= 1 + pop * 0.11;
-      sy *= 1 + pop * 0.06;
-      finisherLungePx = h.facing * (14 * pop);
+      const fCls = h.finisherClassId || activeHeroCls.id;
+      const fDx = h.finisherDashDx || 0;
+      const fDy = h.finisherDashDy || 0;
+      if (victoryRaisePose && (h.finisherPoseTimer || 0) <= 0) {
+        const pop = Math.sin(Math.min(1, fU) * Math.PI);
+        sx *= 1 + pop * 0.08;
+        sy *= 1 + pop * 0.06;
+      } else if (fCls === 'knight') {
+        // Star Knight: leaps high, then dives down right in front of the monster!
+        let dFrac = 0;
+        if (fU < 0.24) {
+          const u = fU / 0.24;
+          finisherExtraZ = Math.sin(u * Math.PI * 0.5) * 0.095;
+          dFrac = u * 0.45;
+          rot -= h.facing * 0.14 * u;
+        } else if (fU < 0.46) {
+          const u = (fU - 0.24) / 0.22;
+          const ease = 1 - Math.pow(1 - u, 2.5);
+          finisherExtraZ = 0.095 * (1 - ease) + 0.014;
+          dFrac = 0.45 + 0.55 * ease;
+          rot += h.facing * 0.18 * ease;
+          sx *= 1 + 0.08 * Math.sin(u * Math.PI);
+        } else if (fU < 0.78) {
+          dFrac = 1.0;
+          finisherExtraZ = 0.014 * (1 - (fU - 0.46) / 0.32);
+          rot += h.facing * 0.10;
+          sx *= 1.06;
+          sy *= 1.04;
+        } else {
+          const u = (fU - 0.78) / 0.22;
+          dFrac = 1 - u;
+          finisherExtraZ = Math.sin(u * Math.PI) * 0.025;
+        }
+        finisherDashOffX = fDx * dFrac;
+        finisherDashOffY = fDy * dFrac;
+      } else if (fCls === 'jade_brawler') {
+        // Jade Brawler: leaps sky-high and slams straight down into the crater!
+        let dFrac = 0;
+        if (fU < 0.20) {
+          const u = fU / 0.20;
+          finisherExtraZ = Math.sin(u * Math.PI * 0.5) * 0.11;
+          dFrac = u * 0.75;
+          sx *= 0.94;
+          sy *= 1.09;
+        } else if (fU < 0.32) {
+          const u = (fU - 0.20) / 0.12;
+          finisherExtraZ = 0.11 * (1 - u * u);
+          dFrac = 0.75 + 0.25 * u;
+          sx *= 1 + 0.16 * u;
+          sy *= 1 - 0.10 * u;
+        } else if (fU < 0.76) {
+          dFrac = 1.0;
+          const settle = Math.max(0, 1 - (fU - 0.32) / 0.16);
+          sx *= 1 + 0.14 * settle;
+          sy *= 1 - 0.09 * settle;
+        } else {
+          const u = (fU - 0.76) / 0.24;
+          dFrac = 1 - u;
+          finisherExtraZ = Math.sin(u * Math.PI) * 0.024;
+        }
+        finisherDashOffX = fDx * dFrac;
+        finisherDashOffY = fDy * dFrac;
+      } else if (fCls === 'sunstone_artificer') {
+        // Sunstone Artificer: firms stance, then shoulder-cannon recoil pushback during beam!
+        if (fU < 0.16) {
+          const u = fU / 0.16;
+          finisherLungePx = h.facing * (4 * u);
+          sx *= 1 + 0.05 * u;
+        } else if (fU < 0.72) {
+          const recoil = Math.sin(Math.min(1, (fU - 0.16) / 0.12) * Math.PI * 0.5);
+          finisherLungePx = -h.facing * (9 * recoil);
+          rot -= h.facing * 0.07 * recoil;
+          sx *= 1.08;
+          sy *= 0.96;
+        } else {
+          const u = (fU - 0.72) / 0.28;
+          finisherLungePx = -h.facing * (9 * (1 - u));
+        }
+      } else if (fCls === 'silk_ranger') {
+        // Silk Ranger: playful springy ribbon-whip hop!
+        const hopU = Math.min(1, fU / 0.78);
+        finisherExtraZ = Math.sin(hopU * Math.PI) * 0.048;
+        finisherLungePx = h.facing * (10 * Math.sin(hopU * Math.PI));
+        rot += h.facing * Math.sin(hopU * Math.PI * 2) * 0.10;
+        sx *= 1.06;
+        sy *= 1.04;
+      } else if (fCls === 'astral_mystic') {
+        // Astral Mystic: graceful starry levitation!
+        finisherExtraZ = Math.sin(fU * Math.PI) * 0.046;
+        finisherLungePx = h.facing * (6 * Math.sin(fU * Math.PI));
+        sx *= 1.04;
+        sy *= 1.06;
+      } else {
+        const pop = fU < 0.25 ? Math.sin((fU / 0.25) * Math.PI * 0.5) : 1 - Math.max(0, (fU - 0.65) / 0.35);
+        sx *= 1 + pop * 0.11;
+        sy *= 1 + pop * 0.06;
+        finisherLungePx = h.facing * (14 * pop);
+      }
     }
     const hurtDur = h.hurtDuration || 0.52;
     const hurtElapsed = usingHurtFlinch ? Math.max(0, hurtDur - (h.hurtTimer || 0)) : 0;
@@ -2193,15 +2291,35 @@
       }
     }
     const usingAtkPose = !usingBlockPose && !usingHurtFlinch && !usingFinisherPose && (atkMotion.useAtkPose || h.spinTimer > 0);
+    // Melee normal-hit dash-in (Star Knight & Jade Brawler dash right up to the monster!)
+    let meleeDashOffX = 0;
+    let meleeDashOffY = 0;
+    let meleeDashFrac = 0;
+    if (usingAtkPose && atkMotion.active && ((h.attackDashDx || 0) !== 0 || (h.attackDashDy || 0) !== 0)) {
+      const mp = atkMotion.progress || 0;
+      if (mp < 0.08) {
+        meleeDashFrac = 0.18 * (mp / 0.08);
+      } else if (mp < 0.24) {
+        const u = (mp - 0.08) / 0.16;
+        meleeDashFrac = 0.18 + 0.82 * (1 - Math.pow(1 - u, 3));
+      } else if (mp < 0.64) {
+        meleeDashFrac = 1.0;
+      } else {
+        meleeDashFrac = Math.max(0, 1 - (mp - 0.64) / 0.36);
+      }
+      meleeDashOffX = (h.attackDashDx || 0) * meleeDashFrac;
+      meleeDashOffY = (h.attackDashDy || 0) * meleeDashFrac;
+    }
     const lungeX = usingBlockPose
       ? (blockBracePx * scale) / Math.max(400, World.camera.mapW || 1600)
       : usingHurtFlinch
       ? (hurtOffsetPx * scale) / Math.max(400, World.camera.mapW || 1600)
       : usingFinisherPose
-      ? (finisherLungePx * scale) / Math.max(400, World.camera.mapW || 1600)
+      ? finisherDashOffX + (finisherLungePx * scale) / Math.max(400, World.camera.mapW || 1600)
       : atkMotion.active
-      ? h.facing * ((atkMotion.lungePx * scale) / Math.max(400, World.camera.mapW || 1600))
+      ? meleeDashOffX + (meleeDashFrac > 0.05 ? 0 : h.facing * ((atkMotion.lungePx * scale) / Math.max(400, World.camera.mapW || 1600)))
       : 0;
+    const lungeY = usingFinisherPose ? finisherDashOffY : meleeDashOffY;
     const shopVis =
       typeof window !== 'undefined' && window.StarlightShop
         ? window.StarlightShop.getEquippedVisuals()
@@ -2220,7 +2338,6 @@
     );
 
     // Split-Layer Z-Sorting: Both Wings & Flowing Cape cleanly BEHIND Hero (never obstructs Hero!)
-    const activeHeroCls = data.getActiveHeroClass();
     const worldSpread = getHeroCosmeticSpread(activeHeroCls.id, false);
     const charScale = World && World.getCharacterScaleMultiplier ? World.getCharacterScaleMultiplier(false) : 1;
     const depthScale = World && World.getDepthScale ? World.getDepthScale(h.y) : 1;
@@ -2233,7 +2350,7 @@
       ? data.getActiveHeroAttackSpriteKey()
       : data.getActiveHeroSpriteKey();
     const sporeHopZ = h.sporeHopTimer > 0 ? Math.sin((h.sporeHopTimer / 0.42) * Math.PI) * 0.055 : 0;
-    const finisherHopZ = h.finisherHopTimer > 0 ? Math.sin((h.finisherHopTimer / 0.42) * Math.PI) * 0.038 : 0;
+    const finisherHopZ = finisherExtraZ > 0 ? finisherExtraZ : (h.finisherHopTimer > 0 ? Math.sin((h.finisherHopTimer / 0.42) * Math.PI) * 0.038 : 0);
     const isArticulatedWalk =
       !usingBlockPose && !usingHurtFlinch && !usingHealCast && !usingVictoryPose && !usingFinisherPose && !usingAtkPose && moving && !h.bounceArc && h.spinTimer <= 0 && h.attackLunge <= 0;
     const smoothWalkBob =
@@ -2244,11 +2361,16 @@
       !usingAtkPose && !usingFinisherPose && !usingHurtFlinch && !isArticulatedWalk && moving && !h.bounceArc && h.spinTimer <= 0 && h.attackLunge <= 0
         ? Math.sin(h.walkPhase) * 0.055
         : 0;
-    const atkHopZ = !usingBlockPose && !usingHurtFlinch && !usingFinisherPose && atkMotion.active ? (atkMotion.hopZ || 0) : 0;
+    let atkHopZ = !usingBlockPose && !usingHurtFlinch && !usingFinisherPose && atkMotion.active ? (atkMotion.hopZ || 0) : 0;
+    // Extra lively Hit 2 hop for Silk Ranger & Jade Brawler leaping kick!
+    if (atkHopZ > 0 && (h.attackComboStep || 1) === 2) {
+      if (activeHeroCls.id === 'silk_ranger') atkHopZ *= 1.35;
+      else if (activeHeroCls.id === 'jade_brawler') atkHopZ *= 1.52;
+    }
     const drawZ = (h.zHeight || 0) + (h.recoilHop || 0) + sporeHopZ + finisherHopZ + spinHopZ + smoothWalkBob + atkHopZ + healFloatZ + victoryHopZ;
     const drawRot = rot + smoothWalkRot;
     const walkBodyBobPx = isArticulatedWalk ? Math.abs(Math.cos(h.walkPhase)) * 3.0 * scale : 0;
-    const heroPos = World.worldToScreen(h.x + lungeX, h.y);
+    const heroPos = World.worldToScreen(h.x + lungeX, h.y + lungeY);
     const heroZPx = drawZ * World.camera.mapH + walkBodyBobPx;
     const heroBaseSize = 78 * charScale * depthScale;
     const heroDrawSize = heroBaseSize * scale;
@@ -2286,13 +2408,14 @@
       drawCapeVisual(ctx, heroPos.x, heroPos.y - heroZPx, cosmeticScale, drawFacing, state.time, moving || h.spinTimer > 0, shopVis.cape, worldSpread);
     }
 
-    // Lively motion-trail afterimage on combo Step 2/3 & Finishers so rapid swings feel kinetic!
-    if ((atkMotion.ghostAlpha > 0.04 || usingFinisherPose) && !usingBlockPose && !usingHurtFlinch && !isArticulatedWalk) {
-      const ghostA = usingFinisherPose ? 0.28 : atkMotion.ghostAlpha;
+    // Lively motion-trail afterimage on melee dash-in, combo Step 2/3 & Finishers!
+    const showMeleeDashTrail = meleeDashFrac > 0.22 && (atkMotion.progress || 0) < 0.56;
+    if ((atkMotion.ghostAlpha > 0.04 || showMeleeDashTrail || usingFinisherPose) && !usingBlockPose && !usingHurtFlinch && !isArticulatedWalk) {
+      const ghostA = usingFinisherPose ? 0.26 : Math.max(atkMotion.ghostAlpha || 0, showMeleeDashTrail ? 0.30 : 0);
       const ghostOffsetX = -drawFacing * (0.014 * Math.max(0.7, scale));
       ctx.save();
       ctx.globalAlpha = ghostA;
-      drawAnimatedSprite(ctx, heroSpriteKey, h.x + lungeX * 0.45 + ghostOffsetX, h.y, heroBaseSize, {
+      drawAnimatedSprite(ctx, heroSpriteKey, h.x + lungeX * 0.42 + ghostOffsetX, h.y + lungeY * 0.42, heroBaseSize, {
         facing: drawFacing,
         zHeight: Math.max(0, drawZ * 0.72),
         rotation: drawRot * 0.65,
@@ -2304,7 +2427,7 @@
     }
 
     const info = isArticulatedWalk
-      ? drawWalkingHeroSprite(ctx, h.x + lungeX, h.y, heroBaseSize, h.walkPhase, {
+      ? drawWalkingHeroSprite(ctx, h.x + lungeX, h.y + lungeY, heroBaseSize, h.walkPhase, {
           spriteKey: heroSpriteKey,
           facing: drawFacing,
           zHeight: drawZ,
@@ -2316,7 +2439,7 @@
           cosmeticScale,
           time: state.time,
         })
-      : drawAnimatedSprite(ctx, heroSpriteKey, h.x + lungeX, h.y, heroBaseSize, {
+      : drawAnimatedSprite(ctx, heroSpriteKey, h.x + lungeX, h.y + lungeY, heroBaseSize, {
           facing: drawFacing,
           zHeight: drawZ,
           rotation: drawRot,

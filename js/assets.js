@@ -373,6 +373,18 @@ window.StarlightAssets = (function () {
       anchor: { cx: 0.50, footY: 0.94 },
     },
 
+    // ---- Signature Finisher Ground VFX Sprites (Lazy-loaded on hero selection; NEVER in CORE_PRECACHE) ----
+    vfx_emerald_crater: {
+      key: 'vfx_emerald_crater',
+      exts: ['webp', 'png'],
+      anchor: { cx: 0.50, footY: 0.50 },
+    },
+    vfx_constellation_sigil: {
+      key: 'vfx_constellation_sigil',
+      exts: ['webp', 'png'],
+      anchor: { cx: 0.50, footY: 0.50 },
+    },
+
     // ---- Boss Action & Signature Skill Pose Sprites (Lazy-loaded on biome/boss load; NEVER in CORE_PRECACHE) ----
     boss_elder_tortoise: {
       key: 'boss_elder_tortoise',

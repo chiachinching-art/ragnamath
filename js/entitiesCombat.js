@@ -33,6 +33,7 @@
       nextId,
       HERO_ATTACK_POSE_DURATION,
       FINISHER_STYLES,
+      SIGNATURE_FINISHERS,
       BOSS_TAUNTS,
       dist,
       ensureSessionStats,
@@ -386,7 +387,62 @@
       return false;
     }
 
-    function triggerHeroAttackPose(state, duration = HERO_ATTACK_POSE_DURATION, comboStep = 1) {
+    function scheduleMonsterImpact(state, m, opts = {}) {
+      if (!state || !m) return;
+      if (!Array.isArray(state.pendingImpacts)) state.pendingImpacts = [];
+      const delay = Math.max(0, Number(opts.delay) || 0);
+      if (delay <= 0.001) {
+        m.hitFlash = Math.max(m.hitFlash || 0, opts.hitFlash || 0.20);
+        m.hitSquash = Math.max(m.hitSquash || 0, opts.hitSquash || 0.24);
+        if (opts.hitTilt != null) m.hitTilt = opts.hitTilt;
+        if (opts.recoilHop) m.recoilHop = Math.max(m.recoilHop || 0, opts.recoilHop);
+        if (opts.tugDx) m.tugOffsetX = opts.tugDx;
+        if (opts.shakeAmp) World.triggerShake(opts.shakeAmp, opts.shakeDur || 0.14);
+        if (opts.hitStop) state.hitStopTimer = Math.max(state.hitStopTimer || 0, opts.hitStop);
+        if (opts.sparkleCount) spawnSparkles(state, m.x, m.y - 0.018, opts.sparkleColor || '#fff099', opts.sparkleCount, opts.sparkleSpeed || 0.09);
+        if (opts.hitPopStep && Audio && Audio.hitPop) Audio.hitPop(opts.hitPopStep);
+        return;
+      }
+      state.pendingImpacts.push({
+        monsterId: m.id,
+        timer: delay,
+        hitFlash: opts.hitFlash != null ? opts.hitFlash : 0.20,
+        hitSquash: opts.hitSquash != null ? opts.hitSquash : 0.24,
+        hitTilt: opts.hitTilt != null ? opts.hitTilt : 0,
+        recoilHop: opts.recoilHop || 0,
+        tugDx: opts.tugDx || 0,
+        shakeAmp: opts.shakeAmp || 0,
+        shakeDur: opts.shakeDur || 0.14,
+        hitStop: opts.hitStop || 0,
+        sparkleColor: opts.sparkleColor || '#fff099',
+        sparkleCount: opts.sparkleCount || 0,
+        sparkleSpeed: opts.sparkleSpeed || 0.09,
+        hitPopStep: opts.hitPopStep || 0,
+      });
+    }
+
+    function setHeroMeleeDash(h, classId, tx, ty, isBoss) {
+      if (!h) return;
+      if (classId !== 'knight' && classId !== 'jade_brawler') {
+        h.attackDashDx = 0;
+        h.attackDashDy = 0;
+        return;
+      }
+      const dx = tx - h.x;
+      const dy = ty - h.y;
+      const d = Math.hypot(dx, dy);
+      const stopDist = isBoss ? 0.044 : 0.028;
+      if (d > stopDist + 0.004) {
+        const move = Math.min(d - stopDist, 0.085);
+        h.attackDashDx = (dx / d) * move;
+        h.attackDashDy = (dy / d) * move * 0.65;
+      } else {
+        h.attackDashDx = 0;
+        h.attackDashDy = 0;
+      }
+    }
+
+    function triggerHeroAttackPose(state, duration = HERO_ATTACK_POSE_DURATION, comboStep = 1, dashTarget = null) {
       if (!state || !state.hero) return;
       const h = state.hero;
       const dur = Math.max(0.25, Number(duration) || HERO_ATTACK_POSE_DURATION);
@@ -397,53 +453,72 @@
       h.attackPoseDuration = dur;
       h.attackPoseTimer = dur;
       h.attackLunge = Math.max(h.attackLunge || 0, dur);
+      if (dashTarget && typeof dashTarget.tx === 'number') {
+        setHeroMeleeDash(h, dashTarget.classId || getActiveHeroClass().id, dashTarget.tx, dashTarget.ty, !!dashTarget.isBoss);
+      } else {
+        h.attackDashDx = 0;
+        h.attackDashDy = 0;
+      }
       getActiveHeroAttackSpriteKey();
     }
 
     function addClassHitVfx(state, classId, hx, hy, tx, ty, angle, isBig, comboStep) {
       if (!state || !Array.isArray(state.classEffects)) return;
-      const origin = getHeroVfxOrigin(classId, state.hero || { x: hx, y: hy, facing: tx >= hx ? 1 : -1 });
+      const facing = tx >= hx ? 1 : -1;
+      const origin = getHeroVfxOrigin(classId, state.hero || { x: hx, y: hy, facing });
       const tint = getEquippedWeaponTint(state.time);
       const step = Math.max(1, Math.min(3, Number(comboStep) || (isBig ? 3 : 1)));
       if (classId === 'knight') {
-        const sx = hx + (tx - hx) * 0.42;
-        const sy = hy + (ty - hy) * 0.42;
-        const rad = isBig ? 0.074 : 0.052 + (getGearStats().swordPower || 0) * 0.004;
-        const isRainbow = state.hero.feverTimer > 0 || isBig;
+        // Center slash right in front of the monster (hero dashes right up to it!)
+        // Keep radius cleanly bounded so Hit 2 blue crescent NEVER clips off-screen on mobile landscape.
+        const sx = tx - facing * 0.014;
+        const sy = ty - 0.014;
+        const baseRad = step === 2 ? 0.041 : isBig ? 0.045 : 0.037;
+        const rad = Math.min(0.047, baseRad + (getGearStats().swordPower || 0) * 0.002);
+        const isRainbow = state.hero.feverTimer > 0 || (isBig && step >= 3);
         const dir = step === 2 ? -1 : 1;
-        addSlash(state, sx, sy, angle, rad, isRainbow, isBig, { tx, ty: ty - 0.02, swingDir: dir, comboStep: step });
-        if (isBig || step >= 3) {
-          addSlash(state, sx, sy, angle + (dir > 0 ? -0.35 : 0.35), rad * 0.92, isRainbow, true, { tx, ty: ty - 0.02, swingDir: -dir, comboStep: step });
+        const clampedAng = step === 2
+          ? Math.atan2(ty - hy, tx - hx) + (facing >= 0 ? -0.24 : 0.24)
+          : Math.atan2(ty - hy, tx - hx);
+        addSlash(state, sx, sy, clampedAng, rad, isRainbow, isBig && step >= 3, {
+          tx,
+          ty: ty - 0.02,
+          swingDir: dir,
+          comboStep: step,
+          delay: 0.12,
+        });
+        if (isBig && step >= 3) {
+          addSlash(state, sx, sy, clampedAng + (dir > 0 ? -0.32 : 0.32), rad * 0.90, isRainbow, true, {
+            tx,
+            ty: ty - 0.02,
+            swingDir: -dir,
+            comboStep: step,
+            delay: 0.12,
+          });
         }
         return;
       }
-      const maxLife = isBig ? 0.74 : 0.56;
+      const isMelee = classId === 'jade_brawler';
+      const maxLife = isBig && step >= 3 ? 0.72 : 0.56;
       state.classEffects.push({
         kind: classId,
         sx: origin.x,
         sy: origin.y,
         tx,
         ty: ty - 0.02,
+        facing,
         angle,
         comboStep: step,
         isBig: !!isBig,
         tintColor: tint.color,
         coreColor: tint.core,
         rainbow: tint.rainbow,
-        delay: 0.13,
+        delay: isMelee ? 0.09 : 0.06,
         life: maxLife,
         maxLife,
       });
-      if (classId === 'silk_ranger') {
-        spawnSparkles(state, tx, ty - 0.015, tint.color || '#ffb3d9', isBig ? 18 : 10, 0.08);
-      } else if (classId === 'astral_mystic') {
-        spawnSparkles(state, tx, ty - 0.015, tint.color || '#ffe066', isBig ? 20 : 12, 0.09);
-      } else if (classId === 'sunstone_artificer') {
-        spawnSparkles(state, tx, ty - 0.015, tint.color || '#ffb738', isBig ? 20 : 12, 0.09);
-      } else if (classId === 'jade_brawler') {
-        addBurst(state, tx, ty, 'bounce', isBig ? 0.16 : 0.10);
-        spawnSparkles(state, tx, ty - 0.015, tint.color || '#62f295', isBig ? 22 : 14, 0.10);
-        World.triggerShake(isBig ? 11 : 6, isBig ? 0.34 : 0.18);
+      if (classId === 'jade_brawler') {
+        World.triggerShake(isBig ? 7 : 4.5, isBig ? 0.22 : 0.15);
       }
     }
 
@@ -614,8 +689,7 @@
         ? `🔤 TAP HIT! → ${monster.targetValue}!`
         : `⚔️ TAP HIT! → ${problem.answer}!`;
       addPopup(state, monster.x, monster.y - 0.075, tapMsg, '#8ef5ff', 1.2);
-      addBurst(state, monster.x, monster.y, 'strike', 0.065);
-      spawnSparkles(state, monster.x, monster.y, '#ffe866', 14, 0.09);
+      spawnSparkles(state, monster.x, monster.y, '#ffe866', 12, 0.08);
 
       return monster;
     }
@@ -713,7 +787,6 @@
         monster.hitTilt = (monster.x >= p.x ? -1 : 1) * 0.22;
         monster.recoilHop = Math.max(monster.recoilHop || 0, 0.022);
         World.triggerShake(3.2, 0.12);
-        addBurst(state, monster.x, monster.y, 'strike', 0.09);
         spawnSparkles(state, monster.x, monster.y - 0.02, col, 16, 0.10);
       }
 
@@ -962,18 +1035,57 @@
       m.hp = 0;
       m.charged = false;
       m.sliverFinish = false;
-      m.hitFlash = isBoss ? 0.28 : 0.22;
+      m.hitFlash = 0;
       m.recoilHop = Math.max(m.recoilHop || 0, isBoss ? 0.04 : 0.028);
       m.taunt = null;
       const finHeroCls = getActiveHeroClass();
-      const finPoseDur = isBoss ? 1.05 : isMediumFinisher ? 0.82 : 0.72;
+      const sigFin = (SIGNATURE_FINISHERS && SIGNATURE_FINISHERS[finHeroCls.id]) || SIGNATURE_FINISHERS.knight;
+      const finPoseDur = isBoss ? 1.15 : 0.96;
+      const heroFace = m.x >= h.x ? 1 : -1;
+      h.facing = heroFace;
+      h.finisherClassId = finHeroCls.id;
       h.finisherPoseDuration = finPoseDur;
       h.finisherPoseTimer = Math.max(h.finisherPoseTimer || 0, finPoseDur);
-      h.finisherHopTimer = finHeroCls.id === 'jade_brawler' ? 0.48 : (isBoss ? 0.52 : isMediumFinisher ? 0.36 : 0.28);
+      h.finisherHopTimer = finHeroCls.id === 'jade_brawler' ? 0.48 : (isBoss ? 0.52 : 0.34);
+      // Compute close-up dive/slam dash vector for Star Knight & Jade Brawler Finishers
+      if (finHeroCls.id === 'knight' || finHeroCls.id === 'jade_brawler') {
+        const dxF = m.x - h.x;
+        const dyF = m.y - h.y;
+        const dF = Math.hypot(dxF, dyF);
+        const stopF = finHeroCls.id === 'jade_brawler' ? (isBoss ? 0.048 : 0.036) : (isBoss ? 0.042 : 0.028);
+        if (dF > stopF + 0.004) {
+          const mv = Math.min(dF - stopF, 0.095);
+          h.finisherDashDx = (dxF / dF) * mv;
+          h.finisherDashDy = (dyF / dF) * mv * 0.65;
+        } else {
+          h.finisherDashDx = 0;
+          h.finisherDashDy = 0;
+        }
+      } else {
+        h.finisherDashDx = 0;
+        h.finisherDashDy = 0;
+      }
       state.engagedMonsterId = null;
       state.round2DuelMobId = null;
       state.counterTiming = null;
-      state.hitStopTimer = isBoss ? 0.13 : isMediumFinisher ? 0.07 : 0.04;
+      state.hitStopTimer = isBoss ? 0.10 : isMediumFinisher ? 0.05 : 0.03;
+
+      // Spotlight dim (~0.5s strong hold + smooth fade) + cheerful colourful top Move Banner!
+      const spotDur = isBoss ? 1.15 : 0.88;
+      state.finisherSpotlight = {
+        classId: finHeroCls.id,
+        timer: spotDur,
+        maxTimer: spotDur,
+        title: sigFin.title,
+        bgA: sigFin.bgA,
+        bgB: sigFin.bgB,
+        text: sigFin.text,
+        border: sigFin.border,
+        dimColor: sigFin.dimColor || 'rgba(18, 12, 38, 0.38)',
+        starrySky: !!sigFin.starrySky,
+        tx: m.x,
+        ty: m.y,
+      };
 
       spawnClassSignatureFinisher(state, finHeroCls.id, h, m, ang, isBoss || isMediumFinisher);
       if (isBoss) {
@@ -991,57 +1103,58 @@
         state.beams.push({ x: m.x, y: m.y, color: style.beam, life: 0.82, maxLife: 0.82 });
         state.beams.push({ x: m.x - 0.025, y: m.y, color: '#6ee8ff', life: 0.72, maxLife: 0.72 });
         state.beams.push({ x: m.x + 0.025, y: m.y, color: '#ffe85c', life: 0.72, maxLife: 0.72 });
-        addBurst(state, m.x, m.y, 'strike', 0.2);
-        addBurst(state, m.x, m.y, 'bounce', 0.12);
-        addClassHitVfx(state, finHeroCls.id, h.x, h.y, m.x, m.y, ang, true);
         spawnAfterimage(state, h.x, h.y, h.facing, h.zHeight, true);
-        spawnSparkles(state, m.x, m.y, style.color, 32, 0.14);
-        spawnSparkles(state, m.x, m.y, '#ffe85c', 22, 0.11);
+        spawnSparkles(state, m.x, m.y, style.color, 26, 0.13);
+        spawnSparkles(state, m.x, m.y, '#ffe85c', 18, 0.11);
         World.triggerShake(11 + (finHeroCls.extraShake || 0), 0.42);
         Audio.skillBlast('strike');
         if (Audio.finisherFanfare) Audio.finisherFanfare(true);
         else Audio.critFanfare();
       } else if (isMediumFinisher) {
-        addBurst(state, m.x, m.y, style.key === 'rainbow' ? 'strike' : style.key, 0.14);
-        addClassHitVfx(state, finHeroCls.id, h.x, h.y, m.x, m.y, ang, true);
         spawnAfterimage(state, h.x, h.y, h.facing, h.zHeight, true);
-        spawnSparkles(state, m.x, m.y, style.color, 16, 0.12);
+        spawnSparkles(state, m.x, m.y, style.color, 14, 0.11);
         spawnSparkles(state, m.x, m.y, '#ffe85c', 10, 0.09);
         World.triggerShake(6 + (finHeroCls.extraShake || 0) * 0.5, 0.26);
         if (Audio.finisherFanfare) Audio.finisherFanfare(false);
         else Audio.critFanfare();
       } else {
-        // Tier 1 (regular monsters): crisp, clean KO without sky-beams, extra zoom, or visual clutter
-        addBurst(state, m.x, m.y, style.key === 'rainbow' ? 'strike' : style.key, 0.10);
-        addClassHitVfx(state, finHeroCls.id, h.x, h.y, m.x, m.y, ang, false);
-        spawnSparkles(state, m.x, m.y, style.color, 10, 0.10);
+        spawnSparkles(state, m.x, m.y, style.color, 10, 0.09);
         spawnSparkles(state, m.x, m.y, '#ffe85c', 6, 0.08);
-        World.triggerShake(3.5, 0.16);
+        World.triggerShake(4.2, 0.18);
         Audio.skillBlast(style.key === 'bash' ? 'bash' : 'strike');
       }
       const isDuoFinish = !!(m.cleanFastAnswer || (h.feverTimer || 0) > 0);
       const petBonus = triggerPetBattleAssist(state, m, isBoss || isMediumFinisher || isDuoFinish) || 0;
-      if (isDuoFinish && state.pet) {
-        addPopup(state, (h.x + m.x) * 0.5, m.y - 0.115, '✨ DUO FINISH!', '#ff9ef0', 1.24);
-      }
 
-      // Clear lingering block banners so win/finisher popups never stack on top of them
+      // Clear lingering combat popups/banners so the Finisher spotlight & monster reaction stay 100% unobstructed!
       if (Array.isArray(state.popups)) {
-        state.popups = state.popups.filter((p) => !(p && p.banner));
+        state.popups = state.popups.filter((p) => (p.delay || 0) > 0);
       }
-      const shortMedTitle = opts.finisherStyle
-        ? style.title
-        : style.key === 'bash'
-        ? '🔥 PHOENIX FINISH!'
-        : style.key === 'rainbow'
-        ? '🌈 NOVA FINISH!'
-        : '⚡ STAR FINISH!';
-      const popLabel = isBoss
-        ? `${finalCallout || `${currentCount}!`} ${style.title}`
-        : isMediumFinisher
-        ? `${finalCallout || `${currentCount}!`} ${shortMedTitle}`
-        : `${finalCallout || `${currentCount}!`} ✨`;
-      addPopup(state, m.x, m.y - 0.085, popLabel, style.color, isBoss ? 1.38 : isMediumFinisher ? 1.18 : 1.12);
+      const rewardDelay = 0.68; // ~0.50s after Finisher peak impact!
+      if (isBoss || isMediumFinisher) {
+        const shortMedTitle = opts.finisherStyle
+          ? style.title
+          : style.key === 'bash'
+          ? '🔥 PHOENIX FINISH!'
+          : style.key === 'rainbow'
+          ? '🌈 NOVA FINISH!'
+          : '⚡ STAR FINISH!';
+        addPopup(
+          state,
+          m.x,
+          m.y - 0.185,
+          isBoss ? `${finalCallout || `${currentCount}!`} ${style.title}` : `${finalCallout || `${currentCount}!`} ${shortMedTitle}`,
+          style.color,
+          isBoss ? 1.28 : 1.15,
+          { delay: rewardDelay, preferHigh: true, banner: true }
+        );
+      }
+      if (isDuoFinish && state.pet) {
+        addPopup(state, (h.x + m.x) * 0.5, m.y - 0.19, '✨ DUO FINISH!', '#ff9ef0', 1.18, {
+          delay: rewardDelay + 0.04,
+          preferHigh: true,
+        });
+      }
 
       const swordBonus = getGearStats().swordPower || 0;
       const cardPerk = getEquippedCardPerk();
@@ -1059,7 +1172,16 @@
           triggerHeroEmote(state, '🎉', 2.8);
         }
       }
-      killMonster(state, m, { swordBonus, petBonus, cardBonus, classBonus });
+      killMonster(state, m, {
+        swordBonus,
+        petBonus,
+        cardBonus,
+        classBonus,
+        fromFinisher: true,
+        rewardDelay,
+        finisherClassId: finHeroCls.id,
+        heroFacing: heroFace,
+      });
 
       return {
         hit: true,
@@ -1125,8 +1247,45 @@
     function spawnClassSignatureFinisher(state, classId, h, m, ang, isBig) {
       if (!state || !h || !m) return;
       if (!Array.isArray(state.finisherFx)) state.finisherFx = [];
-      const dur = isBig ? 0.56 : 0.46;
+      const dur = isBig ? 1.05 : 0.96;
       const id = classId || 'knight';
+      const Assets = typeof window !== 'undefined' ? window.StarlightAssets : null;
+      const sig = SIGNATURE_FINISHERS && SIGNATURE_FINISHERS[id];
+      if (Assets && sig && sig.groundVfx && !Assets.get(sig.groundVfx) && Assets.loadKeys) {
+        Assets.loadKeys([sig.groundVfx]);
+      }
+      // Deterministic debris/petals/stars for crisp, lively storybook motion
+      const pebbles = id === 'jade_brawler'
+        ? [-1.0, -0.72, -0.44, -0.18, 0.22, 0.50, 0.78, 1.05].map((dx, i) => ({
+            vx: dx * (46 + (i % 3) * 14),
+            vy: -(40 + (i % 4) * 14),
+            sz: 4.5 + (i % 3) * 2.2,
+            emerald: i % 3 === 1,
+            rot: i * 0.9,
+          }))
+        : null;
+      const petals = id === 'silk_ranger'
+        ? Array.from({ length: 12 }, (_, i) => {
+            const a = (i / 12) * Math.PI * 2 + 0.25;
+            return {
+              vx: Math.cos(a) * (42 + (i % 3) * 16),
+              vy: Math.sin(a) * (34 + (i % 2) * 14) - 18,
+              color: ['#ff6fb7', '#ffe259', '#6ef0ff', '#ffb8e6'][i % 4],
+              rot: i * 0.7,
+              sz: 6.2 + (i % 3) * 1.6,
+            };
+          })
+        : null;
+      const shootingStars = id === 'knight'
+        ? Array.from({ length: 8 }, (_, i) => {
+            const a = (i / 8) * Math.PI * 2 + 0.38;
+            return {
+              ang: a,
+              speed: 62 + (i % 3) * 22,
+              gold: i % 2 === 0,
+            };
+          })
+        : null;
       state.finisherFx.push({
         classId: id,
         hx: h.x,
@@ -1138,12 +1297,14 @@
         life: dur,
         maxLife: dur,
         isBig: !!isBig,
+        pebbles,
+        petals,
+        shootingStars,
       });
       if (id === 'knight') {
-        spawnAfterimage(state, h.x - (h.facing || 1) * 0.02, h.y - 0.012, h.facing, 0.025, true);
-        spawnAfterimage(state, h.x - (h.facing || 1) * 0.04, h.y - 0.02, h.facing, 0.04, true);
+        spawnAfterimage(state, h.x - (h.facing || 1) * 0.02, h.y - 0.012, h.facing, 0.035, true);
       } else if (id === 'jade_brawler') {
-        World.triggerShake(isBig ? 9.5 : 6.0, 0.24);
+        World.triggerShake(isBig ? 10 : 7.5, 0.28);
       }
     }
 
@@ -1517,7 +1678,6 @@
         m.hitsDone = 1;
         state.engagedMonsterId = null;
         addClassHitVfx(state, getActiveHeroClass().id, h.x, h.y, m.x, m.y, ang, true);
-        addBurst(state, m.x, m.y, 'strike', 0.14);
         spawnSparkles(state, m.x, m.y, opts.color || '#ffe85c', 20, 0.12);
         Audio.skillBlast('strike');
         triggerPetBattleAssist(state, m, true);
@@ -1593,25 +1753,36 @@
       // Escalate non-final manual combo hits (Hit 1 -> Hit 2 -> Final Tap!)
       if (!isSkillStrike && !isFinalTap) {
         const isHit2 = nextHitNum === 2;
-        const slashAng = isHit2 ? ang + (h.facing >= 0 ? -0.62 : 0.62) : ang;
+        const slashAng = isHit2 ? ang + (h.facing >= 0 ? -0.26 : 0.26) : ang;
+        const isMeleeClass = heroCls.id === 'knight' || heroCls.id === 'jade_brawler';
+        setHeroMeleeDash(h, heroCls.id, m.x, m.y, !!m.isBoss);
         if (isHit2) {
           h.attackLunge = 0.24;
           h.turnSquish = 0.45;
         }
-        m.hitFlash = isHit2 ? 0.22 : 0.18;
-        m.hitSquash = isHit2 ? 0.30 : 0.22;
-        m.hitTilt = (isHit2 ? 0.28 : -0.22) * (m.x >= h.x ? -1 : 1);
-        m.recoilHop = isHit2 ? 0.026 : 0.018;
-        state.hitStopTimer = Math.max(state.hitStopTimer || 0, isHit2 ? 0.036 : 0.024);
-        World.triggerShake(isHit2 ? 4.8 : 3.0, isHit2 ? 0.15 : 0.11);
+        // Delay monster white flash, squash, recoil, silk tug & impact sparks until strike/projectile ACTUALLY connects!
+        const impactDelay = isMeleeClass ? 0.19 : 0.22;
+        scheduleMonsterImpact(state, m, {
+          delay: impactDelay,
+          hitFlash: isHit2 ? 0.22 : 0.20,
+          hitSquash: isHit2 ? 0.30 : 0.24,
+          hitTilt: (isHit2 ? 0.28 : -0.22) * (m.x >= h.x ? -1 : 1),
+          recoilHop: isHit2 ? 0.026 : 0.018,
+          tugDx: (heroCls.id === 'silk_ranger' && isHit2) ? (h.x >= m.x ? 0.016 : -0.016) : 0,
+          hitStop: isHit2 ? 0.032 : 0.020,
+          shakeAmp: isHit2 ? 4.8 : 3.0,
+          shakeDur: isHit2 ? 0.15 : 0.11,
+          sparkleColor: hitSpkColor,
+          sparkleCount: isHit2 ? 20 : 14,
+          sparkleSpeed: isHit2 ? 0.10 : 0.085,
+          hitPopStep: nextHitNum,
+        });
 
         if (!opts.skipDefaultSlash) {
           addClassHitVfx(state, heroCls.id, h.x, h.y, m.x, m.y, slashAng, isHit2, nextHitNum);
         }
         spawnDustPuff(state, h.x, h.y, isHit2 ? 5 : 3, 0.014);
-        spawnSparkles(state, m.x, m.y, hitSpkColor, isHit2 ? 22 : 14, isHit2 ? 0.11 : 0.09);
         Audio.swordSwing();
-        Audio.hitPop(nextHitNum);
         if (nextHitNum === 1) triggerPetBattleAssist(state, m, false, { tagTeam: true });
 
         const stepCallout =
@@ -1688,19 +1859,25 @@
       // ================= FINAL TAP OR SKILL STRIKE =================
       if (isSkillStrike) {
         m.charged = false;
-        m.hitFlash = 0.22;
-        m.hitSquash = 0.28;
-        m.hitTilt = -0.26 * (m.x >= h.x ? -1 : 1);
-        m.recoilHop = 0.024;
-        state.hitStopTimer = Math.max(state.hitStopTimer || 0, 0.032);
-        World.triggerShake(4.2, 0.14);
+        scheduleMonsterImpact(state, m, {
+          delay: 0.16,
+          hitFlash: 0.22,
+          hitSquash: 0.28,
+          hitTilt: -0.26 * (m.x >= h.x ? -1 : 1),
+          recoilHop: 0.024,
+          hitStop: 0.030,
+          shakeAmp: 4.2,
+          shakeDur: 0.14,
+          sparkleColor: hitSpkColor,
+          sparkleCount: 18,
+          sparkleSpeed: 0.10,
+          hitPopStep: 2,
+        });
         if (!opts.skipDefaultSlash) {
           addClassHitVfx(state, heroCls.id, h.x, h.y, m.x, m.y, ang, true);
         }
         spawnDustPuff(state, h.x, h.y, 4, 0.014);
-        spawnSparkles(state, m.x, m.y, hitSpkColor, 20, 0.11);
         Audio.swordSwing();
-        Audio.hitPop(2);
         triggerPetBattleAssist(state, m, false);
 
         const prefix = opts.label ? `${opts.label} ` : '';
@@ -1843,7 +2020,12 @@
         const nextStep = Math.max(1, Math.min(3, (m.hitsDone || 0) + 1));
         h.hitCooldown = 0.16;
         h.attackWindup = 0.08;
-        triggerHeroAttackPose(state, HERO_ATTACK_POSE_DURATION, nextStep);
+        triggerHeroAttackPose(state, HERO_ATTACK_POSE_DURATION, nextStep, {
+          tx: m.x,
+          ty: m.y,
+          classId: hc.id,
+          isBoss: !!m.isBoss,
+        });
 
         // Gently pull Hero into range (Sunstone Artificer has longer ranged beam reach!)
         const dx = m.x - h.x;
@@ -2447,10 +2629,11 @@
     function addPopup(state, x, y, text, color, scale = 1.0, opts) {
       const options = opts || {};
       const isBanner = !!options.banner;
+      const delay = Math.max(0, Number(options.delay) || 0);
       const life = Number(options.life) > 0 ? Number(options.life) : (isBanner ? 1.35 : 1.15);
       if (options.coalesceKey) {
         const existing = (state.popups || []).find(
-          (p) => p.coalesceKey === options.coalesceKey && p.life > 0.45
+          (p) => p.coalesceKey === options.coalesceKey && p.life > 0.45 && (p.delay || 0) <= 0
         );
         if (existing) {
           existing.coinAmount = (existing.coinAmount || 0) + (options.coinAmount || 0);
@@ -2465,22 +2648,25 @@
         }
       }
       if (!Array.isArray(state.popups)) state.popups = [];
-      const MAX_ACTIVE_POPUPS = 3;
+      const MAX_ACTIVE_POPUPS = delay > 0 ? 5 : 3;
       while (state.popups.length >= MAX_ACTIVE_POPUPS) {
-        const evictIdx = state.popups.findIndex((p) => !p.banner);
+        const evictIdx = state.popups.findIndex((p) => !p.banner && (p.delay || 0) <= 0);
+        if (evictIdx < 0 && delay > 0) break;
         state.popups.splice(evictIdx >= 0 ? evictIdx : 0, 1);
       }
       // Stack simultaneous popups in distinct vertical lanes so win/coin breakdowns never overlap.
-      const near = state.popups.filter((p) => Math.abs(p.x - x) < 0.14 && p.life > 0.25).length;
+      const near = state.popups.filter((p) => Math.abs(p.x - x) < 0.14 && p.life > 0.25 && Math.abs((p.delay || 0) - delay) < 0.25).length;
       const laneY = y - Math.min(near, 3) * 0.044;
       state.popups.push({
         x,
         y: laneY,
-        vy: -0.022,
+        vy: options.preferHigh ? -0.028 : -0.022,
         text,
         color: color || '#ffffff',
         scale,
         banner: isBanner,
+        preferHigh: !!options.preferHigh,
+        delay,
         life,
         maxLife: life,
         coalesceKey: options.coalesceKey || null,
@@ -2570,17 +2756,20 @@
         tx = x;
         ty = y;
       }
+      const delay = Math.max(0, Number(opts && opts.delay) || 0);
+      const startZ = Number(opts && opts.zHeight) > 0 ? Number(opts.zHeight) : 0.028;
       state.loots.push({
         id: nextId(),
         kind,
         value,
         credited: !!(opts && opts.credited),
+        delay,
         x,
         y,
         tx,
         ty,
         popT: 0,
-        zHeight: 0.028,
+        zHeight: startZ,
         life: 30,
         magnetized: false,
       });
@@ -2614,10 +2803,14 @@
 
       // Credit exact integer coins immediately so Coin HUD reconciles 1:1 with
       // the single reward breakdown popup; spawn visual-only orbs for the shower.
+      const rewardDelay = Math.max(0, Number(bonusOpts && bonusOpts.rewardDelay) || 0);
+      const fromFinisher = !!(bonusOpts && bonusOpts.fromFinisher);
+      const lootStartY = fromFinisher ? m.y - 0.025 : m.y;
+      const lootOpts = rewardDelay > 0 ? { credited: true, delay: rewardDelay, zHeight: 0.055 } : { credited: true };
       awardCoins(state, totalDefeatCoins, 'monster');
       const orbCount = Math.min(10, m.isBoss ? 8 : Math.max(3, Math.min(6, Math.ceil(totalDefeatCoins / 3))));
       for (let i = 0; i < orbCount; i++) {
-        spawnLoot(state, m.x, m.y, 'coin', 0, { credited: true });
+        spawnLoot(state, m.x, lootStartY, 'coin', 0, lootOpts);
       }
       const partsList = [`${baseCoins}`];
       if (stolenCoins > 0) partsList.push(`${stolenCoins}💰`);
@@ -2637,15 +2830,17 @@
       addPopup(
         state,
         m.x,
-        m.y - 0.13,
+        fromFinisher ? m.y - 0.165 : m.y - 0.13,
         `🪙 +${totalDefeatCoins}🪙${breakdown}${countSuffix}`,
         '#ffe97d',
-        1.04
+        1.08,
+        rewardDelay > 0 ? { delay: rewardDelay, preferHigh: true, banner: true } : undefined
       );
-      if (Math.random() < (m.isBoss ? 1.0 : 0.5)) spawnLoot(state, m.x, m.y, 'apple', 24);
-      if (Math.random() < (m.isBoss ? 1.0 : 0.4)) spawnLoot(state, m.x, m.y, 'star', m.isBoss ? 3 : 1);
+      const dropDelayOpts = rewardDelay > 0 ? { delay: rewardDelay, zHeight: 0.055 } : undefined;
+      if (Math.random() < (m.isBoss ? 1.0 : 0.5)) spawnLoot(state, m.x, lootStartY, 'apple', 24, dropDelayOpts);
+      if (Math.random() < (m.isBoss ? 1.0 : 0.4)) spawnLoot(state, m.x, lootStartY, 'star', m.isBoss ? 3 : 1, dropDelayOpts);
 
-      awardXp(state, m.xp);
+      awardXp(state, m.xp, rewardDelay > 0 ? { delay: rewardDelay } : undefined);
       spawnSparkles(state, m.x, m.y, '#ffe866', m.isBoss ? 30 : (m.isGoldenWanted || m.isMiniBoss) ? 20 : 8, 0.1);
       Audio.boing();
 
@@ -2678,6 +2873,8 @@
             : null;
           // Only open the full-screen Card Drop modal for brand-new cards or first-time SHINY upgrades!
           // Duplicate drops immediately award bonus coins + star card with a clean floating popup only.
+          const cardPopY = fromFinisher ? m.y - 0.215 : m.y - 0.11;
+          const cardPopOpts = rewardDelay > 0 ? { delay: rewardDelay + 0.05, preferHigh: true, banner: true } : undefined;
           if (colRes.isNewCard || colRes.becameShiny) {
             if (!Array.isArray(state.pendingCardDrops)) state.pendingCardDrops = [];
             state.pendingCardDrops.push({
@@ -2698,19 +2895,21 @@
             addPopup(
               state,
               m.x,
-              m.y - 0.11,
+              cardPopY,
               colRes.becameShiny ? `✨ SHINY CARD: ${m.name}!` : `🃏 NEW CARD: ${m.name}!`,
               colRes.becameShiny ? '#ff9ef0' : '#ffe878',
-              1.35
+              1.28,
+              cardPopOpts
             );
           } else if (duplicateReward) {
             addPopup(
               state,
               m.x,
-              m.y - 0.11,
+              cardPopY,
               `🃏 Duplicate ${m.name}! +${duplicateReward.coins}🪙 +${duplicateReward.starCards}⭐`,
               '#ffe878',
-              1.28
+              1.22,
+              cardPopOpts
             );
           }
           if (Audio.starCard) Audio.starCard();
@@ -2734,19 +2933,34 @@
             discovered: summary ? summary.discovered : null,
             total: summary ? summary.total : null,
           });
-          addPopup(state, m.x, m.y - 0.11, `✨ SHINY CARD: ${m.name}!`, '#ff9ef0', 1.35);
+          addPopup(
+            state,
+            m.x,
+            fromFinisher ? m.y - 0.215 : m.y - 0.11,
+            `✨ SHINY CARD: ${m.name}!`,
+            '#ff9ef0',
+            1.28,
+            rewardDelay > 0 ? { delay: rewardDelay + 0.05, preferHigh: true, banner: true } : undefined
+          );
         }
       }
 
       if (m.isBoss) {
-        if (spawnBossKoGhost) spawnBossKoGhost(state, m);
+        if (spawnBossKoGhost) {
+          const bg = spawnBossKoGhost(state, m);
+          if (bg && bonusOpts && bonusOpts.finisherClassId) {
+            bg.finisherClassId = bonusOpts.finisherClassId;
+            bg.heroFacing = bonusOpts.heroFacing || 1;
+          }
+        }
         if (Array.isArray(state.hazards)) {
           state.hazards = state.hazards.filter((hz) => hz.bossId !== m.id);
         }
         state.boss = null;
       } else {
-        // Regular monster Cartoon KO Pop (0.36s comic spin-hop + dizzy stars!)
+        // Signature Finisher Monster Reaction (0.94s) or quick KO Pop (0.36s)
         if (!Array.isArray(state.koGhosts)) state.koGhosts = [];
+        const koDur = fromFinisher ? 0.94 : 0.36;
         state.koGhosts.push({
           isBoss: false,
           sprite: m.sprite,
@@ -2754,8 +2968,10 @@
           y: m.y,
           size: m.size || 68,
           facing: m.facing || 1,
-          life: 0.36,
-          maxLife: 0.36,
+          finisherClassId: (bonusOpts && bonusOpts.finisherClassId) || null,
+          heroFacing: (bonusOpts && bonusOpts.heroFacing) || 1,
+          life: koDur,
+          maxLife: koDur,
           crownVx: 0,
           crownVy: 0,
         });
@@ -2925,8 +3141,37 @@
     }
 
     function updateVfx(state, simDt) {
+      if (state.finisherSpotlight) {
+        state.finisherSpotlight.timer -= simDt;
+        if (state.finisherSpotlight.timer <= 0) state.finisherSpotlight = null;
+      }
+      if (Array.isArray(state.pendingImpacts)) {
+        for (let i = state.pendingImpacts.length - 1; i >= 0; i--) {
+          const imp = state.pendingImpacts[i];
+          imp.timer -= simDt;
+          if (imp.timer <= 0) {
+            state.pendingImpacts.splice(i, 1);
+            const mob = (state.monsters || []).find((x) => x.alive && x.id === imp.monsterId);
+            if (mob) {
+              mob.hitFlash = Math.max(mob.hitFlash || 0, imp.hitFlash);
+              mob.hitSquash = Math.max(mob.hitSquash || 0, imp.hitSquash);
+              if (imp.hitTilt) mob.hitTilt = imp.hitTilt;
+              if (imp.recoilHop) mob.recoilHop = Math.max(mob.recoilHop || 0, imp.recoilHop);
+              if (imp.tugDx) mob.tugOffsetX = imp.tugDx;
+              if (imp.shakeAmp) World.triggerShake(imp.shakeAmp, imp.shakeDur);
+              if (imp.hitStop) state.hitStopTimer = Math.max(state.hitStopTimer || 0, imp.hitStop);
+              if (imp.sparkleCount) spawnSparkles(state, mob.x, mob.y - 0.018, imp.sparkleColor, imp.sparkleCount, imp.sparkleSpeed);
+              if (imp.hitPopStep && Audio && Audio.hitPop) Audio.hitPop(imp.hitPopStep);
+            }
+          }
+        }
+      }
       for (let i = state.popups.length - 1; i >= 0; i--) {
         const p = state.popups[i];
+        if ((p.delay || 0) > 0) {
+          p.delay = Math.max(0, p.delay - simDt);
+          continue;
+        }
         p.life -= simDt;
         p.y += p.vy * simDt;
         p.vy *= Math.pow(0.3, simDt);
@@ -3085,6 +3330,218 @@
       });
     }
 
+    function drawFinisherSpotlight(ctx, state, scale) {
+      const spot = state && state.finisherSpotlight;
+      if (!spot || spot.timer <= 0) return;
+      const maxT = Math.max(0.2, spot.maxTimer || 0.88);
+      const u = Math.max(0, Math.min(1, 1 - spot.timer / maxT));
+      const fade = u < 0.08 ? u / 0.08 : u > 0.72 ? Math.max(0, 1 - (u - 0.72) / 0.28) : 1;
+      const vw = World.camera.viewW || (ctx.canvas ? ctx.canvas.width : 1280);
+      const vh = World.camera.viewH || (ctx.canvas ? ctx.canvas.height : 720);
+      const tp = World.worldToScreen(spot.tx, spot.ty - 0.02);
+      const hp = state.hero ? World.worldToScreen(state.hero.x, state.hero.y - 0.02) : tp;
+      const cx = (tp.x + hp.x) * 0.5;
+      const cy = (tp.y + hp.y) * 0.5;
+
+      ctx.save();
+      ctx.globalAlpha = fade;
+      // Soft radial spotlight: slightly brighter around Hero & Monster, dimmed smoothly across the arena!
+      const rInner = Math.min(vw, vh) * 0.20;
+      const rOuter = Math.max(vw, vh) * 0.62;
+      const vg = ctx.createRadialGradient(cx, cy, rInner, cx, cy, rOuter);
+      if (spot.starrySky) {
+        vg.addColorStop(0, 'rgba(24, 16, 68, 0.28)');
+        vg.addColorStop(0.55, 'rgba(14, 10, 48, 0.52)');
+        vg.addColorStop(1, 'rgba(8, 6, 30, 0.68)');
+      } else {
+        vg.addColorStop(0, 'rgba(20, 14, 42, 0.14)');
+        vg.addColorStop(0.55, spot.dimColor || 'rgba(18, 12, 38, 0.36)');
+        vg.addColorStop(1, 'rgba(12, 8, 28, 0.52)');
+      }
+      ctx.fillStyle = vg;
+      ctx.fillRect(0, 0, vw, vh);
+
+      // Astral Mystic: arena dims into a twinkling starry night sky!
+      if (spot.starrySky) {
+        const starCount = 30;
+        for (let i = 0; i < starCount; i++) {
+          const sx = ((i * 197 + 43) % 1000) / 1000 * vw;
+          const sy = ((i * 313 + 71) % 1000) / 1000 * vh * 0.86;
+          const tw = 0.45 + 0.55 * Math.sin(u * 12 + i * 1.9);
+          const sr = (2.2 + (i % 3) * 1.3) * scale * (0.75 + tw * 0.4);
+          ctx.fillStyle = i % 3 === 0 ? '#ffe56b' : i % 3 === 1 ? '#ffffff' : '#d2b4ff';
+          ctx.globalAlpha = fade * (0.45 + tw * 0.55);
+          ctx.beginPath();
+          for (let j = 0; j < 8; j++) {
+            const rr = j % 2 === 0 ? sr : sr * 0.34;
+            const ja = (j / 8) * Math.PI * 2;
+            const px = sx + Math.cos(ja) * rr;
+            const py = sy + Math.sin(ja) * rr;
+            if (j === 0) ctx.moveTo(px, py);
+            else ctx.lineTo(px, py);
+          }
+          ctx.closePath();
+          ctx.fill();
+        }
+      }
+      ctx.restore();
+    }
+
+    function drawFinisherGroundVfx(ctx, state, scale) {
+      if (!state || !Array.isArray(state.finisherFx) || state.finisherFx.length === 0) return;
+      const Assets = typeof window !== 'undefined' ? window.StarlightAssets : null;
+      state.finisherFx.forEach((fx) => {
+        const u = Math.max(0, Math.min(1, 1 - fx.life / Math.max(0.05, fx.maxLife)));
+        const gp = World.worldToScreen(fx.tx, fx.ty + 0.005);
+
+        if (fx.classId === 'jade_brawler' && u >= 0.16) {
+          // Emerald Sky-Drop: vfx_emerald_crater.webp flattened slightly on the ground under monster!
+          const craterU = Math.min(1, (u - 0.16) / 0.14);
+          const popScale = craterU < 0.7 ? 0.35 + (craterU / 0.7) * 0.73 : 1.08 - ((craterU - 0.7) / 0.3) * 0.08;
+          const alpha = u > 0.82 ? Math.max(0, 1 - (u - 0.82) / 0.18) : 1;
+          const img = Assets && Assets.get('vfx_emerald_crater');
+          const baseW = (fx.isBig ? 216 : 196) * scale * popScale;
+          ctx.save();
+          ctx.globalAlpha = alpha;
+          ctx.translate(gp.x, gp.y);
+          ctx.scale(1, 0.58);
+          if (img) {
+            ctx.drawImage(img, -baseW * 0.5, -baseW * 0.5, baseW, baseW);
+          } else {
+            ctx.fillStyle = 'rgba(72, 54, 34, 0.72)';
+            ctx.beginPath();
+            ctx.arc(0, 0, baseW * 0.42, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.restore();
+        } else if (fx.classId === 'astral_mystic') {
+          // Constellation Nova: vfx_constellation_sigil.webp flattened slightly with a soft rotating glow!
+          const introU = Math.min(1, u / 0.18);
+          const alpha = u > 0.82 ? Math.max(0, 1 - (u - 0.82) / 0.18) : introU;
+          const img = Assets && Assets.get('vfx_constellation_sigil');
+          const baseW = (fx.isBig ? 204 : 180) * scale * (0.72 + introU * 0.28);
+          ctx.save();
+          ctx.translate(gp.x, gp.y);
+          ctx.scale(1, 0.56);
+          // Soft luminous purple-gold floor aura underneath the sigil
+          const glow = ctx.createRadialGradient(0, 0, baseW * 0.12, 0, 0, baseW * 0.62);
+          glow.addColorStop(0, `rgba(255, 226, 118, ${(0.42 * alpha).toFixed(3)})`);
+          glow.addColorStop(0.55, `rgba(164, 114, 255, ${(0.34 * alpha).toFixed(3)})`);
+          glow.addColorStop(1, 'rgba(130, 86, 240, 0)');
+          ctx.fillStyle = glow;
+          ctx.beginPath();
+          ctx.arc(0, 0, baseW * 0.62, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.globalAlpha = alpha * 0.96;
+          ctx.rotate(u * 1.25);
+          if (img) {
+            ctx.drawImage(img, -baseW * 0.5, -baseW * 0.5, baseW, baseW);
+          }
+          ctx.restore();
+        } else if (fx.classId === 'sunstone_artificer' && u >= 0.16) {
+          // Solar Cannon: brief warm sun-scorch mark across the dirt floor!
+          const scorchU = Math.min(1, (u - 0.16) / 0.18);
+          const fadeOut = u > 0.68 ? Math.max(0, 1 - (u - 0.68) / 0.32) : 1;
+          const hpG = World.worldToScreen(fx.hx + (fx.facing || 1) * 0.02, fx.hy);
+          const endX = gp.x + (fx.facing || 1) * 44 * scale;
+          const midX = (hpG.x + endX) * 0.5;
+          const midY = (hpG.y + gp.y) * 0.5 + 2 * scale;
+          const len = Math.hypot(endX - hpG.x, gp.y - hpG.y) * scorchU;
+          const ang = Math.atan2(gp.y - hpG.y, endX - hpG.x);
+          ctx.save();
+          ctx.translate(hpG.x + Math.cos(ang) * len * 0.5, hpG.y + Math.sin(ang) * len * 0.5 + 2 * scale);
+          ctx.rotate(ang);
+          ctx.globalAlpha = 0.72 * fadeOut;
+          const sg = ctx.createRadialGradient(0, 0, 4 * scale, 0, 0, Math.max(24 * scale, len * 0.55));
+          sg.addColorStop(0, 'rgba(255, 168, 42, 0.72)');
+          sg.addColorStop(0.5, 'rgba(130, 56, 18, 0.58)');
+          sg.addColorStop(1, 'rgba(72, 32, 12, 0)');
+          ctx.fillStyle = sg;
+          ctx.beginPath();
+          ctx.ellipse(0, 0, Math.max(22 * scale, len * 0.56), 17 * scale, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+      });
+    }
+
+    function drawFinisherBanner(ctx, state, scale) {
+      const spot = state && state.finisherSpotlight;
+      if (!spot || spot.timer <= 0 || !spot.title) return;
+      const maxT = Math.max(0.2, spot.maxTimer || 0.88);
+      const u = Math.max(0, Math.min(1, 1 - spot.timer / maxT));
+      const pop = u < 0.14 ? 0.65 + Math.sin((u / 0.14) * Math.PI * 0.5) * 0.44 : u < 0.24 ? 1.09 - ((u - 0.14) / 0.10) * 0.09 : 1.0;
+      const alpha = u < 0.08 ? u / 0.08 : u > 0.76 ? Math.max(0, 1 - (u - 0.76) / 0.24) : 1;
+      const vw = World.camera.viewW || (ctx.canvas ? ctx.canvas.width : 1280);
+      const vh = World.camera.viewH || (ctx.canvas ? ctx.canvas.height : 720);
+      const compact = vh < 500 || vw < 860;
+
+      // Place cleanly near the top of the screen below any visible mission bar (or near top if HUD hidden)
+      let bannerY = compact ? 52 : 76;
+      if (typeof document !== 'undefined') {
+        const plaque = document.getElementById('missionPlaque');
+        if (plaque && !plaque.classList.contains('hidden')) {
+          const pr = plaque.getBoundingClientRect();
+          if (pr && pr.height > 0 && pr.bottom > 0) {
+            bannerY = Math.min(vh * 0.26, Math.max(bannerY, Math.round(pr.bottom + (compact ? 20 : 28))));
+          }
+        } else {
+          bannerY = compact ? 32 : 48;
+        }
+      }
+
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.translate(vw * 0.5, bannerY);
+      ctx.scale(pop, pop);
+      const fontSize = compact ? 15 : 22;
+      ctx.font = `900 ${fontSize}px "Fredoka", "Trebuchet MS", sans-serif`;
+      const tw = ctx.measureText(spot.title).width;
+      const padX = compact ? 18 : 26;
+      const boxW = Math.min(vw - 24, tw + padX * 2);
+      const boxH = compact ? 30 : 42;
+      const rx = -boxW * 0.5;
+      const ry = -boxH * 0.5;
+
+      // Soft drop shadow
+      ctx.fillStyle = 'rgba(28, 12, 6, 0.36)';
+      ctx.beginPath();
+      ctx.roundRect(rx, ry + 3, boxW, boxH, 999);
+      ctx.fill();
+
+      // Vibrant two-tone gradient pill
+      const grad = ctx.createLinearGradient(rx, ry, rx + boxW, ry + boxH);
+      grad.addColorStop(0, spot.bgA || '#ffcf38');
+      grad.addColorStop(1, spot.bgB || '#58d4ff');
+      ctx.fillStyle = grad;
+      ctx.strokeStyle = '#4c2b1a';
+      ctx.lineWidth = compact ? 3 : 3.6;
+      ctx.beginPath();
+      ctx.roundRect(rx, ry, boxW, boxH, 999);
+      ctx.fill();
+      ctx.stroke();
+
+      // Crisp bright inner rim
+      ctx.strokeStyle = spot.border || 'rgba(255, 255, 255, 0.78)';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.roundRect(rx + 2.5, ry + 2.5, boxW - 5, boxH - 5, 999);
+      ctx.stroke();
+
+      // Cheerful readable move title
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      if (spot.text === '#ffffff') {
+        ctx.strokeStyle = '#36154e';
+        ctx.lineWidth = 3.4;
+        ctx.strokeText(spot.title, 0, 1);
+      }
+      ctx.fillStyle = spot.text || '#3c1a04';
+      ctx.fillText(spot.title, 0, 1);
+      ctx.restore();
+    }
+
     function drawCombatVfx(ctx, state, scale) {
       // Subtle warm golden storybook rim glow during Boss KO Slow-Motion (zero 'lighter' blending)
       if (state.bossSlowMo && state.bossSlowMo.timer > 0) {
@@ -3108,116 +3565,447 @@
         ctx.restore();
       }
 
-      // Class-Specific Signature Finisher VFX (5 distinct storybook moves, zero 'lighter' blending!)
+      // Class-Specific Signature Finisher Foreground VFX (5 distinct storybook moves, zero generic rings!)
       if (Array.isArray(state.finisherFx)) {
         state.finisherFx.forEach((fx) => {
           const u = Math.max(0, Math.min(1, 1 - fx.life / Math.max(0.05, fx.maxLife)));
-          const alpha = u < 0.14 ? u / 0.14 : Math.max(0, 1 - (u - 0.14) / 0.86);
           const hp = World.worldToScreen(fx.hx, fx.hy - 0.03);
-          const tp = World.worldToScreen(fx.tx, fx.ty - 0.03);
-          const rBase = (fx.isBig ? 62 : 48) * scale;
+          const tp = World.worldToScreen(fx.tx, fx.ty - 0.025);
+          const gp = World.worldToScreen(fx.tx, fx.ty + 0.005);
+          const fDir = fx.facing || (tp.x >= hp.x ? 1 : -1);
+          const rBase = (fx.isBig ? 64 : 54) * scale;
           ctx.save();
-          ctx.globalAlpha = alpha;
           ctx.lineCap = 'round';
           ctx.lineJoin = 'round';
 
           if (fx.classId === 'knight') {
-            // Star Cross-Slash: giant glowing X-slash + starlight shockwave
-            const rad = rBase * (0.72 + u * 0.55);
-            [Math.PI * 0.25, -Math.PI * 0.25].forEach((a) => {
-              const dx = Math.cos(a) * rad;
-              const dy = Math.sin(a) * rad;
+            // Star Cross-Slash: giant glowing gold-and-blue X-slash holds a split second, then bursts into shooting stars!
+            if (u >= 0.16 && u <= 0.76) {
+              const xu = (u - 0.16) / 0.60;
+              const grow = Math.min(1, xu / 0.22);
+              const holdFade = xu < 0.56 ? 1 : Math.max(0, 1 - (xu - 0.56) / 0.44);
+              const rad = rBase * (0.45 + grow * 0.68);
+              ctx.save();
+              ctx.globalAlpha = holdFade;
+              [
+                { a: Math.PI * 0.24, col: '#ffe24a' },
+                { a: -Math.PI * 0.24, col: '#4fd8ff' },
+              ].forEach((bar, bi) => {
+                const bGrow = bi === 0 ? grow : Math.max(0, Math.min(1, (xu - 0.05) / 0.22));
+                if (bGrow <= 0.02) return;
+                const dx = Math.cos(bar.a) * rad * bGrow;
+                const dy = Math.sin(bar.a) * rad * bGrow;
+                const wBase = (fx.isBig ? 18 : 15) * scale * (1 - Math.max(0, xu - 0.55) * 0.6);
+                ctx.strokeStyle = '#4c2b1a';
+                ctx.lineWidth = wBase + 5 * scale;
+                ctx.beginPath();
+                ctx.moveTo(tp.x - dx, tp.y - dy);
+                ctx.lineTo(tp.x + dx, tp.y + dy);
+                ctx.stroke();
+                ctx.strokeStyle = bar.col;
+                ctx.lineWidth = wBase;
+                ctx.stroke();
+                ctx.strokeStyle = '#ffffff';
+                ctx.lineWidth = wBase * 0.42;
+                ctx.stroke();
+              });
+              // Bright centre cross star glint
+              const cr = (18 + Math.sin(Math.min(1, xu * 2) * Math.PI) * 10) * scale;
+              ctx.fillStyle = '#fffdf0';
               ctx.strokeStyle = '#4c2b1a';
-              ctx.lineWidth = (15 - u * 6) * scale;
+              ctx.lineWidth = 2.2 * scale;
               ctx.beginPath();
-              ctx.moveTo(tp.x - dx, tp.y - dy);
-              ctx.lineTo(tp.x + dx, tp.y + dy);
-              ctx.stroke();
-              ctx.strokeStyle = '#ffe55c';
-              ctx.lineWidth = (10 - u * 4) * scale;
-              ctx.stroke();
-              ctx.strokeStyle = '#ffffff';
-              ctx.lineWidth = (4 - u * 1.5) * scale;
-              ctx.stroke();
-            });
-            ctx.strokeStyle = '#7be8ff';
-            ctx.lineWidth = Math.max(2, (5 - u * 3.5) * scale);
-            ctx.beginPath();
-            ctx.arc(tp.x, tp.y, rBase * (0.45 + u * 0.9), 0, Math.PI * 2);
-            ctx.stroke();
-          } else if (fx.classId === 'silk_ranger') {
-            // Ribbon Spiral: looping pink & cyan silk ribbons snapping around target
-            for (let k = 0; k < 2; k++) {
-              ctx.strokeStyle = k === 0 ? '#ff6fb7' : '#5ee8ff';
-              ctx.lineWidth = Math.max(2.5, (8 - u * 3) * scale);
-              ctx.beginPath();
-              for (let step = 0; step <= 18; step++) {
-                const t = step / 18;
-                const spiralA = t * Math.PI * 2.6 + u * 4.5 + k * Math.PI;
-                const sr = rBase * (0.28 + t * 0.72) * (1 - u * 0.22);
-                const px = tp.x + Math.cos(spiralA) * sr;
-                const py = tp.y + Math.sin(spiralA) * sr * 0.62;
-                if (step === 0) ctx.moveTo(px, py);
-                else ctx.lineTo(px, py);
+              for (let j = 0; j < 8; j++) {
+                const rr = j % 2 === 0 ? cr : cr * 0.32;
+                const ja = (j / 8) * Math.PI * 2;
+                const sx = tp.x + Math.cos(ja) * rr;
+                const sy = tp.y + Math.sin(ja) * rr;
+                if (j === 0) ctx.moveTo(sx, sy);
+                else ctx.lineTo(sx, sy);
               }
-              ctx.stroke();
-            }
-          } else if (fx.classId === 'astral_mystic') {
-            // Constellation Nova: spinning golden rune ring + prism star pillar
-            const groundP = World.worldToScreen(fx.tx, fx.ty);
-            ctx.strokeStyle = '#4c2b1a';
-            ctx.lineWidth = 5 * scale;
-            ctx.beginPath();
-            ctx.ellipse(groundP.x, groundP.y, rBase * (0.65 + u * 0.35), rBase * 0.26, 0, 0, Math.PI * 2);
-            ctx.stroke();
-            ctx.strokeStyle = '#ffe55c';
-            ctx.lineWidth = 3 * scale;
-            ctx.stroke();
-            const pw = rBase * 0.44 * (1 - u * 0.45);
-            const ph = (165 + u * 55) * scale;
-            const g = ctx.createLinearGradient(groundP.x - pw, groundP.y, groundP.x + pw, groundP.y);
-            g.addColorStop(0, 'rgba(196, 130, 255, 0)');
-            g.addColorStop(0.5, 'rgba(255, 224, 102, 0.85)');
-            g.addColorStop(1, 'rgba(196, 130, 255, 0)');
-            ctx.fillStyle = g;
-            ctx.fillRect(groundP.x - pw, groundP.y - ph, pw * 2, ph);
-          } else if (fx.classId === 'sunstone_artificer') {
-            // Solar Cannon: charge orb at hero + chunky comic solar beam with dark ink outline
-            ctx.strokeStyle = '#4c2b1a';
-            ctx.lineWidth = (28 - u * 10) * scale;
-            ctx.beginPath();
-            ctx.moveTo(hp.x, hp.y);
-            ctx.lineTo(tp.x, tp.y);
-            ctx.stroke();
-            ctx.strokeStyle = '#ff9c2a';
-            ctx.lineWidth = (20 - u * 8) * scale;
-            ctx.stroke();
-            ctx.strokeStyle = '#fff5b8';
-            ctx.lineWidth = (8 - u * 3) * scale;
-            ctx.stroke();
-            ctx.fillStyle = '#ffe052';
-            ctx.strokeStyle = '#4c2b1a';
-            ctx.lineWidth = 2.5 * scale;
-            ctx.beginPath();
-            ctx.arc(hp.x, hp.y, (13 - u * 5) * scale, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.stroke();
-          } else if (fx.classId === 'jade_brawler') {
-            // Emerald Sky-Drop: ground-slam jade crystal spikes erupting around target
-            const groundP = World.worldToScreen(fx.tx, fx.ty + 0.005);
-            for (let s = -2; s <= 2; s++) {
-              const sx = groundP.x + s * 17 * scale;
-              const sh = (36 - Math.abs(s) * 7) * scale * (0.55 + Math.sin(u * Math.PI) * 0.65);
-              ctx.fillStyle = s % 2 === 0 ? '#52e88b' : '#2bbf6b';
-              ctx.strokeStyle = '#4c2b1a';
-              ctx.lineWidth = 2.4 * scale;
-              ctx.beginPath();
-              ctx.moveTo(sx - 8 * scale, groundP.y);
-              ctx.lineTo(sx, groundP.y - sh);
-              ctx.lineTo(sx + 8 * scale, groundP.y);
               ctx.closePath();
               ctx.fill();
               ctx.stroke();
+              ctx.restore();
+            }
+            // Shooting stars bursting outward after the X-slash holds!
+            if (u >= 0.44 && Array.isArray(fx.shootingStars)) {
+              const su = Math.min(1, (u - 0.44) / 0.54);
+              const sAlpha = Math.max(0, 1 - su * 0.95);
+              ctx.save();
+              ctx.globalAlpha = sAlpha;
+              fx.shootingStars.forEach((st) => {
+                const d = (14 + su * st.speed * 1.4) * scale;
+                const tailD = Math.max(0, d - 28 * scale);
+                const sx = tp.x + Math.cos(st.ang) * d;
+                const sy = tp.y + Math.sin(st.ang) * d;
+                const tx0 = tp.x + Math.cos(st.ang) * tailD;
+                const ty0 = tp.y + Math.sin(st.ang) * tailD;
+                ctx.strokeStyle = st.gold ? '#ffe44d' : '#66e4ff';
+                ctx.lineWidth = 4.2 * scale * (1 - su * 0.5);
+                ctx.beginPath();
+                ctx.moveTo(tx0, ty0);
+                ctx.lineTo(sx, sy);
+                ctx.stroke();
+                const sr = (8.5 - su * 3) * scale;
+                ctx.fillStyle = st.gold ? '#fff282' : '#ccf6ff';
+                ctx.strokeStyle = '#4c2b1a';
+                ctx.lineWidth = 1.6 * scale;
+                ctx.beginPath();
+                for (let j = 0; j < 8; j++) {
+                  const rr = j % 2 === 0 ? sr : sr * 0.36;
+                  const ja = (j / 8) * Math.PI * 2 + su * 3;
+                  if (j === 0) ctx.moveTo(sx + Math.cos(ja) * rr, sy + Math.sin(ja) * rr);
+                  else ctx.lineTo(sx + Math.cos(ja) * rr, sy + Math.sin(ja) * rr);
+                }
+                ctx.closePath();
+                ctx.fill();
+                ctx.stroke();
+              });
+              ctx.restore();
+            }
+          } else if (fx.classId === 'jade_brawler') {
+            // Emerald Sky-Drop: bouncing pebbles & glowing emerald shock-sparks erupting from crater!
+            if (u >= 0.16 && Array.isArray(fx.pebbles)) {
+              const pu = Math.min(1, (u - 0.16) / 0.72);
+              const pAlpha = pu > 0.78 ? Math.max(0, 1 - (pu - 0.78) / 0.22) : 1;
+              ctx.save();
+              ctx.globalAlpha = pAlpha;
+              fx.pebbles.forEach((pb) => {
+                // Parabolic launch + playful floor bounce!
+                const t = pu * 1.15;
+                const px = gp.x + pb.vx * t * scale;
+                let pyOff = pb.vy * t + 95 * t * t;
+                if (pyOff > 0) {
+                  const t2 = Math.max(0, t - Math.abs(pb.vy) / 95);
+                  pyOff = -Math.abs(Math.sin(t2 * Math.PI * 3.2)) * 16 * Math.max(0, 1 - t2);
+                }
+                const py = gp.y + pyOff * scale;
+                const sz = pb.sz * scale;
+                ctx.save();
+                ctx.translate(px, py);
+                ctx.rotate(pb.rot + pu * 6);
+                ctx.fillStyle = pb.emerald ? '#4bf08c' : '#b89464';
+                ctx.strokeStyle = '#4c2b1a';
+                ctx.lineWidth = 2.0 * scale;
+                ctx.beginPath();
+                ctx.moveTo(-sz, 0);
+                ctx.lineTo(-sz * 0.3, -sz * 0.85);
+                ctx.lineTo(sz * 0.85, -sz * 0.45);
+                ctx.lineTo(sz * 0.75, sz * 0.65);
+                ctx.lineTo(-sz * 0.5, sz * 0.75);
+                ctx.closePath();
+                ctx.fill();
+                ctx.stroke();
+                ctx.restore();
+              });
+              // Brief emerald impact star-sparks right on slam
+              if (pu < 0.35) {
+                const su = pu / 0.35;
+                ctx.globalAlpha = 1 - su;
+                for (let k = 0; k < 6; k++) {
+                  const a = -Math.PI * (0.1 + (k / 5) * 0.8);
+                  const d = (22 + su * 44) * scale;
+                  ctx.strokeStyle = '#6bffa4';
+                  ctx.lineWidth = 3.2 * scale;
+                  ctx.beginPath();
+                  ctx.moveTo(gp.x + Math.cos(a) * d * 0.55, gp.y + Math.sin(a) * d * 0.55);
+                  ctx.lineTo(gp.x + Math.cos(a) * d, gp.y + Math.sin(a) * d);
+                  ctx.stroke();
+                }
+              }
+              ctx.restore();
+            }
+          } else if (fx.classId === 'sunstone_artificer') {
+            // Solar Cannon: shoulder cannon flashes bright, then fires a thick white-and-gold beam with a fiery edge!
+            const muzzleX = hp.x + fDir * 26 * scale;
+            const muzzleY = hp.y - 34 * scale;
+            const beamEndX = tp.x + fDir * 72 * scale;
+            const beamEndY = tp.y - 10 * scale;
+            if (u < 0.34) {
+              // Bright shoulder-cannon charge flash!
+              const mu = u / 0.34;
+              const mAlpha = mu < 0.5 ? mu * 2 : (1 - mu) * 2;
+              const mr = (18 + Math.sin(mu * Math.PI) * 14) * scale;
+              ctx.save();
+              ctx.globalAlpha = Math.max(0, Math.min(1, mAlpha));
+              ctx.fillStyle = '#fff9c4';
+              ctx.strokeStyle = '#ff7b1a';
+              ctx.lineWidth = 2.8 * scale;
+              ctx.beginPath();
+              for (let j = 0; j < 12; j++) {
+                const rr = j % 2 === 0 ? mr : mr * 0.42;
+                const ja = (j / 12) * Math.PI * 2 + u * 5;
+                if (j === 0) ctx.moveTo(muzzleX + Math.cos(ja) * rr, muzzleY + Math.sin(ja) * rr);
+                else ctx.lineTo(muzzleX + Math.cos(ja) * rr, muzzleY + Math.sin(ja) * rr);
+              }
+              ctx.closePath();
+              ctx.fill();
+              ctx.stroke();
+              ctx.restore();
+            }
+            if (u >= 0.14 && u <= 0.80) {
+              const bu = (u - 0.14) / 0.66;
+              const extend = Math.min(1, bu / 0.16);
+              const fade = bu > 0.68 ? Math.max(0, 1 - (bu - 0.68) / 0.32) : 1;
+              const pulse = 1 + Math.sin(bu * Math.PI * 8) * 0.08;
+              const curEndX = muzzleX + (beamEndX - muzzleX) * extend;
+              const curEndY = muzzleY + (beamEndY - muzzleY) * extend;
+              const thick = (fx.isBig ? 34 : 28) * scale * pulse * (0.4 + fade * 0.6);
+              ctx.save();
+              ctx.globalAlpha = fade;
+              // Dark storybook ink edge
+              ctx.strokeStyle = '#4c2b1a';
+              ctx.lineWidth = thick + 8 * scale;
+              ctx.beginPath();
+              ctx.moveTo(muzzleX, muzzleY);
+              ctx.lineTo(curEndX, curEndY);
+              ctx.stroke();
+              // Fiery orange-red edge
+              ctx.strokeStyle = '#ff541a';
+              ctx.lineWidth = thick + 2 * scale;
+              ctx.stroke();
+              // Blazing solar gold body
+              ctx.strokeStyle = '#ffe047';
+              ctx.lineWidth = thick * 0.72;
+              ctx.stroke();
+              // Brilliant white core
+              ctx.strokeStyle = '#ffffff';
+              ctx.lineWidth = thick * 0.36;
+              ctx.stroke();
+
+              // Bright muzzle flare cap & fiery impact flare at monster
+              ctx.fillStyle = '#fff9c4';
+              ctx.strokeStyle = '#ff6d1f';
+              ctx.lineWidth = 2.6 * scale;
+              ctx.beginPath();
+              ctx.arc(muzzleX, muzzleY, thick * 0.48, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.stroke();
+              if (extend >= 0.65) {
+                const flareR = thick * 0.62;
+                ctx.fillStyle = '#ffe45c';
+                ctx.strokeStyle = '#ff541a';
+                ctx.lineWidth = 2.4 * scale;
+                ctx.beginPath();
+                for (let j = 0; j < 10; j++) {
+                  const rr = j % 2 === 0 ? flareR : flareR * 0.45;
+                  const ja = (j / 10) * Math.PI * 2 + bu * 6;
+                  if (j === 0) ctx.moveTo(tp.x + Math.cos(ja) * rr, tp.y + Math.sin(ja) * rr);
+                  else ctx.lineTo(tp.x + Math.cos(ja) * rr, tp.y + Math.sin(ja) * rr);
+                }
+                ctx.closePath();
+                ctx.fill();
+                ctx.stroke();
+              }
+              ctx.restore();
+            }
+          } else if (fx.classId === 'silk_ranger') {
+            // Ribbon Spiral: rapid-fire pink-and-cyan silk strands from all sides -> spinning swirl -> flower petals burst!
+            if (u < 0.38) {
+              const ru = u / 0.38;
+              const fade = ru > 0.72 ? Math.max(0, 1 - (ru - 0.72) / 0.28) : 1;
+              ctx.save();
+              ctx.globalAlpha = fade;
+              const origins = [
+                { x: hp.x + fDir * 16 * scale, y: hp.y - 6 * scale },
+                { x: tp.x - fDir * 78 * scale, y: tp.y - 54 * scale },
+                { x: tp.x + fDir * 74 * scale, y: tp.y - 44 * scale },
+                { x: tp.x - fDir * 68 * scale, y: tp.y + 34 * scale },
+                { x: tp.x + fDir * 70 * scale, y: tp.y + 28 * scale },
+              ];
+              origins.forEach((orig, oi) => {
+                const t = Math.min(1, Math.max(0, (ru - oi * 0.08) / 0.45));
+                if (t <= 0) return;
+                const ex = orig.x + (tp.x - orig.x) * t;
+                const ey = orig.y + (tp.y - orig.y) * t;
+                const mx = (orig.x + ex) * 0.5 + Math.sin(oi * 2.1) * 14 * scale;
+                const my = (orig.y + ey) * 0.5 - 12 * scale;
+                ctx.strokeStyle = '#4c2b1a';
+                ctx.lineWidth = 6.2 * scale;
+                ctx.beginPath();
+                ctx.moveTo(orig.x, orig.y);
+                ctx.quadraticCurveTo(mx, my, ex, ey);
+                ctx.stroke();
+                ctx.strokeStyle = oi % 2 === 0 ? '#ff64b4' : '#58e8ff';
+                ctx.lineWidth = 3.8 * scale;
+                ctx.stroke();
+                ctx.strokeStyle = '#ffffff';
+                ctx.lineWidth = 1.5 * scale;
+                ctx.stroke();
+              });
+              ctx.restore();
+            }
+            // Spinning top silk motion ribbons while monster twirls inside cocoon
+            if (u >= 0.22 && u <= 0.76) {
+              const su = (u - 0.22) / 0.54;
+              ctx.save();
+              ctx.globalAlpha = Math.sin(su * Math.PI) * 0.92;
+              for (let k = 0; k < 2; k++) {
+                ctx.strokeStyle = k === 0 ? '#ff6fb7' : '#5ee8ff';
+                ctx.lineWidth = 4.5 * scale;
+                ctx.beginPath();
+                for (let s = 0; s <= 18; s++) {
+                  const t = s / 18;
+                  const a = t * Math.PI * 3.0 + su * 10 + k * Math.PI;
+                  const sr = (22 + t * 24) * scale;
+                  const px = tp.x + Math.cos(a) * sr;
+                  const py = tp.y + Math.sin(a) * sr * 0.54 - (t - 0.5) * 18 * scale;
+                  if (s === 0) ctx.moveTo(px, py);
+                  else ctx.lineTo(px, py);
+                }
+                ctx.stroke();
+              }
+              ctx.restore();
+            }
+            // Pop open into sparkles & colourful storybook flower petals!
+            if (u >= 0.68 && Array.isArray(fx.petals)) {
+              const pu = Math.min(1, (u - 0.68) / 0.32);
+              ctx.save();
+              ctx.globalAlpha = Math.max(0, 1 - pu * 0.85);
+              fx.petals.forEach((pt) => {
+                const px = tp.x + pt.vx * pu * 1.35 * scale;
+                const py = tp.y + (pt.vy * pu + 34 * pu * pu) * scale;
+                const r = pt.sz * scale * (0.7 + (1 - pu) * 0.45);
+                ctx.save();
+                ctx.translate(px, py);
+                ctx.rotate(pt.rot + pu * 5.5);
+                ctx.fillStyle = pt.color;
+                ctx.strokeStyle = '#4c2b1a';
+                ctx.lineWidth = 1.6 * scale;
+                // Cute 5-petal storybook flower blossom!
+                for (let p = 0; p < 5; p++) {
+                  const pa = (p / 5) * Math.PI * 2;
+                  ctx.beginPath();
+                  ctx.ellipse(Math.cos(pa) * r * 0.55, Math.sin(pa) * r * 0.55, r * 0.52, r * 0.34, pa, 0, Math.PI * 2);
+                  ctx.fill();
+                  ctx.stroke();
+                }
+                ctx.fillStyle = '#fff9c4';
+                ctx.beginPath();
+                ctx.arc(0, 0, r * 0.30, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.restore();
+              });
+              ctx.restore();
+            }
+          } else if (fx.classId === 'astral_mystic') {
+            // Constellation Nova: bright golden constellation lines snap together + falling star bursts in the centre!
+            const centerP = { x: tp.x, y: tp.y - 18 * scale };
+            const nodes = [
+              { x: centerP.x - 56 * scale, y: centerP.y - 28 * scale },
+              { x: centerP.x - 18 * scale, y: centerP.y - 54 * scale },
+              { x: centerP.x + 36 * scale, y: centerP.y - 42 * scale },
+              { x: centerP.x + 58 * scale, y: centerP.y - 4 * scale },
+              { x: centerP.x + 22 * scale, y: centerP.y + 24 * scale },
+              { x: centerP.x - 40 * scale, y: centerP.y + 18 * scale },
+            ];
+            if (u >= 0.08 && u <= 0.84) {
+              const cu = (u - 0.08) / 0.76;
+              const cFade = cu > 0.72 ? Math.max(0, 1 - (cu - 0.72) / 0.28) : 1;
+              ctx.save();
+              ctx.globalAlpha = cFade;
+              // Snap golden constellation lines sequentially around the floating monster!
+              const segs = nodes.length;
+              for (let i = 0; i < segs; i++) {
+                const segT = Math.max(0, Math.min(1, (cu * 2.4 - i * 0.16) / 0.24));
+                if (segT <= 0) continue;
+                const a = nodes[i];
+                const b = nodes[(i + 1) % segs];
+                const ex = a.x + (b.x - a.x) * segT;
+                const ey = a.y + (b.y - a.y) * segT;
+                ctx.strokeStyle = '#4c2b1a';
+                ctx.lineWidth = 4.6 * scale;
+                ctx.beginPath();
+                ctx.moveTo(a.x, a.y);
+                ctx.lineTo(ex, ey);
+                ctx.stroke();
+                ctx.strokeStyle = '#ffe55c';
+                ctx.lineWidth = 2.6 * scale;
+                ctx.stroke();
+              }
+              // Glowing star vertices at each constellation point
+              nodes.forEach((nd, ni) => {
+                const show = cu * 2.4 >= ni * 0.16;
+                if (!show) return;
+                const sr = (7.5 + Math.sin(u * 14 + ni) * 1.5) * scale;
+                ctx.fillStyle = '#fff5a8';
+                ctx.strokeStyle = '#4c2b1a';
+                ctx.lineWidth = 1.6 * scale;
+                ctx.beginPath();
+                for (let j = 0; j < 8; j++) {
+                  const rr = j % 2 === 0 ? sr : sr * 0.34;
+                  const ja = (j / 8) * Math.PI * 2;
+                  if (j === 0) ctx.moveTo(nd.x + Math.cos(ja) * rr, nd.y + Math.sin(ja) * rr);
+                  else ctx.lineTo(nd.x + Math.cos(ja) * rr, nd.y + Math.sin(ja) * rr);
+                }
+                ctx.closePath();
+                ctx.fill();
+                ctx.stroke();
+              });
+              ctx.restore();
+            }
+            // Falling star streaking down into the centre!
+            if (u >= 0.24 && u <= 0.48) {
+              const fu = (u - 0.24) / 0.24;
+              const startX = centerP.x + 86 * scale;
+              const startY = centerP.y - 120 * scale;
+              const curX = startX + (centerP.x - startX) * fu;
+              const curY = startY + (centerP.y - startY) * fu;
+              const tailF = Math.max(0, fu - 0.45);
+              const tailX = startX + (centerP.x - startX) * tailF;
+              const tailY = startY + (centerP.y - startY) * tailF;
+              ctx.save();
+              ctx.strokeStyle = '#c48aff';
+              ctx.lineWidth = 10 * scale;
+              ctx.beginPath();
+              ctx.moveTo(tailX, tailY);
+              ctx.lineTo(curX, curY);
+              ctx.stroke();
+              ctx.strokeStyle = '#ffe85c';
+              ctx.lineWidth = 5 * scale;
+              ctx.stroke();
+              const sr = 15 * scale;
+              ctx.fillStyle = '#fffdf0';
+              ctx.strokeStyle = '#4c2b1a';
+              ctx.lineWidth = 2.2 * scale;
+              ctx.beginPath();
+              for (let j = 0; j < 10; j++) {
+                const rr = j % 2 === 0 ? sr : sr * 0.42;
+                const ja = (j / 10) * Math.PI * 2 + fu * 5;
+                if (j === 0) ctx.moveTo(curX + Math.cos(ja) * rr, curY + Math.sin(ja) * rr);
+                else ctx.lineTo(curX + Math.cos(ja) * rr, curY + Math.sin(ja) * rr);
+              }
+              ctx.closePath();
+              ctx.fill();
+              ctx.stroke();
+              ctx.restore();
+            }
+            // Radiant falling-star nova burst right in the centre!
+            if (u >= 0.44 && u <= 0.88) {
+              const nu = (u - 0.44) / 0.44;
+              const nAlpha = Math.max(0, 1 - nu);
+              const nr = (20 + nu * 42) * scale;
+              ctx.save();
+              ctx.globalAlpha = nAlpha;
+              ctx.fillStyle = '#ffe666';
+              ctx.strokeStyle = '#4c2b1a';
+              ctx.lineWidth = 2.6 * scale;
+              ctx.beginPath();
+              for (let j = 0; j < 16; j++) {
+                const rr = j % 2 === 0 ? nr : nr * 0.36;
+                const ja = (j / 16) * Math.PI * 2 + nu * 1.2;
+                if (j === 0) ctx.moveTo(centerP.x + Math.cos(ja) * rr, centerP.y + Math.sin(ja) * rr);
+                else ctx.lineTo(centerP.x + Math.cos(ja) * rr, centerP.y + Math.sin(ja) * rr);
+              }
+              ctx.closePath();
+              ctx.fill();
+              ctx.stroke();
+              ctx.fillStyle = '#ffffff';
+              ctx.beginPath();
+              ctx.arc(centerP.x, centerP.y, nr * 0.30, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.restore();
             }
           }
           ctx.restore();
@@ -3555,7 +4343,12 @@
         if ((s.delay || 0) > 0) return;
         const p = World.worldToScreen(s.x, s.y - 0.025);
         const u = Math.max(0, Math.min(1, 1 - s.life / s.maxLife));
-        const r = s.radius * World.camera.mapW;
+        const vw = World.camera.viewW || (ctx.canvas ? ctx.canvas.width : 1280);
+        const vh = World.camera.viewH || (ctx.canvas ? ctx.canvas.height : 720);
+        const rawR = s.radius * World.camera.mapW;
+        // Clamp crescent radius cleanly inside the viewport so Hit 2 never clips off the top on mobile landscape!
+        const r = Math.min(rawR, vh * 0.22);
+        const safePy = Math.max(r + 18 * scale, Math.min(vh - 22 * scale, p.y));
         const dir = s.swingDir === -1 ? -1 : 1;
         const slashFill =
           hasCustomSwordSlash && swordVis && swordVis.rainbow
@@ -3565,18 +4358,18 @@
             : s.isRainbow
             ? `hsl(${Math.floor((state.time * 360) % 360)}, 96%, 62%)`
             : s.comboStep === 2
-            ? '#70e8ff'
+            ? '#4fd4ff'
             : '#ffd43b';
         const coreCol = (swordVis && swordVis.coreColor) || '#fffdf2';
 
         // Dynamic sweeping tapered crescent blade with crisp #4c2b1a storybook outline
         const leadEase = 1 - Math.pow(1 - Math.min(1, u * 2.4), 3);
         const tailEase = Math.pow(Math.max(0, (u - 0.14) / 0.86), 1.6);
-        const a0 = (-1.15 + tailEase * 1.95) * dir;
-        const a1 = (-1.15 + leadEase * 2.35) * dir;
+        const a0 = (-1.12 + tailEase * 1.92) * dir;
+        const a1 = (-1.12 + leadEase * 2.28) * dir;
         const span = Math.abs(a1 - a0);
         if (span > 0.08) {
-          const maxThick = (s.isBig ? 22 : s.comboStep === 2 ? 17 : 14) * scale * (1 - u * 0.35);
+          const maxThick = (s.isBig ? 18 : s.comboStep === 2 ? 15 : 13) * scale * (1 - u * 0.35);
           const steps = 14;
           const outerPts = [];
           const innerPts = [];
@@ -3585,13 +4378,13 @@
             const ang = a0 + (a1 - a0) * t;
             const taper = Math.sin(t * Math.PI);
             const thick = maxThick * Math.pow(taper, 0.72);
-            const rOut = r + thick * 0.32;
-            const rIn = Math.max(4, r - thick * 0.88);
+            const rOut = r + thick * 0.30;
+            const rIn = Math.max(4, r - thick * 0.84);
             outerPts.push([Math.cos(ang) * rOut, Math.sin(ang) * rOut]);
             innerPts.push([Math.cos(ang) * rIn, Math.sin(ang) * rIn]);
           }
           ctx.save();
-          ctx.translate(p.x, p.y);
+          ctx.translate(p.x, safePy);
           ctx.rotate(s.angle);
           ctx.globalAlpha = Math.max(0, Math.min(1, (1 - u) * 1.35));
 
@@ -3707,156 +4500,208 @@
         ctx.save();
         ctx.globalAlpha = alpha;
         if (ef.kind === 'silk_ranger') {
-          // Silk Ranger: visible glowing drawn bow at hands + travelling feathered arrow to monster!
-          const col = dynTint || '#f272ad';
-          const ang = Math.atan2(p2.y - p1.y, p2.x - p1.x);
-          const travelT = Math.min(1, u * 1.95);
-          if (u < 0.52) {
-            // Drawn bow arc & taut bowstring at Silk's hands
-            const bowAlpha = Math.min(1, (0.52 - u) * 3.2);
-            ctx.save();
-            ctx.globalAlpha = alpha * bowAlpha;
-            ctx.translate(p1.x, p1.y);
-            ctx.rotate(ang);
-            const bowR = (ef.isBig ? 22 : 17) * scale;
-            const pullBack = Math.max(0, 1 - u * 4.2) * 8 * scale;
+          // Silk Ranger: ZERO floating bow!
+          // Hit 1: fast, taut glowing pink-and-white silk zip-line from hand to monster + silk-splat spark!
+          // Hit 2: double criss-cross silk strand giving the monster a playful tug!
+          const col = dynTint || '#ff6fb7';
+          const travelT = Math.min(1, u / 0.34);
+          const step = ef.comboStep || 1;
+          const drawSilkStrand = (x0, y0, x1, y1, bendPx, strandCol, widthMul) => {
+            const mx = (x0 + x1) * 0.5;
+            const my = (y0 + y1) * 0.5 + bendPx;
+            ctx.lineCap = 'round';
             ctx.strokeStyle = '#4c2b1a';
-            ctx.lineWidth = 4.6 * scale;
+            ctx.lineWidth = (6.8 * widthMul) * scale;
             ctx.beginPath();
-            ctx.arc(0, 0, bowR, -Math.PI * 0.44, Math.PI * 0.44);
+            ctx.moveTo(x0, y0);
+            ctx.quadraticCurveTo(mx, my, x1, y1);
             ctx.stroke();
-            ctx.strokeStyle = '#ffdf78';
-            ctx.lineWidth = 2.4 * scale;
+            ctx.strokeStyle = strandCol;
+            ctx.lineWidth = (4.4 * widthMul) * scale;
             ctx.stroke();
-            ctx.strokeStyle = '#fff4fb';
-            ctx.lineWidth = 1.6 * scale;
-            ctx.beginPath();
-            ctx.moveTo(Math.cos(-Math.PI * 0.44) * bowR, Math.sin(-Math.PI * 0.44) * bowR);
-            ctx.lineTo(-pullBack, 0);
-            ctx.lineTo(Math.cos(Math.PI * 0.44) * bowR, Math.sin(Math.PI * 0.44) * bowR);
+            ctx.strokeStyle = '#ffffff';
+            ctx.lineWidth = (1.9 * widthMul) * scale;
             ctx.stroke();
-            ctx.restore();
-          }
-          // Travelling silk-fletched arrow from bow to monster
+          };
           const ax = p1.x + (p2.x - p1.x) * travelT;
           const ay = p1.y + (p2.y - p1.y) * travelT;
-          const tailT = Math.max(0, travelT - 0.34);
-          const tx0 = p1.x + (p2.x - p1.x) * tailT;
-          const ty0 = p1.y + (p2.y - p1.y) * tailT;
-          ctx.strokeStyle = col;
-          ctx.lineWidth = (ef.isBig ? 5.5 : 3.8) * scale;
-          ctx.lineCap = 'round';
-          ctx.beginPath();
-          ctx.moveTo(tx0, ty0);
-          ctx.lineTo(ax, ay);
-          ctx.stroke();
-          ctx.save();
-          ctx.translate(ax, ay);
-          ctx.rotate(ang);
-          const arrLen = (ef.isBig ? 24 : 18) * scale;
-          ctx.strokeStyle = '#4c2b1a';
-          ctx.lineWidth = 4.4 * scale;
-          ctx.beginPath();
-          ctx.moveTo(-arrLen, 0);
-          ctx.lineTo(4 * scale, 0);
-          ctx.stroke();
-          ctx.strokeStyle = coreC;
-          ctx.lineWidth = 2.2 * scale;
-          ctx.stroke();
-          // Arrowhead
-          ctx.fillStyle = col;
-          ctx.strokeStyle = '#4c2b1a';
-          ctx.lineWidth = 1.8 * scale;
-          ctx.beginPath();
-          ctx.moveTo(9 * scale, 0);
-          ctx.lineTo(-2 * scale, -5.5 * scale);
-          ctx.lineTo(-2 * scale, 5.5 * scale);
-          ctx.closePath();
-          ctx.fill();
-          ctx.stroke();
-          ctx.restore();
-          if (travelT >= 0.92) {
-            const popU = Math.min(1, (u - 0.45) / 0.55);
-            const pr = (10 + popU * (ef.isBig ? 18 : 12)) * scale;
-            ctx.strokeStyle = col;
-            ctx.lineWidth = 2.4 * scale * (1 - popU * 0.6);
-            ctx.beginPath();
-            ctx.arc(p2.x, p2.y, pr, 0, Math.PI * 2);
-            ctx.stroke();
+          if (step >= 2) {
+            // Double criss-cross silk strands weaving from her hand onto the monster!
+            const bow = Math.sin(travelT * Math.PI) * 14 * scale;
+            drawSilkStrand(p1.x, p1.y - 3 * scale, ax, ay + 6 * scale, -bow, col, 1.0);
+            drawSilkStrand(p1.x, p1.y + 3 * scale, ax, ay - 6 * scale, bow, '#66ebff', 0.92);
+          } else {
+            // Crisp taut pink-and-white silk zip-line straight from her outstretched hand!
+            drawSilkStrand(p1.x, p1.y, ax, ay, -3 * scale * Math.sin(travelT * Math.PI), col, 1.05);
           }
-        } else if (ef.kind === 'astral_mystic') {
-          // Astral Mystic: staff charge orb -> travelling cosmic star-bolt -> crisp starburst impact!
-          const col = dynTint || '#ffd94d';
-          const travelT = Math.min(1, u * 1.85);
-          if (u < 0.36) {
-            const orbR = (11 + Math.sin((u / 0.36) * Math.PI) * 6) * scale;
-            ctx.fillStyle = 'rgba(255, 240, 145, 0.72)';
-            ctx.strokeStyle = '#c48aff';
+          // Glowing silk shimmer knot at the leading tip while travelling
+          if (travelT < 0.96) {
+            ctx.fillStyle = '#ffffff';
+            ctx.strokeStyle = col;
             ctx.lineWidth = 2.4 * scale;
             ctx.beginPath();
-            ctx.arc(p1.x, p1.y, orbR, 0, Math.PI * 2);
+            ctx.arc(ax, ay, 5.5 * scale, 0, Math.PI * 2);
             ctx.fill();
             ctx.stroke();
           }
-          const bx = p1.x + (p2.x - p1.x) * travelT;
-          const by = p1.y + (p2.y - p1.y) * travelT - Math.sin(travelT * Math.PI) * 14 * scale;
-          const tailT = Math.max(0, travelT - 0.35);
-          const btx = p1.x + (p2.x - p1.x) * tailT;
-          const bty = p1.y + (p2.y - p1.y) * tailT - Math.sin(tailT * Math.PI) * 14 * scale;
-          ctx.strokeStyle = '#c48aff';
-          ctx.lineWidth = (ef.isBig ? 8 : 5.5) * scale;
-          ctx.lineCap = 'round';
-          ctx.beginPath();
-          ctx.moveTo(btx, bty);
-          ctx.lineTo(bx, by);
-          ctx.stroke();
-          ctx.fillStyle = coreC;
-          ctx.strokeStyle = '#4c2b1a';
-          ctx.lineWidth = 3.2 * scale;
-          ctx.beginPath();
-          ctx.arc(bx, by, (ef.isBig ? 12 : 9) * scale, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.stroke();
-          ctx.strokeStyle = col;
-          ctx.lineWidth = 2.0 * scale;
-          ctx.stroke();
+          // Crisp silk-splat spark on impact (no giant ring!)
           if (travelT >= 0.88) {
-            const burstU = Math.min(1, (u - 0.46) / 0.54);
-            const r = (ef.isBig ? 28 : 20) * scale * (0.45 + burstU * 0.75);
-            ctx.fillStyle = col;
-            ctx.strokeStyle = '#4c2b1a';
-            ctx.lineWidth = 2.2 * scale;
+            const splatU = Math.min(1, (u - 0.30) / 0.55);
+            const sAlpha = Math.max(0, 1 - splatU);
+            ctx.save();
+            ctx.globalAlpha = alpha * sAlpha;
+            const rays = step >= 2 ? 8 : 6;
+            for (let k = 0; k < rays; k++) {
+              const a = (k / rays) * Math.PI * 2 + (step >= 2 ? 0.3 : 0.15);
+              const rIn = 4 * scale;
+              const rOut = (14 + splatU * (step >= 2 ? 22 : 16)) * scale;
+              ctx.strokeStyle = '#4c2b1a';
+              ctx.lineWidth = 4.0 * scale;
+              ctx.beginPath();
+              ctx.moveTo(p2.x + Math.cos(a) * rIn, p2.y + Math.sin(a) * rIn);
+              ctx.lineTo(p2.x + Math.cos(a) * rOut, p2.y + Math.sin(a) * rOut);
+              ctx.stroke();
+              ctx.strokeStyle = k % 2 === 0 ? col : '#ffffff';
+              ctx.lineWidth = 2.2 * scale;
+              ctx.stroke();
+            }
+            // Bright 4-point silk-splat star core
+            const cr = (11 - splatU * 4) * scale;
+            ctx.fillStyle = '#fff5fb';
+            ctx.strokeStyle = col;
+            ctx.lineWidth = 2.0 * scale;
             ctx.beginPath();
-            for (let k = 0; k < 12; k++) {
-              const a = (k / 12) * Math.PI * 2 + burstU * 1.4;
-              const rr = k % 2 === 0 ? r : r * 0.42;
-              const sx = p2.x + Math.cos(a) * rr;
-              const sy = p2.y + Math.sin(a) * rr;
-              if (k === 0) ctx.moveTo(sx, sy);
-              else ctx.lineTo(sx, sy);
+            for (let j = 0; j < 8; j++) {
+              const rr = j % 2 === 0 ? cr : cr * 0.36;
+              const ja = (j / 8) * Math.PI * 2;
+              if (j === 0) ctx.moveTo(p2.x + Math.cos(ja) * rr, p2.y + Math.sin(ja) * rr);
+              else ctx.lineTo(p2.x + Math.cos(ja) * rr, p2.y + Math.sin(ja) * rr);
             }
             ctx.closePath();
             ctx.fill();
             ctx.stroke();
+            ctx.restore();
+          }
+        } else if (ef.kind === 'astral_mystic') {
+          // Astral Mystic: bright travelling purple-and-gold starburst bolts (larger twin bolts on Hit 2)!
+          const col = dynTint || '#ffe04d';
+          const travelT = Math.min(1, u / 0.34);
+          const step = ef.comboStep || 1;
+          const drawStarburstBolt = (bx, by, tx0, ty0, outerR, rotOff) => {
+            // Sparkling purple-and-gold comet ribbon trail
+            ctx.lineCap = 'round';
+            ctx.strokeStyle = '#7e48eb';
+            ctx.lineWidth = outerR * 0.85;
+            ctx.beginPath();
+            ctx.moveTo(tx0, ty0);
+            ctx.lineTo(bx, by);
+            ctx.stroke();
+            ctx.strokeStyle = '#ffe566';
+            ctx.lineWidth = outerR * 0.36;
+            ctx.stroke();
+            // Outer purple 8-point star with crisp storybook outline
+            ctx.save();
+            ctx.translate(bx, by);
+            ctx.rotate(u * 9 + rotOff);
+            ctx.fillStyle = '#9c5cff';
+            ctx.strokeStyle = '#4c2b1a';
+            ctx.lineWidth = 2.2 * scale;
+            ctx.beginPath();
+            for (let k = 0; k < 16; k++) {
+              const a = (k / 16) * Math.PI * 2;
+              const rr = k % 2 === 0 ? outerR : outerR * 0.44;
+              if (k === 0) ctx.moveTo(Math.cos(a) * rr, Math.sin(a) * rr);
+              else ctx.lineTo(Math.cos(a) * rr, Math.sin(a) * rr);
+            }
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+            // Inner golden starburst core
+            ctx.rotate(Math.PI / 8);
+            ctx.fillStyle = col;
+            ctx.beginPath();
+            for (let k = 0; k < 16; k++) {
+              const a = (k / 16) * Math.PI * 2;
+              const rr = k % 2 === 0 ? outerR * 0.72 : outerR * 0.30;
+              if (k === 0) ctx.moveTo(Math.cos(a) * rr, Math.sin(a) * rr);
+              else ctx.lineTo(Math.cos(a) * rr, Math.sin(a) * rr);
+            }
+            ctx.closePath();
+            ctx.fill();
+            ctx.fillStyle = '#fffdf2';
+            ctx.beginPath();
+            ctx.arc(0, 0, outerR * 0.28, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+          };
+          const tailT = Math.max(0, travelT - 0.36);
+          if (step >= 2) {
+            // Larger twin purple-and-gold starburst bolts!
+            [-1, 1].forEach((side, bi) => {
+              const arc = Math.sin(travelT * Math.PI) * 14 * scale * side;
+              const tailArc = Math.sin(tailT * Math.PI) * 14 * scale * side;
+              const bx = p1.x + (p2.x - p1.x) * travelT;
+              const by = p1.y + (p2.y - p1.y) * travelT + arc;
+              const btx = p1.x + (p2.x - p1.x) * tailT;
+              const bty = p1.y + (p2.y - p1.y) * tailT + tailArc;
+              drawStarburstBolt(bx, by, btx, bty, 14.5 * scale, bi * 0.9);
+            });
+          } else {
+            const bx = p1.x + (p2.x - p1.x) * travelT;
+            const by = p1.y + (p2.y - p1.y) * travelT - Math.sin(travelT * Math.PI) * 8 * scale;
+            const btx = p1.x + (p2.x - p1.x) * tailT;
+            const bty = p1.y + (p2.y - p1.y) * tailT - Math.sin(tailT * Math.PI) * 8 * scale;
+            drawStarburstBolt(bx, by, btx, bty, 12.5 * scale, 0);
+          }
+          if (travelT >= 0.88) {
+            const burstU = Math.min(1, (u - 0.30) / 0.56);
+            const r = (step >= 2 ? 28 : 22) * scale * (0.55 + burstU * 0.65);
+            ctx.save();
+            ctx.globalAlpha = alpha * Math.max(0, 1 - burstU * 0.85);
+            ctx.fillStyle = '#9c5cff';
+            ctx.strokeStyle = '#4c2b1a';
+            ctx.lineWidth = 2.4 * scale;
+            ctx.beginPath();
+            for (let k = 0; k < 16; k++) {
+              const a = (k / 16) * Math.PI * 2 + burstU * 1.1;
+              const rr = k % 2 === 0 ? r : r * 0.42;
+              if (k === 0) ctx.moveTo(p2.x + Math.cos(a) * rr, p2.y + Math.sin(a) * rr);
+              else ctx.lineTo(p2.x + Math.cos(a) * rr, p2.y + Math.sin(a) * rr);
+            }
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+            ctx.fillStyle = col;
+            ctx.beginPath();
+            for (let k = 0; k < 16; k++) {
+              const a = (k / 16) * Math.PI * 2 + burstU * 1.1 + Math.PI / 16;
+              const rr = k % 2 === 0 ? r * 0.68 : r * 0.28;
+              if (k === 0) ctx.moveTo(p2.x + Math.cos(a) * rr, p2.y + Math.sin(a) * rr);
+              else ctx.lineTo(p2.x + Math.cos(a) * rr, p2.y + Math.sin(a) * rr);
+            }
+            ctx.closePath();
+            ctx.fill();
+            ctx.restore();
           }
         } else if (ef.kind === 'sunstone_artificer') {
-          // Sunstone Artificer: muzzle flash + travelling star-missile & spinning gear with trail!
-          const col = dynTint || '#ff9c24';
+          // Sunstone Artificer: bright, fast golden-orange energy blast with trailing sun-sparks
+          // visibly travelling all the way from his gauntlet into the monster!
+          const col = dynTint || '#ff881a';
+          const step = ef.comboStep || 1;
           const ang = Math.atan2(p2.y - p1.y, p2.x - p1.x);
-          const travelT = Math.min(1, u * 1.9);
-          if (u < 0.28) {
-            const mfR = (13 + (1 - u / 0.28) * 7) * scale;
-            ctx.fillStyle = '#fff8b8';
-            ctx.strokeStyle = '#ff8c1a';
+          const travelT = Math.min(1, u / 0.34);
+          // Brief bright gauntlet launch flash
+          if (u < 0.24) {
+            const mfR = (12 + (1 - u / 0.24) * 8) * scale;
+            ctx.fillStyle = '#fff9c4';
+            ctx.strokeStyle = '#ff7b1a';
             ctx.lineWidth = 2.4 * scale;
             ctx.beginPath();
             for (let k = 0; k < 10; k++) {
               const a = (k / 10) * Math.PI * 2;
-              const rr = k % 2 === 0 ? mfR : mfR * 0.45;
-              const sx = p1.x + Math.cos(a) * rr;
-              const sy = p1.y + Math.sin(a) * rr;
-              if (k === 0) ctx.moveTo(sx, sy);
-              else ctx.lineTo(sx, sy);
+              const rr = k % 2 === 0 ? mfR : mfR * 0.44;
+              if (k === 0) ctx.moveTo(p1.x + Math.cos(a) * rr, p1.y + Math.sin(a) * rr);
+              else ctx.lineTo(p1.x + Math.cos(a) * rr, p1.y + Math.sin(a) * rr);
             }
             ctx.closePath();
             ctx.fill();
@@ -3864,83 +4709,187 @@
           }
           const mx = p1.x + (p2.x - p1.x) * travelT;
           const my = p1.y + (p2.y - p1.y) * travelT;
-          const tailT = Math.max(0, travelT - 0.4);
+          const tailT = Math.max(0, travelT - 0.50);
           const mtx = p1.x + (p2.x - p1.x) * tailT;
           const mty = p1.y + (p2.y - p1.y) * tailT;
-          ctx.strokeStyle = col;
-          ctx.lineWidth = (ef.isBig ? 7 : 5) * scale;
-          ctx.setLineDash([7 * scale, 5 * scale]);
+          const bSize = (step >= 2 ? 1.24 : 1.0) * scale;
+          // Blazing energy stream tail from gauntlet to blast head
+          ctx.lineCap = 'round';
+          ctx.strokeStyle = '#4c2b1a';
+          ctx.lineWidth = 13.5 * bSize;
           ctx.beginPath();
           ctx.moveTo(mtx, mty);
           ctx.lineTo(mx, my);
           ctx.stroke();
-          ctx.setLineDash([]);
-          // Spinning golden gear-star missile head
-          ctx.save();
-          ctx.translate(mx, my);
-          ctx.rotate(ang + u * 12);
-          const gr = (ef.isBig ? 13 : 10) * scale;
-          ctx.fillStyle = '#ffe566';
-          ctx.strokeStyle = '#4c2b1a';
-          ctx.lineWidth = 2.2 * scale;
-          ctx.beginPath();
-          for (let k = 0; k < 12; k++) {
-            const a = (k / 12) * Math.PI * 2;
-            const rr = k % 2 === 0 ? gr : gr * 0.62;
-            if (k === 0) ctx.moveTo(Math.cos(a) * rr, Math.sin(a) * rr);
-            else ctx.lineTo(Math.cos(a) * rr, Math.sin(a) * rr);
-          }
-          ctx.closePath();
-          ctx.fill();
+          ctx.strokeStyle = col;
+          ctx.lineWidth = 9.5 * bSize;
           ctx.stroke();
-          ctx.restore();
-          if (travelT >= 0.9) {
-            const popU = Math.min(1, (u - 0.47) / 0.53);
-            ctx.fillStyle = coreC;
-            ctx.strokeStyle = col;
-            ctx.lineWidth = 3 * scale;
+          ctx.strokeStyle = '#fff078';
+          ctx.lineWidth = 4.6 * bSize;
+          ctx.stroke();
+
+          // 5 trailing golden sun-sparks along the flight path!
+          for (let s = 1; s <= 5; s++) {
+            const st = Math.max(0, travelT - s * 0.09);
+            const sx = p1.x + (p2.x - p1.x) * st + Math.sin(s * 2.7 + u * 18) * 6 * scale;
+            const sy = p1.y + (p2.y - p1.y) * st + Math.cos(s * 3.1 + u * 18) * 6 * scale;
+            const sr = (5.5 - s * 0.65) * bSize;
+            ctx.fillStyle = s % 2 === 0 ? '#ff9d24' : '#fff394';
+            ctx.strokeStyle = '#4c2b1a';
+            ctx.lineWidth = 1.4 * scale;
             ctx.beginPath();
-            ctx.arc(p2.x, p2.y, (12 + popU * 10) * scale * (1 - popU * 0.5), 0, Math.PI * 2);
+            for (let j = 0; j < 8; j++) {
+              const rr = j % 2 === 0 ? sr : sr * 0.36;
+              const ja = (j / 8) * Math.PI * 2;
+              if (j === 0) ctx.moveTo(sx + Math.cos(ja) * rr, sy + Math.sin(ja) * rr);
+              else ctx.lineTo(sx + Math.cos(ja) * rr, sy + Math.sin(ja) * rr);
+            }
+            ctx.closePath();
             ctx.fill();
             ctx.stroke();
           }
-        } else if (ef.kind === 'jade_brawler') {
-          // Jade Brawler: alternating left jab / right cross / spinning kick contact impact!
-          const col = dynTint || '#38d97c';
-          const cStep = ef.comboStep || 1;
-          const ang = Math.atan2(p2.y - p1.y, p2.x - p1.x);
-          const yOff = (cStep === 1 ? -7 : cStep === 2 ? 4 : -13) * scale;
-          const hitX = p2.x;
-          const hitY = p2.y + yOff;
-          // Crisp kinetic punch/kick motion streaks from hero to contact point
+
+          // Chunky teardrop golden-orange energy blast head
+          ctx.save();
+          ctx.translate(mx, my);
+          ctx.rotate(ang);
+          ctx.fillStyle = col;
           ctx.strokeStyle = '#4c2b1a';
-          ctx.lineWidth = (ef.isBig ? 10 : 7) * scale * (1 - u * 0.5);
-          ctx.lineCap = 'round';
+          ctx.lineWidth = 2.6 * scale;
           ctx.beginPath();
-          ctx.moveTo(p1.x + (hitX - p1.x) * 0.25, p1.y + yOff * 0.5);
-          ctx.lineTo(hitX, hitY);
+          ctx.moveTo(16 * bSize, 0);
+          ctx.quadraticCurveTo(4 * bSize, -12 * bSize, -16 * bSize, 0);
+          ctx.quadraticCurveTo(4 * bSize, 12 * bSize, 16 * bSize, 0);
+          ctx.closePath();
+          ctx.fill();
           ctx.stroke();
-          ctx.strokeStyle = col;
-          ctx.lineWidth = (ef.isBig ? 6 : 4) * scale * (1 - u * 0.5);
-          ctx.stroke();
-          // Crisp impact squash starburst right at fist/kick contact (never covers monster!)
-          const ir = (ef.isBig ? 24 : 17) * scale * (0.5 + u * 0.7);
+          ctx.fillStyle = '#ffe85c';
+          ctx.beginPath();
+          ctx.ellipse(3 * bSize, 0, 8.5 * bSize, 5.5 * bSize, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#ffffff';
+          ctx.beginPath();
+          ctx.arc(5 * bSize, 0, 3.8 * bSize, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+
+          if (travelT >= 0.88) {
+            const popU = Math.min(1, (u - 0.30) / 0.56);
+            const r = (step >= 2 ? 26 : 20) * scale * (0.55 + popU * 0.65);
+            ctx.save();
+            ctx.globalAlpha = alpha * Math.max(0, 1 - popU * 0.85);
+            ctx.fillStyle = '#ff981a';
+            ctx.strokeStyle = '#4c2b1a';
+            ctx.lineWidth = 2.2 * scale;
+            ctx.beginPath();
+            for (let k = 0; k < 12; k++) {
+              const a = (k / 12) * Math.PI * 2 + popU;
+              const rr = k % 2 === 0 ? r : r * 0.45;
+              if (k === 0) ctx.moveTo(p2.x + Math.cos(a) * rr, p2.y + Math.sin(a) * rr);
+              else ctx.lineTo(p2.x + Math.cos(a) * rr, p2.y + Math.sin(a) * rr);
+            }
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+            ctx.fillStyle = '#fff9c4';
+            ctx.beginPath();
+            ctx.arc(p2.x, p2.y, r * 0.38, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+          }
+        } else if (ef.kind === 'jade_brawler') {
+          // Jade Brawler: ZERO skinny bar & ZERO generic ground ring!
+          // Hit 1: chunky emerald punch-burst right at close-up fist contact!
+          // Hit 2: snappy leaping emerald kick-burst!
+          const col = dynTint || '#32e078';
+          const cStep = ef.comboStep || 1;
+          const fDir = ef.facing || (p2.x >= p1.x ? 1 : -1);
+          const hitX = p2.x - fDir * 6 * scale;
+          const hitY = p2.y + (cStep >= 2 ? -6 : -2) * scale;
+          const burstPop = Math.min(1, u / 0.28);
+
+          if (cStep >= 2) {
+            // Snappy leaping emerald kick-arc crescent + radiant jade impact burst!
+            const rad = 28 * scale * (0.72 + burstPop * 0.42);
+            ctx.save();
+            ctx.translate(hitX - fDir * 10 * scale, hitY + 4 * scale);
+            ctx.scale(fDir, 1);
+            const a0 = 0.85;
+            const a1 = -1.25;
+            ctx.lineCap = 'round';
+            ctx.strokeStyle = '#4c2b1a';
+            ctx.lineWidth = (15 - u * 5) * scale;
+            ctx.beginPath();
+            ctx.arc(0, 0, rad, a1, a0);
+            ctx.stroke();
+            ctx.strokeStyle = col;
+            ctx.lineWidth = (10 - u * 3.5) * scale;
+            ctx.stroke();
+            ctx.strokeStyle = '#e8fff0';
+            ctx.lineWidth = (4 - u * 1.5) * scale;
+            ctx.stroke();
+            ctx.restore();
+          } else {
+            // Chunky emerald fist-impact shock crescent right in front of the dashed fist!
+            const shockR = (16 + burstPop * 18) * scale;
+            ctx.save();
+            ctx.translate(hitX - fDir * 4 * scale, hitY);
+            ctx.scale(fDir, 1);
+            ctx.lineCap = 'round';
+            ctx.strokeStyle = '#4c2b1a';
+            ctx.lineWidth = (12 - u * 4) * scale;
+            ctx.beginPath();
+            ctx.arc(0, 0, shockR, -0.95, 0.95);
+            ctx.stroke();
+            ctx.strokeStyle = col;
+            ctx.lineWidth = (7.5 - u * 2.5) * scale;
+            ctx.stroke();
+            ctx.strokeStyle = '#d4ffe4';
+            ctx.lineWidth = (3.2 - u * 1.0) * scale;
+            ctx.stroke();
+            ctx.restore();
+          }
+
+          // Chunky emerald starburst + 5 diamond crystal shards right on contact!
+          const ir = (cStep >= 2 ? 24 : 21) * scale * (0.55 + burstPop * 0.55);
           ctx.save();
           ctx.translate(hitX, hitY);
-          ctx.rotate(ang + (cStep === 3 ? u * 4 : 0));
-          ctx.fillStyle = coreC;
+          ctx.fillStyle = '#d4ffe4';
           ctx.strokeStyle = '#4c2b1a';
-          ctx.lineWidth = 2.4 * scale;
+          ctx.lineWidth = 2.6 * scale;
           ctx.beginPath();
-          for (let k = 0; k < 10; k++) {
-            const a = (k / 10) * Math.PI * 2;
-            const rr = k % 2 === 0 ? ir : ir * 0.45;
+          for (let k = 0; k < 12; k++) {
+            const a = (k / 12) * Math.PI * 2 + (cStep >= 2 ? 0.35 : 0);
+            const rr = k % 2 === 0 ? ir : ir * 0.44;
             if (k === 0) ctx.moveTo(Math.cos(a) * rr, Math.sin(a) * rr);
             else ctx.lineTo(Math.cos(a) * rr, Math.sin(a) * rr);
           }
           ctx.closePath();
           ctx.fill();
           ctx.stroke();
+          // Popping emerald crystal shards!
+          for (let s = 0; s < 5; s++) {
+            const sa = (s / 5) * Math.PI * 2 + 0.4;
+            const sd = (10 + u * 28) * scale;
+            const sx = Math.cos(sa) * sd;
+            const sy = Math.sin(sa) * sd;
+            const cs = (6.5 - u * 2.5) * scale;
+            ctx.save();
+            ctx.translate(sx, sy);
+            ctx.rotate(sa);
+            ctx.fillStyle = s % 2 === 0 ? '#40f088' : '#1eb85e';
+            ctx.strokeStyle = '#4c2b1a';
+            ctx.lineWidth = 1.6 * scale;
+            ctx.beginPath();
+            ctx.moveTo(cs, 0);
+            ctx.lineTo(0, -cs * 0.55);
+            ctx.lineTo(-cs, 0);
+            ctx.lineTo(0, cs * 0.55);
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+            ctx.restore();
+          }
           ctx.restore();
         } else if (ef.kind === 'star_guard') {
           const r = (24 + u * 34) * scale;
@@ -4392,6 +5341,9 @@
       updateStarfall,
       updateVfx,
       drawPreEntityVfx,
+      drawFinisherSpotlight,
+      drawFinisherGroundVfx,
+      drawFinisherBanner,
       drawCombatVfx,
     };
   };

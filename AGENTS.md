@@ -15,6 +15,7 @@ These rules apply to **every session** working in this repository.
   1. The **top summary header** (current branch, latest `sw.js` cache version, test/smoke pass counts).
   2. Concise notes on what changed (with key file paths) and any remaining known issues / next steps.
 - **Keep `HANDOFF.md` lean (< ~200 lines):** Summarize or archive older completed milestones so session-start context stays fast.
+- **Sync live Google Doc for Gemini Notebook:** Whenever `HANDOFF.md` or `AGENTS.md` is updated for a new version or milestone, also refresh the plain-English **Starlight Meadows — Live Game Brief** Google Doc (`1ghWlShZV4n7LCtucI7QtsLd6oWWI7Sb-e2TRJIopzRk`) via `gdocs mutate import-md <brief.md> --update 1ghWlShZV4n7LCtucI7QtsLd6oWWI7Sb-e2TRJIopzRk --auto-fit-tables` so the owner's Gemini Notebook stays automatically up to date.
 - **Always include `HANDOFF.md` in the commit.**
 
 ## 2. Architecture & Asset Hygiene

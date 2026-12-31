@@ -5610,9 +5610,13 @@ test('Strength-scaled hit caps (Light 2 / Medium 3 / Heavy 4 / Boss 3) & close-u
   const hitRes = E.performManualHit(st);
   assert.strictEqual(hitRes.hit, true);
   assert.strictEqual(hitRes.isFinisher, false);
+  assert.strictEqual(medium.hitFlash, 0, 'v69: Monster must NOT flash white at launch before strike connects');
+  // Advance past impact delay (accounting for any mini impact slow-mo if surprise counter rolled)
+  st.actionSlowMo = null;
+  for (let k = 0; k < 6; k++) E.update(st, 0.04, { moveX: 0, moveY: 0 }, {});
   assert.ok(Math.hypot(medium.knockX, medium.knockY) <= 0.015, `Tier 5 knockback too large: ${Math.hypot(medium.knockX, medium.knockY)}`);
-  assert.ok(Math.abs(medium.hitTilt) > 0, 'Non-finisher hit must apply recoil hitTilt');
-  assert.ok(medium.recoilHop > 0, 'Non-finisher hit must apply recoilHop');
+  assert.ok(Math.abs(medium.hitTilt) > 0, 'Non-finisher hit must apply recoil hitTilt on impact');
+  assert.ok(medium.recoilHop > 0, 'Non-finisher hit must apply recoilHop on impact');
 });
 
 test('Monster 3-beat attacks, 20-monster VFX map, early boss _atk & Back-and-Forth Clash (v40)', () => {
@@ -9391,6 +9395,84 @@ test('v68: Profile isolation, hero name/cooldown switch, bounce resume safety, a
   stA.hero.cooldowns.heal = 0;
   E.executeHealSkill(stA, { speedCrit: false });
   assert.ok(stA.hero.healCastTimer >= 0.7, 'HEAL must trigger readable healCastTimer animation');
+});
+
+test('v69: Combat polish — delayed impact flash, zero generic rings, melee dash, new ground VFX & 5 signature Finishers', () => {
+  const sb = createSandbox();
+  sb.StarlightAudio = {
+    swordSwing(){}, hitPop(){}, boing(){}, coin(){}, apple(){}, starCard(){}, skillOpen(){},
+    skillBlast(){}, critFanfare(){}, wrongBonk(){}, hintChime(){}, chestOpen(){}, bossWarning(){},
+    levelUp(){}, petAttack(){}, petChirp(){}, frostDash(){}, whirlwind(){}, prismBeam(){}, meteorCrash(){},
+    finisherFanfare(){}, shieldBlock(){},
+  };
+  loadScript(sb, 'js/biomes.js');
+  loadScript(sb, 'js/assets.js');
+  loadScript(sb, 'js/storage.js');
+  loadScript(sb, 'js/collection.js');
+  loadScript(sb, 'js/shop.js');
+  loadScript(sb, 'js/mathEngine.js');
+  loadScript(sb, 'js/world.js');
+  loadScript(sb, 'js/missions.js');
+  loadScript(sb, 'js/entitiesData.js');
+  loadScript(sb, 'js/entitiesCosmetics.js');
+  loadScript(sb, 'js/entitiesCombat.js');
+  loadScript(sb, 'js/entitiesBoss.js');
+  loadScript(sb, 'js/entities.js');
+
+  const A = sb.StarlightAssets;
+  const E = sb.StarlightEntities;
+  const M = sb.StarlightMath;
+
+  // 1. New ground VFX assets registered in EXTRA_MANIFEST (lazy-loaded, never in CORE_PRECACHE)
+  assert.ok(A.EXTRA_MANIFEST.vfx_emerald_crater, 'vfx_emerald_crater must be registered in EXTRA_MANIFEST');
+  assert.ok(A.EXTRA_MANIFEST.vfx_constellation_sigil, 'vfx_constellation_sigil must be registered in EXTRA_MANIFEST');
+  const swText = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
+  assert.ok(!swText.includes('vfx_emerald_crater'), 'vfx_emerald_crater must stay lazy-loaded, not in CORE_PRECACHE');
+  assert.ok(!swText.includes('vfx_constellation_sigil'), 'vfx_constellation_sigil must stay lazy-loaded, not in CORE_PRECACHE');
+  assert.ok(swText.includes("starlight-meadows-v69"), 'sw.js cache must be bumped to v69');
+
+  // 2. All 5 heroes: zero immediate hitFlash at launch, hitFlash triggers at impact, zero generic ground rings, melee dash on Star Knight & Jade Brawler
+  ['knight', 'silk_ranger', 'astral_mystic', 'sunstone_artificer', 'jade_brawler'].forEach((clsId) => {
+    const st = E.createGameState(1, 'windmill_meadow');
+    E.setHeroClass(clsId, st);
+    const m = st.monsters[0];
+    m.tier = 2; // 3 combo taps
+    m.x = st.hero.x + 0.068;
+    m.y = st.hero.y;
+    E.chargeMonsterEncounter(st, m, M.generateSessionProblem(1, 3), { speedCrit: true });
+    assert.strictEqual(st.bursts.length, 0, `${clsId}: charging encounter must NOT spawn generic ground ring`);
+    st.hero.hitCooldown = 0;
+    const hit1 = E.performManualHit(st);
+    assert.strictEqual(hit1.hit, true);
+    assert.strictEqual(hit1.isFinisher, false);
+    assert.strictEqual(m.hitFlash, 0, `${clsId}: monster must NOT flash white at launch (t=0)`);
+    assert.strictEqual(st.bursts.length, 0, `${clsId}: Normal Hit 1 must NOT spawn generic ground rings`);
+    if (clsId === 'knight' || clsId === 'jade_brawler') {
+      assert.ok(Math.abs(st.hero.attackDashDx || 0) > 0.01, `${clsId}: melee hero must dash close to monster on Normal Hit`);
+    }
+    // Step 0.24s to impact moment (clear any random surprise counter slow-mo so simDt advances deterministically)
+    st.actionSlowMo = null;
+    st.counterTiming = null;
+    for (let k = 0; k < 6; k++) E.update(st, 0.04, { moveX: 0, moveY: 0 }, {});
+    assert.ok(m.hitFlash > 0, `${clsId}: monster must flash white when hit actually connects`);
+
+    // 3. Signature Finisher: spotlight dim, top banner, zero generic bursts, custom KO ghost, delayed higher reward popups & loots
+    m.charged = true;
+    m.hitsDone = m.hitsTotal - 1;
+    st.counterTiming = null;
+    st.bursts = [];
+    st.hero.hitCooldown = 0;
+    const fin = E.performManualHit(st);
+    assert.strictEqual(fin.isFinisher, true, `${clsId}: final tap must trigger Finisher`);
+    const combatBursts = st.bursts.filter((b) => b.kind !== 'heal');
+    assert.strictEqual(combatBursts.length, 0, `${clsId}: Finisher must NOT spawn generic expanding ground rings`);
+    assert.ok(st.finisherSpotlight && st.finisherSpotlight.timer >= 0.8 && st.finisherSpotlight.title, `${clsId}: Finisher must trigger spotlight dim & top Move Banner`);
+    assert.ok(st.koGhosts.length === 1 && st.koGhosts[0].finisherClassId === clsId, `${clsId}: Finisher must spawn hero-specific monster KO reaction`);
+    const coinPop = st.popups.find((p) => (p.text || '').includes('🪙'));
+    assert.ok(coinPop && coinPop.delay >= 0.5 && coinPop.preferHigh, `${clsId}: Finisher coin popup must wait >=0.5s and float higher above the action`);
+    const delayedLoot = st.loots.find((l) => l.kind === 'coin');
+    assert.ok(delayedLoot && delayedLoot.delay >= 0.5, `${clsId}: Finisher coin orbs must wait >=0.5s after Finisher launch`);
+  });
 });
 
 Promise.all(asyncQueue).then(() => {
