@@ -1774,6 +1774,17 @@
                 return;
               }
             }
+            // Allow tapping FIGHT! (#hitActionBtn) directly during FIRST BATTLE · 1/4 even while GO! is highlighted
+            if (activeStepKey === 'battle_go' && els.hitActionBtn && !els.hitActionBtn.classList.contains('hidden')) {
+              const hr = els.hitActionBtn.getBoundingClientRect();
+              if (e.clientX >= hr.left && e.clientX <= hr.right && e.clientY >= hr.top && e.clientY <= hr.bottom) {
+                const gs = ctx.getGameState ? ctx.getGameState() : null;
+                const nearMob = !!(gs && gs.hero && (gs.monsters || []).some((m) => m.alive && Math.hypot(m.x - gs.hero.x, m.y - gs.hero.y) <= 0.16));
+                if (nearMob && cbs && cbs.onHitAction) cbs.onHitAction();
+                else if (els.questGoBtn) els.questGoBtn.click();
+                return;
+              }
+            }
             // Allow tapping the charged monster directly on canvas during FIRST BATTLE · 3/4
             if (activeStepKey === 'battle_hit' && cbs && cbs.onHitAction) {
               const gs = ctx.getGameState ? ctx.getGameState() : null;
