@@ -1710,6 +1710,7 @@ window.StarlightEntities = (function () {
         if (!am || am.charged || activeCharged) {
           state.pendingAutoEncounter = null;
         } else if (
+          !((state.hudTapGuardUntil || 0) > (state.time || 0)) &&
           !(state.counterTiming && !state.counterTiming.resolved) &&
           !state.pendingCounterStart &&
           !state.pendingBlockFinisher &&

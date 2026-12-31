@@ -37,24 +37,53 @@
       if (m) sel.value = m.id;
     }
 
+    function fillModes(sel, curMode) {
+      if (!sel) return 'multiply';
+      const Coop = getCoop();
+      const divOpen = !Coop || !Coop.hasAnyUnlockedLevel || Coop.hasAnyUnlockedLevel('divide');
+      const modes = [
+        { value: 'multiply', label: '× Multiply', open: true },
+        { value: 'divide', label: divOpen ? '÷ Divide' : '🔒 ÷ Divide (Master ×1 first)', open: divOpen },
+        { value: 'add', label: '+ Addition', open: true },
+        { value: 'sub', label: '− Subtraction', open: true },
+      ];
+      sel.innerHTML = modes.map((m) => `<option value="${m.value}"${m.open ? '' : ' disabled'}>${esc(m.label)}</option>`).join('');
+      const chosen = modes.find((m) => m.value === curMode && m.open) || modes[0];
+      sel.value = chosen.value;
+      return chosen.value;
+    }
+
     function fillLevels(sel, qMode, level) {
-      if (!sel) return;
-      const M = window.StarlightMath, lv = Math.max(1, Math.min(10, Number(level) || 1));
-      if (sel.dataset.mode !== qMode || sel.options.length !== 10) {
-        sel.dataset.mode = qMode;
-        const opts = [];
-        for (let i = 1; i <= 10; i++) {
-          let lbl = `${qMode === 'divide' ? '÷' : '×'}${i} Table`;
-          if (qMode === 'add' || qMode === 'sub') {
-            const info = M && M.getAddSubLevelInfo ? M.getAddSubLevelInfo(i) : null;
-            const sym = qMode === 'add' ? '+' : '−';
-            lbl = info ? `${sym} Lv ${i} (${info.shortLabel || info.title})` : `${sym} Level ${i}`;
-          }
-          opts.push(`<option value="${i}">${esc(lbl)}</option>`);
+      if (!sel) return Math.max(1, Math.min(10, Number(level) || 1));
+      const M = window.StarlightMath, Coop = getCoop();
+      const lv = Math.max(1, Math.min(10, Number(level) || 1));
+      const isOpen = (i) => !Coop || !Coop.isMathLevelUnlocked || Coop.isMathLevelUnlocked(qMode, i);
+      sel.dataset.mode = qMode;
+      const opts = [];
+      let firstOpen = null;
+      for (let i = 1; i <= 10; i++) {
+        const unlocked = isOpen(i);
+        if (unlocked && firstOpen == null) firstOpen = i;
+        let lbl = `${qMode === 'divide' ? '÷' : '×'}${i} Table`;
+        if (qMode === 'add' || qMode === 'sub') {
+          const info = M && M.getAddSubLevelInfo ? M.getAddSubLevelInfo(i) : null;
+          const sym = qMode === 'add' ? '+' : '−';
+          lbl = info ? `${sym} Lv ${i} (${info.shortLabel || info.title})` : `${sym} Level ${i}`;
         }
-        sel.innerHTML = opts.join('');
+        if (!unlocked) {
+          const req = qMode === 'divide'
+            ? `Master ×${i}`
+            : qMode === 'add' || qMode === 'sub'
+            ? `Clear ${qMode === 'add' ? '+' : '−'} Lv ${Math.max(1, i - 1)}`
+            : `Clear ×${Math.max(1, i - 1)}`;
+          lbl = `🔒 ${lbl} (${req})`;
+        }
+        opts.push(`<option value="${i}"${unlocked ? '' : ' disabled'}>${esc(lbl)}</option>`);
       }
-      sel.value = String(lv);
+      sel.innerHTML = opts.join('');
+      const safeLv = isOpen(lv) ? lv : (firstOpen != null ? firstOpen : 1);
+      sel.value = String(safeLv);
+      return safeLv;
     }
 
     function setTab(tab) {
@@ -134,27 +163,42 @@
       const isGuestJoined = isGuest && (st.status === 'lobby' || st.status === 'playing') && st.players.length > 0;
       const isErr = st.status === 'error' || st.status === 'offline';
 
+      const rawHostMode = st.partyConfig.questMode || 'multiply';
+      const rawHostLv = st.partyConfig.multiplier || 1;
       if (c.codeDisp) c.codeDisp.textContent = isHost && st.roomCode ? st.roomCode : '----';
-      if (c.createBtn) { c.createBtn.classList.toggle('hidden', isHost); c.createBtn.disabled = st.status === 'loading' || isGuest; }
       if (c.hostLeave) c.hostLeave.classList.toggle('hidden', !isHost);
       if (c.copyBtn) c.copyBtn.disabled = !(isHost && st.roomCode);
       if (c.biomeSel) { fillBiomes(c.biomeSel, st.partyConfig.biomeId); c.biomeSel.disabled = isGuest; }
-      if (c.modeSel) { c.modeSel.value = st.partyConfig.questMode || 'multiply'; c.modeSel.disabled = isGuest; }
-      if (c.levelSel) { fillLevels(c.levelSel, st.partyConfig.questMode || 'multiply', st.partyConfig.multiplier || 1); c.levelSel.disabled = isGuest; }
+      let shownMode = rawHostMode;
+      if (c.modeSel) { shownMode = fillModes(c.modeSel, rawHostMode); c.modeSel.disabled = isGuest; }
+      if (c.levelSel) { fillLevels(c.levelSel, shownMode, rawHostLv); c.levelSel.disabled = isGuest; }
+      const postLock = Coop.checkHostPartyConfigLock
+        ? Coop.checkHostPartyConfigLock({
+            biomeId: c.biomeSel ? c.biomeSel.value : st.partyConfig.biomeId,
+            questMode: c.modeSel ? c.modeSel.value : shownMode,
+            multiplier: c.levelSel ? Number(c.levelSel.value) : rawHostLv,
+          })
+        : { ok: true };
+      const cfgLocked = !isGuest && !postLock.ok;
+      if (c.createBtn) { c.createBtn.classList.toggle('hidden', isHost); c.createBtn.disabled = st.status === 'loading' || isGuest || cfgLocked; }
       if (c.startBtn) {
-        c.startBtn.disabled = !isHost || st.status === 'loading';
+        c.startBtn.disabled = !isHost || st.status === 'loading' || cfgLocked;
         c.startBtn.textContent = `${st.inGame ? '▶ Launch Stage' : '▶ Start Party Adventure!'} (${Math.max(1, st.playerCount || 1)}/${Coop.MAX_PLAYERS})`;
       }
       if (c.startNote) {
         const b = B && B.getBiome ? B.getBiome(st.partyConfig.biomeId) : null;
         const lbl = `${b ? `${b.icon} ${b.name}` : st.partyConfig.biomeId} (${Coop.formatModeLevel(st.partyConfig.questMode, st.partyConfig.multiplier)})`;
-        c.startNote.textContent = isHost && Math.max(1, st.playerCount || 1) === 1
+        c.startNote.textContent = cfgLocked
+          ? postLock.message
+          : isHost && Math.max(1, st.playerCount || 1) === 1
           ? `🗺️ Starts Mission 1 in ${lbl} solo (1/${Coop.MAX_PLAYERS}) — friends can join with code ${st.roomCode || '----'}.`
           : `🗺️ Starts a fresh Co-op Mission 1 in ${lbl}.`;
       }
       if (c.hostStatus) {
-        c.hostStatus.textContent = st.statusMessage || peerNote || (isGuest ? `In Room ${st.roomCode}. Leave first to host.` : 'Tap Create Room to get a 4-character code for up to 3 friends!');
-        c.hostStatus.className = `cp-status${isErr ? ' is-err' : isHost ? ' is-ok' : ''}`;
+        c.hostStatus.textContent = cfgLocked
+          ? postLock.message
+          : (st.statusMessage || peerNote || (isGuest ? `In Room ${st.roomCode}. Leave first to host.` : 'Tap Create Room to get a 4-character code for up to 3 friends!'));
+        c.hostStatus.className = `cp-status${(isErr || cfgLocked) ? ' is-err' : isHost ? ' is-ok' : ''}`;
       }
 
       if (c.joinBtn) {
@@ -191,8 +235,9 @@
       if (c.mathMatch) { c.mathMatch.classList.toggle('active', !custom); c.mathMatch.setAttribute('aria-pressed', String(!custom)); }
       if (c.mathCustom) { c.mathCustom.classList.toggle('active', custom); c.mathCustom.setAttribute('aria-pressed', String(custom)); }
       if (c.customBox) c.customBox.classList.toggle('hidden', !custom);
-      if (c.customMode && st.mathPref) c.customMode.value = st.mathPref.questMode || 'multiply';
-      if (c.customLvl && st.mathPref) fillLevels(c.customLvl, st.mathPref.questMode || 'multiply', st.mathPref.level || 1);
+      let shownCustomMode = (st.mathPref && st.mathPref.questMode) || 'multiply';
+      if (c.customMode && st.mathPref) shownCustomMode = fillModes(c.customMode, shownCustomMode);
+      if (c.customLvl && st.mathPref) fillLevels(c.customLvl, shownCustomMode, st.mathPref.level || 1);
 
       renderRoster(st);
       updateCoopHud();
@@ -275,16 +320,53 @@
         });
       });
 
-      const readCfg = () => {
+      const readCfg = (clampUnlocked = true) => {
         const raw = c.biomeSel ? c.biomeSel.value : 'windmill_meadow', B = window.StarlightBiomes, M = window.StarlightMath;
         const b = B && B.getBiome ? B.getBiome(raw) : null;
-        return { biomeId: b && M && M.isBiomeUnlocked && !M.isBiomeUnlocked(b) ? 'windmill_meadow' : raw, questMode: c.modeSel ? c.modeSel.value : 'multiply', multiplier: c.levelSel ? Number(c.levelSel.value) : 1 };
+        const biomeId = clampUnlocked && b && M && M.isBiomeUnlocked && !M.isBiomeUnlocked(b) ? 'windmill_meadow' : raw;
+        const rawMode = c.modeSel ? c.modeSel.value : 'multiply';
+        const rawLv = c.levelSel ? Number(c.levelSel.value) || 1 : 1;
+        if (clampUnlocked && Coop.clampUnlockedMathConfig) {
+          const safe = Coop.clampUnlockedMathConfig(rawMode, rawLv);
+          return { biomeId, questMode: safe.questMode, multiplier: safe.level };
+        }
+        return { biomeId, questMode: rawMode, multiplier: rawLv };
       };
-      if (c.createBtn) c.createBtn.addEventListener('click', async () => { if (Audio && Audio.unlock) Audio.unlock(); const r = await Coop.hostRoom({ partyConfig: readCfg() }); if (Audio) { if (r && r.ok && Audio.hintChime) Audio.hintChime(); else if (!(r && r.ok) && Audio.wrongBonk) Audio.wrongBonk(); } renderModal(); });
+      if (c.createBtn) c.createBtn.addEventListener('click', async () => {
+        if (Audio && Audio.unlock) Audio.unlock();
+        const rawCfg = readCfg(false);
+        const r = await Coop.hostRoom({ partyConfig: rawCfg, enforceLocks: true });
+        if (r && !r.ok && r.error) ctx.showToast(r.error);
+        if (Audio) { if (r && r.ok && Audio.hintChime) Audio.hintChime(); else if (!(r && r.ok) && Audio.wrongBonk) Audio.wrongBonk(); }
+        renderModal();
+      });
       if (c.copyBtn) c.copyBtn.addEventListener('click', handleCopyLink);
       if (c.hostLeave) c.hostLeave.addEventListener('click', () => { Coop.leaveParty(); ctx.showToast('🚪 Party ended — back in Solo mode!'); closeModal(); });
-      [c.biomeSel, c.modeSel, c.levelSel].forEach((s) => s && s.addEventListener('change', () => { if (s === c.modeSel) fillLevels(c.levelSel, s.value, Number(c.levelSel && c.levelSel.value) || 1); Coop.setPartyConfig(readCfg()); renderModal(); }));
-      if (c.startBtn) c.startBtn.addEventListener('click', () => { if (Audio && Audio.unlock) Audio.unlock(); const r = Coop.startPartyAdventure(readCfg()); if (r && r.ok && Audio && Audio.levelUp) Audio.levelUp(); });
+      [c.biomeSel, c.modeSel, c.levelSel].forEach((s) => s && s.addEventListener('change', () => {
+        const rawCfg = readCfg(false);
+        if (Coop.checkHostPartyConfigLock) {
+          const lock = Coop.checkHostPartyConfigLock(rawCfg);
+          if (!lock.ok) {
+            ctx.showToast(lock.message);
+            if (Audio && Audio.wrongBonk) Audio.wrongBonk();
+          }
+        }
+        if (s === c.modeSel) fillLevels(c.levelSel, s.value, Number(c.levelSel && c.levelSel.value) || 1);
+        Coop.setPartyConfig(readCfg(true));
+        renderModal();
+      }));
+      if (c.startBtn) c.startBtn.addEventListener('click', () => {
+        if (Audio && Audio.unlock) Audio.unlock();
+        const rawCfg = readCfg(false);
+        const r = Coop.startPartyAdventure(Object.assign({}, rawCfg, { enforceLocks: true }));
+        if (r && !r.ok && r.error) {
+          ctx.showToast(r.error);
+          if (Audio && Audio.wrongBonk) Audio.wrongBonk();
+          renderModal();
+        } else if (r && r.ok && Audio && Audio.levelUp) {
+          Audio.levelUp();
+        }
+      });
 
       if (c.joinInput) {
         c.joinInput.addEventListener('input', () => { const v = c.joinInput.value; c.joinInput.value = (Coop.parseRoomCodeFromSearch(v) || v.toUpperCase().replace(/[^A-Z0-9]/g, '')).slice(0, 4); });
@@ -299,7 +381,17 @@
       });
       if (c.guestLeave) c.guestLeave.addEventListener('click', () => { Coop.leaveParty(); ctx.showToast('👋 Left party — continuing solo with all your loot saved!'); closeModal(); });
 
-      const syncCustom = () => { Coop.setMathPreference({ mode: 'custom', questMode: c.customMode ? c.customMode.value : 'multiply', level: c.customLvl ? Number(c.customLvl.value) || 1 : 1 }); renderModal(); };
+      const syncCustom = () => {
+        const rawMode = c.customMode ? c.customMode.value : 'multiply';
+        const rawLv = c.customLvl ? Number(c.customLvl.value) || 1 : 1;
+        const safe = Coop.clampUnlockedMathConfig ? Coop.clampUnlockedMathConfig(rawMode, rawLv) : { questMode: rawMode, level: rawLv, clamped: false };
+        if (safe.clamped) {
+          ctx.showToast(`🔒 ${Coop.formatModeLevel(rawMode, rawLv)} is still locked — switched to ${Coop.formatModeLevel(safe.questMode, safe.level)}!`);
+          if (Audio && Audio.wrongBonk) Audio.wrongBonk();
+        }
+        Coop.setMathPreference({ mode: 'custom', questMode: safe.questMode, level: safe.level });
+        renderModal();
+      };
       if (c.mathMatch) c.mathMatch.addEventListener('click', () => { Coop.setMathPreference({ mode: 'match_host' }); if (Audio && Audio.hintChime) Audio.hintChime(); renderModal(); });
       if (c.mathCustom) c.mathCustom.addEventListener('click', () => { syncCustom(); if (Audio && Audio.hintChime) Audio.hintChime(); });
       if (c.customMode) c.customMode.addEventListener('change', () => { fillLevels(c.customLvl, c.customMode.value, Number(c.customLvl && c.customLvl.value) || 1); syncCustom(); });

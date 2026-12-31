@@ -410,9 +410,18 @@
         monster.pausedState = pauseState || null;
         // ✕ really exits: hold ALL auto-encounters until the hero walks
         // away or taps GO/FIGHT, instead of rolling the next critter.
+        gameState.pendingAutoEncounter = null;
         if (Entities.setEncounterHold) Entities.setEncounterHold(gameState);
         monster.engageCooldown = Math.max(monster.engageCooldown || 0, 4);
-        UI.showToast('👋 Battle paused — walk away, or tap GO / FIGHT when ready!');
+        if (gameState.monsters && gameState.hero) {
+          gameState.monsters.forEach((other) => {
+            if (!other.alive || other.charged || other.id === monster.id) return;
+            if (Math.hypot(other.x - gameState.hero.x, other.y - gameState.hero.y) <= 0.14) {
+              other.engageCooldown = Math.max(other.engageCooldown || 0, 4);
+            }
+          });
+        }
+        UI.showToast('👋 Battle paused — walk away, heal up, or tap GO / FIGHT when ready!');
       },
       onSuccess: (answerMeta) => {
         if (Entities.setHeroThinking) Entities.setHeroThinking(gameState, false);
@@ -546,19 +555,42 @@
   function triggerHeal() {
     const ag = UI.getActiveGuideState ? UI.getActiveGuideState() : null;
     const allowGuideTap = !!(ag && ag.guide === 'heal');
-    if (isCombatInputBlocked(allowGuideTap)) return;
+    const switchingFromEncounter = !!(
+      gameState &&
+      UI.isMathActive() &&
+      UI.getActiveMathContext &&
+      UI.getActiveMathContext() === 'encounter' &&
+      !UI.isModalOpen()
+    );
+    if (!switchingFromEncounter && isCombatInputBlocked(allowGuideTap)) return;
     if ((gameState.counterTiming && !gameState.counterTiming.resolved) || gameState.pendingBlockFinisher || gameState.pendingCounterStart) return;
     Audio.unlock();
-    if (UI.notifyGuideEvent) UI.notifyGuideEvent('heal_used');
     const h = gameState.hero;
     if (h.cooldowns.heal > 0.05) {
       UI.showToast(`⏳ HEAL recharging (${Math.ceil(h.cooldowns.heal)}s)!`);
       return;
     }
+    if (switchingFromEncounter) {
+      UI.closeMathChallenge(true);
+    }
+    gameState.pendingAutoEncounter = null;
+    gameState.hudTapGuardUntil = (gameState.time || 0) + 0.6;
+    if (UI.notifyGuideEvent) UI.notifyGuideEvent('heal_used');
     const mCtx = getActiveMathContext();
     const healProblem = resolveAdventureProblem(mCtx, { allowMix: true });
     const isSpellingHeal = !!(healProblem && healProblem.subject === 'spelling');
     if (Entities.setHeroThinking) Entities.setHeroThinking(gameState, true);
+    const holdAfterHeal = () => {
+      if (Entities.setEncounterHold) Entities.setEncounterHold(gameState);
+      if (gameState && gameState.monsters && gameState.hero) {
+        gameState.monsters.forEach((other) => {
+          if (!other.alive || other.charged) return;
+          if (Math.hypot(other.x - gameState.hero.x, other.y - gameState.hero.y) <= 0.14) {
+            other.engageCooldown = Math.max(other.engageCooldown || 0, 2.6);
+          }
+        });
+      }
+    };
     UI.openMathChallenge({
       context: 'heal',
       skillType: 'heal',
@@ -568,10 +600,14 @@
         ? (healProblem.abstract && healProblem.clue ? `💡 Clue: ${healProblem.clue}` : '🔤 Spell to restore +40% HP and gain a golden shield!')
         : 'Solve to restore +40% HP and gain a golden shield!',
       onWrong: () => Missions.recordWrongMath(gameState.mission),
-      onCancel: () => { if (Entities.setHeroThinking) Entities.setHeroThinking(gameState, false); },
+      onCancel: () => {
+        if (Entities.setHeroThinking) Entities.setHeroThinking(gameState, false);
+        holdAfterHeal();
+      },
       onSuccess: (answerMeta) => {
         if (Entities.setHeroThinking) Entities.setHeroThinking(gameState, false);
         Entities.executeHealSkill(gameState, answerMeta || {});
+        holdAfterHeal();
       },
     });
   }

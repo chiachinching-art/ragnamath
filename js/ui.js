@@ -305,6 +305,7 @@ window.StarlightUI = (function () {
       mathPromptText: document.getElementById('mathPromptText'),
       hintToggleBtn: document.getElementById('hintToggleBtn'),
       cancelMathBtn: document.getElementById('cancelMathBtn'),
+      mathHealBtn: document.getElementById('mathHealBtn'),
       speedCritFill: document.getElementById('speedCritFill'),
       speedCritLabel: document.getElementById('speedCritLabel'),
       mathSubHintLine: document.getElementById('mathSubHintLine'),
@@ -505,6 +506,7 @@ window.StarlightUI = (function () {
     isPortrait,
     isModalOpen,
     isMathActive: () => modalsPart.isMathActive(),
+    getActiveMathContext: () => (modalsPart.getActiveMathContext ? modalsPart.getActiveMathContext() : null),
     isHintOpen,
     isBattleFocusActive,
     isStartPageOpen: () => startPart.isStartPageOpen(),
@@ -974,6 +976,15 @@ window.StarlightUI = (function () {
       const lowHp = h.maxHp > 0 && (h.hp / h.maxHp) < 0.4;
       els.skillHealBtn.classList.toggle('heal-low-pulse', lowHp);
     }
+    const encounterHealReady = !!(
+      modalsPart.isMathActive() &&
+      modalsPart.getActiveMathContext &&
+      modalsPart.getActiveMathContext() === 'encounter' &&
+      h.hp < h.maxHp &&
+      h.cooldowns.heal <= 0.05
+    );
+    if (els.hudLayer) els.hudLayer.classList.toggle('encounter-heal-ready', encounterHealReady);
+    if (els.mathHealBtn) els.mathHealBtn.classList.toggle('hidden', !encounterHealReady);
     const rechargePop = (h.skillRechargeFlash || 0) > 0;
     [els.skillClassBtn, els.skillFrostBtn, els.skillSpinBtn, els.skillBeamBtn, els.skillMeteorBtn].forEach((btn) => {
       if (btn) btn.classList.toggle('skill-recharge-pop', rechargePop);
@@ -2268,6 +2279,10 @@ window.StarlightUI = (function () {
       });
     }
     els.skillHealBtn.addEventListener('click', (e) => { e.stopPropagation(); callbacks.onHealTap(); });
+    if (els.mathHealBtn) {
+      els.mathHealBtn.addEventListener('pointerdown', armHudTapGuard);
+      els.mathHealBtn.addEventListener('click', (e) => { e.stopPropagation(); callbacks.onHealTap(); });
+    }
     [els.skillFrostBtn, els.skillSpinBtn, els.skillBeamBtn, els.skillMeteorBtn].forEach((btn) => {
       if (!btn) return;
       btn.addEventListener('click', (e) => {
@@ -2593,6 +2608,7 @@ window.StarlightUI = (function () {
     closeSkillUnlockPopup,
     closeAllOverlays,
     isMathActive,
+    getActiveMathContext: () => (modalsPart && modalsPart.getActiveMathContext ? modalsPart.getActiveMathContext() : null),
     isHintOpen,
     isSpellingChallengeActive: () => (modalsPart && modalsPart.isSpellingChallengeActive ? modalsPart.isSpellingChallengeActive() : false),
     speakActiveSpelling: () => (modalsPart && modalsPart.speakActiveSpelling ? modalsPart.speakActiveSpelling() : false),
