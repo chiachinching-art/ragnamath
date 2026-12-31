@@ -11279,6 +11279,59 @@ test('v82 Task 3: 3-second Boss 3-2-1 dodge countdown, wave-deduped countdownTic
   assert.strictEqual(stCoop.hazards[0].maxDelay, 3.0, 'Co-op synced Boss hazard must use 3.0s maxDelay');
 });
 
+test('v82 Task 4: 5 custom Boss signature attack VFX (quake/icicle/spore/crystal/meteor), Boss aura & Phase-Up Roar', () => {
+  const sb = createSandbox();
+  ['js/audio.js', 'js/storage.js', 'js/biomes.js', 'js/assets.js', 'js/mathEngine.js', 'js/world.js', 'js/missions.js', 'js/collection.js', 'js/shop.js', 'js/entitiesData.js', 'js/entitiesCosmetics.js', 'js/entitiesCombat.js', 'js/entitiesBoss.js', 'js/entities.js'].forEach((p) => loadScript(sb, p));
+  const E = sb.StarlightEntities;
+  const M = sb.StarlightMath;
+
+  const st0 = E.createGameState(2, 'windmill_meadow', 'multiply');
+  assert.ok(Array.isArray(st0.bossSkillVfx) && st0.bossSkillVfx.length === 0, 'Fresh state must initialize empty state.bossSkillVfx array');
+
+  // 1. All 5 Boss signature attack styles spawn themed state.bossSkillVfx on detonation and decay cleanly
+  const bossStyles = [
+    ['windmill_meadow', 'elder_tortoise', 'quake'],
+    ['arctic_pairs', 'polar_bear', 'icicle'],
+    ['mushroom_hollow', 'boss_mushroom_king', 'spore'],
+    ['crystal_caverns', 'boss_crystal_wyrm', 'crystal'],
+    ['dragon_castle', 'boss_dragon_lord', 'meteor'],
+  ];
+  bossStyles.forEach(([biomeId, bossType, expectedStyle]) => {
+    const st = E.createGameState(2, biomeId, 'multiply');
+    const boss = E.createMonster(bossType, st.hero.x + 0.14, st.hero.y, true);
+    st.monsters = [boss];
+    st.boss = boss;
+    st.hero.x = 0.08;
+    st.hero.y = 0.08;
+    E.startBossCounterTurn(st, boss, { fromRoundBreak: false });
+    // Step past 3.0s detonation -> immediately inspect bossSkillVfx
+    for (let i = 0; i < 16; i++) E.update(st, 0.2, { moveX: 0, moveY: 0 }, {});
+    const vfx = st.bossSkillVfx.find((v) => v.style === expectedStyle);
+    assert.ok(vfx && vfx.life > 0 && vfx.maxLife >= 0.75, `${bossType} detonation must spawn '${expectedStyle}' in state.bossSkillVfx`);
+    // Step another 1.2s -> VFX decays and prunes cleanly
+    for (let i = 0; i < 6; i++) E.update(st, 0.2, { moveX: 0, moveY: 0 }, {});
+    assert.strictEqual(st.bossSkillVfx.filter((v) => v.style === expectedStyle).length, 0, `${expectedStyle} VFX must decay and prune cleanly`);
+  });
+
+  // 2. Boss Phase-Up Roar spawns 'phase_up' VFX and Boss hop on Round 1 -> Round 2 transition
+  const stP = E.createGameState(2, 'windmill_meadow', 'multiply');
+  const bossP = E.createMonster('elder_tortoise', stP.hero.x + 0.09, stP.hero.y, true);
+  bossP.bossMaxPhases = 3;
+  bossP.bossPhase = 1;
+  bossP.lastFightBackKind = 'strike';
+  bossP.fightBackStreak = 2; // force skill round break
+  stP.monsters = [bossP];
+  stP.boss = bossP;
+  E.chargeMonsterEncounter(stP, bossP, M.generateSessionProblem(2, 3), {});
+  for (let t = 0; t < 4 && bossP.bossPhase === 1; t++) {
+    stP.hero.hitCooldown = 0;
+    E.performManualHit(stP);
+  }
+  assert.strictEqual(bossP.bossPhase, 2);
+  assert.ok(bossP.zHeight > 0, 'Boss Phase-Up Roar must trigger dramatic Boss hop (zHeight > 0)');
+  assert.ok(stP.bossSkillVfx.some((v) => v.style === 'phase_up'), 'Boss Phase-Up Roar must spawn phase_up spectacle in state.bossSkillVfx');
+});
+
 Promise.all(asyncQueue).then(() => {
   console.log(`SUMMARY: ${passed} passed, ${failed} failed`);
   if (failed > 0) process.exit(1);

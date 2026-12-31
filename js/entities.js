@@ -128,6 +128,7 @@ window.StarlightEntities = (function () {
     spawnBossKoGhost,
     updateBossSystems,
     drawBossHazards,
+    drawBossSkillVfx,
     drawBossKoGhosts,
   } = bossMod;
 
@@ -464,6 +465,7 @@ window.StarlightEntities = (function () {
       goShieldUntil: 0,
       petProjectiles: [],
       hazards: [],
+      bossSkillVfx: [],
       koGhosts: [],
       remotePlayers: {},
       coopSeed,
@@ -4045,6 +4047,7 @@ window.StarlightEntities = (function () {
     }
 
     drawCombatVfx(ctx, state, scale);
+    drawBossSkillVfx(ctx, state, scale);
     drawFinisherBanner(ctx, state, scale);
 
     // Reserve hero's center combat zone so wide reward banners float clearly

@@ -2166,7 +2166,20 @@
       m.hitSquash = 0.3;
       m.hitTilt = -0.24 * (m.x >= h.x ? -1 : 1);
       m.recoilHop = 0.018;
-      m.engageCooldown = 2.8;
+      m.zHeight = Math.max(m.zHeight || 0, 0.052);
+      m.engageCooldown = 4.2;
+      if (!Array.isArray(state.bossSkillVfx)) state.bossSkillVfx = [];
+      state.bossSkillVfx.push({
+        id: nextId(),
+        style: 'phase_up',
+        x: m.x,
+        y: m.y,
+        radius: 0.135,
+        color: nextPhase >= bossMaxP ? '#ff6b9d' : '#ffae38',
+        life: 0.88,
+        maxLife: 0.88,
+        seed: nextPhase * 2.1,
+      });
       const tSet = m.taunts || BOSS_TAUNTS;
       m.taunt = {
         text: nextPhase === 2 ? tSet.phase2Start : nextPhase >= bossMaxP ? 'Whoa! One more spell and my crown flies off!' : `Round ${nextPhase}/${bossMaxP} — watch out!`,
@@ -2191,9 +2204,9 @@
       Audio.critFanfare();
       const leadTag = opts.callout || `${currentCount}!`;
       const breakBanner = nextPhase === 2
-        ? `${leadTag} 🛡️ SHIELD SHATTERED!`
+        ? `${leadTag} 🔥 ROUND 2 — BOSS POWERS UP!`
         : nextPhase >= bossMaxP
-        ? `${leadTag} ⚡ FINAL ROUND READY!`
+        ? `${leadTag} ⚡ FINAL ROUND — GIVE IT EVERYTHING!`
         : `${leadTag} ⚡ ARMOR CRACKED!`;
       addPopup(state, m.x, m.y - 0.09, breakBanner, '#70f0ff', 1.45);
       state.pendingToast = nextPhase >= bossMaxP

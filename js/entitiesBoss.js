@@ -783,6 +783,14 @@
         }
       }
 
+      // 1b. Boss Signature Skill & Phase-Up Spectacle VFX decay
+      if (Array.isArray(state.bossSkillVfx) && state.bossSkillVfx.length > 0) {
+        for (let i = state.bossSkillVfx.length - 1; i >= 0; i--) {
+          state.bossSkillVfx[i].life -= simDt;
+          if (state.bossSkillVfx[i].life <= 0) state.bossSkillVfx.splice(i, 1);
+        }
+      }
+
       const boss = state.boss && state.boss.alive ? state.boss : null;
 
       // 2. Boss pose, counter-turn, Minion Guard & periodic counter-turn timers
@@ -853,6 +861,18 @@
             newlyDetonatedWaves.add(hz.waveId);
             deps.addBurst(state, hz.x, hz.y, hz.style === 'meteor' ? 'bash' : 'bounce', hz.radius * 1.15);
             deps.spawnSparkles(state, hz.x, hz.y, hz.color || '#ffae38', 18, 0.12);
+            if (!Array.isArray(state.bossSkillVfx)) state.bossSkillVfx = [];
+            state.bossSkillVfx.push({
+              id: nextId(),
+              style: hz.style || 'quake',
+              x: hz.x,
+              y: hz.y,
+              radius: hz.radius || 0.064,
+              color: hz.color || '#ffae38',
+              life: 0.92,
+              maxLife: 0.92,
+              seed: (hz.id || 1) * 1.37,
+            });
             if (hz.style === 'meteor' && Array.isArray(state.meteors)) {
               state.meteors.push({
                 tx: hz.x,
@@ -883,11 +903,38 @@
     }
 
     function drawBossHazards(ctx, state, scale) {
-      if (!state || !Array.isArray(state.hazards) || state.hazards.length === 0) return;
+      if (!state) return;
+
+      // Subtle pulsing Boss Persistent Aura beneath any alive Final Boss (escalates per round!)
+      const boss = state.boss && state.boss.alive ? state.boss : null;
+      if (boss) {
+        const bPos = World.worldToScreen(boss.x, boss.y);
+        const phase = boss.bossPhase || 1;
+        const auraPulse = 0.5 + 0.5 * Math.sin(state.time * (3.2 + phase * 1.1));
+        const baseR = (44 + phase * 5 + auraPulse * 6) * scale;
+        const auraColor = phase >= 3 ? '#ff5ca8' : phase === 2 ? '#ff9d3b' : '#ffe066';
+        ctx.save();
+        ctx.strokeStyle = auraColor;
+        ctx.lineWidth = (2.6 + phase * 0.6) * scale;
+        ctx.globalAlpha = 0.34 + auraPulse * 0.24;
+        ctx.beginPath();
+        ctx.ellipse(bPos.x, bPos.y + 3 * scale, baseR, baseR * 0.48, 0, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.strokeStyle = '#fff5c2';
+        ctx.lineWidth = 1.6 * scale;
+        ctx.setLineDash([7 * scale, 7 * scale]);
+        ctx.beginPath();
+        ctx.ellipse(bPos.x, bPos.y + 3 * scale, baseR * 0.78, baseR * 0.38, 0, state.time * 1.5, state.time * 1.5 + Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.restore();
+      }
+
+      if (!Array.isArray(state.hazards) || state.hazards.length === 0) return;
 
       // Boss Charge-Up Aura & Overhead 3-2-1 Countdown Pill while hazards are telegraphing!
       const activeHazards = state.hazards.filter((h) => !h.detonated);
-      const boss = state.boss && state.boss.alive ? state.boss : null;
       if (boss && activeHazards.length > 0) {
         const leadHz = activeHazards[0];
         const bPos = World.worldToScreen(boss.x, boss.y);
@@ -1038,6 +1085,247 @@
           ctx.strokeStyle = '#fff5b8';
           ctx.lineWidth = 3.5 * scale;
           ctx.stroke();
+        }
+        ctx.restore();
+      });
+    }
+
+    function drawBossSkillVfx(ctx, state, scale) {
+      if (!state || !Array.isArray(state.bossSkillVfx) || state.bossSkillVfx.length === 0) return;
+      state.bossSkillVfx.forEach((fx) => {
+        const p = World.worldToScreen(fx.x, fx.y);
+        const rx = Math.max(26 * scale, (fx.radius || 0.064) * World.camera.mapW);
+        const ry = rx * 0.62;
+        const maxL = Math.max(0.1, fx.maxLife || 0.9);
+        const u = Math.max(0, Math.min(1, 1 - fx.life / maxL));
+        const fade = u < 0.7 ? 1 : Math.max(0, 1 - (u - 0.7) / 0.3);
+        const seed = fx.seed || 1;
+
+        ctx.save();
+        ctx.globalAlpha = fade;
+
+        if (fx.style === 'quake') {
+          // Elder Tortoise: cracked-earth shockwave rings + 7 erupting storybook boulders
+          ctx.strokeStyle = '#4c2b1a';
+          ctx.lineWidth = 3.2 * scale;
+          ctx.beginPath();
+          ctx.ellipse(p.x, p.y, rx * (0.5 + u * 0.7), ry * (0.5 + u * 0.7), 0, 0, Math.PI * 2);
+          ctx.stroke();
+
+          ctx.strokeStyle = '#f5c24b';
+          ctx.lineWidth = 2.4 * scale;
+          for (let c = 0; c < 6; c++) {
+            const ca = seed + (c * Math.PI * 2) / 6;
+            ctx.beginPath();
+            ctx.moveTo(p.x + Math.cos(ca) * rx * 0.25, p.y + Math.sin(ca) * ry * 0.25);
+            ctx.lineTo(p.x + Math.cos(ca + 0.12) * rx * (0.65 + u * 0.35), p.y + Math.sin(ca + 0.12) * ry * (0.65 + u * 0.35));
+            ctx.stroke();
+          }
+
+          for (let b = 0; b < 7; b++) {
+            const ba = seed * 0.7 + (b * Math.PI * 2) / 7;
+            const hop = Math.sin(Math.min(1, u * 1.25) * Math.PI) * (34 + (b % 3) * 10) * scale;
+            const bx = p.x + Math.cos(ba) * rx * (0.72 + u * 0.28);
+            const by = p.y + Math.sin(ba) * ry * (0.72 + u * 0.28) - hop;
+            const br = (9 + (b % 3) * 3) * scale;
+            ctx.save();
+            ctx.translate(bx, by);
+            ctx.rotate(ba + u * 3.2);
+            ctx.fillStyle = b % 2 === 0 ? '#c49154' : '#9c6e3d';
+            ctx.strokeStyle = '#4c2b1a';
+            ctx.lineWidth = 2.4 * scale;
+            ctx.beginPath();
+            ctx.moveTo(-br, -br * 0.3);
+            ctx.lineTo(-br * 0.3, -br);
+            ctx.lineTo(br * 0.85, -br * 0.55);
+            ctx.lineTo(br, br * 0.5);
+            ctx.lineTo(-br * 0.4, br * 0.85);
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+            ctx.restore();
+          }
+        } else if (fx.style === 'icicle') {
+          // Frost Polar Bear: 3 plunging faceted ice spears + frosty floor starburst
+          const drop = Math.min(1, u * 3.4);
+          const impactU = Math.max(0, (u - 0.22) / 0.78);
+          if (impactU > 0) {
+            ctx.strokeStyle = '#76e8ff';
+            ctx.lineWidth = 2.6 * scale;
+            for (let r = 0; r < 6; r++) {
+              const ra = (r * Math.PI * 2) / 6 + 0.3;
+              ctx.beginPath();
+              ctx.moveTo(p.x, p.y);
+              ctx.lineTo(p.x + Math.cos(ra) * rx * (0.4 + impactU * 0.65), p.y + Math.sin(ra) * ry * (0.4 + impactU * 0.65));
+              ctx.stroke();
+            }
+          }
+          for (let k = -1; k <= 1; k++) {
+            const ix = p.x + k * 14 * scale;
+            const iy = p.y - (1 - drop) * 95 * scale - (k === 0 ? 0 : 6 * scale);
+            const hIce = (34 - Math.abs(k) * 7) * scale;
+            const wIce = (10 - Math.abs(k) * 2) * scale;
+            ctx.fillStyle = k === 0 ? '#a8f4ff' : '#6de0ff';
+            ctx.strokeStyle = '#4c2b1a';
+            ctx.lineWidth = 2.4 * scale;
+            ctx.beginPath();
+            ctx.moveTo(ix, iy);
+            ctx.lineTo(ix - wIce, iy - hIce * 0.78);
+            ctx.lineTo(ix, iy - hIce);
+            ctx.lineTo(ix + wIce, iy - hIce * 0.78);
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+            ctx.fillStyle = '#ffffff';
+            ctx.beginPath();
+            ctx.moveTo(ix - wIce * 0.35, iy - hIce * 0.72);
+            ctx.lineTo(ix, iy - hIce * 0.9);
+            ctx.lineTo(ix + wIce * 0.12, iy - hIce * 0.35);
+            ctx.closePath();
+            ctx.fill();
+          }
+        } else if (fx.style === 'spore') {
+          // Mushroom King: 3 bouncy spotted toadstools + rising rainbow spore bubbles
+          const pop = Math.min(1, u * 3.8);
+          const squish = 1 + Math.sin(pop * Math.PI) * 0.25;
+          const colors = ['#d482ff', '#ff7cc8', '#78e8a8'];
+          for (let m = -1; m <= 1; m++) {
+            const mx = p.x + m * 15 * scale;
+            const my = p.y + Math.abs(m) * 4 * scale;
+            const capR = (13 - Math.abs(m) * 2.5) * scale * pop;
+            const stemH = (16 - Math.abs(m) * 3) * scale * pop * squish;
+            ctx.fillStyle = '#fff3d6';
+            ctx.strokeStyle = '#4c2b1a';
+            ctx.lineWidth = 2.2 * scale;
+            ctx.beginPath();
+            ctx.rect(mx - capR * 0.38, my - stemH, capR * 0.76, stemH);
+            ctx.fill();
+            ctx.stroke();
+
+            ctx.fillStyle = colors[(m + 1) % colors.length];
+            ctx.beginPath();
+            ctx.arc(mx, my - stemH, capR, Math.PI, 0);
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+
+            ctx.fillStyle = '#fff9e6';
+            ctx.beginPath();
+            ctx.arc(mx - capR * 0.32, my - stemH - capR * 0.42, capR * 0.18, 0, Math.PI * 2);
+            ctx.arc(mx + capR * 0.28, my - stemH - capR * 0.32, capR * 0.15, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          for (let sp = 0; sp < 7; sp++) {
+            const sa = seed + sp * 1.1 + u * 2.2;
+            const sx = p.x + Math.cos(sa) * rx * (0.35 + u * 0.55);
+            const sy = p.y - (10 + u * 48 + (sp % 3) * 8) * scale;
+            ctx.fillStyle = colors[sp % colors.length];
+            ctx.strokeStyle = '#4c2b1a';
+            ctx.lineWidth = 1.6 * scale;
+            ctx.beginPath();
+            ctx.arc(sx, sy, (4.2 + (sp % 2) * 2) * scale, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+          }
+        } else if (fx.style === 'crystal') {
+          // Crystal Wyrm: 5 jagged erupting amethyst & cyan crystal spires + diamond glints
+          const rise = Math.min(1, u * 3.5);
+          const spires = [
+            { dx: -18, h: 28, w: 7, col: '#9d6bff' },
+            { dx: -8, h: 42, w: 9, col: '#c78cff' },
+            { dx: 2, h: 48, w: 10, col: '#78f0ff' },
+            { dx: 12, h: 36, w: 8, col: '#c78cff' },
+            { dx: 20, h: 24, w: 6, col: '#9d6bff' },
+          ];
+          spires.forEach((sp, idx) => {
+            const sx = p.x + sp.dx * scale;
+            const sh = sp.h * scale * rise;
+            const sw = sp.w * scale;
+            ctx.fillStyle = sp.col;
+            ctx.strokeStyle = '#4c2b1a';
+            ctx.lineWidth = 2.2 * scale;
+            ctx.beginPath();
+            ctx.moveTo(sx - sw, p.y);
+            ctx.lineTo(sx - sw * 0.65, p.y - sh * 0.72);
+            ctx.lineTo(sx, p.y - sh);
+            ctx.lineTo(sx + sw * 0.65, p.y - sh * 0.72);
+            ctx.lineTo(sx + sw, p.y);
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+            if (idx === 2) {
+              ctx.fillStyle = '#ffffff';
+              ctx.beginPath();
+              ctx.moveTo(sx, p.y - sh * 0.92);
+              ctx.lineTo(sx - sw * 0.35, p.y - sh * 0.45);
+              ctx.lineTo(sx + sw * 0.15, p.y - sh * 0.45);
+              ctx.closePath();
+              ctx.fill();
+            }
+          });
+        } else if (fx.style === 'meteor') {
+          // Dragon Lord: glowing molten lava fissures + jagged fire ring + rising embers
+          ctx.strokeStyle = '#4c2b1a';
+          ctx.lineWidth = 4.2 * scale;
+          ctx.beginPath();
+          ctx.ellipse(p.x, p.y, rx * (0.65 + u * 0.45), ry * (0.65 + u * 0.45), 0, 0, Math.PI * 2);
+          ctx.stroke();
+
+          ctx.strokeStyle = '#ff6a1a';
+          ctx.lineWidth = 3.2 * scale;
+          for (let f = 0; f < 6; f++) {
+            const fa = seed + (f * Math.PI * 2) / 6;
+            const midR = rx * 0.48;
+            const endR = rx * (0.85 + u * 0.25);
+            ctx.beginPath();
+            ctx.moveTo(p.x, p.y);
+            ctx.lineTo(p.x + Math.cos(fa + 0.18) * midR, p.y + Math.sin(fa + 0.18) * midR * 0.62);
+            ctx.lineTo(p.x + Math.cos(fa) * endR, p.y + Math.sin(fa) * endR * 0.62);
+            ctx.stroke();
+          }
+          for (let e = 0; e < 8; e++) {
+            const ea = seed + e * 0.9;
+            const ex = p.x + Math.cos(ea) * rx * (0.25 + u * 0.65);
+            const ey = p.y - (8 + u * 54 + (e % 3) * 9) * scale;
+            ctx.fillStyle = e % 2 === 0 ? '#ffe85c' : '#ff6a1a';
+            ctx.strokeStyle = '#4c2b1a';
+            ctx.lineWidth = 1.5 * scale;
+            ctx.beginPath();
+            ctx.arc(ex, ey, (3.8 + (e % 2) * 1.8) * scale, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+          }
+        } else if (fx.style === 'phase_up') {
+          // Dramatic Boss Phase-Up Roar: twin expanding energy shockwaves + radial star beams!
+          const r1 = rx * (0.45 + u * 1.35);
+          const r2 = rx * (0.25 + u * 0.95);
+          ctx.strokeStyle = '#4c2b1a';
+          ctx.lineWidth = 5.0 * scale;
+          ctx.beginPath();
+          ctx.ellipse(p.x, p.y, r1, r1 * 0.56, 0, 0, Math.PI * 2);
+          ctx.stroke();
+
+          ctx.strokeStyle = fx.color || '#ffae38';
+          ctx.lineWidth = 3.2 * scale;
+          ctx.beginPath();
+          ctx.ellipse(p.x, p.y, r1, r1 * 0.56, 0, 0, Math.PI * 2);
+          ctx.stroke();
+
+          ctx.strokeStyle = '#fff5b8';
+          ctx.lineWidth = 2.4 * scale;
+          ctx.beginPath();
+          ctx.ellipse(p.x, p.y, r2, r2 * 0.56, 0, 0, Math.PI * 2);
+          ctx.stroke();
+
+          for (let ray = 0; ray < 8; ray++) {
+            const ra = (ray * Math.PI * 2) / 8 + u * 0.9;
+            ctx.strokeStyle = ray % 2 === 0 ? '#ffe85c' : (fx.color || '#ff7aa8');
+            ctx.lineWidth = 2.6 * scale;
+            ctx.beginPath();
+            ctx.moveTo(p.x + Math.cos(ra) * r2 * 0.55, p.y - 18 * scale + Math.sin(ra) * r2 * 0.35);
+            ctx.lineTo(p.x + Math.cos(ra) * r1 * 0.95, p.y - 18 * scale + Math.sin(ra) * r1 * 0.52);
+            ctx.stroke();
+          }
         }
         ctx.restore();
       });
@@ -1287,6 +1575,7 @@
       spawnBossKoGhost,
       updateBossSystems,
       drawBossHazards,
+      drawBossSkillVfx,
       drawBossKoGhosts,
     };
   };
