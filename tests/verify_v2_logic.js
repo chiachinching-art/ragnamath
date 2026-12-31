@@ -9714,6 +9714,7 @@ test('v70: Skills polish — all 5 Class Skills + 2 perks, 5 pure-biome Common S
     m.charged = true;
     m.alive = true;
     st.counterTiming = null;
+    st.pendingCounterStart = null;
     st.hero.cooldowns.frost_dash = 0;
     st.bursts = [];
     E.performActionSkill(st, 'frost_dash');
@@ -9735,6 +9736,7 @@ test('v70: Skills polish — all 5 Class Skills + 2 perks, 5 pure-biome Common S
 
     // METEOR (jagged ember-ring instead of flat orange circle bursts!)
     st.counterTiming = null;
+    st.pendingCounterStart = null;
     boss.charged = true;
     st.engagedMonsterId = boss.id;
     boss.counterTurnTimer = 0;

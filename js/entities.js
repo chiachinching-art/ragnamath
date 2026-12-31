@@ -3292,6 +3292,23 @@ window.StarlightEntities = (function () {
             ctx.restore();
           }
 
+          // Ready-to-fight golden ring under remaining monsters while Clearing Star Power is active (or Boss guard minions)
+          if (!m.charged && !m.isGoldenWanted && canAutoChargeMonster(state, m)) {
+            const rp = 0.5 + 0.5 * Math.sin(state.time * 6.5 + m.id);
+            ctx.save();
+            ctx.fillStyle = `rgba(255, 224, 92, ${(0.16 + rp * 0.10).toFixed(2)})`;
+            ctx.beginPath();
+            ctx.ellipse(basePos.x, basePos.y + 2 * ringScale, (31 + rp * 4) * ringScale, (15.5 + rp * 2) * ringScale, 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.strokeStyle = '#4c2b1a';
+            ctx.lineWidth = 4.4 * ringScale;
+            ctx.stroke();
+            ctx.strokeStyle = '#ffe066';
+            ctx.lineWidth = 2.4 * ringScale;
+            ctx.stroke();
+            ctx.restore();
+          }
+
           // Charged target ring underneath monster!
           if (m.charged) {
             const isFin = m.hitsTotal - m.hitsDone === 1;

@@ -2418,6 +2418,55 @@
       drawCapeVisual(ctx, heroPos.x, heroPos.y - heroZPx, cosmeticScale, drawFacing, state.time, moving || h.spinTimer > 0, shopVis.cape, worldSpread);
     }
 
+    // Clearing Star Power warm golden ground aura (drawn behind hero, suppressed when Star Guard or Heal rings are active)
+    const starPowerOn = !!(
+      typeof window !== 'undefined' &&
+      window.StarlightEntities &&
+      window.StarlightEntities.isClearingStarPowerActive &&
+      window.StarlightEntities.isClearingStarPowerActive(state)
+    );
+    if (starPowerOn && !((h.autoBlockCharges || 0) > 0) && !((h.healCastTimer || 0) > 0)) {
+      const spPos = World.worldToScreen(h.x + lungeX, h.y + lungeY);
+      const spPulse = 0.5 + 0.5 * Math.sin((state.time || 0) * 5.2);
+      const spRx = (32 + spPulse * 4) * cosmeticScale;
+      const spRy = (15 + spPulse * 2) * cosmeticScale;
+      ctx.save();
+      ctx.fillStyle = `rgba(255, 224, 92, ${(0.24 + spPulse * 0.10).toFixed(2)})`;
+      ctx.beginPath();
+      ctx.ellipse(spPos.x, spPos.y + 3 * cosmeticScale, spRx, spRy, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#4c2b1a';
+      ctx.lineWidth = Math.max(3.6, 4.4 * cosmeticScale);
+      ctx.stroke();
+      ctx.strokeStyle = '#ffdf4d';
+      ctx.lineWidth = Math.max(2.0, 2.5 * cosmeticScale);
+      ctx.stroke();
+      // 3 gently orbiting tiny 4-point golden stars around feet
+      for (let si = 0; si < 3; si++) {
+        const ang = (state.time || 0) * 2.2 + (si * Math.PI * 2) / 3;
+        const sx0 = spPos.x + Math.cos(ang) * spRx * 0.96;
+        const sy0 = spPos.y + 3 * cosmeticScale + Math.sin(ang) * spRy * 0.92;
+        const sr = (4.6 + spPulse * 1.1) * cosmeticScale;
+        ctx.save();
+        ctx.translate(sx0, sy0);
+        ctx.fillStyle = '#fff5a0';
+        ctx.strokeStyle = '#4c2b1a';
+        ctx.lineWidth = Math.max(1.0, 1.3 * cosmeticScale);
+        ctx.beginPath();
+        for (let j = 0; j < 8; j++) {
+          const rr = j % 2 === 0 ? sr : sr * 0.34;
+          const ja = (j / 8) * Math.PI * 2;
+          if (j === 0) ctx.moveTo(Math.cos(ja) * rr, Math.sin(ja) * rr);
+          else ctx.lineTo(Math.cos(ja) * rr, Math.sin(ja) * rr);
+        }
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      }
+      ctx.restore();
+    }
+
     // Lively motion-trail afterimage on melee dash-in, combo Step 2/3 & Finishers!
     const showMeleeDashTrail = meleeDashFrac > 0.22 && (atkMotion.progress || 0) < 0.56;
     if ((atkMotion.ghostAlpha > 0.04 || showMeleeDashTrail || usingFinisherPose) && !usingBlockPose && !usingHurtFlinch && !isArticulatedWalk) {
