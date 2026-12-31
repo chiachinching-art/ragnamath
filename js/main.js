@@ -439,7 +439,7 @@
     const ag = UI.getActiveGuideState ? UI.getActiveGuideState() : null;
     const allowGuideTap = !!(
       ag &&
-      (ag.stepKey === 'battle_hit' || ag.stepKey === 'battle_block' || ag.stepKey === 'battle_go')
+      (ag.stepKey === 'battle_hit' || ag.stepKey === 'battle_block' || ag.stepKey === 'battle_go' || ag.stepKey === 'skill_class_demo_block')
     );
     if (isCombatInputBlocked(allowGuideTap)) return;
     Audio.unlock();
@@ -479,7 +479,14 @@
     if (!Entities.performClassSkill) return;
     const res = Entities.performClassSkill(gameState);
     if (res && res.ok) {
-      if (UI.notifyGuideEvent) UI.notifyGuideEvent('class_skill_used');
+      const activeHeroCls = Entities.getActiveHeroClass ? Entities.getActiveHeroClass() : { id: 'knight' };
+      if (UI.notifyGuideEvent) {
+        UI.notifyGuideEvent('class_skill_used', {
+          heroClassId: activeHeroCls.id,
+          counterStarted: !!res.counterStarted,
+          healedAmount: res.healedAmount || 0,
+        });
+      }
     } else if (res && !res.ok && res.reason === 'no_target') {
       if (Audio && Audio.hintChime) Audio.hintChime();
       UI.showToast(res.message || '🎯 Find a monster first — skill saved!');
