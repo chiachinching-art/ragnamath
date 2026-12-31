@@ -200,6 +200,10 @@
       return `${bId}:${stIdx}`;
     }
 
+    function isCombatSkillGuide(guideId) {
+      return guideId === 'classSkill' || (typeof guideId === 'string' && guideId.startsWith('mapSkill_'));
+    }
+
     function canShowSecondaryFeatureAtSpot(state, guideId) {
       if (!state) return true;
       const spotKey = getCurrentSpotKey(state);
@@ -210,6 +214,11 @@
         : 0;
       if (stIdx === 0 && (state.biomeId || 'windmill_meadow') === 'windmill_meadow' && guideId !== 'minimap' && guideId !== 'heal') {
         return false;
+      }
+      // Combat skill demos (Hero Class Skill & New World Skills) run in-battle on a charged
+      // monster, so out-of-combat HUD locks (Album/Shop/Quest) must never silently block them.
+      if (isCombatSkillGuide(guideId)) {
+        return true;
       }
       if (!featureSpotLock) return true;
       if (featureSpotLock.spotKey !== spotKey) {
@@ -450,11 +459,16 @@
         const curDefeats = Number(state.hero.defeatedCount) || 0;
         const curCoins = Number(state.hero.coins) || 0;
         const prevCoins = shopCooldownCoins != null ? shopCooldownCoins : curCoins;
-        if (curDefeats <= shopCooldownDefeats && curCoins <= prevCoins) {
+        // If defeatedCount dropped (new map / new session), clear stale cooldown immediately
+        if (curDefeats < shopCooldownDefeats) {
+          shopCooldownDefeats = null;
+          shopCooldownCoins = null;
+        } else if (curDefeats <= shopCooldownDefeats && curCoins <= prevCoins) {
           return null;
+        } else {
+          shopCooldownDefeats = null;
+          shopCooldownCoins = null;
         }
-        shopCooldownDefeats = null;
-        shopCooldownCoins = null;
       }
 
       const shopState = Shop.getShopState(state);
@@ -1549,8 +1563,10 @@
         if (activeGuide === 'battle') hideSpotlight();
       } else if (eventName === 'album_closed') {
         if (pendingCloseGuide && pendingCloseGuide.modal === 'album') pendingCloseGuide = null;
-        sessionDismissed.album = true;
-        if (activeGuide === 'album') hideSpotlight();
+        if (activeGuide === 'album') {
+          if (!getGuidesSeen().album) sessionDismissed.album = true;
+          hideSpotlight();
+        }
       } else if (eventName === 'shop_closed') {
         if (pendingCloseGuide && pendingCloseGuide.modal === 'shop') pendingCloseGuide = null;
         if (shopBoughtThisVisit) {
@@ -1558,16 +1574,28 @@
           // Lock the rest of this mission spot so a second shop stop or other feature doesn't pile on right away!
           const gsClose = ctx.getGameState ? ctx.getGameState() : null;
           if (gsClose) claimFeatureSpot(gsClose, 'shop_done', { force: true });
-        } else {
-          sessionDismissed.shop = true;
+        } else if (activeGuide === 'shop') {
+          // Player closed Shop while actively guided without buying -> rest for this clearing without killing later stops
+          const gsClose = ctx.getGameState ? ctx.getGameState() : null;
+          if (gsClose) {
+            claimFeatureSpot(gsClose, 'shop_done', { force: true });
+            if (gsClose.hero) {
+              shopCooldownDefeats = Number(gsClose.hero.defeatedCount) || 0;
+              shopCooldownCoins = Number(gsClose.hero.coins) || 0;
+            }
+          } else {
+            sessionDismissed.shop = true;
+          }
         }
         if (activeGuide === 'shop') hideSpotlight();
       } else if (eventName === 'quest_closed') {
         if (pendingCloseGuide && (pendingCloseGuide.modal === 'story' || pendingCloseGuide.modal === 'daily')) {
           pendingCloseGuide = null;
         }
-        sessionDismissed.quest = true;
-        if (activeGuide === 'quest') hideSpotlight();
+        if (activeGuide === 'quest') {
+          if (!getGuidesSeen().quest) sessionDismissed.quest = true;
+          hideSpotlight();
+        }
       }
     }
 
@@ -1631,7 +1659,16 @@
       } else if (activeGuide === 'shop' && activeStepKey && (activeStepKey.startsWith('shop_open_') || activeStepKey.startsWith('shop_buy_'))) {
         const sid = activeStepKey.replace(/^shop_(?:open|buy)_/, '');
         markGuideSeen('shopStep', { stepId: sid });
-        sessionDismissed.shop = true;
+        const gsSkip = ctx.getGameState ? ctx.getGameState() : null;
+        if (gsSkip) {
+          claimFeatureSpot(gsSkip, 'shop_done', { force: true });
+          if (gsSkip.hero) {
+            shopCooldownDefeats = Number(gsSkip.hero.defeatedCount) || 0;
+            shopCooldownCoins = Number(gsSkip.hero.coins) || 0;
+          }
+        } else {
+          sessionDismissed.shop = true;
+        }
         if (Audio && Audio.hintChime) Audio.hintChime();
       } else if (activeGuide === 'classSkill') {
         const Ent = window.StarlightEntities;

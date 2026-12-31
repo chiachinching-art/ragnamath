@@ -1370,6 +1370,9 @@ window.StarlightUI = (function () {
     ) {
       openNextCardDrop(state);
     }
+    if (pendingNextStationClue) {
+      flushPendingNextStationBanner();
+    }
     updateTutorialCoach(state);
 
     if (state.pendingToast) {

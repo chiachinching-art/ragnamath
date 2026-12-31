@@ -10684,6 +10684,127 @@ test('v78: Victory coin breakdown equation equals exact total coins with Fever �
   assert.strictEqual(Number(mTotal[1]), st.hero.coins, `Popup total (+${mTotal[1]}) must match exact coins credited (${st.hero.coins})`);
 });
 
+test('v79: Guide popup consistency — quest close guard, peek-and-close safety, combat skill independence & cross-map shop cooldown reset', () => {
+  const sb = createSandbox();
+  sb.StarlightAudio = {
+    unlock() {}, swordSwing() {}, hitPop() {}, boing() {}, coin() {}, apple() {}, starCard() {},
+    skillOpen() {}, skillBlast() {}, critFanfare() {}, bossWarning() {}, levelUp() {}, hintChime() {}, wrongBonk() {},
+    frostDash() {}, prismBeam() {}, meteorCrash() {}, whirlwind() {}, petAttack() {}, shieldBlock() {},
+  };
+  loadScript(sb, 'js/storage.js');
+  loadScript(sb, 'js/biomes.js');
+  loadScript(sb, 'js/assets.js');
+  loadScript(sb, 'js/mathEngine.js');
+  loadScript(sb, 'js/world.js');
+  loadScript(sb, 'js/missions.js');
+  loadScript(sb, 'js/collection.js');
+  loadScript(sb, 'js/shop.js');
+  loadScript(sb, 'js/story.js');
+  loadScript(sb, 'js/daily.js');
+  loadScript(sb, 'js/entitiesData.js');
+  loadScript(sb, 'js/entitiesCosmetics.js');
+  loadScript(sb, 'js/entitiesCombat.js');
+  loadScript(sb, 'js/entitiesBoss.js');
+  loadScript(sb, 'js/entities.js');
+  loadScript(sb, 'js/uiGuide.js');
+
+  const S = sb.StarlightStorage;
+  const E = sb.StarlightEntities;
+  const M = sb.StarlightMath;
+  const Col = sb.StarlightCollection;
+  const Shop = sb.StarlightShop;
+  S.resetSave();
+
+  const makeEl = () => ({
+    disabled: false,
+    style: {},
+    textContent: '',
+    classList: { contains: () => false, add() {}, remove() {}, toggle() {} },
+    getBoundingClientRect: () => ({ left: 100, top: 100, right: 200, bottom: 140, width: 100, height: 40 }),
+    querySelector: () => null,
+  });
+  const fakeEls = {
+    spotlightGuide: makeEl(), sgDimTop: makeEl(), sgDimBottom: makeEl(), sgDimLeft: makeEl(), sgDimRight: makeEl(),
+    sgHole: makeEl(), sgPointer: makeEl(), sgBubble: makeEl(), sgBadge: makeEl(), sgText: makeEl(), sgSub: makeEl(),
+    shopBtn: makeEl(), albumBtn: makeEl(), storyQuestBtn: makeEl(), skillClassBtn: makeEl(), skillFrostBtn: makeEl(),
+  };
+
+  let st = E.createGameState(1, 'windmill_meadow', 'multiply');
+  const guide = sb._StarlightUIParts.createGuide({
+    els: fakeEls,
+    getGameState: () => st,
+    isStartPageOpen: () => false,
+    isPortrait: () => false,
+    isMathActive: () => false,
+    isModalOpen: () => false,
+    showToast() {},
+  });
+  guide.markGuideSeen('battle');
+  guide.markGuideSeen('minimap');
+
+  // 1. Peeking at Album, Shop, or Quest before their guide is active must NEVER silence them later
+  guide.notifyGuideEvent('album_closed');
+  guide.notifyGuideEvent('shop_closed');
+  guide.notifyGuideEvent('quest_closed');
+
+  st.mission.stageIndex = 1;
+  const firstCatalogCard = Col.getCatalog()[0];
+  Col.recordDefeat(firstCatalogCard.id, '1×1', { roll: 0 });
+  const albumStep = guide.resolveActiveGuideStep(st);
+  assert.ok(albumStep && albumStep.guide === 'album', 'Peeking at Album early must NOT silence Album guide once a card is earned');
+
+  // 2. Combat Class Skill demo must NOT be blocked when out-of-combat Album/Shop already claimed this clearing!
+  const mob = st.monsters[0];
+  mob.alive = true;
+  E.chargeMonsterEncounter(st, mob, M.generateSessionProblem(1, 2), { speedCrit: true });
+  const classStep = guide.resolveActiveGuideStep(st);
+  assert.ok(classStep && classStep.stepKey === 'skill_class', 'Class Skill demo must still pop on charged monster even after Album claimed this clearing');
+  mob.charged = false;
+
+  // 3. Shop guide still pops after early peek, and cross-map defeatedCount reset clears stale shop cooldown
+  guide.markGuideSeen('album');
+  st.mission.stageIndex = 2;
+  st.hero.coins = 50;
+  S.updateHero({ coins: 50 });
+  const shopStep1 = guide.resolveActiveGuideStep(st);
+  assert.ok(shopStep1 && shopStep1.guide === 'shop' && shopStep1.shopStepId === 'weapon', 'Peeking at Shop early must NOT silence Shop guide');
+
+  // Simulate buying weapon at 15 defeats on Map 1, then starting Map 2 with 0 defeats
+  st.hero.defeatedCount = 15;
+  const sw = Shop.getCatalog('sword').find((it) => it.price > 0);
+  Shop.buyItem(sw.id, 'sword', st);
+  guide.notifyGuideEvent('gear_bought', { category: 'sword', id: sw.id });
+  guide.notifyGuideEvent('shop_closed');
+  // New map starts fresh at defeatedCount = 0
+  st = E.createGameState(2, 'arctic_pairs', 'multiply');
+  st.hero.defeatedCount = 0;
+  st.hero.coins = 60;
+  S.updateHero({ coins: 60 });
+  const pendingOnMap2 = guide.getPendingShopGuideStep(st);
+  assert.ok(pendingOnMap2 && pendingOnMap2.step.id === 'boots', 'Starting a new map (defeatedCount reset to 0) must clear stale shopCooldownDefeats');
+
+  // 4. Story Quest guide still pops after early quest_closed (and uiModals guards closeStoryModal/closeDailyModal with wasOpen)
+  guide.markGuideSeen('shop');
+  S.updateMath({ totalAnswered: 5 });
+  st.mission.stageIndex = 1;
+  const questStep = guide.resolveActiveGuideStep(st);
+  assert.ok(questStep && questStep.guide === 'quest', 'Story Quest guide must pop when claimable after early peek');
+
+  const uiModalsSrc = fs.readFileSync(path.join(root, 'js/uiModals.js'), 'utf8');
+  assert.ok(
+    uiModalsSrc.includes("const wasOpen = !!(els.storyModal && !els.storyModal.classList.contains('hidden'))") &&
+    uiModalsSrc.includes("const wasOpen = !!(els.dailyModal && !els.dailyModal.classList.contains('hidden'))"),
+    'closeStoryModal and closeDailyModal must guard quest_closed with wasOpen'
+  );
+  const uiMainSrc = fs.readFileSync(path.join(root, 'js/ui.js'), 'utf8');
+  assert.ok(
+    uiMainSrc.includes('if (pendingNextStationClue) {') && uiMainSrc.includes('flushPendingNextStationBanner();'),
+    'js/ui.js updateHud must auto-flush pendingNextStationClue so guides never freeze after duplicate card drops'
+  );
+  const swSrc = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
+  assert.ok(/starlight-meadows-v(79|[89]\d|\d{3})/.test(swSrc), 'sw.js must be bumped to v79+');
+});
+
 Promise.all(asyncQueue).then(() => {
   console.log(`SUMMARY: ${passed} passed, ${failed} failed`);
   if (failed > 0) process.exit(1);
