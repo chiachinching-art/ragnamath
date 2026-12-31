@@ -8601,7 +8601,7 @@ test('v61 QA Fix Pass: Dev Lab shiny unlock, Arctic chest, profile slot names, b
   const mainSrc = fs.readFileSync(path.join(root, 'js/main.js'), 'utf8');
   assert.ok(mainSrc.includes('function clearMovementInputs(') && mainSrc.includes('visibilitychange'), 'js/main.js must clear movement inputs on blur/visibilitychange');
   const swSrc = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
-  assert.ok(/starlight-meadows-v6[1-9]/.test(swSrc), 'sw.js must be bumped to v61+');
+  assert.ok(/starlight-meadows-v(6[1-9]|[7-9]\d)/.test(swSrc), 'sw.js must be bumped to v61+');
 });
 
 test('v62 Polish Pass: New-profile guide isolation, guide hold lock, tablet question clearance, tight melee reach, PWA auto-refresh & Dev Password 1234', () => {
@@ -8793,7 +8793,7 @@ test('v63 Skill Cooldowns + Shared Pause & v62 QA Review Fixes', () => {
   assert.ok(uiSrc.includes("btn.classList.toggle('is-locked', !unlocked)"), 'DevLab must lock unreached maps');
   assert.ok(uiSrc.includes('💚 HEART HEAL') && !uiSrc.includes('MEADOW HEAL'), 'Heal badge must consistently say HEART HEAL');
   assert.ok(mainSrc.includes('lastMathAnswerAt') && mainSrc.includes('if (e.repeat) return;'), 'Answer keys 1-4 must not leak into skill hotkeys');
-  assert.ok(/starlight-meadows-v6[3-9]/.test(swSrc), 'sw.js must be at v63+');
+  assert.ok(/starlight-meadows-v(6[3-9]|[7-9]\d)/.test(swSrc), 'sw.js must be at v63+');
 });
 
 test('v64: Battle Guide Pass-Through, Guided Gold Pause, Next Station, Mobile Shop/Album, Multi-Hit Combo, Tiered Counters & Hero Finisher Poses', () => {
@@ -9429,7 +9429,7 @@ test('v69: Combat polish — delayed impact flash, zero generic rings, melee das
   const swText = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
   assert.ok(!swText.includes('vfx_emerald_crater'), 'vfx_emerald_crater must stay lazy-loaded, not in CORE_PRECACHE');
   assert.ok(!swText.includes('vfx_constellation_sigil'), 'vfx_constellation_sigil must stay lazy-loaded, not in CORE_PRECACHE');
-  assert.ok(swText.includes("starlight-meadows-v69"), 'sw.js cache must be bumped to v69');
+  assert.ok(/starlight-meadows-v(69|7\d)/.test(swText), 'sw.js cache must be bumped to v69+');
 
   // 2. All 5 heroes: zero immediate hitFlash at launch, hitFlash triggers at impact, zero generic ground rings, melee dash on Star Knight & Jade Brawler
   ['knight', 'silk_ranger', 'astral_mystic', 'sunstone_artificer', 'jade_brawler'].forEach((clsId) => {
@@ -9437,6 +9437,8 @@ test('v69: Combat polish — delayed impact flash, zero generic rings, melee das
     E.setHeroClass(clsId, st);
     const m = st.monsters[0];
     m.tier = 2; // 3 combo taps
+    m.monsterMaxRounds = 1;
+    m.monsterRound = 1;
     m.x = st.hero.x + 0.068;
     m.y = st.hero.y;
     E.chargeMonsterEncounter(st, m, M.generateSessionProblem(1, 3), { speedCrit: true });
@@ -9458,6 +9460,7 @@ test('v69: Combat polish — delayed impact flash, zero generic rings, melee das
 
     // 3. Signature Finisher: spotlight dim, top banner, zero generic bursts, custom KO ghost, delayed higher reward popups & loots
     m.charged = true;
+    st.engagedMonsterId = m.id;
     m.hitsDone = m.hitsTotal - 1;
     st.counterTiming = null;
     st.bursts = [];
@@ -9473,6 +9476,227 @@ test('v69: Combat polish — delayed impact flash, zero generic rings, melee das
     const delayedLoot = st.loots.find((l) => l.kind === 'coin');
     assert.ok(delayedLoot && delayedLoot.delay >= 0.5, `${clsId}: Finisher coin orbs must wait >=0.5s after Finisher launch`);
   });
+});
+
+test('v70: Skills polish — all 5 Class Skills + 2 perks, 5 pure-biome Common Skills, and clean reward pill spacing', () => {
+  const sb = createSandbox();
+  sb.StarlightAudio = {
+    swordSwing(){}, hitPop(){}, boing(){}, coin(){}, apple(){}, starCard(){}, skillOpen(){},
+    skillBlast(){}, critFanfare(){}, wrongBonk(){}, hintChime(){}, chestOpen(){}, bossWarning(){},
+    levelUp(){}, petAttack(){}, petChirp(){}, frostDash(){}, whirlwind(){}, prismBeam(){}, meteorCrash(){},
+    finisherFanfare(){}, shieldBlock(){},
+  };
+  loadScript(sb, 'js/biomes.js');
+  loadScript(sb, 'js/assets.js');
+  loadScript(sb, 'js/storage.js');
+  loadScript(sb, 'js/collection.js');
+  loadScript(sb, 'js/shop.js');
+  loadScript(sb, 'js/mathEngine.js');
+  loadScript(sb, 'js/world.js');
+  loadScript(sb, 'js/missions.js');
+  loadScript(sb, 'js/entitiesData.js');
+  loadScript(sb, 'js/entitiesCosmetics.js');
+  loadScript(sb, 'js/entitiesCombat.js');
+  loadScript(sb, 'js/entitiesBoss.js');
+  loadScript(sb, 'js/entities.js');
+
+  const E = sb.StarlightEntities;
+  const M = sb.StarlightMath;
+  const swText = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
+  assert.ok(swText.includes("starlight-meadows-v70"), 'sw.js cache must be bumped to v70');
+
+  // 1. Star Knight — Star Guard: golden bubble stays until monster swings, no cyan guardFlash/rings, +1 bonus coin + Golden Counter-Spark on block!
+  {
+    const st = E.createGameState(1, 'windmill_meadow');
+    E.setHeroClass('knight', st);
+    const m = st.monsters[0];
+    m.tier = 3;
+    m.monsterMaxRounds = 2;
+    m.monsterRound = 1;
+    m.x = st.hero.x + 0.065;
+    m.y = st.hero.y;
+    E.chargeMonsterEncounter(st, m, M.generateSessionProblem(1, 3), { speedCrit: false });
+    st.hero.cooldowns.class_skill = 0;
+    st.bursts = [];
+    const coinsBefore = st.hero.coins;
+    const res = E.performClassSkill(st);
+    assert.strictEqual(res.ok, true, 'Star Guard must cast cleanly');
+    assert.strictEqual(st.hero.autoBlockCharges, 1, 'Star Guard must keep 1 persistent bubble charge until monster swings');
+    assert.strictEqual(st.hero.guardFlash, 0, 'Star Guard must not flash cyan guardFlash');
+    assert.strictEqual(st.bursts.length, 0, 'Star Guard must not spawn generic cyan/green ground rings');
+    // Trigger counter timing & let Star Guard auto-block fire
+    st.counterTiming = null;
+    const ct = E.startCounterTiming(st, m, { showcaseSec: 0 });
+    assert.strictEqual(ct.autoBlock, true, 'Counter timing must detect Star Guard auto-block bubble');
+    ct.leadInTimer = 0;
+    ct.graceTimer = 0;
+    ct.progress = (ct.sweetStart + ct.sweetEnd) * 0.5;
+    E.updateCounterTiming(st, 0.05, 0.05);
+    assert.strictEqual(st.hero.autoBlockCharges, 0, 'Star Guard bubble must be consumed when monster hits it');
+    assert.strictEqual(st.hero.coins, coinsBefore + 3, 'Star Guard block must award 2 base clash coins + 1 Star Guard bonus coin (=3)');
+    assert.ok(st.classEffects.some((e) => e.kind === 'star_guard_burst'), 'Star Guard block must spawn Golden Counter-Spark burst');
+    assert.ok(st.popups.some((p) => (p.text || '').includes('+1🪙')), 'Star Guard block must show clear floating +1 coin cue');
+
+    // Open-world / hazard hit while bubble active must also burst & award +1 coin with 0 damage
+    st.hero.autoBlockCharges = 1;
+    st.hero.safeSpawnTimer = 0;
+    st.encounterHold = null;
+    st.pendingBlockFinisher = null;
+    st.counterTiming = null;
+    st.classEffects = [];
+    const hpBefore = st.hero.hp;
+    const cBefore2 = st.hero.coins;
+    E.hitHero(st, 20, m, { bypassEncounterHold: true });
+    assert.strictEqual(st.hero.hp, hpBefore, 'Open-world Star Guard bubble must block incoming hit with 0 damage');
+    assert.strictEqual(st.hero.autoBlockCharges, 0, 'Open-world Star Guard hit must consume bubble');
+    assert.strictEqual(st.hero.coins, cBefore2 + 1, 'Open-world Star Guard block must award +1 bonus coin');
+    assert.ok(st.classEffects.some((e) => e.kind === 'star_guard_burst'), 'Open-world Star Guard block must spawn Golden Counter-Spark');
+  }
+
+  // 2. Astral Mystic — Portal Nova: no cyan burst ring, widens Gold Block zone AND gently slows the timing bar!
+  {
+    const st = E.createGameState(1, 'windmill_meadow');
+    E.setHeroClass('astral_mystic', st);
+    const m = st.monsters[0];
+    m.tier = 3;
+    m.monsterMaxRounds = 2;
+    m.monsterRound = 1;
+    m.x = st.hero.x + 0.08;
+    m.y = st.hero.y;
+    E.chargeMonsterEncounter(st, m, M.generateSessionProblem(1, 3), { speedCrit: false });
+    st.hero.cooldowns.class_skill = 0;
+    st.bursts = [];
+    const res = E.performClassSkill(st);
+    assert.strictEqual(res.ok, true, 'Portal Nova must cast cleanly');
+    assert.strictEqual(st.bursts.length, 0, 'Portal Nova must not spawn faint cyan strike ring');
+    assert.ok(st.hero.timingWideTimer >= 5.4, 'Portal Nova must widen Gold Block zone');
+    assert.ok(st.hero.timingGentleSlowTimer >= 5.4, 'Portal Nova must gently slow Gold Block timing bar');
+    const novaFx = st.classEffects.find((e) => e.kind === 'portal_nova');
+    assert.ok(novaFx && Array.isArray(novaFx.stars) && novaFx.stars.length >= 5, 'Portal Nova must spawn raining shooting stars');
+    st.counterTiming = null;
+    const ct = E.startCounterTiming(st, m, { showcaseSec: 0 });
+    assert.ok(ct.wideMult > 1.3, 'Portal Nova must widen Gold Block sweet spot');
+    assert.ok(ct.slowMult < 0.85 && ct.slowMult > 0.60, `Portal Nova must gently slow timing bar (~0.75x), got ${ct.slowMult}`);
+    assert.strictEqual(ct.slowKind, 'portal', 'Portal Nova slowKind must be portal');
+  }
+
+  // 3. Silk Ranger — Silk Trap: targets monster feet, pink-white net, stays WEB SLOW!
+  {
+    const st = E.createGameState(1, 'windmill_meadow');
+    E.setHeroClass('silk_ranger', st);
+    const m = st.monsters[0];
+    m.x = st.hero.x + 0.08;
+    m.y = st.hero.y;
+    E.chargeMonsterEncounter(st, m, M.generateSessionProblem(1, 3), { speedCrit: false });
+    st.hero.cooldowns.class_skill = 0;
+    E.performClassSkill(st);
+    const trapFx = st.classEffects.find((e) => e.kind === 'silk_trap');
+    assert.ok(trapFx && trapFx.ty >= m.y, 'Silk Trap must target monster feet');
+    assert.strictEqual(m.slowKind, 'web', 'Silk Trap must mark monster WEB SLOW!');
+    assert.ok(m.recoilHop >= 0.02, 'Silk Trap must give monster a playful little bounce');
+  }
+
+  // 4. Sunstone Artificer — Star Volley: fires 3 mini golden sun-rockets from shoulder cannon + golden-pink heal glow!
+  {
+    const st = E.createGameState(1, 'windmill_meadow');
+    E.setHeroClass('sunstone_artificer', st);
+    st.hero.hp = 80;
+    const m = st.monsters[0];
+    m.x = st.hero.x + 0.09;
+    m.y = st.hero.y;
+    E.chargeMonsterEncounter(st, m, M.generateSessionProblem(1, 3), { speedCrit: false });
+    st.hero.cooldowns.class_skill = 0;
+    st.bursts = [];
+    E.performClassSkill(st);
+    const rockets = st.classEffects.filter((e) => e.kind === 'star_volley');
+    assert.strictEqual(rockets.length, 3, 'Star Volley must fire exactly 3 mini golden sun-rockets');
+    assert.ok(rockets[0].sy < st.hero.y - 0.045, 'Star Volley rockets must launch from shoulder cannon height');
+    assert.ok(st.hero.hp > 80, 'Star Volley must heal +15% HP');
+    assert.ok(st.hero.sunHealGlowTimer >= 1.0, 'Star Volley must trigger warm golden-pink heal sparkle cue');
+    assert.strictEqual(st.bursts.length, 0, 'Star Volley must not spawn faint yellow/green ground ring');
+  }
+
+  // 5. Jade Brawler — Titan Smash: mini emerald crater + bouncing pebbles, zero faint yellow ring!
+  {
+    const st = E.createGameState(1, 'windmill_meadow');
+    E.setHeroClass('jade_brawler', st);
+    const m = st.monsters[0];
+    m.x = st.hero.x + 0.07;
+    m.y = st.hero.y;
+    E.chargeMonsterEncounter(st, m, M.generateSessionProblem(1, 3), { speedCrit: false });
+    st.hero.cooldowns.class_skill = 0;
+    st.bursts = [];
+    E.performClassSkill(st);
+    const smashFx = st.classEffects.find((e) => e.kind === 'titan_smash');
+    assert.ok(smashFx && Array.isArray(smashFx.pebbles) && smashFx.pebbles.length >= 6, 'Titan Smash must spawn mini crater + bouncing pebbles');
+    assert.strictEqual(st.bursts.length, 0, 'Titan Smash must not spawn faint yellow ground ring');
+  }
+
+  // 6. All 5 Common Skills: pure biome colours, SPIN tornado, HEART HEAL pink-red hearts, FROST pure ice, BEAM dizzy stars on Boss too, METEOR jagged ember-ring!
+  {
+    const st = E.createGameState(1, 'windmill_meadow');
+    M.setUnlockAll(true);
+    E.setHeroClass('jade_brawler', st); // Test Common Skills on non-Knight hero to ensure pure biome colours!
+    const m = st.monsters[0];
+    m.tier = 2;
+    m.x = st.hero.x + 0.08;
+    m.y = st.hero.y;
+
+    // SPIN
+    E.chargeMonsterEncounter(st, m, M.generateSessionProblem(1, 3), { speedCrit: false });
+    st.hero.cooldowns.star_whirlwind = 0;
+    st.bursts = [];
+    st.slashes = [];
+    E.performActionSkill(st, 'star_whirlwind');
+    assert.ok(st.classEffects.some((e) => e.kind === 'star_whirlwind'), 'SPIN must spawn golden-and-cyan star tornado effect');
+    assert.strictEqual(st.bursts.length, 0, 'SPIN must not spawn faint yellow/green ground rings');
+    assert.strictEqual(st.slashes.length, 0, 'SPIN must not spawn hero-weapon-tinted sword slashes');
+
+    // HEART HEAL
+    st.counterTiming = null;
+    st.hero.hp = 60;
+    st.hero.cooldowns.heal = 0;
+    st.bursts = [];
+    st.particles = [];
+    E.executeHealSkill(st, { speedCrit: false });
+    assert.ok(st.hero.healCastTimer >= 1.0, 'HEART HEAL must trigger warm glow + rising pink-red hearts');
+    assert.ok(st.particles.some((p) => p.heart), 'HEART HEAL must spawn rising heart particles');
+    assert.strictEqual(st.bursts.length, 0, 'HEART HEAL must not spawn faint green ground ring');
+
+    // FROST
+    m.charged = true;
+    m.alive = true;
+    st.counterTiming = null;
+    st.hero.cooldowns.frost_dash = 0;
+    st.bursts = [];
+    E.performActionSkill(st, 'frost_dash');
+    assert.ok(st.classEffects.some((e) => e.kind === 'frost_dash'), 'FROST must spawn pure icy-blue frost_dash effect');
+    assert.strictEqual(m.slowKind, 'frost', 'FROST must mark slowed monster as frost for shimmer + snowflake');
+    assert.strictEqual(st.bursts.length, 0, 'FROST must not spawn generic ground rings');
+
+    // BEAM on Boss (must set stunTimer so circling golden dizzy stars render!)
+    const boss = E.createMonster('boss_meadow', st.hero.x + 0.12, st.hero.y, true);
+    boss.bossMaxPhases = 3;
+    boss.bossPhase = 1;
+    st.monsters.push(boss);
+    st.boss = boss;
+    st.counterTiming = null;
+    E.chargeMonsterEncounter(st, boss, M.generateSessionProblem(1, 5), { speedCrit: false });
+    st.hero.cooldowns.prism_beam = 0;
+    E.performActionSkill(st, 'prism_beam');
+    assert.ok(boss.stunTimer >= 2.5, `BEAM on Boss must set stunTimer >= 2.5s for circling dizzy stars, got ${boss.stunTimer}`);
+
+    // METEOR (jagged ember-ring instead of flat orange circle bursts!)
+    st.counterTiming = null;
+    boss.charged = true;
+    boss.counterTurnTimer = 0;
+    st.hazards = [];
+    st.bursts = [];
+    st.hero.cooldowns.dragon_meteor = 0;
+    E.performActionSkill(st, 'dragon_meteor');
+    assert.ok(st.classEffects.some((e) => e.kind === 'meteor_ember'), 'METEOR must spawn jagged fiery meteor_ember ring');
+    assert.strictEqual(st.bursts.filter((b) => b.kind === 'bash' || b.kind === 'bounce').length, 0, 'METEOR must replace flat orange circle bursts');
+  }
 });
 
 Promise.all(asyncQueue).then(() => {

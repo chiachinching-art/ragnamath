@@ -2119,7 +2119,7 @@
     const usingVictoryPose = !usingBlockPose && !usingHurtFlinch && !usingHealCast && (h.victoryTimer || 0) > 0;
     let healFloatZ = 0;
     if (usingHealCast) {
-      const healU = Math.max(0, Math.min(1, 1 - (h.healCastTimer || 0) / 0.85));
+      const healU = Math.max(0, Math.min(1, 1 - (h.healCastTimer || 0) / 1.05));
       const lift = Math.sin(healU * Math.PI);
       healFloatZ = lift * 0.024;
       sx *= 1 - lift * 0.05;
@@ -2494,24 +2494,113 @@
       ctx.restore();
     }
     if (info && usingHealCast) {
-      // Warm emerald-gold Heal Casting aura rings & rising hearts around hero
-      const healU = Math.max(0, Math.min(1, 1 - (h.healCastTimer || 0) / 0.85));
+      // HEART HEAL (pure biome colours across all heroes): warm golden glow + bright floating pink-and-red hearts!
+      const healU = Math.max(0, Math.min(1, 1 - (h.healCastTimer || 0) / 1.05));
+      const fadeEnv = healU < 0.14 ? healU / 0.14 : healU > 0.78 ? Math.max(0, 1 - (healU - 0.78) / 0.22) : 1;
       const hx = info.pos.x;
       const hy = info.pos.y - info.zPx;
+      const bodyY = hy - info.size * 0.42;
       ctx.save();
-      for (let ri = 0; ri < 2; ri++) {
-        const ru = (healU + ri * 0.42) % 1;
-        ctx.globalAlpha = Math.sin(ru * Math.PI) * 0.85;
-        ctx.strokeStyle = ri === 0 ? '#5ef278' : '#ffe866';
-        ctx.lineWidth = Math.max(2.2, 3.2 * cosmeticScale);
+      // Warm golden radiant glow around hero
+      const glowR = info.size * (0.72 + Math.sin(healU * Math.PI) * 0.16);
+      const gg = ctx.createRadialGradient(hx, bodyY, info.size * 0.08, hx, bodyY, glowR);
+      gg.addColorStop(0, `rgba(255, 240, 150, ${(0.52 * fadeEnv).toFixed(3)})`);
+      gg.addColorStop(0.55, `rgba(255, 198, 92, ${(0.32 * fadeEnv).toFixed(3)})`);
+      gg.addColorStop(1, 'rgba(255, 180, 96, 0)');
+      ctx.fillStyle = gg;
+      ctx.beginPath();
+      ctx.arc(hx, bodyY, glowR, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Soft warm golden uplift halo ring at feet
+      ctx.globalAlpha = 0.85 * fadeEnv;
+      ctx.strokeStyle = '#ffe259';
+      ctx.lineWidth = Math.max(2.4, 3.4 * cosmeticScale);
+      ctx.beginPath();
+      ctx.ellipse(hx, hy - healU * info.size * 0.52, info.size * (0.44 - healU * 0.08), info.size * 0.15, 0, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // 7 bright floating pink-and-red storybook hearts rising around the hero!
+      const hearts = [
+        { ox: -0.42, phase: 0.00, sz: 11.5, col: '#ff4769' },
+        { ox: 0.40, phase: 0.12, sz: 12.0, col: '#ff6eb4' },
+        { ox: -0.18, phase: 0.24, sz: 13.0, col: '#ff5277' },
+        { ox: 0.22, phase: 0.34, sz: 10.5, col: '#ff82c4' },
+        { ox: -0.48, phase: 0.46, sz: 9.5, col: '#ff96cc' },
+        { ox: 0.46, phase: 0.54, sz: 10.5, col: '#ff4769' },
+        { ox: 0.02, phase: 0.18, sz: 14.0, col: '#ff5c8a' },
+      ];
+      hearts.forEach((ht, idx) => {
+        const hu = Math.max(0, Math.min(1, (healU - ht.phase * 0.45) / 0.72));
+        if (hu <= 0 || hu >= 1) return;
+        const hAlpha = (hu < 0.18 ? hu / 0.18 : hu > 0.74 ? Math.max(0, 1 - (hu - 0.74) / 0.26) : 1) * fadeEnv;
+        const sway = Math.sin(hu * Math.PI * 3 + idx * 1.4) * 5 * cosmeticScale;
+        const px = hx + ht.ox * info.size + sway;
+        const py = hy - info.size * (0.18 + hu * 0.96);
+        const s = ht.sz * cosmeticScale * (0.72 + Math.sin(hu * Math.PI) * 0.35);
+        ctx.save();
+        ctx.globalAlpha = hAlpha;
+        ctx.translate(px, py);
+        ctx.fillStyle = ht.col;
+        ctx.strokeStyle = '#4c2b1a';
+        ctx.lineWidth = Math.max(1.8, 2.2 * cosmeticScale);
         ctx.beginPath();
-        ctx.ellipse(hx, hy - ru * info.size * 0.82, info.size * (0.38 - ru * 0.08), info.size * 0.14, 0, 0, Math.PI * 2);
+        ctx.moveTo(0, s * 0.55);
+        ctx.bezierCurveTo(-s * 1.12, -s * 0.12, -s * 0.68, -s * 1.05, 0, -s * 0.32);
+        ctx.bezierCurveTo(s * 0.68, -s * 1.05, s * 1.12, -s * 0.12, 0, s * 0.55);
+        ctx.closePath();
+        ctx.fill();
         ctx.stroke();
+        // Glossy white highlight dot on top-left lobe
+        ctx.fillStyle = '#fff5f8';
+        ctx.beginPath();
+        ctx.arc(-s * 0.32, -s * 0.30, s * 0.18, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      });
+      ctx.restore();
+    }
+    if (info && (h.sunHealGlowTimer || 0) > 0) {
+      // Sunstone Artificer Star Volley +15% HP heal cue: warm golden-pink glow & rising sparkles!
+      const su = Math.max(0, Math.min(1, 1 - (h.sunHealGlowTimer || 0) / 1.10));
+      const sFade = su < 0.15 ? su / 0.15 : su > 0.72 ? Math.max(0, 1 - (su - 0.72) / 0.28) : 1;
+      const hx = info.pos.x;
+      const hy = info.pos.y - info.zPx;
+      const bodyY = hy - info.size * 0.42;
+      ctx.save();
+      const sg = ctx.createRadialGradient(hx, bodyY, info.size * 0.08, hx, bodyY, info.size * 0.74);
+      sg.addColorStop(0, `rgba(255, 232, 130, ${(0.44 * sFade).toFixed(3)})`);
+      sg.addColorStop(0.55, `rgba(255, 146, 202, ${(0.32 * sFade).toFixed(3)})`);
+      sg.addColorStop(1, 'rgba(255, 146, 202, 0)');
+      ctx.fillStyle = sg;
+      ctx.beginPath();
+      ctx.arc(hx, bodyY, info.size * 0.74, 0, Math.PI * 2);
+      ctx.fill();
+      for (let si = 0; si < 8; si++) {
+        const pu = (su * 1.15 + si * 0.11) % 1;
+        const pAlpha = Math.sin(pu * Math.PI) * sFade;
+        const px = hx + Math.cos(si * 2.3 + su * 5) * info.size * (0.28 + (si % 3) * 0.11);
+        const py = hy - info.size * (0.14 + pu * 0.92);
+        const sr = (6.5 + (si % 3) * 2.2) * cosmeticScale;
+        ctx.save();
+        ctx.globalAlpha = pAlpha;
+        ctx.translate(px, py);
+        ctx.rotate(su * 4 + si);
+        ctx.fillStyle = si % 2 === 0 ? '#ff82c4' : '#ffe45c';
+        ctx.strokeStyle = '#4c2b1a';
+        ctx.lineWidth = Math.max(1.3, 1.7 * cosmeticScale);
+        ctx.beginPath();
+        for (let j = 0; j < 8; j++) {
+          const rr = j % 2 === 0 ? sr : sr * 0.34;
+          const ja = (j / 8) * Math.PI * 2;
+          if (j === 0) ctx.moveTo(Math.cos(ja) * rr, Math.sin(ja) * rr);
+          else ctx.lineTo(Math.cos(ja) * rr, Math.sin(ja) * rr);
+        }
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
       }
-      ctx.globalAlpha = Math.sin(healU * Math.PI);
-      ctx.font = `900 ${Math.max(11, Math.round(14 * cosmeticScale))}px Fredoka, sans-serif`;
-      ctx.textAlign = 'center';
-      ctx.fillText('💚', hx + Math.cos(healU * Math.PI * 4) * info.size * 0.34, hy - info.size * (0.45 + healU * 0.45));
       ctx.restore();
     }
     if (info && usingVictoryPose) {
@@ -2665,20 +2754,34 @@
       );
     }
 
-    // Spin whirlwind rings when casting Star Whirlwind
+    // Spin whirlwind ribbons when casting Star Whirlwind (pure golden-and-cyan biome colours!)
     if (info && h.spinTimer > 0) {
+      const spinU = Math.max(0, Math.min(1, 1 - h.spinTimer / 0.78));
+      const spinAlpha = Math.min(1, h.spinTimer * 3.0);
+      const sx = info.pos.x;
+      const sy = info.pos.y - info.zPx;
       ctx.save();
-      ctx.strokeStyle = '#7cff9b';
-      ctx.globalAlpha = Math.min(1, h.spinTimer * 2.2);
-      ctx.lineWidth = 4.5 * scale;
-      ctx.beginPath();
-      ctx.ellipse(info.pos.x, info.pos.y - 18 * scale - info.zPx, 58 * scale, 22 * scale, 0, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.strokeStyle = '#ffe866';
-      ctx.lineWidth = 2.8 * scale;
-      ctx.beginPath();
-      ctx.ellipse(info.pos.x, info.pos.y - 36 * scale - info.zPx, 42 * scale, 16 * scale, 0, 0, Math.PI * 2);
-      ctx.stroke();
+      ctx.globalAlpha = spinAlpha;
+      ctx.lineCap = 'round';
+      for (let band = 0; band < 4; band++) {
+        const by = sy - (10 + band * 15) * scale;
+        const rx = (34 + band * 11 + spinU * 18) * scale;
+        const ry = rx * 0.34;
+        const rotA = (state.time || 0) * (15 + band * 2.5) + band * 1.4;
+        ctx.strokeStyle = '#4c2b1a';
+        ctx.lineWidth = (8.4 - band * 0.6) * scale;
+        ctx.beginPath();
+        ctx.ellipse(sx, by, rx, ry, 0, rotA, rotA + Math.PI * 1.45);
+        ctx.stroke();
+        ctx.strokeStyle = band % 2 === 0 ? '#ffe247' : '#4ce8ff';
+        ctx.lineWidth = (5.6 - band * 0.4) * scale;
+        ctx.stroke();
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 1.6 * scale;
+        ctx.beginPath();
+        ctx.ellipse(sx, by, rx * 0.94, ry * 0.94, 0, rotA + 0.15, rotA + Math.PI * 0.95);
+        ctx.stroke();
+      }
       ctx.restore();
     }
 
@@ -2720,28 +2823,65 @@
     }
 
     if (info && (h.autoBlockCharges || 0) > 0) {
-      const abPulse = 0.5 + 0.5 * Math.sin((state.time || 0) * 6.5);
+      // Star Knight's persistent glowing golden star-shield bubble (stays until monster swings!)
+      const tNow = state.time || 0;
+      const abPulse = 0.5 + 0.5 * Math.sin(tNow * 6.0);
       const abX = info.pos.x;
       const abY = info.pos.y - info.size * 0.44 - info.zPx;
-      const abR = info.size * (0.58 + abPulse * 0.04);
+      const abR = info.size * (0.60 + abPulse * 0.035);
       ctx.save();
-      ctx.fillStyle = 'rgba(255, 224, 92, 0.16)';
+      // Luminous golden bubble interior gradient
+      const bg = ctx.createRadialGradient(abX - abR * 0.22, abY - abR * 0.24, abR * 0.08, abX, abY, abR);
+      bg.addColorStop(0, 'rgba(255, 252, 214, 0.28)');
+      bg.addColorStop(0.62, 'rgba(255, 224, 92, 0.20)');
+      bg.addColorStop(1, 'rgba(255, 190, 38, 0.42)');
+      ctx.fillStyle = bg;
       ctx.beginPath();
       ctx.arc(abX, abY, abR, 0, Math.PI * 2);
       ctx.fill();
+
+      // Storybook ink outer rim + glowing golden main rim + inner pale-gold shimmer
       ctx.strokeStyle = '#4c2b1a';
-      ctx.lineWidth = 5.2 * scale;
+      ctx.lineWidth = Math.max(4.4, 5.8 * scale);
       ctx.stroke();
-      ctx.strokeStyle = '#ffe259';
-      ctx.lineWidth = 2.8 * scale;
+      ctx.strokeStyle = '#ffe047';
+      ctx.lineWidth = Math.max(2.6, 3.6 * scale);
       ctx.stroke();
-      ctx.font = `700 ${Math.max(11, Math.round(13 * scale))}px Fredoka, sans-serif`;
-      ctx.textAlign = 'center';
-      ctx.fillText('🛡️', abX, abY - abR - 2 * scale);
+      ctx.strokeStyle = 'rgba(255, 255, 240, 0.85)';
+      ctx.lineWidth = Math.max(1.4, 2.0 * scale);
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.arc(abX, abY, abR * 0.84, -Math.PI * 0.82, -Math.PI * 0.36);
+      ctx.stroke();
+
+      // 4 orbiting twinkling 4-point golden stars around the bubble rim!
+      for (let si = 0; si < 4; si++) {
+        const sa = tNow * 2.4 + (si * Math.PI) / 2;
+        const sx = abX + Math.cos(sa) * abR * 0.98;
+        const sy = abY + Math.sin(sa) * abR * 0.98;
+        const sr = (6.8 + Math.sin(tNow * 8 + si * 1.7) * 1.8) * scale;
+        ctx.save();
+        ctx.translate(sx, sy);
+        ctx.rotate(tNow * 2 + si);
+        ctx.fillStyle = '#fff5a0';
+        ctx.strokeStyle = '#4c2b1a';
+        ctx.lineWidth = Math.max(1.2, 1.6 * scale);
+        ctx.beginPath();
+        for (let j = 0; j < 8; j++) {
+          const rr = j % 2 === 0 ? sr : sr * 0.32;
+          const ja = (j / 8) * Math.PI * 2;
+          if (j === 0) ctx.moveTo(Math.cos(ja) * rr, Math.sin(ja) * rr);
+          else ctx.lineTo(Math.cos(ja) * rr, Math.sin(ja) * rr);
+        }
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      }
       ctx.restore();
     }
 
-    if (info && h.shieldTimer > 0) {
+    if (info && h.shieldTimer > 0 && !((h.autoBlockCharges || 0) > 0) && !((h.healCastTimer || 0) > 0)) {
       ctx.save();
       ctx.strokeStyle = 'rgba(116, 255, 160, 0.85)';
       ctx.fillStyle = 'rgba(116, 255, 160, 0.14)';

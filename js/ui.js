@@ -986,7 +986,15 @@ window.StarlightUI = (function () {
         if (els.counterTimingBuff) {
           const pills = [];
           if (hasAutoBlock) pills.push('🛡️ AUTO-BLOCK!');
-          if (hasSlowBuff) pills.push(ct.slowKind === 'web' ? '🕸️ WEB SLOW!' : '❄️ FROST SLOW!');
+          if (hasSlowBuff) {
+            pills.push(
+              ct.slowKind === 'web'
+                ? '🕸️ WEB SLOW!'
+                : ct.slowKind === 'portal'
+                ? '🌀 STAR SLOW!'
+                : '❄️ FROST SLOW!'
+            );
+          }
           if (hasWideBuff) pills.push('✨ WIDE GOLD!');
           if (pills.length) {
             els.counterTimingBuff.textContent = pills.join(' · ');
@@ -1003,6 +1011,8 @@ window.StarlightUI = (function () {
             ? '👀 GET READY TO BLOCK...'
             : inSweet
             ? '✨ TAP BLOCK NOW! ✨'
+            : hasSlowBuff && hasWideBuff
+            ? '🌀 WIDE & SLOW — TAP IN GOLD!'
             : hasSlowBuff
             ? '❄️ SLOWED — TAP IN GOLD!'
             : hasWideBuff

@@ -1312,8 +1312,9 @@
       if (!state || !state.hero || !m || !m.alive) return null;
       const h = state.hero;
       const slowActive = (m.slowTimer || 0) > 0 || (h.timingSlowTimer || 0) > 0;
+      const gentleSlowActive = !slowActive && (h.timingGentleSlowTimer || 0) > 0;
       const wideActive = (h.timingWideTimer || 0) > 0 || (m.dizzyTimer || 0) > 0;
-      const slowMult = slowActive ? 0.55 : 1.0;
+      const slowMult = slowActive ? 0.55 : gentleSlowActive ? 0.75 : 1.0;
       const wideMult = wideActive ? 1.40 : 1.0;
       const baseDur = m.isBoss ? 2.80 : 3.15;
       const duration = Number((baseDur / slowMult).toFixed(3));
@@ -1323,7 +1324,7 @@
       const sweetStart = Number(Math.max(0.22, center - width * 0.5).toFixed(3));
       const sweetEnd = Number(Math.min(0.92, center + width * 0.5).toFixed(3));
       const autoBlock = (h.autoBlockCharges || 0) > 0;
-      const slowKind = slowActive ? (m.slowKind || 'frost') : null;
+      const slowKind = slowActive ? (m.slowKind || 'frost') : gentleSlowActive ? 'portal' : null;
 
       const showcaseSec = Math.max(0, Number(opts && opts.showcaseSec) || 0);
       const leadInSec = showcaseSec > 0 ? 0.72 : 0.75;
@@ -1362,6 +1363,7 @@
         slowMult,
         wideMult,
         slowKind,
+        gentleSlow: gentleSlowActive,
         autoBlock,
         tutorialPause,
         tutorialPausedInSweet: false,
@@ -1441,10 +1443,29 @@
 
         const petBlockBonus = h.petBlockCoinBonus || 0;
         h.petBlockCoinBonus = 0;
-        const bonusCoins = 2 + (ct.dizzyBonus || 0) + petBlockBonus;
+        const starGuardBonus = ct.autoBlock ? 1 : 0;
+        const bonusCoins = 2 + (ct.dizzyBonus || 0) + petBlockBonus + starGuardBonus;
         awardCoins(state, bonusCoins, 'clash');
         shaveSkillCooldowns(state, 2.0);
         if (m.dizzyTimer > 0) m.dizzyTimer = 0;
+
+        if (ct.autoBlock) {
+          // Star Guard Golden Counter-Spark burst + unmistakable +1 coin cue!
+          if (!Array.isArray(state.classEffects)) state.classEffects = [];
+          state.classEffects.push({
+            kind: 'star_guard_burst',
+            sx: h.x,
+            sy: h.y - 0.03,
+            tx: midX,
+            ty: midY - 0.02,
+            delay: 0,
+            life: 0.74,
+            maxLife: 0.74,
+          });
+          spawnSparkles(state, h.x, h.y - 0.03, '#ffe44d', 24, 0.13);
+          spawnSparkles(state, midX, midY - 0.02, '#fff8c2', 16, 0.11);
+          addPopup(state, h.x, h.y - 0.125, '🛡️ +1🪙 Star Guard!', '#ffe85c', 1.24);
+        }
 
         if (!m.isBoss) {
           const round = m.monsterRound || 1;
@@ -1546,6 +1567,9 @@
       if (ct.tutorialPause && !inSweet) {
         if (state.hero) addPopup(state, state.hero.x, state.hero.y - 0.09, '⏳ Wait for GOLD!', '#ffe85c', 1.1);
         return { handled: true, outcome: 'grace', bonusCoins: 0 };
+      }
+      if (inSweet && ct.autoBlock && state.hero && (state.hero.autoBlockCharges || 0) > 0) {
+        state.hero.autoBlockCharges -= 1;
       }
       return resolveCounterTiming(state, inSweet ? 'nice' : 'miss');
     }
@@ -1714,6 +1738,7 @@
 
       // Fast-path 4: Prism Beam stun skips fight-back cleanly!
       if (opts.skipFightBack) {
+        m.stunTimer = Math.max(m.stunTimer || 0, 3.0);
         if (!m.isBoss) {
           const round = m.monsterRound || 1;
           const maxRounds = m.monsterMaxRounds || 1;
@@ -1723,7 +1748,7 @@
           m.monsterRound = round + 1;
           m.hp = Math.max(1, Math.round(m.maxHp * 0.5));
           m.charged = false;
-          m.stunTimer = Math.max(m.stunTimer || 0, 2.6);
+          m.stunTimer = Math.max(m.stunTimer || 0, 3.0);
           state.engagedMonsterId = null;
           state.round2DuelMobId = m.id;
           setEncounterHold(state);
@@ -1732,6 +1757,7 @@
           return { hit: true, isFinisher: false, skippedFightBack: true, currentCount, hitsDone: 1, hitsTotal: 1, monster: m };
         }
         const roundRes = advanceBossRound(state, m, Object.assign({ currentCount, callout: finalCallout, ang, skipFightBack: true }, opts));
+        m.stunTimer = Math.max(m.stunTimer || 0, 3.0);
         return roundRes;
       }
 
@@ -2121,14 +2147,14 @@
       const origin = getHeroVfxOrigin(hc.id, h);
 
       if (hc.id === 'knight') {
-        // Star Guard: golden shield that auto-blocks & counters the next strike!
+        // Star Guard: glowing golden star-shield bubble that stays until the monster swings,
+        // then bursts into a bright Golden Counter-Spark and awards +1 bonus coin!
         h.shieldTimer = Math.max(h.shieldTimer || 0, 4.5);
         h.autoBlockCharges = Math.max(h.autoBlockCharges || 0, 1);
-        h.guardFlash = 0.65;
-        addBurst(state, h.x, h.y, 'shieldBreak', 0.15);
-        addBurst(state, h.x, h.y, 'heal', 0.11);
-        spawnSparkles(state, h.x, h.y, '#ffe866', 24, 0.12);
-        state.classEffects.push({ kind: 'star_guard', sx: h.x, sy: h.y - 0.02, tx: h.x, ty: h.y - 0.02, delay: 0.13, life: 0.90, maxLife: 0.90 });
+        h.guardFlash = 0;
+        spawnSparkles(state, h.x, h.y - 0.025, '#ffe44d', 22, 0.11);
+        spawnSparkles(state, h.x, h.y - 0.025, '#fff8c4', 10, 0.08);
+        state.classEffects.push({ kind: 'star_guard', sx: h.x, sy: h.y - 0.03, tx: h.x, ty: h.y - 0.03, delay: 0.06, life: 0.85, maxLife: 0.85 });
         if (Audio.skillBlast) Audio.skillBlast('heal');
         if (typeof window !== 'undefined' && window.StarlightCoop && window.StarlightCoop.isInCoop && window.StarlightCoop.isInCoop()) {
           window.StarlightCoop.sendSkillRipple('star_guard', h.x, h.y);
@@ -2161,12 +2187,26 @@
       }
 
       if (hc.id === 'silk_ranger') {
-        // Silk Trap: glowing star-silk web net that slows Timing Bar & pulls nearby coins
+        // Silk Trap: bright pink-and-white silk net zipping cleanly from Silk Ranger's hand
+        // to tangle around the monster's feet with a playful bounce!
         h.timingSlowTimer = Math.max(h.timingSlowTimer || 0, 5.5);
-        const cx = m ? m.x : h.x + h.facing * 0.07;
+        if (m) h.facing = m.x >= h.x ? 1 : -1;
+        const silkOrigin = getHeroVfxOrigin('silk_ranger', h);
+        const cx = m ? m.x : h.x + h.facing * 0.08;
         const cy = m ? m.y : h.y;
-        state.classEffects.push({ kind: 'silk_trap', sx: origin.x, sy: origin.y, tx: cx, ty: cy - 0.025, delay: 0.14, life: 1.35, maxLife: 1.35 });
-        spawnSparkles(state, cx, cy, '#96f2ff', 24, 0.13);
+        state.classEffects.push({
+          kind: 'silk_trap',
+          sx: silkOrigin.x,
+          sy: silkOrigin.y,
+          tx: cx,
+          ty: cy + 0.004,
+          monsterId: m ? m.id : null,
+          delay: 0.14,
+          life: 1.25,
+          maxLife: 1.25,
+        });
+        spawnSparkles(state, cx, cy, '#ff6fb7', 20, 0.12);
+        spawnSparkles(state, cx, cy, '#fff0f8', 12, 0.09);
         if (Audio.frostDash) Audio.frostDash();
         else Audio.hintChime();
         if (typeof window !== 'undefined' && window.StarlightCoop && window.StarlightCoop.isInCoop && window.StarlightCoop.isInCoop()) {
@@ -2179,6 +2219,7 @@
             mob.slowTimer = Math.max(mob.slowTimer || 0, 5.0);
             mob.slowKind = 'web';
             mob.stunTimer = Math.max(mob.stunTimer || 0, 1.2);
+            mob.recoilHop = Math.max(mob.recoilHop || 0, 0.024);
             slowedCount += 1;
           }
         });
@@ -2212,13 +2253,36 @@
       }
 
       if (hc.id === 'astral_mystic') {
-        // Portal Nova: expanding golden rune ring that widens the Timing Bar sweet spot & hits crates
+        // Portal Nova: swirling mini starry portal (scaled-down vfx_constellation_sigil.webp) raining tiny
+        // shooting stars; widens the Gold Block zone AND gently slows the Gold Block timing bar!
         h.timingWideTimer = Math.max(h.timingWideTimer || 0, 5.5);
-        const novaTx = m ? m.x : h.x + h.facing * 0.12;
-        const novaTy = m ? m.y - 0.02 : h.y - 0.02;
-        state.classEffects.push({ kind: 'portal_nova', sx: origin.x, sy: origin.y, tx: novaTx, ty: novaTy, delay: 0.14, life: 0.92, maxLife: 0.92 });
-        addBurst(state, h.x, h.y, 'strike', 0.18);
-        spawnSparkles(state, h.x, h.y, '#ffe066', 26, 0.14);
+        h.timingGentleSlowTimer = Math.max(h.timingGentleSlowTimer || 0, 5.5);
+        const Assets = typeof window !== 'undefined' ? window.StarlightAssets : null;
+        if (Assets && !Assets.get('vfx_constellation_sigil') && Assets.loadKeys) {
+          Assets.loadKeys(['vfx_constellation_sigil']);
+        }
+        const novaTx = m ? m.x : h.x + h.facing * 0.11;
+        const novaTy = m ? m.y + 0.004 : h.y + 0.004;
+        const rainStars = Array.from({ length: 7 }, (_, i) => ({
+          ox: (i - 3) * 14 + ((i % 2) ? 5 : -4),
+          oy: ((i % 3) - 1) * 7,
+          delayU: i * 0.08,
+          gold: i % 2 === 0,
+          sz: 6.5 + (i % 3) * 1.6,
+        }));
+        state.classEffects.push({
+          kind: 'portal_nova',
+          sx: origin.x,
+          sy: origin.y,
+          tx: novaTx,
+          ty: novaTy,
+          stars: rainStars,
+          delay: 0.10,
+          life: 1.08,
+          maxLife: 1.08,
+        });
+        spawnSparkles(state, novaTx, novaTy - 0.02, '#ffe066', 20, 0.12);
+        spawnSparkles(state, novaTx, novaTy - 0.02, '#c894ff', 14, 0.10);
         World.triggerShake(5, 0.22);
         if (Audio.prismBeam) Audio.prismBeam();
         else Audio.skillBlast('strike');
@@ -2242,15 +2306,28 @@
       }
 
       if (hc.id === 'sunstone_artificer') {
-        // Star Volley: homing golden gauntlet star-missiles + mini healing star (+15% HP)
+        // Star Volley: shoulder cannon fires 3 mini golden sun-rockets into the monster while
+        // warm golden-pink sparkles rise around Sunstone Artificer to highlight his +15% HP heal!
         const healAmt = Math.max(10, Math.round((h.maxHp || 120) * 0.15));
-        addBurst(state, h.x, h.y, 'heal', 0.11);
-        spawnSparkles(state, h.x, h.y - 0.02, '#7dff9e', 14, 0.08);
+        h.sunHealGlowTimer = 1.10;
         if (h.hp < h.maxHp) {
           h.hp = Math.min(h.maxHp, h.hp + healAmt);
-          addPopup(state, h.x, h.y - 0.095, `🌟 +${healAmt} HP Star!`, '#7dff9e', 1.18);
+          addPopup(state, h.x, h.y - 0.10, `💖 +${healAmt} HP!`, '#ff96cc', 1.22);
         } else {
-          addPopup(state, h.x, h.y - 0.095, '🌟 +HP Star (Full)!', '#7dff9e', 1.08);
+          addPopup(state, h.x, h.y - 0.10, '💖 +15% HP (Full)!', '#ff96cc', 1.12);
+        }
+        // Rising warm golden-pink sparkles around hero
+        for (let sp = 0; sp < 14; sp++) {
+          state.particles.push({
+            x: h.x + (Math.random() - 0.5) * 0.042,
+            y: h.y - 0.01 - Math.random() * 0.02,
+            vx: (Math.random() - 0.5) * 0.018,
+            vy: -0.045 - Math.random() * 0.045,
+            color: sp % 2 === 0 ? '#ff82c4' : '#ffe45c',
+            size: 4.5 + Math.random() * 3.2,
+            life: 0.72 + Math.random() * 0.35,
+            maxLife: 1.05,
+          });
         }
         const targets = [];
         if (m) targets.push({ x: m.x, y: m.y, kind: 'monster', ref: m });
@@ -2262,30 +2339,32 @@
           });
         }
         if (targets.length === 0) {
-          targets.push({ x: h.x + h.facing * 0.20, y: h.y - 0.02, kind: 'air' });
-          targets.push({ x: h.x + h.facing * 0.24, y: h.y + 0.015, kind: 'air' });
+          targets.push({ x: h.x + h.facing * 0.22, y: h.y - 0.015, kind: 'air' });
         }
         if (m) h.facing = m.x >= h.x ? 1 : -1;
-        const fireOrigin = getHeroVfxOrigin('sunstone_artificer', h);
-        const volleyCount = Math.max(3, Math.min(4, targets.length));
-        for (let i = 0; i < volleyCount; i++) {
+        // Launch directly from Sunstone Artificer's shoulder cannon!
+        const cannonX = h.x + h.facing * 0.022;
+        const cannonY = h.y - 0.056;
+        const arcDirs = [-1, 0, 1];
+        for (let i = 0; i < 3; i++) {
           const tgt = targets[i % targets.length];
           state.classEffects.push({
             kind: 'star_volley',
-            sx: fireOrigin.x,
-            sy: fireOrigin.y,
-            tx: tgt.x + (i - 1) * 0.01,
-            ty: tgt.y - 0.015 + (i % 2 ? -0.01 : 0.01),
-            arcDir: i % 2 === 0 ? -1 : 1,
-            delay: 0.14 + i * 0.05,
-            life: 0.60 + i * 0.06,
-            maxLife: 0.60 + i * 0.06,
+            sx: cannonX,
+            sy: cannonY,
+            tx: tgt.x + (i - 1) * 0.008,
+            ty: tgt.y - 0.022 + (i - 1) * 0.008,
+            arcDir: arcDirs[i],
+            rocketIndex: i,
+            delay: 0.09 + i * 0.07,
+            life: 0.64,
+            maxLife: 0.64,
           });
           if (tgt.kind === 'crate' && tgt.ref && tgt.ref.alive) {
             damageCrate(state, tgt.ref, 50);
           }
         }
-        spawnSparkles(state, fireOrigin.x, fireOrigin.y, '#ffb838', 18, 0.11);
+        spawnSparkles(state, cannonX, cannonY, '#ffb838', 16, 0.10);
         World.triggerShake(5, 0.2);
         if (Audio.skillBlast) Audio.skillBlast('strike');
         if (m) {
@@ -2302,14 +2381,35 @@
         return { ok: true, classSkill: sk.id, hit: false };
       }
 
-      // Jade Brawler: Titan Smash — heavy emerald ground-pound shockwave with shake bouncing critters & smashing crates
+      // Jade Brawler: Titan Smash — stamps a smaller, punchy version of vfx_emerald_crater.webp
+      // under the monster with bouncing pebbles so it feels like a mini version of his Finisher!
       h.timingWideTimer = Math.max(h.timingWideTimer || 0, 5.5);
-      const smashTx = m ? m.x : h.x + h.facing * 0.04;
-      const smashTy = m ? m.y : h.y;
-      state.classEffects.push({ kind: 'titan_smash', sx: origin.x, sy: origin.y, tx: smashTx, ty: smashTy, delay: 0.14, life: 0.98, maxLife: 0.98 });
-      addBurst(state, h.x, h.y, 'bounce', 0.20);
-      spawnSparkles(state, h.x, h.y, '#56e88d', 30, 0.15);
-      World.triggerShake(12, 0.36);
+      const AssetsJB = typeof window !== 'undefined' ? window.StarlightAssets : null;
+      if (AssetsJB && !AssetsJB.get('vfx_emerald_crater') && AssetsJB.loadKeys) {
+        AssetsJB.loadKeys(['vfx_emerald_crater']);
+      }
+      const smashTx = m ? m.x : h.x + h.facing * 0.06;
+      const smashTy = m ? m.y + 0.004 : h.y + 0.004;
+      const smashPebbles = [-0.95, -0.62, -0.28, 0.08, 0.42, 0.74, 1.0].map((dx, i) => ({
+        vx: dx * (38 + (i % 3) * 12),
+        vy: -(34 + (i % 4) * 11),
+        sz: 4.0 + (i % 3) * 1.8,
+        emerald: i % 2 === 1,
+        rot: i * 0.95,
+      }));
+      state.classEffects.push({
+        kind: 'titan_smash',
+        sx: origin.x,
+        sy: origin.y,
+        tx: smashTx,
+        ty: smashTy,
+        pebbles: smashPebbles,
+        delay: 0.11,
+        life: 1.06,
+        maxLife: 1.06,
+      });
+      spawnSparkles(state, smashTx, smashTy - 0.01, '#56e88d', 24, 0.13);
+      World.triggerShake(11, 0.34);
       if (Audio.meteorCrash) Audio.meteorCrash();
       else Audio.skillBlast('bash');
       if (allowWorldCrates) {
@@ -2383,6 +2483,8 @@
       const allowActionCrates = !m && !hasPausedQuestion && !(state.boss && state.boss.alive) && !isBossDodgeActive(state);
 
       if (skillId === 'frost_dash') {
+        const startX = h.x;
+        const startY = h.y;
         let dirX = Math.abs(h.vx) > 0.1 || Math.abs(h.vy) > 0.1 ? h.vx : h.facing;
         let dirY = Math.abs(h.vx) > 0.1 || Math.abs(h.vy) > 0.1 ? h.vy : 0;
         if (m) {
@@ -2411,6 +2513,17 @@
             });
           }
         }
+        // Pure icy-blue Frost Dash streak + crystal burst (consistent biome colour across all 5 heroes!)
+        state.classEffects.push({
+          kind: 'frost_dash',
+          sx: startX,
+          sy: startY - 0.024,
+          tx: m ? m.x : h.x,
+          ty: (m ? m.y : h.y) - 0.024,
+          delay: 0,
+          life: 0.72,
+          maxLife: 0.72,
+        });
         // Chill nearby critters along the frost trail
         state.monsters.forEach((mob) => {
           if (mob.alive && dist(h.x, h.y, mob.x, mob.y) <= 0.16) {
@@ -2418,7 +2531,6 @@
             mob.slowKind = 'frost';
           }
         });
-        addBurst(state, h.x, h.y, 'shieldBreak', 0.12);
         if (Audio.frostDash) Audio.frostDash();
         else Audio.skillBlast('strike');
         if (m) {
@@ -2435,6 +2547,7 @@
             emote: '❄️',
             stunSec: 1.4,
             knockScale: 0.012,
+            skipDefaultSlash: true,
             finisherStyle: { key: 'strike', title: '❄️ GLACIAL FROST FINISHER!', color: '#78f0ff', beam: '#78f0ff' },
           });
           return Object.assign({ ok: true, skillId, bonusCoins: m.isBoss ? 2 : 0 }, res);
@@ -2444,15 +2557,21 @@
       }
 
       if (skillId === 'star_whirlwind') {
-        h.spinTimer = 0.52;
+        // Pure biome colour (golden-and-cyan star tornado with trailing sparkles across all 5 heroes!)
+        h.spinTimer = 0.78;
         h.zHeight = Math.max(h.zHeight, 0.026);
-        for (let k = 0; k < 3; k++) {
-          addSlash(state, h.x, h.y, (k * Math.PI * 2) / 3, 0.125, true, true);
-        }
-        addBurst(state, h.x, h.y, 'heal', 0.16);
-        addBurst(state, h.x, h.y, 'bounce', 0.11);
-        spawnSparkles(state, h.x, h.y, '#8dff9b', 24, 0.13);
-        spawnSparkles(state, h.x, h.y, '#ffe866', 14, 0.1);
+        state.classEffects.push({
+          kind: 'star_whirlwind',
+          sx: h.x,
+          sy: h.y,
+          tx: h.x,
+          ty: h.y,
+          delay: 0.06,
+          life: 0.92,
+          maxLife: 0.92,
+        });
+        spawnSparkles(state, h.x, h.y - 0.02, '#ffe44d', 22, 0.14);
+        spawnSparkles(state, h.x, h.y - 0.02, '#4ce8ff', 20, 0.13);
         World.triggerShake(5, 0.22);
         if (Audio.whirlwind) Audio.whirlwind();
         else Audio.skillBlast('bash');
@@ -2480,16 +2599,16 @@
           addPopup(state, h.x, h.y - 0.075, '🌪️ +3🪙 Spin Bonus!', '#ffe866', 1.18);
           const res = applyChargedHit(state, m, {
             label: '🌪️ SPIN!',
-            color: '#7cff9b',
+            color: '#ffe45c',
             emote: '💫',
             stunSec: 1.0,
             knockScale: 0.015,
             skipDefaultSlash: true,
-            finisherStyle: { key: 'rainbow', title: '🌪️ STARLIGHT TORNADO FINISHER!', color: '#7cff9b', beam: '#7cff9b' },
+            finisherStyle: { key: 'rainbow', title: '🌪️ STARLIGHT TORNADO FINISHER!', color: '#ffe45c', beam: '#4ce8ff' },
           });
           return Object.assign({ ok: true, skillId, bonusCoins: 3 }, res);
         }
-        addPopup(state, h.x, h.y - 0.065, '🌪️ STAR WHIRLWIND!', '#8dff9b', 1.28);
+        addPopup(state, h.x, h.y - 0.065, '🌪️ STAR WHIRLWIND!', '#ffe45c', 1.28);
         return { ok: true, skillId, hit: false };
       }
 
@@ -2568,8 +2687,17 @@
             color: i % 2 === 1 ? '#ffe45c' : '#ff8c38',
           });
         }
-        addBurst(state, tx, ty, 'bash', 0.22);
-        addBurst(state, tx, ty, 'bounce', 0.15);
+        // Soften flat orange ground circle into a jagged, hand-painted fiery ember-ring burst!
+        state.classEffects.push({
+          kind: 'meteor_ember',
+          sx: tx,
+          sy: ty + 0.005,
+          tx,
+          ty: ty + 0.005,
+          delay: 0.14,
+          life: 0.96,
+          maxLife: 0.96,
+        });
         spawnSparkles(state, tx, ty, '#ff9c38', 36, 0.18);
         spawnSparkles(state, tx, ty, '#ffe85c', 26, 0.14);
         World.triggerShake(13, 0.44);
@@ -2615,11 +2743,25 @@
       const healAmt = Math.round(h.maxHp * (isCrit ? 0.55 : 0.4));
       h.hp = Math.min(h.maxHp, h.hp + healAmt);
       h.shieldTimer = isCrit ? 8.0 : 6.0;
-      h.healCastTimer = 0.85;
+      h.healCastTimer = 1.05;
       h.cooldowns.heal = h.maxCooldowns.heal;
-      addBurst(state, h.x, h.y, 'heal', 0.1);
-      spawnSparkles(state, h.x, h.y, '#70ff8d', 22, 0.09);
-      addPopup(state, h.x, h.y - 0.06, `+${healAmt} HP 🛡️`, '#6dff88', 1.3);
+      // Bright floating pink-and-red hearts + warm golden sparkles (pure biome colours across all heroes!)
+      const heartColors = ['#ff4769', '#ff6eb4', '#ff92c8', '#ff5277'];
+      for (let i = 0; i < 14; i++) {
+        state.particles.push({
+          x: h.x + (Math.random() - 0.5) * 0.056,
+          y: h.y - 0.008 - Math.random() * 0.024,
+          vx: (Math.random() - 0.5) * 0.022,
+          vy: -0.048 - Math.random() * 0.046,
+          color: heartColors[i % heartColors.length],
+          size: 5.5 + Math.random() * 3.5,
+          life: 0.72 + Math.random() * 0.35,
+          maxLife: 1.05,
+          heart: true,
+        });
+      }
+      spawnSparkles(state, h.x, h.y - 0.02, '#ffe46b', 18, 0.09);
+      addPopup(state, h.x, h.y - 0.07, `💖 +${healAmt} HP!`, '#ff88c2', 1.3);
       Audio.skillBlast('heal');
       if (typeof window !== 'undefined' && window.StarlightCoop && window.StarlightCoop.isInCoop && window.StarlightCoop.isInCoop()) {
         window.StarlightCoop.sendSkillRipple('heal', h.x, h.y);
@@ -3311,6 +3453,153 @@
         ctx.fill();
       });
       ctx.restore();
+
+      // Ground-plane Class & Common Skill VFX rendered cleanly UNDER hero & monsters!
+      if (Array.isArray(state.classEffects) && state.classEffects.length > 0) {
+        state.classEffects.forEach((ef) => {
+          if ((ef.delay || 0) > 0) return;
+          const u = Math.max(0, Math.min(1, 1 - ef.life / Math.max(0.05, ef.maxLife)));
+          const gp = World.worldToScreen(ef.tx, ef.ty);
+
+          if (ef.kind === 'portal_nova') {
+            // Astral Mystic Portal Nova: scaled-down swirling vfx_constellation_sigil.webp mini starry portal!
+            const introU = Math.min(1, u / 0.16);
+            const alpha = u > 0.78 ? Math.max(0, 1 - (u - 0.78) / 0.22) : introU;
+            const img = Assets && Assets.get('vfx_constellation_sigil');
+            const baseW = 118 * scale * (0.68 + introU * 0.32);
+            ctx.save();
+            ctx.translate(gp.x, gp.y);
+            ctx.scale(1, 0.58);
+            const glow = ctx.createRadialGradient(0, 0, baseW * 0.10, 0, 0, baseW * 0.62);
+            glow.addColorStop(0, `rgba(255, 226, 118, ${(0.50 * alpha).toFixed(3)})`);
+            glow.addColorStop(0.55, `rgba(154, 96, 255, ${(0.40 * alpha).toFixed(3)})`);
+            glow.addColorStop(1, 'rgba(120, 74, 240, 0)');
+            ctx.fillStyle = glow;
+            ctx.beginPath();
+            ctx.arc(0, 0, baseW * 0.62, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.globalAlpha = alpha * 0.96;
+            ctx.rotate(u * 2.2);
+            if (img) {
+              ctx.drawImage(img, -baseW * 0.5, -baseW * 0.5, baseW, baseW);
+            } else {
+              // Crisp fallback starry sigil ring if asset is still decoding
+              ctx.strokeStyle = '#ffe066';
+              ctx.lineWidth = 4 * scale;
+              ctx.beginPath();
+              ctx.arc(0, 0, baseW * 0.42, 0, Math.PI * 2);
+              ctx.stroke();
+              ctx.strokeStyle = '#c894ff';
+              ctx.lineWidth = 2.6 * scale;
+              ctx.beginPath();
+              for (let k = 0; k < 12; k++) {
+                const a = (k / 12) * Math.PI * 2;
+                const rr = k % 2 === 0 ? baseW * 0.40 : baseW * 0.18;
+                if (k === 0) ctx.moveTo(Math.cos(a) * rr, Math.sin(a) * rr);
+                else ctx.lineTo(Math.cos(a) * rr, Math.sin(a) * rr);
+              }
+              ctx.closePath();
+              ctx.stroke();
+            }
+            ctx.restore();
+          } else if (ef.kind === 'titan_smash') {
+            // Jade Brawler Titan Smash: smaller, punchy version of vfx_emerald_crater.webp under monster!
+            const popU = Math.min(1, u / 0.15);
+            const popScale = popU < 0.7 ? 0.35 + (popU / 0.7) * 0.75 : 1.10 - ((popU - 0.7) / 0.3) * 0.10;
+            const alpha = u > 0.76 ? Math.max(0, 1 - (u - 0.76) / 0.24) : 1;
+            const img = Assets && Assets.get('vfx_emerald_crater');
+            const baseW = 136 * scale * popScale;
+            ctx.save();
+            ctx.globalAlpha = alpha;
+            ctx.translate(gp.x, gp.y);
+            ctx.scale(1, 0.58);
+            if (img) {
+              ctx.drawImage(img, -baseW * 0.5, -baseW * 0.5, baseW, baseW);
+            } else {
+              ctx.fillStyle = 'rgba(72, 54, 34, 0.76)';
+              ctx.strokeStyle = '#40e882';
+              ctx.lineWidth = 3.5 * scale;
+              ctx.beginPath();
+              ctx.arc(0, 0, baseW * 0.42, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.stroke();
+            }
+            ctx.restore();
+          } else if (ef.kind === 'meteor_ember') {
+            // Dragon Meteor: jagged, hand-painted fiery ember-ring burst on the ground (replaces flat orange circle!)
+            const expand = 0.42 + Math.sin(Math.min(1, u * 1.45) * Math.PI * 0.5) * 0.68;
+            const alpha = u > 0.68 ? Math.max(0, 1 - (u - 0.68) / 0.32) : 1;
+            const outerR = 96 * scale * expand;
+            const innerR = outerR * 0.70;
+            ctx.save();
+            ctx.globalAlpha = alpha;
+            ctx.translate(gp.x, gp.y);
+            ctx.scale(1, 0.56);
+
+            // Soft warm scorched fiery glow underneath
+            const fg = ctx.createRadialGradient(0, 0, outerR * 0.15, 0, 0, outerR * 1.05);
+            fg.addColorStop(0, 'rgba(255, 224, 96, 0.36)');
+            fg.addColorStop(0.55, 'rgba(255, 114, 28, 0.30)');
+            fg.addColorStop(1, 'rgba(180, 44, 12, 0)');
+            ctx.fillStyle = fg;
+            ctx.beginPath();
+            ctx.arc(0, 0, outerR * 1.05, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Hand-painted jagged fiery flame-tongue ring!
+            const teeth = 18;
+            const buildJaggedRing = (rOutMul, rInMul, phase) => {
+              ctx.beginPath();
+              for (let i = 0; i < teeth * 2; i++) {
+                const a = (i / (teeth * 2)) * Math.PI * 2 + phase;
+                const wobble = 0.86 + Math.sin(i * 2.3 + 0.7) * 0.18;
+                const rad = (i % 2 === 0 ? outerR * rOutMul * wobble : innerR * rInMul);
+                const px = Math.cos(a) * rad;
+                const py = Math.sin(a) * rad;
+                if (i === 0) ctx.moveTo(px, py);
+                else ctx.lineTo(px, py);
+              }
+              ctx.closePath();
+            };
+
+            // Deep storybook ink outer contour + fiery orange-red flame ring
+            buildJaggedRing(1.0, 0.94, 0.08);
+            ctx.fillStyle = 'rgba(255, 134, 36, 0.22)';
+            ctx.fill();
+            ctx.strokeStyle = '#4c2b1a';
+            ctx.lineWidth = 8.0 * scale * (1 - u * 0.35);
+            ctx.lineJoin = 'round';
+            ctx.stroke();
+            ctx.strokeStyle = '#ff5414';
+            ctx.lineWidth = 5.4 * scale * (1 - u * 0.35);
+            ctx.stroke();
+
+            // Bright golden-amber inner flame licks
+            buildJaggedRing(0.88, 0.84, 0.24);
+            ctx.strokeStyle = '#ffb82e';
+            ctx.lineWidth = 3.4 * scale * (1 - u * 0.35);
+            ctx.stroke();
+
+            // Crisp hot yellow ember highlights scattered around the ring edge
+            for (let k = 0; k < 10; k++) {
+              const a = (k / 10) * Math.PI * 2 + u * 0.5;
+              const d = outerR * (0.76 + (k % 3) * 0.12);
+              const er = (4.5 - u * 2.2) * scale;
+              if (er > 1) {
+                ctx.fillStyle = k % 2 === 0 ? '#fff288' : '#ff8624';
+                ctx.strokeStyle = '#4c2b1a';
+                ctx.lineWidth = 1.4 * scale;
+                ctx.beginPath();
+                ctx.arc(Math.cos(a) * d, Math.sin(a) * d, er, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.stroke();
+              }
+            }
+            ctx.restore();
+          }
+        });
+      }
 
       const heroKey = data.getActiveHeroSpriteKey();
       const flashImg = Assets && (Assets.getWhiteFlash(heroKey) || Assets.getWhiteFlash('hero_swordsman'));
@@ -4892,168 +5181,521 @@
           }
           ctx.restore();
         } else if (ef.kind === 'star_guard') {
-          const r = (24 + u * 34) * scale;
-          ctx.strokeStyle = '#ffe45c';
-          ctx.lineWidth = 4 * scale * (1 - u * 0.5);
+          // Star Knight Star Guard cast: golden star-shield snap-in burst (pure gold, zero cyan!)
+          const snapU = Math.min(1, u / 0.38);
+          const r = (22 + snapU * 30) * scale;
+          ctx.globalAlpha = Math.max(0, 1 - u * 0.9);
+          ctx.strokeStyle = '#4c2b1a';
+          ctx.lineWidth = 6.2 * scale * (1 - u * 0.4);
           ctx.beginPath();
           ctx.arc(p2.x, p2.y, r, 0, Math.PI * 2);
           ctx.stroke();
-          ctx.fillStyle = 'rgba(255, 234, 118, 0.14)';
-          ctx.fill();
-        } else if (ef.kind === 'silk_trap') {
-          // Silk Ranger TRAP: Phase 1 launches travelling web net from Silk's hands -> Phase 2 splats & wraps monster torso!
-          const travelU = Math.min(1, u / 0.34);
-          if (u < 0.34) {
-            const wx = p1.x + (p2.x - p1.x) * travelU;
-            const wy = p1.y + (p2.y - p1.y) * travelU - Math.sin(travelU * Math.PI) * 18 * scale;
-            // Trailing silk threads from Silk's hands
-            ctx.strokeStyle = '#ffd6ee';
-            ctx.lineWidth = 2.4 * scale;
-            ctx.beginPath();
-            ctx.moveTo(p1.x, p1.y);
-            ctx.quadraticCurveTo((p1.x + wx) * 0.5, (p1.y + wy) * 0.5 - 10 * scale, wx, wy);
-            ctx.stroke();
-            // Expanding flying web bola
-            const br = (10 + travelU * 14) * scale;
-            ctx.strokeStyle = '#4c2b1a';
-            ctx.lineWidth = 3.2 * scale;
-            ctx.beginPath();
-            ctx.arc(wx, wy, br, 0, Math.PI * 2);
-            ctx.stroke();
-            ctx.strokeStyle = '#ff8ac4';
-            ctx.lineWidth = 1.9 * scale;
-            ctx.stroke();
-            for (let sp = 0; sp < 6; sp++) {
-              const a = (sp / 6) * Math.PI * 2 + travelU * 5;
-              ctx.beginPath();
-              ctx.moveTo(wx, wy);
-              ctx.lineTo(wx + Math.cos(a) * br, wy + Math.sin(a) * br);
-              ctx.stroke();
-            }
-          } else {
-            // Splat & body-wrap burst centered around monster torso (p2)
-            const wrapU = Math.min(1, (u - 0.34) / 0.66);
-            const rx = (22 + Math.sin(Math.min(1, wrapU * 2.5) * Math.PI * 0.5) * 16) * scale;
-            const ry = rx * 0.82;
-            ctx.globalAlpha = Math.max(0.15, (1 - wrapU * 0.72));
-            for (let ring = 1; ring <= 3; ring++) {
-              ctx.strokeStyle = '#4c2b1a';
-              ctx.lineWidth = 3.0 * scale;
-              ctx.beginPath();
-              ctx.ellipse(p2.x, p2.y, rx * (ring / 3), ry * (ring / 3), 0, 0, Math.PI * 2);
-              ctx.stroke();
-              ctx.strokeStyle = ring === 2 ? '#ffffff' : '#ff8ac4';
-              ctx.lineWidth = 1.8 * scale;
-              ctx.stroke();
-            }
-            for (let sp = 0; sp < 8; sp++) {
-              const a = (sp / 8) * Math.PI * 2 + 0.2;
-              ctx.strokeStyle = '#ffd6ee';
-              ctx.lineWidth = 1.8 * scale;
-              ctx.beginPath();
-              ctx.moveTo(p2.x, p2.y);
-              ctx.lineTo(p2.x + Math.cos(a) * rx, p2.y + Math.sin(a) * ry);
-              ctx.stroke();
-            }
-          }
-        } else if (ef.kind === 'portal_nova') {
-          // Astral Mystic NOVA: staff charge -> travelling orb -> constellation starburst impact!
-          const travelU = Math.min(1, u / 0.32);
-          if (u < 0.32) {
-            const ox = p1.x + (p2.x - p1.x) * travelU;
-            const oy = p1.y + (p2.y - p1.y) * travelU - Math.sin(travelU * Math.PI) * 16 * scale;
-            ctx.fillStyle = '#fff5b8';
-            ctx.strokeStyle = '#c48aff';
-            ctx.lineWidth = 3.4 * scale;
-            ctx.beginPath();
-            ctx.arc(ox, oy, 12 * scale, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.stroke();
-          } else {
-            const novaU = Math.min(1, (u - 0.32) / 0.68);
-            const r = (18 + novaU * 42) * scale;
-            ctx.strokeStyle = '#ffe066';
-            ctx.lineWidth = 3.4 * scale * (1 - novaU * 0.4);
-            ctx.beginPath();
-            ctx.ellipse(p2.x, p2.y, r, r * 0.62, 0, 0, Math.PI * 2);
-            ctx.stroke();
-            ctx.strokeStyle = '#c48aff';
-            ctx.lineWidth = 2.4 * scale;
-            ctx.beginPath();
-            for (let k = 0; k < 12; k++) {
-              const a = (k / 12) * Math.PI * 2 + novaU * 2.4;
-              const rr = k % 2 === 0 ? r * 0.9 : r * 0.45;
-              const x = p2.x + Math.cos(a) * rr;
-              const y = p2.y + Math.sin(a) * rr * 0.62;
-              if (k === 0) ctx.moveTo(x, y);
-              else ctx.lineTo(x, y);
-            }
-            ctx.closePath();
-            ctx.stroke();
-          }
-        } else if (ef.kind === 'star_volley') {
-          const mx = (p1.x + p2.x) * 0.5;
-          const my = (p1.y + p2.y) * 0.5 + (ef.arcDir || 1) * 32 * scale;
-          const t = Math.min(1, u * 1.25);
-          const omt = 1 - t;
-          const bx = omt * omt * p1.x + 2 * omt * t * mx + t * t * p2.x;
-          const by = omt * omt * p1.y + 2 * omt * t * my + t * t * p2.y;
-          ctx.strokeStyle = '#ffad38';
-          ctx.lineWidth = 4.6 * scale;
-          ctx.lineCap = 'round';
-          ctx.setLineDash([7 * scale, 5 * scale]);
-          ctx.beginPath();
-          ctx.moveTo(p1.x, p1.y);
-          ctx.quadraticCurveTo(mx, my, bx, by);
+          ctx.strokeStyle = '#ffe24d';
+          ctx.lineWidth = 3.8 * scale * (1 - u * 0.4);
           ctx.stroke();
-          ctx.setLineDash([]);
+          // 6 golden twinkling stars popping outward around the shield activation
+          for (let k = 0; k < 6; k++) {
+            const a = (k / 6) * Math.PI * 2 + u * 1.4;
+            const d = (26 + u * 26) * scale;
+            const sr = (8.5 - u * 4) * scale;
+            if (sr > 1.2) {
+              const sx = p2.x + Math.cos(a) * d;
+              const sy = p2.y + Math.sin(a) * d;
+              ctx.fillStyle = k % 2 === 0 ? '#fff6a8' : '#ffd838';
+              ctx.strokeStyle = '#4c2b1a';
+              ctx.lineWidth = 1.5 * scale;
+              ctx.beginPath();
+              for (let j = 0; j < 8; j++) {
+                const rr = j % 2 === 0 ? sr : sr * 0.34;
+                const ja = (j / 8) * Math.PI * 2;
+                if (j === 0) ctx.moveTo(sx + Math.cos(ja) * rr, sy + Math.sin(ja) * rr);
+                else ctx.lineTo(sx + Math.cos(ja) * rr, sy + Math.sin(ja) * rr);
+              }
+              ctx.closePath();
+              ctx.fill();
+              ctx.stroke();
+            }
+          }
+        } else if (ef.kind === 'star_guard_burst') {
+          // Golden Counter-Spark when a monster swings into Star Knight's Star Guard bubble!
+          const burstR = (24 + u * 54) * scale;
+          ctx.globalAlpha = Math.max(0, 1 - u * 0.92);
+          // Giant radiant 8-point Golden Counter-Spark star at clash centre!
+          const sr = (28 + Math.sin(Math.min(1, u * 2.2) * Math.PI) * 16) * scale * (1 - u * 0.35);
           ctx.save();
-          ctx.translate(bx, by);
-          ctx.rotate(u * 14);
-          ctx.fillStyle = '#fff5b0';
+          ctx.translate(p2.x, p2.y);
+          ctx.rotate(u * 1.2);
+          ctx.fillStyle = '#ffe44d';
           ctx.strokeStyle = '#4c2b1a';
-          ctx.lineWidth = 2.2 * scale;
-          const gr = 10.5 * scale;
+          ctx.lineWidth = 2.8 * scale;
           ctx.beginPath();
-          for (let k = 0; k < 10; k++) {
-            const a = (k / 10) * Math.PI * 2;
-            const rr = k % 2 === 0 ? gr : gr * 0.52;
-            if (k === 0) ctx.moveTo(Math.cos(a) * rr, Math.sin(a) * rr);
-            else ctx.lineTo(Math.cos(a) * rr, Math.sin(a) * rr);
+          for (let j = 0; j < 16; j++) {
+            const rr = j % 2 === 0 ? sr : sr * 0.32;
+            const ja = (j / 16) * Math.PI * 2;
+            if (j === 0) ctx.moveTo(Math.cos(ja) * rr, Math.sin(ja) * rr);
+            else ctx.lineTo(Math.cos(ja) * rr, Math.sin(ja) * rr);
           }
           ctx.closePath();
           ctx.fill();
           ctx.stroke();
-          ctx.restore();
-        } else if (ef.kind === 'titan_smash') {
-          // Jade Brawler SMASH: emerald shockwave + 5 jagged storybook ground-crack fissures!
-          const r = (18 + u * 48) * scale;
-          ctx.strokeStyle = '#4c2b1a';
-          ctx.lineWidth = 6.2 * scale * (1 - u * 0.45);
+          ctx.fillStyle = '#ffffff';
           ctx.beginPath();
-          ctx.ellipse(p2.x, p2.y + 6 * scale, r, r * 0.52, 0, 0, Math.PI * 2);
-          ctx.stroke();
-          ctx.strokeStyle = '#40e882';
-          ctx.lineWidth = 3.6 * scale * (1 - u * 0.45);
-          ctx.stroke();
-          // 5 jagged ground-crack fissures radiating cleanly under the monster
-          for (let k = 0; k < 5; k++) {
-            const a = (k / 5) * Math.PI * 2 + 0.35;
-            const len = r * 0.95;
-            const mx1 = p2.x + Math.cos(a) * len * 0.42 + Math.sin(a) * 5 * scale;
-            const my1 = p2.y + 6 * scale + Math.sin(a) * len * 0.24 - Math.cos(a) * 3 * scale;
-            const ex = p2.x + Math.cos(a) * len;
-            const ey = p2.y + 6 * scale + Math.sin(a) * len * 0.52;
+          ctx.arc(0, 0, sr * 0.30, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+          // Shattered golden star-bubble shards bursting outward around Star Knight
+          for (let k = 0; k < 8; k++) {
+            const a = (k / 8) * Math.PI * 2 + 0.2;
+            const sx = p1.x + Math.cos(a) * burstR;
+            const sy = p1.y + Math.sin(a) * burstR;
+            const sz = (9 - u * 4.5) * scale;
+            if (sz > 1.2) {
+              ctx.save();
+              ctx.translate(sx, sy);
+              ctx.rotate(a + u * 4);
+              ctx.fillStyle = k % 2 === 0 ? '#ffe44d' : '#fff7bd';
+              ctx.strokeStyle = '#4c2b1a';
+              ctx.lineWidth = 1.6 * scale;
+              ctx.beginPath();
+              ctx.moveTo(sz, 0);
+              ctx.lineTo(0, -sz * 0.52);
+              ctx.lineTo(-sz, 0);
+              ctx.lineTo(0, sz * 0.52);
+              ctx.closePath();
+              ctx.fill();
+              ctx.stroke();
+              ctx.restore();
+            }
+          }
+        } else if (ef.kind === 'silk_trap') {
+          // Silk Ranger TRAP: bright pink-and-white silk net zips cleanly from Silk Ranger's hand
+          // to tangle around the monster's feet with a playful little bounce!
+          const travelU = Math.min(1, u / 0.30);
+          if (u < 0.30) {
+            const wx = p1.x + (p2.x - p1.x) * travelU;
+            const wy = p1.y + (p2.y - p1.y) * travelU - Math.sin(travelU * Math.PI) * 14 * scale;
+            // Taut bright pink-and-white silk tether from her hand
+            ctx.lineCap = 'round';
             ctx.strokeStyle = '#4c2b1a';
-            ctx.lineWidth = 4.2 * scale;
+            ctx.lineWidth = 6.2 * scale;
             ctx.beginPath();
-            ctx.moveTo(p2.x, p2.y + 6 * scale);
-            ctx.lineTo(mx1, my1);
-            ctx.lineTo(ex, ey);
+            ctx.moveTo(p1.x, p1.y);
+            ctx.quadraticCurveTo((p1.x + wx) * 0.5, (p1.y + wy) * 0.5 - 8 * scale, wx, wy);
             ctx.stroke();
-            ctx.strokeStyle = '#7dffaf';
+            ctx.strokeStyle = '#ff5eb2';
+            ctx.lineWidth = 3.8 * scale;
+            ctx.stroke();
+            ctx.strokeStyle = '#ffffff';
+            ctx.lineWidth = 1.6 * scale;
+            ctx.stroke();
+            // Unfolding pink-and-white diamond silk net head
+            const nr = (12 + travelU * 14) * scale;
+            ctx.strokeStyle = '#4c2b1a';
+            ctx.lineWidth = 3.4 * scale;
+            ctx.beginPath();
+            ctx.arc(wx, wy, nr, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.strokeStyle = '#ff66b8';
+            ctx.lineWidth = 2.0 * scale;
+            ctx.stroke();
+            for (let sp = 0; sp < 6; sp++) {
+              const a = (sp / 6) * Math.PI * 2 + travelU * 4.5;
+              ctx.strokeStyle = sp % 2 === 0 ? '#ffffff' : '#ff85c8';
+              ctx.lineWidth = 1.9 * scale;
+              ctx.beginPath();
+              ctx.moveTo(wx, wy);
+              ctx.lineTo(wx + Math.cos(a) * nr, wy + Math.sin(a) * nr);
+              ctx.stroke();
+            }
+          } else {
+            // Splat & tangle around the monster's feet with a playful little bounce!
+            const wrapU = Math.min(1, (u - 0.30) / 0.70);
+            const bounce = 1 + Math.sin(wrapU * Math.PI * 3.0) * 0.20 * Math.exp(-wrapU * 3.2);
+            const rx = 38 * scale * bounce;
+            const ry = 20 * scale * bounce;
+            ctx.globalAlpha = Math.max(0.28, 1 - wrapU * 0.52);
+            // Soft pink silk net cushion under feet
+            ctx.fillStyle = 'rgba(255, 138, 200, 0.26)';
+            ctx.beginPath();
+            ctx.ellipse(p2.x, p2.y, rx, ry, 0, 0, Math.PI * 2);
+            ctx.fill();
+            // 3 crisp woven pink-and-white silk net rings hugging the monster's feet
+            for (let ring = 1; ring <= 3; ring++) {
+              ctx.strokeStyle = '#4c2b1a';
+              ctx.lineWidth = 3.6 * scale;
+              ctx.beginPath();
+              ctx.ellipse(p2.x, p2.y, rx * (ring / 3), ry * (ring / 3), 0, 0, Math.PI * 2);
+              ctx.stroke();
+              ctx.strokeStyle = ring === 2 ? '#ffffff' : '#ff5cb0';
+              ctx.lineWidth = 2.2 * scale;
+              ctx.stroke();
+            }
+            // Radial web spokes + cute pink ribbon loops at edges
+            for (let sp = 0; sp < 8; sp++) {
+              const a = (sp / 8) * Math.PI * 2 + 0.18;
+              ctx.strokeStyle = '#4c2b1a';
+              ctx.lineWidth = 2.8 * scale;
+              ctx.beginPath();
+              ctx.moveTo(p2.x, p2.y);
+              ctx.lineTo(p2.x + Math.cos(a) * rx, p2.y + Math.sin(a) * ry);
+              ctx.stroke();
+              ctx.strokeStyle = sp % 2 === 0 ? '#ffffff' : '#ff82c4';
+              ctx.lineWidth = 1.6 * scale;
+              ctx.stroke();
+            }
+          }
+        } else if (ef.kind === 'portal_nova') {
+          // Astral Mystic Portal Nova: tiny shooting stars raining down into the swirling mini starry portal!
+          const stars = Array.isArray(ef.stars) ? ef.stars : [];
+          ctx.globalAlpha = u > 0.80 ? Math.max(0, 1 - (u - 0.80) / 0.20) : 1;
+          // Subtle swirling purple-gold portal rim sparkles rising off the ground sigil
+          for (let k = 0; k < 4; k++) {
+            const a = u * 5.2 + (k * Math.PI) / 2;
+            const px = p2.x + Math.cos(a) * 44 * scale;
+            const py = p2.y + Math.sin(a) * 24 * scale - 4 * scale;
+            const pr = (4.5 + Math.sin(u * 12 + k) * 1.2) * scale;
+            ctx.fillStyle = k % 2 === 0 ? '#ffe85c' : '#d2a6ff';
+            ctx.strokeStyle = '#4c2b1a';
+            ctx.lineWidth = 1.4 * scale;
+            ctx.beginPath();
+            ctx.arc(px, py, pr, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+          }
+          // Raining tiny shooting stars streaking down into the portal!
+          stars.forEach((st) => {
+            const su = Math.max(0, Math.min(1, (u - st.delayU) / 0.42));
+            if (su <= 0 || su >= 1) return;
+            const endX = p2.x + st.ox * scale;
+            const endY = p2.y + st.oy * scale - 6 * scale;
+            const startX = endX + 46 * scale;
+            const startY = endY - 82 * scale;
+            const curX = startX + (endX - startX) * su;
+            const curY = startY + (endY - startY) * su;
+            const tailU = Math.max(0, su - 0.38);
+            const tailX = startX + (endX - startX) * tailU;
+            const tailY = startY + (endY - startY) * tailU;
+            ctx.lineCap = 'round';
+            ctx.strokeStyle = st.gold ? '#ffe44d' : '#c48aff';
+            ctx.lineWidth = 4.6 * scale * (1 - su * 0.35);
+            ctx.beginPath();
+            ctx.moveTo(tailX, tailY);
+            ctx.lineTo(curX, curY);
+            ctx.stroke();
+            ctx.strokeStyle = '#ffffff';
+            ctx.lineWidth = 1.8 * scale;
+            ctx.stroke();
+            // Crisp 4-point shooting-star head
+            const sr = st.sz * scale;
+            ctx.fillStyle = st.gold ? '#fff4a0' : '#f0dcff';
+            ctx.strokeStyle = '#4c2b1a';
+            ctx.lineWidth = 1.5 * scale;
+            ctx.beginPath();
+            for (let j = 0; j < 8; j++) {
+              const rr = j % 2 === 0 ? sr : sr * 0.35;
+              const ja = (j / 8) * Math.PI * 2 + su * 4;
+              if (j === 0) ctx.moveTo(curX + Math.cos(ja) * rr, curY + Math.sin(ja) * rr);
+              else ctx.lineTo(curX + Math.cos(ja) * rr, curY + Math.sin(ja) * rr);
+            }
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+            // Tiny golden impact twinkle where each shooting star lands!
+            if (su > 0.78) {
+              const iu = (su - 0.78) / 0.22;
+              ctx.strokeStyle = st.gold ? '#ffe85c' : '#d2a6ff';
+              ctx.lineWidth = 2.2 * scale;
+              ctx.beginPath();
+              ctx.arc(endX, endY, (6 + iu * 10) * scale, 0, Math.PI * 2);
+              ctx.stroke();
+            }
+          });
+        } else if (ef.kind === 'star_volley') {
+          // Sunstone Artificer: 3 mini golden sun-rockets launched cleanly from his shoulder cannon!
+          const mx = (p1.x + p2.x) * 0.5;
+          const my = (p1.y + p2.y) * 0.5 + (ef.arcDir || 0) * 28 * scale - 10 * scale;
+          const t = Math.min(1, u / 0.76);
+          const omt = 1 - t;
+          const bx = omt * omt * p1.x + 2 * omt * t * mx + t * t * p2.x;
+          const by = omt * omt * p1.y + 2 * omt * t * my + t * t * p2.y;
+          // Tangent heading for the mini rocket nose!
+          const txTan = 2 * omt * (mx - p1.x) + 2 * t * (p2.x - mx);
+          const tyTan = 2 * omt * (my - p1.y) + 2 * t * (p2.y - my);
+          const rAng = Math.atan2(tyTan, txTan);
+
+          // Brief golden shoulder-cannon muzzle flash on launch
+          if (u < 0.22) {
+            const mr = (12 + (1 - u / 0.22) * 7) * scale;
+            ctx.fillStyle = '#fff9c4';
+            ctx.strokeStyle = '#ff7b1a';
+            ctx.lineWidth = 2.2 * scale;
+            ctx.beginPath();
+            for (let k = 0; k < 10; k++) {
+              const a = (k / 10) * Math.PI * 2 + u * 6;
+              const rr = k % 2 === 0 ? mr : mr * 0.44;
+              if (k === 0) ctx.moveTo(p1.x + Math.cos(a) * rr, p1.y + Math.sin(a) * rr);
+              else ctx.lineTo(p1.x + Math.cos(a) * rr, p1.y + Math.sin(a) * rr);
+            }
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+          }
+
+          if (t < 0.98) {
+            // Blazing golden exhaust trail behind the rocket
+            const tailT = Math.max(0, t - 0.34);
+            const omt2 = 1 - tailT;
+            const tailX = omt2 * omt2 * p1.x + 2 * omt2 * tailT * mx + tailT * tailT * p2.x;
+            const tailY = omt2 * omt2 * p1.y + 2 * omt2 * tailT * my + tailT * tailT * p2.y;
+            ctx.lineCap = 'round';
+            ctx.strokeStyle = '#4c2b1a';
+            ctx.lineWidth = 8.4 * scale;
+            ctx.beginPath();
+            ctx.moveTo(tailX, tailY);
+            ctx.lineTo(bx, by);
+            ctx.stroke();
+            ctx.strokeStyle = '#ff881a';
+            ctx.lineWidth = 5.4 * scale;
+            ctx.stroke();
+            ctx.strokeStyle = '#fff29c';
+            ctx.lineWidth = 2.4 * scale;
+            ctx.stroke();
+
+            // Hand-painted mini golden sun-rocket!
+            ctx.save();
+            ctx.translate(bx, by);
+            ctx.rotate(rAng);
+            // Exhaust flame cone
+            ctx.fillStyle = '#ff5e1a';
+            ctx.beginPath();
+            ctx.moveTo(-10 * scale, -4 * scale);
+            ctx.lineTo(-20 * scale, 0);
+            ctx.lineTo(-10 * scale, 4 * scale);
+            ctx.closePath();
+            ctx.fill();
+            // Rocket tail fins
+            ctx.fillStyle = '#ff7b1a';
+            ctx.strokeStyle = '#4c2b1a';
+            ctx.lineWidth = 1.8 * scale;
+            ctx.beginPath();
+            ctx.moveTo(-5 * scale, -4.5 * scale);
+            ctx.lineTo(-11 * scale, -9 * scale);
+            ctx.lineTo(-10 * scale, -3 * scale);
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.moveTo(-5 * scale, 4.5 * scale);
+            ctx.lineTo(-11 * scale, 9 * scale);
+            ctx.lineTo(-10 * scale, 3 * scale);
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+            // Chunky golden sun-rocket body & pointed nose
+            ctx.fillStyle = '#ffd83d';
+            ctx.strokeStyle = '#4c2b1a';
+            ctx.lineWidth = 2.2 * scale;
+            ctx.beginPath();
+            ctx.moveTo(13 * scale, 0);
+            ctx.quadraticCurveTo(6 * scale, -6.5 * scale, -9 * scale, -5 * scale);
+            ctx.lineTo(-9 * scale, 5 * scale);
+            ctx.quadraticCurveTo(6 * scale, 6.5 * scale, 13 * scale, 0);
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+            // Glowing white-gold nose glint
+            ctx.fillStyle = '#fffdf0';
+            ctx.beginPath();
+            ctx.ellipse(4 * scale, -1 * scale, 4.2 * scale, 2.1 * scale, 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+          } else {
+            // Warm golden sun-burst pop on impact!
+            const popU = Math.min(1, (u - 0.72) / 0.28);
+            const pr = (16 + popU * 14) * scale;
+            ctx.globalAlpha = Math.max(0, 1 - popU);
+            ctx.fillStyle = '#ffe04d';
+            ctx.strokeStyle = '#4c2b1a';
+            ctx.lineWidth = 2.0 * scale;
+            ctx.beginPath();
+            for (let k = 0; k < 12; k++) {
+              const a = (k / 12) * Math.PI * 2 + popU;
+              const rr = k % 2 === 0 ? pr : pr * 0.44;
+              if (k === 0) ctx.moveTo(p2.x + Math.cos(a) * rr, p2.y + Math.sin(a) * rr);
+              else ctx.lineTo(p2.x + Math.cos(a) * rr, p2.y + Math.sin(a) * rr);
+            }
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+          }
+        } else if (ef.kind === 'titan_smash') {
+          // Jade Brawler Titan Smash foreground: bouncing brown & emerald pebbles + crisp emerald shock sparks!
+          const pebbles = Array.isArray(ef.pebbles) ? ef.pebbles : [];
+          const pAlpha = u > 0.76 ? Math.max(0, 1 - (u - 0.76) / 0.24) : 1;
+          ctx.globalAlpha = pAlpha;
+          pebbles.forEach((pb) => {
+            const t = u * 1.15;
+            const px = p2.x + pb.vx * t * scale;
+            let pyOff = pb.vy * t + 92 * t * t;
+            if (pyOff > 0) {
+              const t2 = Math.max(0, t - Math.abs(pb.vy) / 92);
+              pyOff = -Math.abs(Math.sin(t2 * Math.PI * 3.0)) * 13 * Math.max(0, 1 - t2);
+            }
+            const py = p2.y + pyOff * scale;
+            const sz = pb.sz * scale;
+            ctx.save();
+            ctx.translate(px, py);
+            ctx.rotate(pb.rot + u * 6.2);
+            ctx.fillStyle = pb.emerald ? '#4bf08c' : '#b89464';
+            ctx.strokeStyle = '#4c2b1a';
             ctx.lineWidth = 1.9 * scale;
+            ctx.beginPath();
+            ctx.moveTo(-sz, 0);
+            ctx.lineTo(-sz * 0.3, -sz * 0.85);
+            ctx.lineTo(sz * 0.85, -sz * 0.45);
+            ctx.lineTo(sz * 0.75, sz * 0.65);
+            ctx.lineTo(-sz * 0.5, sz * 0.75);
+            ctx.closePath();
+            ctx.fill();
             ctx.stroke();
+            ctx.restore();
+          });
+          // Crisp emerald impact sparks right on slam
+          if (u < 0.36) {
+            const su = u / 0.36;
+            ctx.globalAlpha = 1 - su;
+            for (let k = 0; k < 6; k++) {
+              const a = -Math.PI * (0.1 + (k / 5) * 0.8);
+              const d = (18 + su * 36) * scale;
+              ctx.strokeStyle = '#4c2b1a';
+              ctx.lineWidth = 4.6 * scale;
+              ctx.beginPath();
+              ctx.moveTo(p2.x + Math.cos(a) * d * 0.52, p2.y + Math.sin(a) * d * 0.52);
+              ctx.lineTo(p2.x + Math.cos(a) * d, p2.y + Math.sin(a) * d);
+              ctx.stroke();
+              ctx.strokeStyle = '#6bffa4';
+              ctx.lineWidth = 2.6 * scale;
+              ctx.stroke();
+            }
+          }
+        } else if (ef.kind === 'frost_dash') {
+          // Pure biome icy-blue Frost Dash streak + crystal burst (never hero-tinted!)
+          ctx.lineCap = 'round';
+          const streakAlpha = Math.max(0, 1 - u * 1.15);
+          ctx.globalAlpha = streakAlpha;
+          ctx.strokeStyle = '#4c2b1a';
+          ctx.lineWidth = 14 * scale * (1 - u * 0.45);
+          ctx.beginPath();
+          ctx.moveTo(p1.x, p1.y);
+          ctx.lineTo(p2.x, p2.y);
+          ctx.stroke();
+          ctx.strokeStyle = '#5ee8ff';
+          ctx.lineWidth = 9.5 * scale * (1 - u * 0.45);
+          ctx.stroke();
+          ctx.strokeStyle = '#e8fbff';
+          ctx.lineWidth = 4.0 * scale * (1 - u * 0.45);
+          ctx.stroke();
+          // Crisp icy crystal burst shards at impact!
+          ctx.globalAlpha = Math.max(0, 1 - u);
+          for (let k = 0; k < 6; k++) {
+            const a = (k / 6) * Math.PI * 2 + 0.3;
+            const d = (12 + u * 34) * scale;
+            const sx = p2.x + Math.cos(a) * d;
+            const sy = p2.y + Math.sin(a) * d;
+            const sz = (9.5 - u * 4.5) * scale;
+            if (sz > 1.2) {
+              ctx.save();
+              ctx.translate(sx, sy);
+              ctx.rotate(a);
+              ctx.fillStyle = k % 2 === 0 ? '#8ef5ff' : '#e6fcff';
+              ctx.strokeStyle = '#4c2b1a';
+              ctx.lineWidth = 1.7 * scale;
+              ctx.beginPath();
+              ctx.moveTo(sz, 0);
+              ctx.lineTo(0, -sz * 0.48);
+              ctx.lineTo(-sz, 0);
+              ctx.lineTo(0, sz * 0.48);
+              ctx.closePath();
+              ctx.fill();
+              ctx.stroke();
+              ctx.restore();
+            }
+          }
+        } else if (ef.kind === 'star_whirlwind') {
+          // Pure biome golden-and-cyan Star Whirlwind tornado + trailing stars sweeping outward!
+          ctx.lineCap = 'round';
+          const swirlAlpha = u > 0.72 ? Math.max(0, 1 - (u - 0.72) / 0.28) : 1;
+          ctx.globalAlpha = swirlAlpha;
+          // 2 bold sweeping spiral arcs expanding outward around the hero
+          for (let arm = 0; arm < 2; arm++) {
+            const baseA = u * 11 + arm * Math.PI;
+            const startR = (24 + u * 14) * scale;
+            const endR = (54 + u * 42) * scale;
+            ctx.beginPath();
+            for (let s = 0; s <= 18; s++) {
+              const t = s / 18;
+              const a = baseA + t * Math.PI * 1.55;
+              const r = startR + (endR - startR) * t;
+              const px = p1.x + Math.cos(a) * r;
+              const py = p1.y - (8 + t * 28) * scale + Math.sin(a) * r * 0.44;
+              if (s === 0) ctx.moveTo(px, py);
+              else ctx.lineTo(px, py);
+            }
+            ctx.strokeStyle = '#4c2b1a';
+            ctx.lineWidth = (9.5 - u * 3.5) * scale;
+            ctx.stroke();
+            ctx.strokeStyle = arm === 0 ? '#ffe247' : '#4ce8ff';
+            ctx.lineWidth = (6.0 - u * 2.2) * scale;
+            ctx.stroke();
+            ctx.strokeStyle = '#ffffff';
+            ctx.lineWidth = 2.0 * scale;
+            ctx.stroke();
+          }
+          // 8 orbiting 4-point golden & cyan stars sweeping outward with sparkle trails!
+          for (let k = 0; k < 8; k++) {
+            const a = u * 8.5 + (k / 8) * Math.PI * 2;
+            const r = (30 + u * 56) * scale;
+            const sx = p1.x + Math.cos(a) * r;
+            const sy = p1.y - (14 + (k % 3) * 12) * scale + Math.sin(a) * r * 0.46;
+            const sr = (9.5 - u * 3.5) * scale;
+            if (sr > 1.5) {
+              ctx.save();
+              ctx.translate(sx, sy);
+              ctx.rotate(u * 9 + k);
+              ctx.fillStyle = k % 2 === 0 ? '#ffe44d' : '#6cf0ff';
+              ctx.strokeStyle = '#4c2b1a';
+              ctx.lineWidth = 1.7 * scale;
+              ctx.beginPath();
+              for (let j = 0; j < 8; j++) {
+                const rr = j % 2 === 0 ? sr : sr * 0.34;
+                const ja = (j / 8) * Math.PI * 2;
+                if (j === 0) ctx.moveTo(Math.cos(ja) * rr, Math.sin(ja) * rr);
+                else ctx.lineTo(Math.cos(ja) * rr, Math.sin(ja) * rr);
+              }
+              ctx.closePath();
+              ctx.fill();
+              ctx.stroke();
+              ctx.restore();
+            }
+          }
+        } else if (ef.kind === 'meteor_ember') {
+          // Rising fiery ember flecks lifting off Dragon Meteor's jagged ember-ring!
+          ctx.globalAlpha = Math.max(0, 1 - u);
+          for (let k = 0; k < 10; k++) {
+            const a = (k / 10) * Math.PI * 2 + 0.4;
+            const d = (28 + u * 56) * scale;
+            const ex = p2.x + Math.cos(a) * d;
+            const ey = p2.y + Math.sin(a) * d * 0.52 - u * (24 + (k % 3) * 14) * scale;
+            const er = (5.2 - u * 2.5) * scale;
+            if (er > 1.2) {
+              ctx.fillStyle = k % 2 === 0 ? '#ffe45c' : '#ff7b1a';
+              ctx.strokeStyle = '#4c2b1a';
+              ctx.lineWidth = 1.4 * scale;
+              ctx.beginPath();
+              ctx.arc(ex, ey, er, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.stroke();
+            }
           }
         }
         ctx.restore();
