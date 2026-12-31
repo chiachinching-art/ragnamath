@@ -596,26 +596,37 @@ window.StarlightSpelling = (function () {
     return wrongActive[Math.floor(Math.random() * wrongActive.length)];
   }
 
-  // Build HIT! combat callouts preserving v40/v41 strength-scaled tap caps (2-4 taps).
+  // Build HIT! combat callouts preserving strength-scaled tap caps (2-5 taps).
   // 1-syllable words spell letters -> full word (e.g. C! -> A! -> T! -> CAT! ✨).
   // Multi-syllable words cycle syllables -> full word (e.g. DRAG! -> ON! -> DRAGON! ✨).
   function buildSpellingHitCallouts(word, syllables, maxTaps) {
     const cleanWord = String(word || 'STAR').toUpperCase().trim();
-    const cap = Math.max(2, Math.min(4, Math.round(Number(maxTaps) || 3)));
+    const cap = Math.max(2, Math.min(5, Math.round(Number(maxTaps) || 3)));
     const syls = Array.isArray(syllables) && syllables.length > 0
       ? syllables.map((s) => String(s).toUpperCase().trim()).filter(Boolean)
       : [cleanWord];
 
     const units = syls.length <= 1 ? cleanWord.split('') : syls;
-    const totalTaps = Math.min(cap, Math.max(2, units.length + 1));
-    const preSlots = totalTaps - 1;
+    const preSlots = cap - 1;
     const callouts = [];
 
-    for (let slot = 0; slot < preSlots; slot++) {
-      const start = Math.floor((slot * units.length) / preSlots);
-      const end = Math.max(start + 1, Math.floor(((slot + 1) * units.length) / preSlots));
-      const chunk = units.slice(start, end).join('-');
-      callouts.push(`${chunk}!`);
+    if (units.length >= preSlots) {
+      for (let slot = 0; slot < preSlots; slot++) {
+        const start = Math.floor((slot * units.length) / preSlots);
+        const end = Math.max(start + 1, Math.floor(((slot + 1) * units.length) / preSlots));
+        const chunk = units.slice(start, end).join('-');
+        callouts.push(`${chunk}!`);
+      }
+    } else {
+      for (let i = 0; i < units.length; i++) {
+        callouts.push(`${units[i]}!`);
+      }
+      const cheers = [`${cleanWord}!`, `${cleanWord}!!`, `GO ${cleanWord}!`];
+      let cIdx = 0;
+      while (callouts.length < preSlots) {
+        callouts.push(cheers[cIdx % cheers.length]);
+        cIdx += 1;
+      }
     }
     callouts.push(`${cleanWord}! ✨`);
     return callouts;
