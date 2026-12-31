@@ -339,7 +339,7 @@
         if (Audio && Audio.countdownTick) Audio.countdownTick(3);
       }
       const firstLbl = (hazards[0] && hazards[0].label) || 'Signature Skill';
-      boss.taunt = { text: `⚡ ${firstLbl}! 3… 2… 1! Step clear!`, timer: 3.3 };
+      boss.taunt = { text: `⏳ 3… ${firstLbl}! Step clear!`, timer: 3.3 };
       deps.addPopup(state, boss.x, boss.y - 0.1, `⚠️ DODGE ${firstLbl.toUpperCase()}!`, '#ffe066', 1.28);
       if (Audio && Audio.bossWarning) Audio.bossWarning();
       broadcastBossSync(state, boss, hazards);
@@ -853,6 +853,13 @@
             if (prevSec == null || secLeft < prevSec) {
               state.hazardWaveTicks[hz.waveId] = secLeft;
               if (Audio && Audio.countdownTick) Audio.countdownTick(secLeft);
+              if (boss && boss.alive) {
+                const lbl = hz.label || 'Boss Skill';
+                boss.taunt = {
+                  text: secLeft === 3 ? `⏳ 3… ${lbl}! Step clear!` : secLeft === 2 ? `⏳ 2… ${lbl}! Run!` : `⏳ 1… JUMP CLEAR!`,
+                  timer: Math.max(1.2, hz.delay + 0.35),
+                };
+              }
             }
           }
           if (hz.delay <= 0) {
@@ -933,15 +940,12 @@
 
       if (!Array.isArray(state.hazards) || state.hazards.length === 0) return;
 
-      // Boss Charge-Up Aura & Overhead 3-2-1 Countdown Pill while hazards are telegraphing!
+      // Boss Charge-Up Aura while hazards are telegraphing!
       const activeHazards = state.hazards.filter((h) => !h.detonated);
       if (boss && activeHazards.length > 0) {
         const leadHz = activeHazards[0];
         const bPos = World.worldToScreen(boss.x, boss.y);
         const prog = Math.max(0, Math.min(1, 1 - leadHz.delay / Math.max(0.1, leadHz.maxDelay || 3.0)));
-        const secLeft = Math.max(1, Math.min(3, Math.ceil(leadHz.delay)));
-        const beatFrac = 1 - (leadHz.delay - Math.floor(leadHz.delay));
-        const popScale = 1 + Math.max(0, 1 - beatFrac * 3.5) * 0.22;
         const auraCol = leadHz.color || '#ffe066';
         const auraR = (38 + prog * 18) * scale;
 
@@ -971,32 +975,6 @@
           ctx.arc(sx, sy, (2.6 + prog * 1.6) * scale, 0, Math.PI * 2);
           ctx.fill();
         }
-
-        // Bold Boss overhead 3-2-1 countdown callout pill
-        const pillText = secLeft === 3 ? '⏳ 3… STEP CLEAR!' : secLeft === 2 ? '⏳ 2… RUN!' : '⏳ 1… JUMP CLEAR!';
-        const pillY = Math.max(66 * scale, bPos.y - (boss.size || 120) * 0.62 * scale);
-        ctx.translate(bPos.x, pillY);
-        ctx.scale(popScale, popScale);
-        ctx.font = `900 ${Math.max(13, Math.round(16 * scale))}px "Fredoka", "Nunito", sans-serif`;
-        const tw = ctx.measureText(pillText).width;
-        const pw = tw + 22 * scale;
-        const ph = 28 * scale;
-        ctx.fillStyle = secLeft === 1 ? 'rgba(186, 36, 26, 0.92)' : 'rgba(64, 28, 12, 0.88)';
-        ctx.strokeStyle = secLeft === 1 ? '#ffe85c' : auraCol;
-        ctx.lineWidth = 2.8 * scale;
-        ctx.beginPath();
-        if (ctx.roundRect) ctx.roundRect(-pw / 2, -ph / 2, pw, ph, ph / 2);
-        else ctx.rect(-pw / 2, -ph / 2, pw, ph);
-        ctx.fill();
-        ctx.stroke();
-
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.lineWidth = 3.2 * scale;
-        ctx.strokeStyle = '#4c2b1a';
-        ctx.strokeText(pillText, 0, 1);
-        ctx.fillStyle = secLeft === 1 ? '#fff48f' : '#ffffff';
-        ctx.fillText(pillText, 0, 1);
         ctx.restore();
       }
 
