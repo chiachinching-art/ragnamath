@@ -1223,6 +1223,19 @@
         window.StarlightUI.isBattleGuideActive()
       );
       if (inBattleGuide) return 1;
+      const skillDemo =
+        typeof window !== 'undefined' &&
+        window.StarlightUI &&
+        window.StarlightUI.isClassSkillDemoActive
+          ? window.StarlightUI.isClassSkillDemoActive()
+          : null;
+      if (
+        skillDemo &&
+        skillDemo.heroClassId &&
+        ['knight', 'silk_ranger', 'astral_mystic', 'jade_brawler'].includes(skillDemo.heroClassId)
+      ) {
+        return 1;
+      }
       if (m.isBoss) return 1;
       const tier = mTierFromMonster(m);
       if (tier >= 3 || m.isMiniBoss || m.isGoldenWanted) return 0.95;
@@ -1403,6 +1416,14 @@
       h.hitCooldown = 0;
       const m = (state.monsters || []).find((x) => x.alive && x.id === ct.monsterId) || null;
       state.counterTiming = null;
+      const hcNow = getActiveHeroClass ? getActiveHeroClass() : { id: 'knight' };
+      if (typeof window !== 'undefined' && window.StarlightUI && window.StarlightUI.notifyGuideEvent) {
+        window.StarlightUI.notifyGuideEvent('class_skill_demo_resolved', {
+          heroClassId: hcNow.id,
+          autoBlocked: !!ct.autoBlock,
+          outcome,
+        });
+      }
       if (!m) return { handled: true, outcome, bonusCoins: 0 };
 
       clearClashPopups(state);
@@ -2386,10 +2407,10 @@
             knockScale: 0.014,
             skipDefaultSlash: true,
           });
-          return Object.assign({ ok: true, classSkill: sk.id }, res);
+          return Object.assign({ ok: true, classSkill: sk.id, healedAmount: actualVolleyHeal }, res);
         }
         addPopup(state, h.x, h.y - 0.065, '🌟 STAR VOLLEY!', '#ffb838', 1.3);
-        return { ok: true, classSkill: sk.id, hit: false };
+        return { ok: true, classSkill: sk.id, healedAmount: actualVolleyHeal, hit: false };
       }
 
       // Jade Brawler: Titan Smash — stamps a smaller, punchy version of vfx_emerald_crater.webp

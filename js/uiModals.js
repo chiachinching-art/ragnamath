@@ -2487,8 +2487,12 @@
       Audio.hintChime();
     }
 
-    function closeProfileModal() {
+    function closeProfileModal(opts) {
+      const wasOpen = !!(els.profileModal && !els.profileModal.classList.contains('hidden'));
       if (els.profileModal) els.profileModal.classList.add('hidden');
+      if (wasOpen && !(opts && opts.silent) && ctx.notifyGuideEvent) {
+        ctx.notifyGuideEvent('profile_closed');
+      }
     }
 
     function renderProfileModal() {

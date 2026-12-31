@@ -14,6 +14,44 @@
 
   const GUIDE_KEYS = ['battle', 'minimap', 'album', 'shop', 'quest', 'classSkill', 'heal'];
   const MAP_SKILL_IDS = ['frost_dash', 'star_whirlwind', 'prism_beam', 'dragon_meteor'];
+  const HERO_CLASS_IDS = ['knight', 'silk_ranger', 'astral_mystic', 'sunstone_artificer', 'jade_brawler'];
+  const CLASS_SKILL_DEMO_COPY = {
+    knight: {
+      badge: '🛡️ STAR GUARD · AUTO-BLOCK!',
+      text: 'Watch your golden shield AUTO-BLOCK!',
+      sub: 'No tap needed — your shield blocks the swing & pops +1 bonus coin!',
+      doneToast: '🛡️ Star Guard auto-blocked the hit & popped +1🪙!',
+    },
+    silk_ranger: {
+      badge: '🕸️ SILK TRAP · SLOW BAR!',
+      text: 'See how slow it is? Tap BLOCK! in GOLD!',
+      sub: 'Silk Trap tangled the monster\'s feet to slow the bar way down!',
+      doneToast: '🕸️ Nice! Silk Trap slows the BLOCK bar every time!',
+    },
+    astral_mystic: {
+      badge: '🌀 PORTAL NOVA · WIDE GOLD!',
+      text: 'Huge slow GOLD zone! Tap BLOCK!',
+      sub: 'Portal Nova widened & slowed the gold zone for an easy block!',
+      doneToast: '🌀 Nice! Portal Nova widens & slows the GOLD zone!',
+    },
+    jade_brawler: {
+      badge: '💥 TITAN SMASH · DIZZY!',
+      text: 'Monster is dizzy! Tap BLOCK! in GOLD!',
+      sub: 'Titan Smash gives you a wide gold zone + bonus coins!',
+      doneToast: '💥 Nice! Titan Smash dizzies monsters for an easy BLOCK!',
+    },
+  };
+
+  function getDefaultClassSkills(val) {
+    const v = !!val;
+    return {
+      knight: v,
+      silk_ranger: v,
+      astral_mystic: v,
+      sunstone_artificer: v,
+      jade_brawler: v,
+    };
+  }
   const SHOP_GUIDE_STEPS = [
     {
       id: 'weapon',
@@ -111,6 +149,7 @@
       shopSteps: getDefaultShopSteps(false),
       quest: false,
       classSkill: false,
+      classSkills: getDefaultClassSkills(false),
       heal: false,
       mapSkills: {
         frost_dash: false,
@@ -135,6 +174,8 @@
     let activeStepKey = null;
     let activeTargetEl = null;
     let activeNoDim = false;
+    let activeHeroClassId = null;
+    let activeClassSkillDemo = null; // { heroClassId: string, stage: 'counter' } | null
     let rafId = null;
     let nudgeTimer = null;
     let replayMode = false;
@@ -211,6 +252,13 @@
           wand: ss ? !!ss.wand : shopFallback,
         };
         const allShopDone = SHOP_STEP_IDS.every((id) => shopSteps[id]);
+        const cs = g.classSkills && typeof g.classSkills === 'object' ? g.classSkills : null;
+        const activeCls = HERO_CLASS_IDS.includes(prof.heroClass) ? prof.heroClass : 'knight';
+        const legacyClassSeen = !!g.classSkill;
+        const classSkills = {};
+        HERO_CLASS_IDS.forEach((cid) => {
+          classSkills[cid] = cs ? !!cs[cid] : (legacyClassSeen && cid === activeCls);
+        });
         return {
           battle: !!g.battle,
           minimap: !!g.minimap,
@@ -218,7 +266,8 @@
           shop: !!(g.shop || allShopDone),
           shopSteps,
           quest: !!g.quest,
-          classSkill: !!g.classSkill,
+          classSkill: !!(classSkills[activeCls] || legacyClassSeen),
+          classSkills,
           heal: !!g.heal,
           mapSkills: {
             frost_dash: !!ms.frost_dash,
@@ -243,6 +292,7 @@
         shopSteps: getDefaultShopSteps(fallback),
         quest: fallback,
         classSkill: fallback,
+        classSkills: getDefaultClassSkills(fallback),
         heal: fallback,
         mapSkills: {
           frost_dash: fallback,
@@ -285,6 +335,16 @@
         Store.updateSection('profile', { guidesSeen: next });
         return;
       }
+      if (key === 'classSkill') {
+        const Ent = window.StarlightEntities;
+        const activeCls = (Ent && Ent.getActiveHeroClass && Ent.getActiveHeroClass().id) || 'knight';
+        const cid = (opts && opts.heroClassId && HERO_CLASS_IDS.includes(opts.heroClassId)) ? opts.heroClassId : activeCls;
+        if (next.classSkills[cid] && next.classSkill && !(opts && opts.force)) return;
+        next.classSkills[cid] = true;
+        next.classSkill = true;
+        Store.updateSection('profile', { guidesSeen: next });
+        return;
+      }
       if (!GUIDE_KEYS.includes(key)) return;
       if (next[key] && !(opts && opts.force)) return;
       next[key] = true;
@@ -309,6 +369,8 @@
       pendingCloseGuide = null;
       pendingStickerWhere = false;
       pendingStickerPin = false;
+      activeHeroClassId = null;
+      activeClassSkillDemo = null;
       featureSpotLock = null;
       hideSpotlight();
     }
@@ -440,6 +502,7 @@
       activeStepKey = null;
       activeTargetEl = null;
       activeNoDim = false;
+      activeHeroClassId = null;
       if (els.spotlightGuide) {
         els.spotlightGuide.classList.add('hidden');
         els.spotlightGuide.classList.remove('sg-nodim', 'sg-nudge');
@@ -523,7 +586,7 @@
         place = 'above';
       } else if (activeStepKey === 'minimap_open') {
         place = (left - ptrOffset - bw - 18 >= 0) ? 'left' : 'below';
-      } else if (activeStepKey === 'battle_hit' || activeStepKey === 'battle_block' || activeStepKey === 'skill_class' || activeStepKey === 'skill_heal' || (activeStepKey && activeStepKey.startsWith('mapSkill_'))) {
+      } else if (activeStepKey === 'battle_hit' || activeStepKey === 'battle_block' || activeStepKey === 'skill_class' || activeStepKey === 'skill_class_demo_block' || activeStepKey === 'skill_heal' || (activeStepKey && activeStepKey.startsWith('mapSkill_'))) {
         place = (left - ptrOffset - bw - 18 >= 0) ? 'left' : 'above';
       } else if (bottom + ptrOffset + bh + 18 <= vh) {
         place = 'below';
@@ -670,6 +733,7 @@
       activeStepKey = cfg.stepKey;
       activeTargetEl = cfg.targetEl;
       activeNoDim = !!cfg.nodim;
+      activeHeroClassId = cfg.heroClassId || null;
 
       if (els.sgBadge) els.sgBadge.textContent = cfg.badge || '🦉 GUIDE';
       if (els.sgText) els.sgText.textContent = cfg.text || 'Tap here!';
@@ -887,15 +951,41 @@
       }
 
       // ================= GUIDE 1C (CHARGED BATTLE): HERO CLASS SKILL & MAP SKILLS =================
-      // Offensive skills require a target so kids never waste cooldown! Show Class/Map Skill spotlights
-      // when a monster is charged (or anytime for Knight's defensive Star Guard), paced 1 new feature per spot.
+      // Live Class Skill Operation Demo follow-up: during the guaranteed counter-swing right after
+      // casting a hero's Class Skill for the first time, explain how their auto-block / slow / wide zone works!
+      if (activeClassSkillDemo && state.hero && Ent) {
+        const curClsId = Ent.getActiveHeroClass ? Ent.getActiveHeroClass().id : 'knight';
+        if (curClsId !== activeClassSkillDemo.heroClassId || (!activeCounter && !state.pendingCounterStart && !state.pendingBlockFinisher)) {
+          activeClassSkillDemo = null;
+        } else if (activeCounter && (activeCounter.showcaseTimer || 0) <= 0 && els.hitActionBtn && !anyModalOpen && !mathOpen) {
+          const demoCopy = CLASS_SKILL_DEMO_COPY[activeClassSkillDemo.heroClassId];
+          if (demoCopy) {
+            return {
+              guide: 'classSkill',
+              stepKey: 'skill_class_demo_block',
+              heroClassId: activeClassSkillDemo.heroClassId,
+              badge: demoCopy.badge,
+              text: demoCopy.text,
+              sub: demoCopy.sub,
+              targetEl: els.hitActionBtn,
+              nodim: true,
+            };
+          }
+        } else if (activeCounter || state.pendingCounterStart) {
+          return null;
+        }
+      }
+
+      // Offensive & defensive hero skills are all demonstrated on a live charged monster so kids
+      // see the full real combat payoff (auto-block, slow bar, wide gold zone, or rockets + heal)!
       if (!anyModalOpen && !mathOpen && !activeCounter && !state.pendingBlockFinisher && !state.pendingCounterStart && !inBossDodge && !hintOpen && state.hero && Ent) {
         const hcNow = Ent.getActiveHeroClass ? Ent.getActiveHeroClass() : { id: 'knight', name: 'Hero' };
-        const canFireClassNow = hcNow.id === 'knight' ? !inBattle || !!charged : !!charged;
-        if (!guides.classSkill && !sessionDismissed.classSkill && canFireClassNow && canShowSecondaryFeatureAtSpot(state, 'classSkill')) {
+        const heroId = HERO_CLASS_IDS.includes(hcNow.id) ? hcNow.id : 'knight';
+        const heroSkillSeen = !!(guides.classSkills && guides.classSkills[heroId]);
+        if (!heroSkillSeen && !sessionDismissed[`classSkill_${heroId}`] && !sessionDismissed.classSkill && !!charged && canShowSecondaryFeatureAtSpot(state, 'classSkill')) {
           const classCd = (state.hero.cooldowns && state.hero.cooldowns.class_skill) || 0;
           if (classCd <= 0.05 && els.skillClassBtn && isElementVisible(els.skillClassBtn)) {
-            const sk = Ent.getClassSkill ? Ent.getClassSkill(hcNow.id) : null;
+            const sk = Ent.getClassSkill ? Ent.getClassSkill(heroId) : null;
             const skName = (sk && sk.fullName) || 'Hero Skill';
             const skEmoji = (sk && sk.emoji) || '✨';
             const skTip = (sk && (sk.kidTip || sk.desc)) || 'Tap here to test your hero power!';
@@ -903,8 +993,9 @@
             return {
               guide: 'classSkill',
               stepKey: 'skill_class',
+              heroClassId: heroId,
               badge: `${skEmoji} NEW HERO SKILL!`,
-              text: `Tap ${skName} to try your power!`,
+              text: `Tap ${skName} to see it in action!`,
               sub: skTip,
               targetEl: els.skillClassBtn,
               nodim: true,
@@ -947,11 +1038,13 @@
 
       // ================= MODAL CLOSE STEP (TEACH WHERE TO CLOSE AFTER ACTION) =================
       if (pendingCloseGuide) {
+        const profileOpen = !!(els.profileModal && !els.profileModal.classList.contains('hidden'));
         const closeMap = {
           album: { open: albumOpen, el: els.closeAlbumBtn },
           shop: { open: shopOpen, el: els.closeShopBtn },
           story: { open: storyOpen, el: els.closeStoryBtn },
           daily: { open: dailyOpen, el: els.closeDailyBtn },
+          profile: { open: profileOpen, el: els.closeProfileBtn },
         };
         const targetInfo = closeMap[pendingCloseGuide.modal];
         if (!targetInfo || !targetInfo.open) {
@@ -1354,15 +1447,62 @@
           hideSpotlight();
         }
       } else if (eventName === 'sticker_pinned') {
+        const wasPinningGuide = pendingStickerPin || activeGuide === 'sticker';
         pendingStickerWhere = false;
         pendingStickerPin = false;
+        const profileOpen = !!(els.profileModal && !els.profileModal.classList.contains('hidden'));
+        if (wasPinningGuide && profileOpen) {
+          pendingCloseGuide = {
+            modal: 'profile',
+            guide: 'sticker',
+            badge: '📌 STICKER PINNED!',
+            text: 'Awesome! Tap ✕ to close Hero Profile!',
+            sub: 'Your favourite sticker is now pinned on your Start Page!',
+          };
+        } else if (activeGuide === 'sticker') {
+          hideSpotlight();
+        }
+      } else if (eventName === 'profile_closed') {
+        if (pendingCloseGuide && pendingCloseGuide.modal === 'profile') pendingCloseGuide = null;
         if (activeGuide === 'sticker') hideSpotlight();
       } else if (eventName === 'class_skill_used') {
-        const wasUnseen = !getGuidesSeen().classSkill;
-        markGuideSeen('classSkill');
+        const Ent = window.StarlightEntities;
+        const fallbackCls = (Ent && Ent.getActiveHeroClass && Ent.getActiveHeroClass().id) || 'knight';
+        const heroClassId = (payload && payload.heroClassId && HERO_CLASS_IDS.includes(payload.heroClassId))
+          ? payload.heroClassId
+          : fallbackCls;
+        const wasUnseen = !(getGuidesSeen().classSkills && getGuidesSeen().classSkills[heroClassId]);
+        markGuideSeen('classSkill', { heroClassId });
         if (wasUnseen || activeGuide === 'classSkill') {
+          if (heroClassId === 'sunstone_artificer') {
+            activeClassSkillDemo = null;
+            hideSpotlight();
+            const healed = Number(payload && payload.healedAmount) || 0;
+            if (ctx.showToast) {
+              ctx.showToast(
+                healed > 0
+                  ? `🌟 Star Volley! 3 sun-rockets + +${healed} HP healed!`
+                  : '🌟 Star Volley! 3 sun-rockets + Full hearts glow!'
+              );
+            }
+          } else if (payload && payload.counterStarted && CLASS_SKILL_DEMO_COPY[heroClassId]) {
+            activeClassSkillDemo = { heroClassId, stage: 'counter' };
+            hideSpotlight();
+          } else {
+            activeClassSkillDemo = null;
+            hideSpotlight();
+            if (wasUnseen && ctx.showToast) ctx.showToast('✨ Nice! Check My Skills in Hero Profile anytime!');
+          }
+        }
+      } else if (eventName === 'class_skill_demo_resolved') {
+        if (activeClassSkillDemo) {
+          const demoId = activeClassSkillDemo.heroClassId;
+          const copy = CLASS_SKILL_DEMO_COPY[demoId];
+          activeClassSkillDemo = null;
           hideSpotlight();
-          if (wasUnseen && ctx.showToast) ctx.showToast('✨ Nice! Check My Skills in Hero Profile anytime!');
+          if (copy && copy.doneToast && ctx.showToast) {
+            ctx.showToast(copy.doneToast);
+          }
         }
       } else if (eventName === 'heal_used') {
         const wasUnseen = !getGuidesSeen().heal;
@@ -1437,8 +1577,8 @@
 
     function isSpotlightBlockingWorld() {
       if (!isSpotlightActive()) return false;
-      // Keep the timing bar sweeping live during the BLOCK! tutorial beat
-      if (activeStepKey === 'battle_block') return false;
+      // Keep the timing bar sweeping live during the BLOCK! & Class Skill Demo counter beats
+      if (activeStepKey === 'battle_block' || activeStepKey === 'skill_class_demo_block') return false;
       return true;
     }
 
@@ -1449,7 +1589,7 @@
       if (activeStepKey === 'battle_answer') {
         return k === '1' || k === '2' || k === '3' || k === '4' || k === 'h' || k === 'v';
       }
-      if (activeStepKey === 'battle_hit' || activeStepKey === 'battle_block') {
+      if (activeStepKey === 'battle_hit' || activeStepKey === 'battle_block' || activeStepKey === 'skill_class_demo_block') {
         return k === ' ' || k === 'enter' || k === '1';
       }
       if (activeStepKey === 'minimap_open') return k === 'm';
@@ -1493,6 +1633,13 @@
         markGuideSeen('shopStep', { stepId: sid });
         sessionDismissed.shop = true;
         if (Audio && Audio.hintChime) Audio.hintChime();
+      } else if (activeGuide === 'classSkill') {
+        const Ent = window.StarlightEntities;
+        const cid = activeHeroClassId || (activeClassSkillDemo && activeClassSkillDemo.heroClassId) || (Ent && Ent.getActiveHeroClass && Ent.getActiveHeroClass().id) || 'knight';
+        activeClassSkillDemo = null;
+        markGuideSeen('classSkill', { heroClassId: cid });
+        sessionDismissed[`classSkill_${cid}`] = true;
+        if (Audio && Audio.hintChime) Audio.hintChime();
       } else if (activeGuide) {
         markGuideSeen(activeGuide);
         sessionDismissed[activeGuide] = true;
@@ -1507,6 +1654,7 @@
       pendingCloseGuide = null;
       pendingStickerWhere = false;
       pendingStickerPin = false;
+      activeClassSkillDemo = null;
       const Store = window.StarlightStorage;
       if (Store && Store.updateSection) {
         const allSeen = {
@@ -1517,6 +1665,7 @@
           shopSteps: getDefaultShopSteps(true),
           quest: true,
           classSkill: true,
+          classSkills: getDefaultClassSkills(true),
           heal: true,
           mapSkills: {
             frost_dash: true,
@@ -1579,8 +1728,8 @@
           dimEl.addEventListener('click', (e) => {
             e.stopPropagation();
             const cbs = ctx.getCallbacks ? ctx.getCallbacks() : null;
-            // Allow tapping the Counter Timing Bar directly during FIRST BATTLE · 4/4
-            if (activeStepKey === 'battle_block' && els.counterTimingHud && !els.counterTimingHud.classList.contains('hidden')) {
+            // Allow tapping the Counter Timing Bar directly during FIRST BATTLE · 4/4 or Class Skill Demo
+            if ((activeStepKey === 'battle_block' || activeStepKey === 'skill_class_demo_block') && els.counterTimingHud && !els.counterTimingHud.classList.contains('hidden')) {
               const br = els.counterTimingHud.getBoundingClientRect();
               if (e.clientX >= br.left && e.clientX <= br.right && e.clientY >= br.top && e.clientY <= br.bottom) {
                 if (cbs && cbs.onHitAction) cbs.onHitAction();
@@ -1614,6 +1763,14 @@
       return !guides.battle || !!replayMode;
     }
 
+    function isClassSkillDemoActive() {
+      if (activeClassSkillDemo) return activeClassSkillDemo;
+      if (activeGuide === 'classSkill' && activeStepKey === 'skill_class' && activeHeroClassId) {
+        return { heroClassId: activeHeroClassId, stage: 'cast' };
+      }
+      return null;
+    }
+
     function getActiveGuideState() {
       return {
         guide: activeGuide,
@@ -1638,6 +1795,7 @@
       isSpotlightBlockingWorld,
       isKeyAllowedDuringSpotlight,
       isBattleGuideActive,
+      isClassSkillDemoActive,
       triggerNudge,
       getActiveGuideState,
       getGuidesSeen,

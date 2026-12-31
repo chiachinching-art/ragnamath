@@ -9,7 +9,7 @@ window.StarlightStorage = (function () {
   const ACTIVE_PROFILE_KEY = 'starlight_active_profile_v1';
   const LEGACY_MASTERY_KEY = 'starlight_math_mastery_v1';
   const LEGACY_SESSION_KEY = 'starlight_session_progress_v2';
-  const SCHEMA_VERSION = 14;
+  const SCHEMA_VERSION = 15;
   const PROFILE_IDS = [1, 2, 3];
   const HERO_CLASSES = ['knight', 'silk_ranger', 'astral_mystic', 'sunstone_artificer', 'jade_brawler'];
 
@@ -143,6 +143,13 @@ window.StarlightStorage = (function () {
           },
           quest: false,
           classSkill: false,
+          classSkills: {
+            knight: false,
+            silk_ranger: false,
+            astral_mystic: false,
+            sunstone_artificer: false,
+            jade_brawler: false,
+          },
           heal: false,
           mapSkills: {
             frost_dash: false,
@@ -526,6 +533,13 @@ window.StarlightStorage = (function () {
           wand: rawShopSteps ? !!rawShopSteps.wand : shopFallback,
         };
         const allShopStepsDone = Object.values(normShopSteps).every(Boolean);
+        const rawClassSkills = isPlainObject(raw.profile.guidesSeen.classSkills) ? raw.profile.guidesSeen.classSkills : null;
+        const legacyClassSeen = !!raw.profile.guidesSeen.classSkill;
+        const activeCls = base.profile.heroClass || 'knight';
+        const normClassSkills = {};
+        HERO_CLASSES.forEach((cid) => {
+          normClassSkills[cid] = rawClassSkills ? !!rawClassSkills[cid] : (legacyClassSeen && cid === activeCls);
+        });
         base.profile.guidesSeen = {
           battle: !!raw.profile.guidesSeen.battle,
           minimap: !!raw.profile.guidesSeen.minimap,
@@ -533,7 +547,8 @@ window.StarlightStorage = (function () {
           shop: !!(raw.profile.guidesSeen.shop || allShopStepsDone),
           shopSteps: normShopSteps,
           quest: !!raw.profile.guidesSeen.quest,
-          classSkill: !!raw.profile.guidesSeen.classSkill,
+          classSkill: !!(normClassSkills[activeCls] || legacyClassSeen),
+          classSkills: normClassSkills,
           heal: !!raw.profile.guidesSeen.heal,
           mapSkills: {
             frost_dash: !!rawMapSkills.frost_dash,
@@ -775,6 +790,24 @@ window.StarlightStorage = (function () {
         next.profile.worldsCleared = {};
       }
       next.schemaVersion = 14;
+      return next;
+    },
+    14: function migrateV14ToV15(raw) {
+      const next = JSON.parse(JSON.stringify(raw));
+      if (!isPlainObject(next.profile)) next.profile = {};
+      const prevSeen = isPlainObject(next.profile.guidesSeen) ? next.profile.guidesSeen : {};
+      const prevClassSkills = isPlainObject(prevSeen.classSkills) ? prevSeen.classSkills : null;
+      const curClass = HERO_CLASSES.includes(next.profile.heroClass) ? next.profile.heroClass : 'knight';
+      const legacyClassSeen = !!prevSeen.classSkill;
+      const nextClassSkills = {};
+      HERO_CLASSES.forEach((cid) => {
+        nextClassSkills[cid] = prevClassSkills ? !!prevClassSkills[cid] : (legacyClassSeen && cid === curClass);
+      });
+      next.profile.guidesSeen = Object.assign({}, prevSeen, {
+        classSkill: !!(nextClassSkills[curClass] || legacyClassSeen),
+        classSkills: nextClassSkills,
+      });
+      next.schemaVersion = 15;
       return next;
     },
   };
