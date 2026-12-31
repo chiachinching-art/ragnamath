@@ -18,6 +18,52 @@
     { key: 'rainbow', title: '🌈 RAINBOW NOVA FINISHER!', color: '#ff82eb', beam: '#ffe85c' },
   ];
 
+  const SIGNATURE_FINISHERS = {
+    knight: {
+      title: '⭐ STAR CROSS-SLASH!',
+      bgA: '#ffcf38',
+      bgB: '#46ccff',
+      text: '#3c1a04',
+      border: '#fff7ba',
+      dimColor: 'rgba(18, 14, 42, 0.38)',
+    },
+    jade_brawler: {
+      title: '💚 EMERALD SKY-DROP!',
+      bgA: '#3ee882',
+      bgB: '#ffe252',
+      text: '#14381a',
+      border: '#dcffe9',
+      dimColor: 'rgba(14, 28, 22, 0.36)',
+      groundVfx: 'vfx_emerald_crater',
+    },
+    sunstone_artificer: {
+      title: '☀️ SOLAR CANNON!',
+      bgA: '#ff8524',
+      bgB: '#ffe85c',
+      text: '#421604',
+      border: '#fff4c2',
+      dimColor: 'rgba(34, 16, 10, 0.38)',
+    },
+    silk_ranger: {
+      title: '🎀 RIBBON SPIRAL!',
+      bgA: '#ff64b4',
+      bgB: '#5ee8ff',
+      text: '#3b102f',
+      border: '#ffe3f5',
+      dimColor: 'rgba(30, 12, 34, 0.36)',
+    },
+    astral_mystic: {
+      title: '✨ CONSTELLATION NOVA!',
+      bgA: '#6448ff',
+      bgB: '#ffcf48',
+      text: '#ffffff',
+      border: '#ffe9a3',
+      dimColor: 'rgba(12, 10, 42, 0.54)',
+      starrySky: true,
+      groundVfx: 'vfx_constellation_sigil',
+    },
+  };
+
   const SHARED_SKILL_GCD = 5.0;
 
   const HEAL_SKILL_INFO = {
@@ -526,8 +572,12 @@
     const Assets = typeof window !== 'undefined' ? window.StarlightAssets : null;
     const cls = getActiveHeroClass();
     const finisherKey = `${cls.sprite}_finisher`;
-    if (Assets && !Assets.get(finisherKey) && Assets.loadKeys) {
-      Assets.loadKeys([finisherKey]);
+    const sig = SIGNATURE_FINISHERS[cls.id];
+    const toLoad = [];
+    if (Assets && !Assets.get(finisherKey)) toLoad.push(finisherKey);
+    if (Assets && sig && sig.groundVfx && !Assets.get(sig.groundVfx)) toLoad.push(sig.groundVfx);
+    if (Assets && toLoad.length > 0 && Assets.loadKeys) {
+      Assets.loadKeys(toLoad);
     }
     return Assets && Assets.get(finisherKey) ? finisherKey : getActiveHeroAttackSpriteKey();
   }
@@ -537,11 +587,11 @@
     const hx = hero ? hero.x : 0.5;
     const hy = hero ? hero.y : 0.5;
     const offsets = {
-      knight: { dx: 0.022, dy: -0.024 },
-      silk_ranger: { dx: 0.026, dy: -0.028 },
-      astral_mystic: { dx: 0.024, dy: -0.024 },
-      sunstone_artificer: { dx: 0.021, dy: -0.032 },
-      jade_brawler: { dx: 0.027, dy: -0.025 },
+      knight: { dx: 0.024, dy: -0.024 },
+      silk_ranger: { dx: 0.031, dy: -0.031 },
+      astral_mystic: { dx: 0.026, dy: -0.026 },
+      sunstone_artificer: { dx: 0.032, dy: -0.027 },
+      jade_brawler: { dx: 0.028, dy: -0.024 },
     };
     const off = offsets[classId] || offsets.knight;
     return { x: hx + f * off.dx, y: hy + off.dy };
@@ -567,6 +617,7 @@
     nextId,
     HERO_ATTACK_POSE_DURATION,
     FINISHER_STYLES,
+    SIGNATURE_FINISHERS,
     SHARED_SKILL_GCD,
     HEAL_SKILL_INFO,
     ACTION_SKILLS,

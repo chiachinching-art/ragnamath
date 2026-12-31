@@ -165,6 +165,9 @@ window.StarlightEntities = (function () {
     updateStarfall,
     updateVfx,
     drawPreEntityVfx,
+    drawFinisherSpotlight,
+    drawFinisherGroundVfx,
+    drawFinisherBanner,
     drawCombatVfx,
   } = combat;
 
@@ -473,6 +476,8 @@ window.StarlightEntities = (function () {
       bursts: [],
       beams: [],
       finisherFx: [],
+      finisherSpotlight: null,
+      pendingImpacts: [],
       skillBeams: [],
       meteors: [],
       particles: [],
@@ -1146,8 +1151,9 @@ window.StarlightEntities = (function () {
     }
   }
 
-  function awardXp(state, amount) {
+  function awardXp(state, amount, opts) {
     const h = state.hero;
+    const fxDelay = Math.max(0, Number(opts && opts.delay) || 0);
     let leveledUp = false;
     h.xp += amount;
     while (h.xp >= h.xpNext) {
@@ -1159,8 +1165,18 @@ window.StarlightEntities = (function () {
       h.hp = h.maxHp;
       h.mp = h.maxMp;
       Audio.levelUp();
-      addPopup(state, h.x, h.y - 0.06, `LEVEL UP! Lv ${h.level}!`, '#ffe84d', 1.45, { banner: true });
-      addBurst(state, h.x, h.y, 'heal', 0.1);
+      addPopup(
+        state,
+        h.x,
+        fxDelay > 0 ? h.y - 0.19 : h.y - 0.06,
+        `LEVEL UP! Lv ${h.level}!`,
+        '#ffe84d',
+        1.32,
+        fxDelay > 0 ? { banner: true, delay: fxDelay + 0.08, preferHigh: true } : { banner: true }
+      );
+      if (fxDelay <= 0) {
+        addBurst(state, h.x, h.y, 'heal', 0.1);
+      }
       spawnSparkles(state, h.x, h.y, '#ffe857', 24, 0.11);
       const store = typeof window !== 'undefined' && window.StarlightStorage ? window.StarlightStorage : null;
       const savedName = store && store.getSave && store.getSave().hero && store.getSave().hero.name;
@@ -2058,6 +2074,10 @@ window.StarlightEntities = (function () {
         m.recoilHop *= Math.pow(0.001, simDt);
         if (m.recoilHop < 0.0005) m.recoilHop = 0;
       }
+      if (Math.abs(m.tugOffsetX || 0) > 0.0005) {
+        m.tugOffsetX *= Math.pow(0.0008, simDt);
+        if (Math.abs(m.tugOffsetX) < 0.0005) m.tugOffsetX = 0;
+      }
       if (m.atkCooldown > 0) m.atkCooldown = Math.max(0, m.atkCooldown - simDt);
       if (m.engageCooldown > 0) m.engageCooldown = Math.max(0, m.engageCooldown - simDt);
       if (!activeShowcase) {
@@ -2489,6 +2509,10 @@ window.StarlightEntities = (function () {
     const magnetRadius = (hc.magnetRadius || 0.15) + ((cardPerk && cardPerk.magnetBonus) || 0);
     for (let i = state.loots.length - 1; i >= 0; i--) {
       const l = state.loots[i];
+      if ((l.delay || 0) > 0) {
+        l.delay = Math.max(0, l.delay - simDt);
+        continue;
+      }
       l.life -= simDt;
       if (l.life <= 0) {
         state.loots.splice(i, 1);
@@ -2548,7 +2572,7 @@ window.StarlightEntities = (function () {
             awardStarCards(state, l.value);
             awardXp(state, 18 * l.value);
             Audio.starCard();
-            addPopup(state, h.x, h.y - 0.055, `+${l.value} ⭐ Star Card!`, '#fff078', 1.15);
+            addPopup(state, h.x, h.y - 0.11, `+${l.value} ⭐ Star Card!`, '#fff078', 1.15, { preferHigh: true, banner: true });
           }
           state.loots.splice(i, 1);
           continue;
@@ -2747,7 +2771,7 @@ window.StarlightEntities = (function () {
     const w = (World.camera && World.camera.canvasW) || 1280;
     const h = (World.camera && World.camera.canvasH) || 720;
     const compact = h < 500 || w < 860;
-    let safeTop = compact ? 108 : 148;
+    let safeTop = compact ? 52 : 84;
     if (typeof document !== 'undefined') {
       const plaque = document.getElementById('missionPlaque');
       if (plaque && !plaque.classList.contains('hidden')) {
@@ -3097,6 +3121,7 @@ window.StarlightEntities = (function () {
     });
 
     state.loots.forEach((l) => {
+      if ((l.delay || 0) > 0) return;
       renderList.push({ y: l.y, draw: () => drawLoot(ctx, l, state) });
     });
 
@@ -3209,7 +3234,7 @@ window.StarlightEntities = (function () {
           if (m.stunTimer > 0 && (!m.atkState || m.atkState === 'idle')) rot += Math.sin(state.time * 14) * 0.13;
 
           const drawKey = getMonsterDrawSpriteKey(m);
-          const drawXPos = m.x + (m.lungeX || 0);
+          const drawXPos = m.x + (m.lungeX || 0) + (m.tugOffsetX || 0);
           const drawYPos = m.y + (m.lungeY || 0);
           const tumbleHop = (m.tumbleTimer || 0) > 0 ? Math.sin((m.tumbleTimer / (m.tumbleDuration || 0.80)) * Math.PI) * 0.038 : 0;
           const drawZ = (m.zHeight || 0) + (m.recoilHop || 0) + tumbleHop;
@@ -3602,12 +3627,14 @@ window.StarlightEntities = (function () {
     // Hero (render strictly above ground landmarks while bouncing so hero is never hidden)
     renderList.push({
       y: state.hero.bounceArc ? 99 : state.hero.y,
+      inSpotlight: true,
       draw: () => drawHeroWorld(ctx, state, { drawAnimatedSprite, scale }),
     });
 
     // Companion Pet (Sparky or any bought Coin Shop pet!) — grows & glows as session stars rise
     renderList.push({
       y: state.hero.bounceArc ? 99.01 : state.pet.y + 0.005,
+      inSpotlight: true,
       draw: () => {
         const p = state.pet;
         const evolution = MathEngine.getPetEvolution();
@@ -3750,14 +3777,30 @@ window.StarlightEntities = (function () {
     });
 
     renderList.sort((a, b) => a.y - b.y);
-    for (let i = 0; i < renderList.length; i++) renderList[i].draw();
+    const hasFinisherSpot = !!(state.finisherSpotlight && state.finisherSpotlight.timer > 0);
+    if (hasFinisherSpot) {
+      for (let i = 0; i < renderList.length; i++) {
+        if (!renderList[i].inSpotlight) renderList[i].draw();
+      }
+      drawFinisherSpotlight(ctx, state, scale);
+      drawFinisherGroundVfx(ctx, state, scale);
+      drawBossKoGhosts(ctx, state, scale, drawAnimatedSprite);
+      for (let i = 0; i < renderList.length; i++) {
+        if (renderList[i].inSpotlight) renderList[i].draw();
+      }
+    } else {
+      for (let i = 0; i < renderList.length; i++) renderList[i].draw();
+      drawFinisherGroundVfx(ctx, state, scale);
+      drawBossKoGhosts(ctx, state, scale, drawAnimatedSprite);
+    }
 
-    drawBossKoGhosts(ctx, state, scale, drawAnimatedSprite);
     drawCombatVfx(ctx, state, scale);
+    drawFinisherBanner(ctx, state, scale);
 
     // Reserve hero's center combat zone so wide reward banners float clearly
     // above/outside the center instead of covering the hero.
-    if (state.hero && state.popups.length > 0) {
+    const visiblePopups = (state.popups || []).filter((p) => (p.delay || 0) <= 0);
+    if (state.hero && visiblePopups.length > 0) {
       const hp = World.worldToScreen(state.hero.x, state.hero.y);
       const heroCharScale = World.getCharacterScaleMultiplier ? World.getCharacterScaleMultiplier(false) : 1;
       placedLabels.push({
@@ -3768,19 +3811,22 @@ window.StarlightEntities = (function () {
       });
     }
 
-    state.popups.forEach((pop) => {
+    visiblePopups.forEach((pop) => {
       const p = World.worldToScreen(pop.x, pop.y);
       const u = 1 - pop.life / pop.maxLife;
       const bounce = u < 0.18 ? 0.78 + (u / 0.18) * 0.34 : 1.12 - (u - 0.18) * 0.14;
       const baseFont = Math.max(12, Math.round(14.5 * pop.scale * bounce * scale));
       const isBanner = !!pop.banner;
+      const popScreenY = pop.preferHigh
+        ? Math.min(p.y, labelBounds.safeTop + (labelBounds.compact ? 14 : 20))
+        : p.y;
       drawClampedPillLabel(
         ctx,
         pop.text,
         p.x,
-        p.y,
+        popScreenY,
         {
-          fontSize: Math.min(baseFont, labelBounds.compact ? 15 : 20),
+          fontSize: Math.min(baseFont, labelBounds.compact ? 14 : 20),
           fill: pop.color || '#ffffff',
           stroke: '#3b1907',
           strokeWidth: Math.max(2.8, 3.8 * scale),

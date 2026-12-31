@@ -1321,7 +1321,9 @@ window.StarlightUI = (function () {
       state.pendingCardDrops.length > 0 &&
       !(state.bossSlowMo && state.bossSlowMo.timer > 0) &&
       !(state.actionSlowMo && state.actionSlowMo.timer > 0) &&
+      !(state.finisherSpotlight && state.finisherSpotlight.timer > 0) &&
       !state.pendingBlockFinisher &&
+      (h.finisherPoseTimer || 0) <= 0.15 &&
       (h.attackPoseTimer || 0) <= 0.15
     ) {
       openNextCardDrop(state);
