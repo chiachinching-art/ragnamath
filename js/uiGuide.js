@@ -864,11 +864,12 @@
         if (charged) {
           const liveLabel = els.hitBtnLabel && els.hitBtnLabel.textContent ? els.hitBtnLabel.textContent.trim() : '';
           const btnVerb = liveLabel || ((charged.hitsTotal - charged.hitsDone) <= 1 ? 'FINISH!' : 'HIT!');
+          const hitMore = (charged.hitsDone || 0) > 0;
           return els.hitActionBtn ? {
             guide: 'battle',
             stepKey: 'battle_hit',
             badge: '⚔️ FIRST BATTLE · 3/4',
-            text: `Nice! Now tap ${btnVerb} to strike!`,
+            text: hitMore ? `Keep tapping ${btnVerb}!` : `Nice! Now tap ${btnVerb} to strike!`,
             sub: 'Watch closely — the monster will swing back!',
             targetEl: els.hitActionBtn,
             nodim: true,
@@ -1605,8 +1606,8 @@
 
     function isSpotlightBlockingWorld() {
       if (!isSpotlightActive()) return false;
-      // Keep the timing bar sweeping live during the BLOCK! & Class Skill Demo counter beats
-      if (activeStepKey === 'battle_block' || activeStepKey === 'skill_class_demo_block') return false;
+      // Keep combat animations, hitCooldown & timing bar live during multi-hit HIT! and BLOCK! tutorial beats
+      if (activeStepKey === 'battle_hit' || activeStepKey === 'battle_block' || activeStepKey === 'skill_class_demo_block') return false;
       return true;
     }
 

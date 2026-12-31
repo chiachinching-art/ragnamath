@@ -11332,6 +11332,20 @@ test('v82 Task 4: 5 custom Boss signature attack VFX (quake/icicle/spore/crystal
   assert.ok(stP.bossSkillVfx.some((v) => v.style === 'phase_up'), 'Boss Phase-Up Roar must spawn phase_up spectacle in state.bossSkillVfx');
 });
 
+test('v83: First Battle battle_hit spotlight keeps world ticking for 3-hit combo into Counter-Block (no hitCooldown freeze)', () => {
+  const guideSrc = fs.readFileSync(path.join(root, 'js/uiGuide.js'), 'utf8');
+  const fnMatch = guideSrc.match(/function isSpotlightBlockingWorld\(\)\s*\{[\s\S]*?\n    \}/);
+  assert.ok(fnMatch, 'isSpotlightBlockingWorld must exist in js/uiGuide.js');
+  assert.ok(
+    fnMatch[0].includes("activeStepKey === 'battle_hit'"),
+    'isSpotlightBlockingWorld must return false during battle_hit so Hit 1 animations and hero.hitCooldown tick cleanly into Hit 2 Counter-Block'
+  );
+  assert.ok(
+    guideSrc.includes('Keep tapping ${btnVerb}!'),
+    'battle_hit spotlight should update prompt text after Hit 1 to guide kids into tapping Hit 2'
+  );
+});
+
 Promise.all(asyncQueue).then(() => {
   console.log(`SUMMARY: ${passed} passed, ${failed} failed`);
   if (failed > 0) process.exit(1);
