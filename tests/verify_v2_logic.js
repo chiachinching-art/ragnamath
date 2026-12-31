@@ -11344,6 +11344,10 @@ test('v83: First Battle battle_hit spotlight keeps world ticking for 3-hit combo
     guideSrc.includes('Keep tapping ${btnVerb}!'),
     'battle_hit spotlight should update prompt text after Hit 1 to guide kids into tapping Hit 2'
   );
+  assert.ok(
+    guideSrc.includes("activeStepKey === 'battle_go' && els.hitActionBtn"),
+    'battle_go dim layer must forward direct FIGHT! (#hitActionBtn) taps so the fighting button is never dead during Step 1/4'
+  );
 });
 
 Promise.all(asyncQueue).then(() => {
