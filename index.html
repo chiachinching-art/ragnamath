@@ -538,6 +538,31 @@ Joystick / WASD / GO · Space / HIT! · Q Skill · 2 Heal · P Shop · B Book ·
 </div>
 </div>
 </div>
+<div id="worldClearModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="World Cleared Celebration">
+<div class="wood-panel world-clear-shell">
+<div class="world-clear-confetti" aria-hidden="true">
+<span class="wc-star wc-s1">★</span>
+<span class="wc-star wc-s2">✨</span>
+<span class="wc-star wc-s3">★</span>
+<span class="wc-star wc-s4">✦</span>
+<span class="wc-star wc-s5">★</span>
+<span class="wc-star wc-s6">✨</span>
+</div>
+<div class="world-clear-stage">
+<canvas id="worldClearCanvas" width="260" height="190" aria-label="Hero and Pet Victory Celebration"></canvas>
+</div>
+<div class="world-clear-info">
+<div class="world-clear-crown" aria-hidden="true">👑</div>
+<h2 class="world-clear-title" id="worldClearTitle">Starlight Meadows Cleared!</h2>
+<p class="world-clear-cheer" id="worldClearCheer">What a superstar adventure!</p>
+<div class="world-clear-star-note hidden" id="worldClearStarNote"></div>
+<div class="world-clear-actions">
+<button id="worldClearPrimaryBtn" class="glossy-btn btn-green" type="button">Next World! ▶</button>
+<button id="worldClearSecondaryBtn" class="glossy-btn btn-orange" type="button">Stay &amp; Explore</button>
+</div>
+</div>
+</div>
+</div>
 <div id="spellbookModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Quick Facts Spellbook">
 <div class="spellbook-shell">
 <button id="closeSpellbookBtn" class="modal-close-btn" type="button" aria-label="Close Spellbook">✕</button>

@@ -876,6 +876,34 @@
       if (onSwitch) onSwitch(multiplier, biomeId || null, targetMode);
     }
 
+    let newlyUnlockedBiomeId = null;
+    let worldClearRaf = 0;
+    let worldClearStartMs = 0;
+    let worldClearPendingVictory = null;
+    let worldClearDelayTimer = 0;
+
+    const WORLD_CLEAR_META = {
+      windmill_meadow: { displayName: 'Starlight Meadows', cheer: 'What a superstar adventure!' },
+      arctic_pairs: { displayName: 'Arctic Pairs', cheer: 'What a snowy superstar adventure!' },
+      mushroom_forest: { displayName: 'Mushroom Forest', cheer: 'What a bouncy superstar adventure!' },
+      crystal_cave: { displayName: 'Crystal Cave', cheer: 'What a sparkling superstar adventure!' },
+      dragon_castle: { displayName: 'Dragon Castle', cheer: 'Royal Star Champion!' },
+    };
+
+    function getNextBiomeInOrder(biomeId) {
+      if (!window.StarlightBiomes || !window.StarlightBiomes.getBiomeList) return null;
+      const list = window.StarlightBiomes.getBiomeList().slice().sort((a, b) => (a.order || 0) - (b.order || 0));
+      const idx = list.findIndex((b) => b.id === biomeId);
+      return idx >= 0 && idx + 1 < list.length ? list[idx + 1] : null;
+    }
+
+    function highlightUnlockedBiome(biomeId) {
+      newlyUnlockedBiomeId = biomeId || null;
+      if (els.sessionsModal && !els.sessionsModal.classList.contains('hidden')) {
+        renderSessionsGrid();
+      }
+    }
+
     function openSessionsModal() {
       ctx.closeAllOverlays();
       hideSessionsConfirm();
@@ -887,8 +915,10 @@
     }
 
     function closeSessionsModal() {
+      const wasOpen = !!(els.sessionsModal && !els.sessionsModal.classList.contains('hidden'));
       hideSessionsConfirm();
       els.sessionsModal.classList.add('hidden');
+      if (wasOpen) newlyUnlockedBiomeId = null;
     }
 
     function renderSessionsGrid() {
@@ -911,15 +941,17 @@
           const unlocked = MathEngine.isBiomeUnlocked ? MathEngine.isBiomeUnlocked(b) : true;
           const reqStars = b.unlockStars != null ? b.unlockStars : 0;
           const gearTip = window.StarlightShop && window.StarlightShop.getRecommendedGear ? window.StarlightShop.getRecommendedGear(b).label : '';
+          const isNewlyUnlocked = !!(unlocked && newlyUnlockedBiomeId && b.id === newlyUnlockedBiomeId);
           const btn = document.createElement('button');
           btn.type = 'button';
-          btn.className = `biome-pill-btn${isCurrent ? ' active' : ''}${unlocked ? '' : ' locked'}`;
+          btn.className = `biome-pill-btn${isCurrent ? ' active' : ''}${unlocked ? '' : ' locked'}${isNewlyUnlocked ? ' biome-newly-unlocked' : ''}`;
           btn.dataset.biomeId = b.id;
           btn.title = unlocked
             ? gearTip
             : `Locked — earn ${reqStars} total mastery stars (you have ${curMasteryStars}/${reqStars}) to unlock ${b.name}.`;
           btn.disabled = !unlocked;
           btn.innerHTML = `
+            ${isNewlyUnlocked ? '<span class="biome-new-sparkle">✨ NEW!</span>' : ''}
             <span class="biome-pill-icon">${unlocked ? b.icon : '🔒'}</span>
             <span class="biome-pill-info">
               <span class="biome-pill-name">${b.name}</span>
@@ -1161,7 +1193,120 @@
       }
     }
 
-    function openVictoryModal(victoryRes, gameState, skipCardQueue) {
+    function stopWorldClearPreview() {
+      if (worldClearRaf) {
+        cancelAnimationFrame(worldClearRaf);
+        worldClearRaf = 0;
+      }
+      if (worldClearDelayTimer) {
+        clearTimeout(worldClearDelayTimer);
+        worldClearDelayTimer = 0;
+      }
+    }
+
+    function startWorldClearPreview() {
+      stopWorldClearPreview();
+      const cv = els.worldClearCanvas;
+      if (!cv || !window.StarlightEntities || !window.StarlightEntities.drawWorldClearShowcase) return;
+      const c2d = cv.getContext('2d');
+      if (!c2d) return;
+      worldClearStartMs = performance.now();
+      const tick = (now) => {
+        if (!els.worldClearModal || els.worldClearModal.classList.contains('hidden')) {
+          worldClearRaf = 0;
+          return;
+        }
+        const t = (now - worldClearStartMs) / 1000;
+        window.StarlightEntities.drawWorldClearShowcase(c2d, cv.width, cv.height, t);
+        worldClearRaf = requestAnimationFrame(tick);
+      };
+      worldClearRaf = requestAnimationFrame(tick);
+    }
+
+    function openWorldClearModal(biomeId, victoryRes, gameState, opts) {
+      if (!els.worldClearModal) return false;
+      const o = opts || {};
+      const gs = gameState || ctx.getGameState();
+      const bid = biomeId || (gs && gs.biomeId) || 'windmill_meadow';
+      const meta = WORLD_CLEAR_META[bid] || {
+        displayName: (gs && gs.biome && gs.biome.name) || 'Starlight Meadows',
+        cheer: 'What a superstar adventure!',
+      };
+      const nextBiome = getNextBiomeInOrder(bid);
+      const curStars = MathEngine.getTotalMasteryStars ? MathEngine.getTotalMasteryStars() : 0;
+      const reqStars = nextBiome && nextBiome.unlockStars != null ? nextBiome.unlockStars : 0;
+      const nextUnlocked =
+        typeof o.forceNextUnlocked === 'boolean'
+          ? o.forceNextUnlocked
+          : !!(nextBiome && (!MathEngine.isBiomeUnlocked || MathEngine.isBiomeUnlocked(nextBiome)));
+      const starsNeeded =
+        typeof o.forceStarsNeeded === 'number'
+          ? o.forceStarsNeeded
+          : Math.max(1, reqStars - curStars);
+
+      worldClearPendingVictory = victoryRes ? { res: victoryRes, state: gs } : null;
+
+      if (els.worldClearTitle) els.worldClearTitle.textContent = `${meta.displayName} Cleared!`;
+      if (els.worldClearCheer) els.worldClearCheer.textContent = meta.cheer;
+
+      const questMode = (gs && gs.mission && gs.mission.questMode) || (victoryRes && victoryRes.completion && victoryRes.completion.questMode) || 'multiply';
+
+      if (nextBiome && nextUnlocked) {
+        newlyUnlockedBiomeId = nextBiome.id;
+        if (els.worldClearStarNote) els.worldClearStarNote.classList.add('hidden');
+        if (els.worldClearPrimaryBtn) {
+          els.worldClearPrimaryBtn.classList.remove('hidden');
+          els.worldClearPrimaryBtn.textContent = 'Next World! ▶';
+          els.worldClearPrimaryBtn.dataset.action = 'next_world';
+          els.worldClearPrimaryBtn.dataset.nextBiome = nextBiome.id;
+          els.worldClearPrimaryBtn.dataset.nextMult = String(nextBiome.recommendedMultiplier || 2);
+          els.worldClearPrimaryBtn.dataset.nextMode = questMode;
+        }
+        if (els.worldClearSecondaryBtn) {
+          els.worldClearSecondaryBtn.textContent = 'Stay & Explore';
+          els.worldClearSecondaryBtn.classList.remove('btn-green');
+          els.worldClearSecondaryBtn.classList.add('btn-orange');
+        }
+      } else if (nextBiome && !nextUnlocked) {
+        if (els.worldClearStarNote) {
+          els.worldClearStarNote.textContent = `⭐ ${starsNeeded} more Mastery Star${starsNeeded === 1 ? '' : 's'} to open ${nextBiome.name}!`;
+          els.worldClearStarNote.classList.remove('hidden');
+        }
+        if (els.worldClearPrimaryBtn) {
+          els.worldClearPrimaryBtn.classList.add('hidden');
+          els.worldClearPrimaryBtn.dataset.action = '';
+        }
+        if (els.worldClearSecondaryBtn) {
+          els.worldClearSecondaryBtn.textContent = 'Keep Exploring';
+          els.worldClearSecondaryBtn.classList.remove('btn-orange');
+          els.worldClearSecondaryBtn.classList.add('btn-green');
+        }
+      } else {
+        if (els.worldClearStarNote) els.worldClearStarNote.classList.add('hidden');
+        if (els.worldClearPrimaryBtn) {
+          els.worldClearPrimaryBtn.classList.remove('hidden');
+          els.worldClearPrimaryBtn.textContent = 'World Map 🗺️';
+          els.worldClearPrimaryBtn.dataset.action = 'world_map';
+        }
+        if (els.worldClearSecondaryBtn) {
+          els.worldClearSecondaryBtn.textContent = 'Stay & Explore';
+          els.worldClearSecondaryBtn.classList.remove('btn-green');
+          els.worldClearSecondaryBtn.classList.add('btn-orange');
+        }
+      }
+
+      els.worldClearModal.classList.remove('hidden');
+      startWorldClearPreview();
+      if (Audio && Audio.levelUp) Audio.levelUp();
+      return true;
+    }
+
+    function closeWorldClearModal() {
+      stopWorldClearPreview();
+      if (els.worldClearModal) els.worldClearModal.classList.add('hidden');
+    }
+
+    function openVictoryModal(victoryRes, gameState, skipCardQueue, skipWorldClear) {
       closeMathChallenge(true);
       const gs = gameState || ctx.getGameState();
       if (!skipCardQueue && gs && Array.isArray(gs.pendingCardDrops) && gs.pendingCardDrops.length > 0) {
@@ -1169,6 +1314,35 @@
         if (ctx.openNextCardDrop(gs)) return;
         ctx.setLastVictory(null);
       }
+
+      const curBiome =
+        (gs && gs.biome) ||
+        (window.StarlightBiomes && window.StarlightBiomes.getBiome(gs && gs.biomeId)) ||
+        { id: 'windmill_meadow', icon: '🌻', name: 'Windmill Meadow' };
+
+      // Priority 2: First-time World-Clear Celebration Card after Stage 10 Final Boss & rewards settle
+      const Storage = window.StarlightStorage;
+      const isFirstWorldClear =
+        !skipWorldClear &&
+        !(gs && gs.devSandboxBoss) &&
+        Storage &&
+        Storage.isWorldCleared &&
+        !Storage.isWorldCleared(curBiome.id);
+      if (isFirstWorldClear) {
+        Storage.markWorldCleared(curBiome.id);
+        const delayMs = skipCardQueue ? 0 : 550;
+        if (delayMs > 0) {
+          stopWorldClearPreview();
+          worldClearDelayTimer = setTimeout(() => {
+            worldClearDelayTimer = 0;
+            openWorldClearModal(curBiome.id, victoryRes, gs);
+          }, delayMs);
+        } else {
+          openWorldClearModal(curBiome.id, victoryRes, gs);
+        }
+        return;
+      }
+
       const comp = victoryRes.completion;
       const questMode = (gs && gs.mission && gs.mission.questMode) || comp.questMode || 'multiply';
       const isAddSub = questMode === 'add' || questMode === 'sub';
@@ -1182,10 +1356,6 @@
         : questMode === 'add' ? `+ Lv ${Math.min(10, comp.multiplier + 1)}`
         : questMode === 'sub' ? `− Lv ${Math.min(10, comp.multiplier + 1)}`
         : `×${Math.min(10, comp.multiplier + 1)}`;
-      const curBiome =
-        (gs && gs.biome) ||
-        (window.StarlightBiomes && window.StarlightBiomes.getBiome(gs && gs.biomeId)) ||
-        { id: 'windmill_meadow', icon: '🌻', name: 'Windmill Meadow' };
       const nextDest = isAddSub
         ? { multiplier: Math.min(10, comp.multiplier + 1), biomeId: curBiome.id, biomeName: curBiome.name, biomeIcon: curBiome.icon, isNewMap: false }
         : MathEngine.getRecommendedNextDestination
@@ -2915,6 +3085,34 @@
         ctx.setReturnToVictoryAfter(null);
         openSessionsModal();
       });
+      if (els.worldClearPrimaryBtn) {
+        els.worldClearPrimaryBtn.addEventListener('click', () => {
+          const act = els.worldClearPrimaryBtn.dataset.action || '';
+          const nextBiome = els.worldClearPrimaryBtn.dataset.nextBiome || null;
+          const nextMult = Number(els.worldClearPrimaryBtn.dataset.nextMult || 2);
+          const nextMode = els.worldClearPrimaryBtn.dataset.nextMode || 'multiply';
+          closeWorldClearModal();
+          worldClearPendingVictory = null;
+          ctx.setLastVictory(null);
+          ctx.setReturnToVictoryAfter(null);
+          if (act === 'world_map') {
+            openSessionsModal();
+            return;
+          }
+          const sw = onSwitch();
+          if (sw && nextBiome) sw(nextMult, nextBiome, nextMode, { freshReset: true });
+        });
+      }
+      if (els.worldClearSecondaryBtn) {
+        els.worldClearSecondaryBtn.addEventListener('click', () => {
+          const pending = worldClearPendingVictory;
+          worldClearPendingVictory = null;
+          closeWorldClearModal();
+          if (pending && pending.res) {
+            openVictoryModal(pending.res, pending.state, true, true);
+          }
+        });
+      }
 
       if (els.chestRewardDoneBtn) els.chestRewardDoneBtn.addEventListener('click', closeChestRewardModal);
       if (els.stageSummaryGoBtn) els.stageSummaryGoBtn.addEventListener('click', () => closeStageSummaryModal(true));
@@ -3454,6 +3652,9 @@
       closeChestRewardModal,
       openVictoryModal,
       closeVictoryModal,
+      openWorldClearModal,
+      closeWorldClearModal,
+      highlightUnlockedBiome,
       reopenVictoryIfNeeded,
       openSpellbook,
       closeSpellbook,

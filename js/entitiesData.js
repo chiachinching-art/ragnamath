@@ -203,6 +203,35 @@
     phase2Hits: ['My golden crown is shaking!', 'No way! You are a math hero!', 'Aaaah! Final hit incoming!'],
   };
 
+  // Playful British English one-line intro banter for Stage 5 Mini-Bosses & Stage 10 Final Bosses
+  const BOSS_INTRO_BANTER = {
+    windmill_meadow: {
+      miniBoss: 'Hiya, hero! Ready for a sunny warm-up?',
+      finalBoss: 'The meadow crown is mine — show me your best!',
+    },
+    arctic_pairs: {
+      miniBoss: 'Brrr! Ready to dodge my chilly snowballs?',
+      finalBoss: 'Roar! Think you can melt my icy crown?',
+    },
+    mushroom_forest: {
+      miniBoss: "Boing! Bet you can't bounce past me!",
+      finalBoss: 'My bouncy woods are tough — ready to rumble?',
+    },
+    crystal_cave: {
+      miniBoss: 'Sparkle! Can you crack my crystal riddle?',
+      finalBoss: "My gems shine bright — let's see your magic!",
+    },
+    dragon_castle: {
+      miniBoss: 'Halt! Only brave star heroes pass this gate!',
+      finalBoss: 'A royal challenger! Show me all your star power!',
+    },
+  };
+
+  function getBossIntroBanter(biomeId, isFinalBoss) {
+    const entry = BOSS_INTRO_BANTER[biomeId] || BOSS_INTRO_BANTER.windmill_meadow;
+    return isFinalBoss ? entry.finalBoss : entry.miniBoss;
+  }
+
   const HERO_EMOTES = ['❤️', '⭐', '👍', '🎉', '💧'];
 
   const HERO_CLASSES = [
@@ -623,6 +652,8 @@
     ACTION_SKILLS,
     CLASS_SKILLS,
     BOSS_TAUNTS,
+    BOSS_INTRO_BANTER,
+    getBossIntroBanter,
     HERO_EMOTES,
     HERO_CLASSES,
     getHeroClass,

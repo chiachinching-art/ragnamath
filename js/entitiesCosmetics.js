@@ -3095,6 +3095,156 @@
     }
   }
 
+  function drawWorldClearShowcase(ctx, width, height, time) {
+    if (!ctx) return;
+    const Assets = typeof window !== 'undefined' ? window.StarlightAssets : null;
+    ctx.clearRect(0, 0, width, height);
+
+    // Warm sunny storybook celebration sky & meadow podium
+    const bg = ctx.createLinearGradient(0, 0, 0, height);
+    bg.addColorStop(0, '#fff2b2');
+    bg.addColorStop(0.54, '#ffe599');
+    bg.addColorStop(0.55, '#9ed96b');
+    bg.addColorStop(1, '#68b648');
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, width, height);
+
+    // Soft radiant sunbeams behind hero & pet
+    ctx.save();
+    ctx.translate(width * 0.5, height * 0.52);
+    for (let r = 0; r < 10; r++) {
+      const ang = (r / 10) * Math.PI * 2 + time * 0.22;
+      ctx.fillStyle = r % 2 === 0 ? 'rgba(255, 255, 232, 0.26)' : 'rgba(255, 224, 118, 0.16)';
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.arc(0, 0, Math.max(width, height) * 0.8, ang, ang + 0.22);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.restore();
+
+    // Floating twinkling golden stars
+    for (let s = 0; s < 8; s++) {
+      const sx = width * (0.1 + ((s * 0.13 + time * 0.04) % 0.82));
+      const sy = height * (0.12 + ((s * 0.19) % 0.42)) + Math.sin(time * 3.1 + s * 1.3) * 5;
+      const sr = 4.2 + (s % 3) * 1.6;
+      ctx.save();
+      ctx.translate(sx, sy);
+      ctx.rotate(time * (s % 2 === 0 ? 1.4 : -1.2) + s);
+      ctx.fillStyle = s % 2 === 0 ? '#ffe44d' : '#fffdf0';
+      ctx.strokeStyle = '#6c3810';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      for (let k = 0; k < 10; k++) {
+        const rr = k % 2 === 0 ? sr : sr * 0.45;
+        const ka = (k * Math.PI) / 5 - Math.PI / 2;
+        if (k === 0) ctx.moveTo(Math.cos(ka) * rr, Math.sin(ka) * rr);
+        else ctx.lineTo(Math.cos(ka) * rr, Math.sin(ka) * rr);
+      }
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    const shopVis =
+      typeof window !== 'undefined' && window.StarlightShop
+        ? window.StarlightShop.getEquippedVisuals()
+        : null;
+    const activeHeroCls = data.getActiveHeroClass();
+    const previewSpread = getHeroCosmeticSpread(activeHeroCls.id, true);
+
+    // Cheerful synchronized victory hops!
+    const heroHopWave = Math.abs(Math.sin(time * 4.8));
+    const petHopWave = Math.abs(Math.sin(time * 4.8 + 0.55));
+    const heroHopPx = heroHopWave * 16;
+    const petHopPx = petHopWave * 18;
+    const heroSx = 1 + (0.5 - heroHopWave) * 0.09;
+    const heroSy = 1 + (heroHopWave - 0.5) * 0.11;
+    const petSx = 1 + (0.5 - petHopWave) * 0.10;
+    const petSy = 1 + (petHopWave - 0.5) * 0.12;
+
+    const heroX = width * 0.35;
+    const heroBaseY = height * 0.84;
+    const petX = width * 0.70;
+    const petBaseY = height * 0.83;
+
+    // Ground shadows shrink gently at top of each hop
+    ctx.fillStyle = 'rgba(42, 84, 34, 0.24)';
+    ctx.beginPath();
+    ctx.ellipse(heroX, heroBaseY + 2, 44 * (1 - heroHopWave * 0.2), 13 * (1 - heroHopWave * 0.2), 0, 0, Math.PI * 2);
+    ctx.ellipse(petX, petBaseY + 2, 30 * (1 - petHopWave * 0.2), 10 * (1 - petHopWave * 0.2), 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    const scale = Math.min(1.22, Math.max(0.86, width / 225));
+    const heroSize = Math.round(92 * (scale / 1.12));
+    const heroY = heroBaseY - heroHopPx;
+    const rot = Math.sin(time * 4.8) * 0.06;
+
+    // 1. Wings & Cape behind Hero
+    if (shopVis && shopVis.wing) {
+      drawWingLayer(ctx, heroX, heroY, heroSize, scale, 1, rot, time, true, shopVis.wing, 'back', previewSpread);
+      drawWingLayer(ctx, heroX, heroY, heroSize, scale, 1, rot, time, true, shopVis.wing, 'front', previewSpread);
+    }
+    if (shopVis && shopVis.cape) {
+      drawCapeVisual(ctx, heroX, heroY, scale, 1, time, true, shopVis.cape, previewSpread);
+    }
+
+    // 2. Active Hero Sprite hopping with joyful squash & stretch
+    const heroKey = data.getActiveHeroSpriteKey();
+    const heroImg = Assets && (Assets.get(heroKey) || Assets.get('hero_swordsman'));
+    if (heroImg) {
+      const anc = Assets.getAnchor(heroKey);
+      ctx.save();
+      ctx.translate(heroX, heroY);
+      ctx.rotate(rot);
+      ctx.scale(heroSx, heroSy);
+      ctx.drawImage(heroImg, -heroSize * anc.cx, -heroSize * anc.footY, heroSize, heroSize);
+      ctx.restore();
+    }
+
+    // 3. Equipped Gear
+    if (shopVis && shopVis.cape) {
+      drawCapeFrontClasp(ctx, heroX, heroY, heroSize, scale, 1, rot, shopVis.cape);
+    }
+    if (shopVis && shopVis.armour) {
+      drawHeroArmourOverlay(ctx, heroX, heroY, heroSize, scale, 1, rot, time, shopVis.armour);
+    }
+    if (shopVis && shopVis.boots) {
+      drawHeroBootsOverlay(ctx, heroX, heroY, heroSize, scale, 1, rot, time, shopVis.boots, activeHeroCls.sprite);
+    }
+    if (shopVis && shopVis.shield) {
+      drawHeroShieldOverlay(ctx, heroX, heroY, heroSize, scale, 1, rot, time, shopVis.shield, previewSpread);
+    }
+    if (shopVis && shopVis.equipped && shopVis.equipped.sword !== 'default' && shopVis.sword) {
+      drawHeroWeaponOverlay(ctx, heroX, heroY, heroSize, scale, 1, rot, time, shopVis.sword, activeHeroCls.id);
+    }
+    if (shopVis && shopVis.hat) {
+      drawHeroHatOverlay(ctx, heroX, heroY, heroSize, scale, 1, rot, time, shopVis.hat);
+    }
+
+    // 4. Active Companion Pet hopping right beside the hero!
+    const petKey = (shopVis && shopVis.pet && shopVis.pet.sprite) || 'pet_dragon';
+    const petImg = Assets && (Assets.get(petKey) || Assets.get('pet_dragon'));
+    const petSize = Math.round(68 * (scale / 1.12));
+    const petY = petBaseY - petHopPx - 6;
+    if (petImg) {
+      const pAnc = Assets.getAnchor(petKey);
+      ctx.save();
+      ctx.translate(petX, petY);
+      ctx.rotate(Math.sin(time * 4.8 + 0.8) * 0.09);
+      ctx.scale(petSx, petSy);
+      ctx.drawImage(petImg, -petSize * pAnc.cx, -petSize * pAnc.footY, petSize, petSize);
+      ctx.restore();
+    }
+    if (shopVis && shopVis.sparky && shopVis.equipped) {
+      drawPetAuraOverlay(ctx, petX, petY - petSize * 0.44, petSize, scale, time, shopVis.sparky, shopVis.equipped.sparky);
+    }
+    if (shopVis && shopVis.petFriendship) {
+      drawPetFriendshipOverlay(ctx, petX, petY - petSize * 0.44, petSize, scale, time, shopVis.petFriendship);
+    }
+  }
+
   parts.cosmetics = {
     HERO_WALK_RIGS,
     computeHeroAttackMotion,
@@ -3119,5 +3269,6 @@
     drawWalkingHeroSprite,
     drawHeroWorld,
     drawShopPreview,
+    drawWorldClearShowcase,
   };
 })();

@@ -354,6 +354,13 @@ window.StarlightUI = (function () {
       victoryNextBtn: document.getElementById('victoryNextBtn'),
       victoryReplayBtn: document.getElementById('victoryReplayBtn'),
       victoryMapBtn: document.getElementById('victoryMapBtn'),
+      worldClearModal: document.getElementById('worldClearModal'),
+      worldClearCanvas: document.getElementById('worldClearCanvas'),
+      worldClearTitle: document.getElementById('worldClearTitle'),
+      worldClearCheer: document.getElementById('worldClearCheer'),
+      worldClearStarNote: document.getElementById('worldClearStarNote'),
+      worldClearPrimaryBtn: document.getElementById('worldClearPrimaryBtn'),
+      worldClearSecondaryBtn: document.getElementById('worldClearSecondaryBtn'),
 
       spellbookModal: document.getElementById('spellbookModal'),
       closeSpellbookBtn: document.getElementById('closeSpellbookBtn'),
@@ -513,7 +520,7 @@ window.StarlightUI = (function () {
     openAlbumModal: () => shopPart.openAlbumModal(),
     openNextCardDrop: (s) => shopPart.openNextCardDrop(s),
     renderProfilePinnedStickers: (save, cb) => shopPart.renderProfilePinnedStickers(save, cb),
-    openVictoryModal: (r, s, skip) => modalsPart.openVictoryModal(r, s, skip),
+    openVictoryModal: (r, s, skip, skipWc) => modalsPart.openVictoryModal(r, s, skip, skipWc),
     reopenVictoryIfNeeded: (src) => modalsPart.reopenVictoryIfNeeded(src),
     openSpellbook: (gs) => modalsPart.openSpellbook(gs),
     openDailyModal: () => modalsPart.openDailyModal(),
@@ -580,6 +587,9 @@ window.StarlightUI = (function () {
     closeChestRewardModal,
     openVictoryModal,
     closeVictoryModal,
+    openWorldClearModal,
+    closeWorldClearModal,
+    highlightUnlockedBiome,
     openSpellbook,
     closeSpellbook,
     openSettings,
@@ -853,6 +863,7 @@ window.StarlightUI = (function () {
       (els.settingsModal && !els.settingsModal.classList.contains('hidden')) ||
       (els.sessionsModal && !els.sessionsModal.classList.contains('hidden')) ||
       (els.victoryModal && !els.victoryModal.classList.contains('hidden')) ||
+      (els.worldClearModal && !els.worldClearModal.classList.contains('hidden')) ||
       (els.albumModal && !els.albumModal.classList.contains('hidden')) ||
       (els.certificateModal && !els.certificateModal.classList.contains('hidden')) ||
       (els.shopModal && !els.shopModal.classList.contains('hidden')) ||
@@ -882,6 +893,7 @@ window.StarlightUI = (function () {
     shopPart.clearActiveCardDrop();
     closeChestRewardModal();
     closeVictoryModal();
+    closeWorldClearModal();
     closeSpellbook();
     closeAlbumModal();
     closeCertificateModal();
@@ -2558,6 +2570,9 @@ window.StarlightUI = (function () {
     isPortrait,
     openVictoryModal,
     closeVictoryModal,
+    openWorldClearModal,
+    closeWorldClearModal,
+    highlightUnlockedBiome,
     openNextCardDrop,
     closeCardDropModal,
     TUTORIAL_STEPS,

@@ -9,7 +9,7 @@ window.StarlightStorage = (function () {
   const ACTIVE_PROFILE_KEY = 'starlight_active_profile_v1';
   const LEGACY_MASTERY_KEY = 'starlight_math_mastery_v1';
   const LEGACY_SESSION_KEY = 'starlight_session_progress_v2';
-  const SCHEMA_VERSION = 13;
+  const SCHEMA_VERSION = 14;
   const PROFILE_IDS = [1, 2, 3];
   const HERO_CLASSES = ['knight', 'silk_ranger', 'astral_mystic', 'sunstone_artificer', 'jade_brawler'];
 
@@ -127,6 +127,7 @@ window.StarlightStorage = (function () {
         tutorialReplay: false,
         tutorialStep: 0,
         gearReminderItemId: null,
+        worldsCleared: {},
         guidesSeen: {
           battle: false,
           minimap: false,
@@ -504,6 +505,13 @@ window.StarlightStorage = (function () {
         typeof raw.profile.gearReminderItemId === 'string' && raw.profile.gearReminderItemId.trim()
           ? raw.profile.gearReminderItemId.trim().slice(0, 64)
           : null;
+      if (isPlainObject(raw.profile.worldsCleared)) {
+        const wc = {};
+        Object.keys(raw.profile.worldsCleared).forEach((k) => {
+          if (raw.profile.worldsCleared[k]) wc[k] = true;
+        });
+        base.profile.worldsCleared = wc;
+      }
       if (isPlainObject(raw.profile.guidesSeen)) {
         const rawMapSkills = isPlainObject(raw.profile.guidesSeen.mapSkills) ? raw.profile.guidesSeen.mapSkills : {};
         const rawMapPopups = isPlainObject(raw.profile.guidesSeen.mapSkillPopups) ? raw.profile.guidesSeen.mapSkillPopups : {};
@@ -758,6 +766,15 @@ window.StarlightStorage = (function () {
         minimap: typeof prevSeen.minimap === 'boolean' ? prevSeen.minimap : hasProg,
       });
       next.schemaVersion = 13;
+      return next;
+    },
+    13: function migrateV13ToV14(raw) {
+      const next = JSON.parse(JSON.stringify(raw));
+      if (!isPlainObject(next.profile)) next.profile = {};
+      if (!isPlainObject(next.profile.worldsCleared)) {
+        next.profile.worldsCleared = {};
+      }
+      next.schemaVersion = 14;
       return next;
     },
   };
@@ -1100,6 +1117,26 @@ window.StarlightStorage = (function () {
     return { ok: true, id: pid, save: cachedSave };
   }
 
+  function isWorldCleared(biomeId) {
+    if (!biomeId) return false;
+    const save = getSave();
+    return !!(save && save.profile && save.profile.worldsCleared && save.profile.worldsCleared[biomeId]);
+  }
+
+  function markWorldCleared(biomeId) {
+    if (!biomeId) return false;
+    const save = getSave();
+    if (!save.profile) save.profile = {};
+    if (!isPlainObject(save.profile.worldsCleared)) save.profile.worldsCleared = {};
+    const wasCleared = !!save.profile.worldsCleared[biomeId];
+    if (!wasCleared) {
+      save.profile.worldsCleared[biomeId] = true;
+      saveNow();
+      notify('world_clear');
+    }
+    return !wasCleared;
+  }
+
   function subscribe(fn) {
     if (typeof fn !== 'function') return () => {};
     listeners.add(fn);
@@ -1121,6 +1158,8 @@ window.StarlightStorage = (function () {
     updateHero,
     updateMath,
     updateSection,
+    isWorldCleared,
+    markWorldCleared,
     getActiveProfileId,
     hasProgress,
     listProfiles,
