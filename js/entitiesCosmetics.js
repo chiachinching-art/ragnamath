@@ -304,13 +304,13 @@
     const rotSwing = step === 3 ? 0.24 : step === 2 ? 0.22 : 0.15;
     const scaleBoost = step === 3 ? 0.11 : step === 2 ? 0.08 : 0.06;
 
-    // Beat 1 (0.00..0.16): brief anticipation wind-up coil back so kids see the hero prepare to swing
+    // Beat 1 (0.00..0.16): immediate attack/cast pose coil-back so hero action clearly precedes VFX!
     if (p < 0.16) {
       const u = p / 0.16;
       const ease = Math.sin(u * Math.PI * 0.5);
       return {
         active: true,
-        useAtkPose: p >= 0.12,
+        useAtkPose: true,
         lungePx: -3.5 * ease,
         hopZ: 0,
         rot: -0.14 * ease,
@@ -1906,12 +1906,25 @@
     ctx.closePath();
   }
 
+  const DEFAULT_HERO_WALK_RIG = {
+    hipL: [0.42, 0.72],
+    hipR: [0.56, 0.72],
+    ankleL: [0.40, 0.85],
+    ankleR: [0.56, 0.85],
+    legL: [[0.34, 0.71], [0.50, 0.71], [0.50, 0.95], [0.32, 0.95]],
+    legR: [[0.50, 0.71], [0.66, 0.71], [0.66, 0.95], [0.50, 0.95]],
+    strideAmp: 0.40,
+    shiftAmp: 2.3,
+    liftAmp: 5.2,
+  };
+
   function drawWalkingHeroSprite(ctx, nx, ny, baseSizePx, walkPhase, opts = {}) {
     const Assets = typeof window !== 'undefined' ? window.StarlightAssets : null;
     const World = typeof window !== 'undefined' ? window.StarlightWorld : null;
     const spriteKey = opts.spriteKey || 'hero_swordsman';
-    const rig = HERO_WALK_RIGS[spriteKey];
-    const img = Assets && Assets.get(spriteKey);
+    const rig = HERO_WALK_RIGS[spriteKey] || DEFAULT_HERO_WALK_RIG;
+    let img = Assets && Assets.get(spriteKey);
+    if (!img && Assets && Assets.get) img = Assets.get('hero_swordsman');
     if (!img || !rig || !World) return null;
     const anchor = Assets.getAnchor(spriteKey);
     const scale = World.getScale();
@@ -2049,15 +2062,20 @@
       sy = 1.15;
       rot = h.facing * 0.12;
     } else if (moving) {
-      // Grounded, natural human walk posture (subtle 2% stride rhythm, no rubbery hopping!)
+      // Lively storybook walk posture: clear directional forward lean + rhythmic stride bounce
       const stepPulse = Math.abs(Math.cos(h.walkPhase));
-      sx = 1 + stepPulse * 0.015;
-      sy = 1 - stepPulse * 0.022;
-      rot = h.facing * 0.028;
+      const strideSway = Math.sin(h.walkPhase);
+      sx = 1 + stepPulse * 0.026 + strideSway * 0.012;
+      sy = 1 - stepPulse * 0.032;
+      rot = h.facing * (0.055 + stepPulse * 0.025) + strideSway * 0.035;
     } else {
-      const breathe = Math.sin(state.time * 3.0) * 0.024;
-      sx = 1 - breathe;
-      sy = 1 + breathe;
+      // Readable idle breathing + periodic subtle eye-blink squash pulse every ~3.2s
+      const breathe = Math.sin(state.time * 3.2) * 0.032;
+      const blinkCycle = state.time % 3.2;
+      const blinkDip = blinkCycle < 0.14 ? Math.sin((blinkCycle / 0.14) * Math.PI) * 0.026 : 0;
+      sx = 1 - breathe + blinkDip * 0.6;
+      sy = 1 + breathe - blinkDip;
+      rot = Math.sin(state.time * 1.6) * 0.016;
     }
 
     if (h.turnSquish > 0) {
@@ -2097,7 +2115,29 @@
 
     const usingBlockPose = (h.blockTimer || 0) > 0;
     const usingHurtFlinch = !usingBlockPose && (h.hurtTimer || 0) > 0;
-    const usingFinisherPose = !usingBlockPose && !usingHurtFlinch && (h.finisherPoseTimer || 0) > 0;
+    const usingHealCast = !usingBlockPose && !usingHurtFlinch && (h.healCastTimer || 0) > 0;
+    const usingVictoryPose = !usingBlockPose && !usingHurtFlinch && !usingHealCast && (h.victoryTimer || 0) > 0;
+    let healFloatZ = 0;
+    if (usingHealCast) {
+      const healU = Math.max(0, Math.min(1, 1 - (h.healCastTimer || 0) / 0.85));
+      const lift = Math.sin(healU * Math.PI);
+      healFloatZ = lift * 0.024;
+      sx *= 1 - lift * 0.05;
+      sy *= 1 + lift * 0.08;
+      rot += Math.sin(healU * Math.PI * 3) * 0.05;
+    }
+    let victoryHopZ = 0;
+    let victoryRaisePose = false;
+    if (usingVictoryPose) {
+      const vicU = Math.max(0, Math.min(1, 1 - (h.victoryTimer || 0) / 1.65));
+      const hops = Math.abs(Math.sin(vicU * Math.PI * 3));
+      victoryHopZ = hops * 0.038;
+      victoryRaisePose = hops > 0.35;
+      sx *= 1 - hops * 0.05 + (1 - hops) * 0.05;
+      sy *= 1 + hops * 0.09 - (1 - hops) * 0.04;
+      rot += Math.sin(vicU * Math.PI * 6) * 0.08;
+    }
+    const usingFinisherPose = !usingBlockPose && !usingHurtFlinch && ((h.finisherPoseTimer || 0) > 0 || victoryRaisePose);
     let finisherLungePx = 0;
     if (usingFinisherPose) {
       const fDur = Math.max(0.2, h.finisherPoseDuration || 0.72);
@@ -2195,7 +2235,7 @@
     const sporeHopZ = h.sporeHopTimer > 0 ? Math.sin((h.sporeHopTimer / 0.42) * Math.PI) * 0.055 : 0;
     const finisherHopZ = h.finisherHopTimer > 0 ? Math.sin((h.finisherHopTimer / 0.42) * Math.PI) * 0.038 : 0;
     const isArticulatedWalk =
-      !usingBlockPose && !usingHurtFlinch && !usingFinisherPose && !usingAtkPose && !!HERO_WALK_RIGS[heroSpriteKey] && moving && !h.bounceArc && h.spinTimer <= 0 && h.attackLunge <= 0;
+      !usingBlockPose && !usingHurtFlinch && !usingHealCast && !usingVictoryPose && !usingFinisherPose && !usingAtkPose && moving && !h.bounceArc && h.spinTimer <= 0 && h.attackLunge <= 0;
     const smoothWalkBob =
       !usingAtkPose && !usingFinisherPose && !usingHurtFlinch && !isArticulatedWalk && moving && !h.bounceArc && h.spinTimer <= 0
         ? Math.abs(Math.cos(h.walkPhase)) * 0.0085
@@ -2205,7 +2245,7 @@
         ? Math.sin(h.walkPhase) * 0.055
         : 0;
     const atkHopZ = !usingBlockPose && !usingHurtFlinch && !usingFinisherPose && atkMotion.active ? (atkMotion.hopZ || 0) : 0;
-    const drawZ = (h.zHeight || 0) + (h.recoilHop || 0) + sporeHopZ + finisherHopZ + spinHopZ + smoothWalkBob + atkHopZ;
+    const drawZ = (h.zHeight || 0) + (h.recoilHop || 0) + sporeHopZ + finisherHopZ + spinHopZ + smoothWalkBob + atkHopZ + healFloatZ + victoryHopZ;
     const drawRot = rot + smoothWalkRot;
     const walkBodyBobPx = isArticulatedWalk ? Math.abs(Math.cos(h.walkPhase)) * 3.0 * scale : 0;
     const heroPos = World.worldToScreen(h.x + lungeX, h.y);
@@ -2325,6 +2365,45 @@
         ctx.textAlign = 'center';
         ctx.fillText('💥', hx - (h.hurtDir || 1) * info.size * 0.26, hy - info.size * 0.22 - ringU * 8 * cosmeticScale);
       }
+      ctx.font = `900 ${Math.max(12, Math.round(15 * cosmeticScale))}px Fredoka, sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.fillText(hurtElapsed < 0.18 ? '😖' : '💫', hx + (h.hurtDir || 1) * info.size * 0.24, hy - info.size * 0.44 - ringU * 6 * cosmeticScale);
+      ctx.restore();
+    }
+    if (info && usingHealCast) {
+      // Warm emerald-gold Heal Casting aura rings & rising hearts around hero
+      const healU = Math.max(0, Math.min(1, 1 - (h.healCastTimer || 0) / 0.85));
+      const hx = info.pos.x;
+      const hy = info.pos.y - info.zPx;
+      ctx.save();
+      for (let ri = 0; ri < 2; ri++) {
+        const ru = (healU + ri * 0.42) % 1;
+        ctx.globalAlpha = Math.sin(ru * Math.PI) * 0.85;
+        ctx.strokeStyle = ri === 0 ? '#5ef278' : '#ffe866';
+        ctx.lineWidth = Math.max(2.2, 3.2 * cosmeticScale);
+        ctx.beginPath();
+        ctx.ellipse(hx, hy - ru * info.size * 0.82, info.size * (0.38 - ru * 0.08), info.size * 0.14, 0, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      ctx.globalAlpha = Math.sin(healU * Math.PI);
+      ctx.font = `900 ${Math.max(11, Math.round(14 * cosmeticScale))}px Fredoka, sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.fillText('💚', hx + Math.cos(healU * Math.PI * 4) * info.size * 0.34, hy - info.size * (0.45 + healU * 0.45));
+      ctx.restore();
+    }
+    if (info && usingVictoryPose) {
+      // Cheerful golden Victory Celebration star crown burst above hero
+      const vicU = Math.max(0, Math.min(1, 1 - (h.victoryTimer || 0) / 1.65));
+      const hx = info.pos.x;
+      const hy = info.pos.y - info.size * 1.04 - info.zPx;
+      ctx.save();
+      ctx.globalAlpha = Math.min(1, (1 - vicU) * 1.5);
+      ctx.font = `900 ${Math.max(12, Math.round(15 * cosmeticScale))}px Fredoka, sans-serif`;
+      ctx.textAlign = 'center';
+      const spread = (14 + Math.sin(vicU * Math.PI * 3) * 6) * cosmeticScale;
+      ctx.fillText('⭐', hx - spread, hy + Math.sin(vicU * Math.PI * 6) * 4 * cosmeticScale);
+      ctx.fillText('🎉', hx, hy - 8 * cosmeticScale);
+      ctx.fillText('⭐', hx + spread, hy - Math.sin(vicU * Math.PI * 6) * 4 * cosmeticScale);
       ctx.restore();
     }
     if (info && usingBlockPose) {

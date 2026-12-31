@@ -925,7 +925,11 @@ window.StarlightUI = (function () {
       const Ent = window.StarlightEntities;
       const cls = Ent && Ent.getHeroClass ? Ent.getHeroClass((sv.profile && sv.profile.heroClass) || 'knight') : null;
       const av = (sv.profile && sv.profile.avatar) || (cls && cls.icon) || '⚔️';
-      const nm = (sv.hero && sv.hero.name) || (cls && cls.name) || 'Star Knight';
+      const defaultNames = new Set(
+        ((Ent && Ent.HERO_CLASSES) || []).map((c) => c.name).filter(Boolean).concat(['Hero', 'Star Knight'])
+      );
+      const rawNm = (sv.hero && typeof sv.hero.name === 'string') ? sv.hero.name.trim() : '';
+      const nm = (!rawNm || (cls && defaultNames.has(rawNm))) ? ((cls && cls.name) || 'Star Knight') : rawNm;
       const label = `${av} ${nm}`;
       if (els.hudProfileBtn.textContent !== label) els.hudProfileBtn.textContent = label;
     }
@@ -2313,6 +2317,12 @@ window.StarlightUI = (function () {
         const isHidden = els.emoteTray.classList.toggle('hidden');
         els.emoteToggleBtn.setAttribute('aria-expanded', String(!isHidden));
         els.emoteToggleBtn.classList.toggle('open', !isHidden);
+        if (!isHidden && window.StarlightShop && window.StarlightShop.getOwnedStickers) {
+          const ownedSt = window.StarlightShop.getOwnedStickers();
+          if (!ownedSt || ownedSt.length === 0) {
+            showToast('⭐ Buy stickers in Coin Shop → Stickers, pin them in Hero Profile, and stamp them here!');
+          }
+        }
         Audio.hintChime();
       });
       els.emoteTray.querySelectorAll('.emote-pick-btn').forEach((btn) => {

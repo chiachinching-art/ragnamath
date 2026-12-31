@@ -433,7 +433,8 @@
             newlyRendered.classList.add('sticker-peel-pop');
             setTimeout(() => newlyRendered.classList.remove('sticker-peel-pop'), 440);
           }
-          ctx.showToast(res.isPinned ? `📌 Pinned ${stItem.icon} ${stItem.name}!` : `Unpinned ${stItem.icon} ${stItem.name}`);
+          if (ctx.notifyGuideEvent) ctx.notifyGuideEvent('sticker_pinned');
+          ctx.showToast(res.isPinned ? `📌 Pinned ${stItem.icon} ${stItem.name}! Buy in Shop · Pin here · Stamp with 😊!` : `Unpinned ${stItem.icon} ${stItem.name}`);
         });
         row.appendChild(b);
       });

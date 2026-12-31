@@ -1630,6 +1630,8 @@
 
     function openSettings(isDebugOn) {
       ctx.closeAllOverlays();
+      if (els.startHowPanel) els.startHowPanel.classList.add('hidden');
+      if (els.startNewPanel) els.startNewPanel.classList.add('hidden');
       settingsParentUnlocked = false;
       els.settingsModal.classList.remove('hidden');
       els.settingsSoundToggle.checked = !Audio.isMuted();
