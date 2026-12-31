@@ -10994,6 +10994,45 @@ test('v81 Task 2: Golden Wanted clearing promotion, Heart Heal preserves Star Po
   assert.ok(mainSrc.includes('findClearingWantedMonster'), 'js/main.js openMonsterEncounterNow must promote clearing Golden Wanted weak fact');
 });
 
+test('v82 Task 1: Station wave packs (Spot 1=2, Spots 2-6=4, Spots 7-9=5), wider spawn spacing & Co-op wave cap 6', () => {
+  const sb = createSandbox();
+  ['js/audio.js', 'js/storage.js', 'js/biomes.js', 'js/assets.js', 'js/mathEngine.js', 'js/world.js', 'js/missions.js', 'js/collection.js', 'js/shop.js', 'js/entitiesData.js', 'js/entitiesCosmetics.js', 'js/entitiesCombat.js', 'js/entitiesBoss.js', 'js/entities.js'].forEach((p) => loadScript(sb, p));
+  const B = sb.StarlightBiomes;
+  const M = sb.StarlightMissions;
+  const E = sb.StarlightEntities;
+  const W = sb.StarlightWorld;
+
+  const expectedTotals = [2, 4, 4, 4, 4, 4, 5, 5, 5, 1];
+  const biomeIds = ['windmill_meadow', 'arctic_pairs', 'mushroom_hollow', 'crystal_caverns', 'dragon_castle'];
+  biomeIds.forEach((bid) => {
+    const biome = B.getBiome(bid);
+    assert.ok(biome && Array.isArray(biome.waves) && biome.waves.length === 10, `${bid} must define 10 wave templates`);
+    biome.waves.forEach((wave, stIdx) => {
+      const total = wave.reduce((s, g) => s + g.count, 0);
+      assert.strictEqual(total, expectedTotals[stIdx], `${bid} stage ${stIdx} total must be ${expectedTotals[stIdx]}, got ${total}`);
+    });
+    const miniWave = biome.waves[4];
+    const miniBossCount = miniWave.filter((g) => g.isMiniBoss).reduce((s, g) => s + g.count, 0);
+    assert.strictEqual(miniBossCount, 1, `${bid} stage 4 must have 1 Mini-Boss`);
+    assert.strictEqual(biome.waves[9].some((g) => g.isBoss), true, `${bid} stage 9 must be Final Boss`);
+  });
+
+  // Co-op wave cap <= 6 on 5-mob wave at partySize=4, and Boss wave stays 1
+  const st = E.createGameState(2, 'windmill_meadow', 'multiply');
+  const z0 = M.getActiveZone(st.mission);
+  const wave5 = M.getWaveTemplate(6, 'windmill_meadow');
+  E.spawnStageSquad(st, z0, wave5, { partySize: 4 });
+  assert.ok(st.monsters.length <= 6 && st.monsters.length >= 5, `Co-op 4p wave on 5-mob stage must cap at 6, got ${st.monsters.length}`);
+  st.monsters.forEach((mob, i) => {
+    assert.strictEqual(W.isWalkable(mob.x, mob.y), true, `Spawned mob ${i} must be on a walkable tile`);
+  });
+
+  // Solo 5-mob stage spawns 5 distinct walkable monsters
+  E.spawnStageSquad(st, z0, wave5, { partySize: 1 });
+  assert.strictEqual(st.monsters.length, 5, 'Solo stage 6 wave must spawn 5 monsters');
+  assert.strictEqual(new Set(st.monsters.map((m) => m.id)).size, 5, 'All 5 spawned monsters must have unique IDs');
+});
+
 Promise.all(asyncQueue).then(() => {
   console.log(`SUMMARY: ${passed} passed, ${failed} failed`);
   if (failed > 0) process.exit(1);

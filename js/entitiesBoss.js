@@ -432,7 +432,9 @@
       const scaled = list.map((g) => Object.assign({}, g));
       if (n <= 1 || scaled.some((g) => g.isBoss)) return scaled;
       const mates = n - 1;
-      const extra = COOP_EARLY_BIOMES.has(biomeId) ? mates : Math.max(1, Math.min(2, Math.ceil(mates * 0.67)));
+      const baseTotal = scaled.reduce((sum, g) => sum + (g.count || 0), 0);
+      const rawExtra = COOP_EARLY_BIOMES.has(biomeId) ? mates : Math.max(1, Math.min(2, Math.ceil(mates * 0.67)));
+      const extra = Math.min(rawExtra, Math.max(0, 6 - baseTotal));
       const targets = scaled.filter((g) => !COOP_HEAVY_TYPES.has(g.type));
       const pool = targets.length ? targets : scaled;
       for (let i = 0; i < extra; i++) pool[i % pool.length].count += 1;

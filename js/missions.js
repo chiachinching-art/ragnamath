@@ -13,14 +13,14 @@ window.StarlightMissions = (function () {
 
   const DEFAULT_WAVE_TEMPLATES = [
     [{ type: 'acorn', count: 2 }],
-    [{ type: 'turnip', count: 2 }, { type: 'acorn', count: 1 }],
-    [{ type: 'bramble_boar', count: 1 }, { type: 'acorn', count: 1 }],
-    [{ type: 'turnip', count: 2 }, { type: 'bramble_boar', count: 1 }],
-    [{ type: 'bramble_boar', count: 1, isMiniBoss: true }, { type: 'acorn', count: 1 }],
-    [{ type: 'bramble_boar', count: 2 }],
-    [{ type: 'acorn', count: 2 }, { type: 'tortoise', count: 1 }],
-    [{ type: 'bramble_boar', count: 1 }, { type: 'tortoise', count: 1 }],
-    [{ type: 'turnip', count: 1 }, { type: 'bramble_boar', count: 1 }, { type: 'tortoise', count: 1 }],
+    [{ type: 'turnip', count: 2 }, { type: 'acorn', count: 2 }],
+    [{ type: 'bramble_boar', count: 2 }, { type: 'acorn', count: 2 }],
+    [{ type: 'turnip', count: 2 }, { type: 'bramble_boar', count: 2 }],
+    [{ type: 'bramble_boar', count: 1, isMiniBoss: true }, { type: 'acorn', count: 2 }, { type: 'turnip', count: 1 }],
+    [{ type: 'bramble_boar', count: 3 }, { type: 'acorn', count: 1 }],
+    [{ type: 'acorn', count: 2 }, { type: 'turnip', count: 2 }, { type: 'tortoise', count: 1 }],
+    [{ type: 'bramble_boar', count: 2 }, { type: 'acorn', count: 2 }, { type: 'tortoise', count: 1 }],
+    [{ type: 'turnip', count: 1 }, { type: 'bramble_boar', count: 2 }, { type: 'tortoise', count: 2 }],
     [{ type: 'elder_tortoise', count: 1, isBoss: true }],
   ];
 
