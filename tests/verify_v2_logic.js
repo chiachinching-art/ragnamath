@@ -10935,9 +10935,10 @@ test('v81: Clearing Star Power — 1-question clearing charge, 1-round heavies, 
   assert.strictEqual(JSON.stringify(minion.hitCallouts), JSON.stringify(['⚡ HIT 1!', '⭐ GUARD DOWN!']), 'Summoned minion uses crisp action callouts');
 
   // 5. Co-op multi-seal monster (sealsTotal > 1) never auto-charges; 1-seal regular Co-op monster does
-  Coop._setTestCoopState && Coop._setTestCoopState({ active: true, role: 'host' });
-  const coopActive = Coop.isInCoop && Coop.isInCoop();
-  if (coopActive) {
+  const origIsInCoop = Coop.isInCoop;
+  Coop.isInCoop = () => true;
+  try {
+    assert.strictEqual(Coop.isInCoop(), true, 'Co-op test stub must be active');
     const coopSt = E.createGameState(2, 'windmill_meadow', 'multiply');
     const c1 = coopSt.monsters[0];
     const c2 = coopSt.monsters[1];
@@ -10947,8 +10948,18 @@ test('v81: Clearing Star Power — 1-question clearing charge, 1-round heavies, 
     assert.strictEqual(E.canAutoChargeMonster(coopSt, c2), false, 'Co-op multi-seal monster must NOT auto-charge');
     c2.sealsTotal = 1;
     assert.strictEqual(E.canAutoChargeMonster(coopSt, c2), true, 'Co-op 1-seal regular monster DOES auto-charge');
-    Coop._setTestCoopState({ active: false });
+  } finally {
+    Coop.isInCoop = origIsInCoop;
   }
+
+  // 6. spawnStageSquad clears any stale clearingCharge from a prior squad on the same stage
+  const respawnSt = E.createGameState(2, 'windmill_meadow', 'multiply');
+  E.chargeMonsterEncounter(respawnSt, respawnSt.monsters[0], prob, {});
+  assert.strictEqual(E.isClearingStarPowerActive(respawnSt), true, 'Star Power active before respawn');
+  const z0 = sb.StarlightMissions.getActiveZone(respawnSt.mission);
+  E.spawnStageSquad(respawnSt, z0, sb.StarlightMissions.getWaveTemplate(0, 'windmill_meadow'));
+  assert.strictEqual(respawnSt.clearingCharge, null, 'spawnStageSquad must clear stale clearingCharge');
+  assert.strictEqual(E.isClearingStarPowerActive(respawnSt), false, 'New respawned squad must require Question 1');
 });
 
 test('v81 Task 2: Golden Wanted clearing promotion, Heart Heal preserves Star Power & main.js tap auto-charge wiring', () => {

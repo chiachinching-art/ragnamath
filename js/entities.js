@@ -884,6 +884,7 @@ window.StarlightEntities = (function () {
     state.monsters = [];
     state.boss = null;
     state.engagedMonsterId = null;
+    state.clearingCharge = null;
     state.stageStats = { critters: 0, coins: 0, cards: 0 };
 
     const Coop = typeof window !== 'undefined' ? window.StarlightCoop : null;
