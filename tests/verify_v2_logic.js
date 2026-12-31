@@ -9503,7 +9503,8 @@ test('v70: Skills polish — all 5 Class Skills + 2 perks, 5 pure-biome Common S
   const E = sb.StarlightEntities;
   const M = sb.StarlightMath;
   const swText = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
-  assert.ok(swText.includes("starlight-meadows-v70"), 'sw.js cache must be bumped to v70');
+  const swVerMatch = swText.match(/starlight-meadows-v(\d+)/);
+  assert.ok(swVerMatch && Number(swVerMatch[1]) >= 70, 'sw.js cache must be bumped to at least v70');
 
   // 1. Star Knight — Star Guard: golden bubble stays until monster swings, no cyan guardFlash/rings, +1 bonus coin + Golden Counter-Spark on block!
   {
@@ -9697,6 +9698,75 @@ test('v70: Skills polish — all 5 Class Skills + 2 perks, 5 pure-biome Common S
     assert.ok(st.classEffects.some((e) => e.kind === 'meteor_ember'), 'METEOR must spawn jagged fiery meteor_ember ring');
     assert.strictEqual(st.bursts.filter((b) => b.kind === 'bash' || b.kind === 'bounce').length, 0, 'METEOR must replace flat orange circle bursts');
   }
+});
+
+test('v71: Mobile Victory Summary zero-scroll layout & high-DPI Finisher Banner centering for all 5 heroes', () => {
+  const combatSrc = fs.readFileSync(path.join(root, 'js/entitiesCombat.js'), 'utf8');
+  const cssSrc = fs.readFileSync(path.join(root, 'css/style.css'), 'utf8');
+  const swSrc = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
+
+  assert.ok(!combatSrc.includes('World.camera.viewW') && !combatSrc.includes('World.camera.viewH'),
+    'js/entitiesCombat.js must use World.camera.canvasW/canvasH (never undefined viewW/viewH)');
+  assert.ok(cssSrc.includes('@media (max-height: 540px)') && cssSrc.includes('.victory-body'),
+    'css/style.css must include compact 2-column mobile landscape Victory Summary rules');
+  assert.ok(swSrc.includes('starlight-meadows-v71'), 'sw.js cache must be bumped to v71');
+
+  // Verify drawFinisherBanner centers horizontally at CSS width / 2 on 2x DPR phones for all 5 hero classes
+  const sb = createSandbox();
+  loadScript(sb, 'js/biomes.js');
+  loadScript(sb, 'js/storage.js');
+  loadScript(sb, 'js/shop.js');
+  loadScript(sb, 'js/collection.js');
+  loadScript(sb, 'js/mathEngine.js');
+  loadScript(sb, 'js/world.js');
+  loadScript(sb, 'js/missions.js');
+  loadScript(sb, 'js/entitiesData.js');
+  loadScript(sb, 'js/entitiesCosmetics.js');
+  loadScript(sb, 'js/entitiesCombat.js');
+  loadScript(sb, 'js/entitiesBoss.js');
+  loadScript(sb, 'js/entities.js');
+
+  const W = sb.StarlightWorld;
+  const E = sb.StarlightEntities;
+  const Combat = sb._StarlightEntitiesParts && sb._StarlightEntitiesParts.createCombat({
+    World: W, data: {}, cosmetics: {}, boss: {}, helpers: {},
+  });
+  assert.ok(Combat && typeof Combat.drawFinisherBanner === 'function', 'drawFinisherBanner must be exported');
+
+  W.camera.canvasW = 844;
+  W.camera.canvasH = 390;
+
+  ['knight', 'ranger', 'mage', 'artificer', 'brawler'].forEach((cls) => {
+    const st = E.createGameState(1, 'windmill_meadow');
+    E.setHeroClass(cls, st);
+    st.finisherSpotlight = {
+      timer: 0.7,
+      maxTimer: 0.88,
+      title: `✨ ${cls.toUpperCase()} FINISHER!`,
+      bgA: '#9b5cff',
+      bgB: '#49c6ff',
+      text: '#ffffff',
+    };
+    const translates = [];
+    const fakeCtx = {
+      canvas: { width: 1688, height: 780 }, // 2x DPR backing store!
+      save() {},
+      restore() {},
+      translate(x, y) { translates.push({ x, y }); },
+      scale() {},
+      measureText() { return { width: 180 }; },
+      createLinearGradient() { return { addColorStop() {} }; },
+      beginPath() {},
+      roundRect() {},
+      fill() {},
+      stroke() {},
+      strokeText() {},
+      fillText() {},
+    };
+    Combat.drawFinisherBanner(fakeCtx, st, 1);
+    assert.strictEqual(translates.length, 1, `${cls}: drawFinisherBanner must translate once`);
+    assert.strictEqual(translates[0].x, 422, `${cls}: Finisher Banner must center at CSS vw/2 (422), not DPR backing width/2 (844)`);
+  });
 });
 
 Promise.all(asyncQueue).then(() => {

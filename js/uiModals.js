@@ -1090,25 +1090,27 @@
       const comp = victoryRes.completion;
       const stats = (gameState && gameState.sessionStats) || {};
       const cardBreakdown = (stats.newCards || stats.duplicateCards)
-        ? `${stats.newCards || 0} new · ${stats.duplicateCards || 0} duplicate${(stats.duplicateCards || 0) === 1 ? '' : 's'}`
-        : 'Monster card drops';
+        ? `${stats.newCards || 0} new · ${stats.duplicateCards || 0} dupe${(stats.duplicateCards || 0) === 1 ? '' : 's'}`
+        : 'Monster cards';
+      const cardNamesTitle = stats.cardNames && stats.cardNames.length
+        ? `Card drops: ${stats.cardNames.join(', ')}`
+        : '';
       const tiles = [
-        ['🪙', `+${stats.coinsEarned || 0}`, 'Coins earned this quest'],
-        ['🃏', `+${stats.cardsCollected || 0}`, stats.cardNames && stats.cardNames.length
-          ? `Card drops (${cardBreakdown}): ${stats.cardNames.join(', ')}`
-          : cardBreakdown],
-        ['★', `${comp.starsEarned}/3`, 'Map stars this quest'],
-        ['⭐', `+${stats.starCardsEarned || 0}`, 'Star Cards earned'],
-        ['⚔️', `${stats.monstersDefeated || 0}`, 'Monsters defeated'],
-        ['✅', `${stats.correctAnswers || 0}`, 'Correct answers'],
-        ['⚡', `${stats.fastAnswers || 0}`, 'Fast answers'],
-        ['🦉', `${stats.hintsUsed || 0}`, 'Hints used'],
+        ['🪙', `+${stats.coinsEarned || 0}`, 'Coins earned this quest', ''],
+        ['🃏', `+${stats.cardsCollected || 0}`, cardBreakdown, cardNamesTitle],
+        ['★', `${comp.starsEarned}/3`, 'Map stars', ''],
+        ['⭐', `+${stats.starCardsEarned || 0}`, 'Star Cards', ''],
+        ['⚔️', `${stats.monstersDefeated || 0}`, 'Monsters', ''],
+        ['✅', `${stats.correctAnswers || 0}`, 'Correct', ''],
+        ['⚡', `${stats.fastAnswers || 0}`, 'Fast answers', ''],
+        ['🦉', `${stats.hintsUsed || 0}`, 'Hints used', ''],
       ];
       if (els.victorySummaryGrid) {
         els.victorySummaryGrid.innerHTML = '';
-        tiles.forEach(([icon, value, label]) => {
+        tiles.forEach(([icon, value, label, tooltip]) => {
           const tile = document.createElement('div');
           tile.className = 'victory-summary-tile';
+          if (tooltip) tile.title = tooltip;
           const iconEl = document.createElement('span');
           iconEl.className = 'victory-summary-icon';
           iconEl.textContent = icon;
@@ -1123,10 +1125,10 @@
       }
       if (els.victoryRewards) {
         const bonus = stats.speedBonusCoins
-          ? ` · ⚡ +${stats.speedBonusCoins} fast-answer bonus included`
+          ? ` · ⚡ +${stats.speedBonusCoins} fast bonus`
           : '';
         els.victoryRewards.textContent =
-          `Wallet now: 🪙 ${gameState.hero.coins} coins · ⭐ ${gameState.hero.starCards} Star Cards in wallet${bonus} (earned this quest is above — spending makes the wallet smaller)`;
+          `Wallet now: 🪙 ${gameState.hero.coins} coins · ⭐ ${gameState.hero.starCards} Star Cards in wallet${bonus}`;
       }
       if (els.victoryGearGoal && window.StarlightShop && window.StarlightShop.getNextEquipment) {
         const next = window.StarlightShop.getNextEquipment(gameState);

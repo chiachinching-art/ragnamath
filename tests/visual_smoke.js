@@ -643,15 +643,19 @@ async function captureViewport(cdp, baseUrl, viewport, outDir) {
         `(() => {
           window.StarlightUI.closeStartPage(); window.StarlightUI.closeAllOverlays();
           const st = window.__STARLIGHT__.state;
-          st.hero.coins = 17; st.hero.starCards = 3;
+          st.hero.coins = 502; st.hero.starCards = 11;
           st.sessionStats = {
-            coinsEarned: 42, speedBonusCoins: 9, starCardsEarned: 2,
-            monstersDefeated: 9, cardsCollected: 2, newCards: 1, duplicateCards: 1,
-            cardNames: ['Acorn Rascal'], correctAnswers: 11, fastAnswers: 5, hintsUsed: 2,
+            coinsEarned: 632, speedBonusCoins: 177, starCardsEarned: 11,
+            monstersDefeated: 24, cardsCollected: 9, newCards: 5, duplicateCards: 4,
+            cardNames: ['Grumpy Turnip', 'Acorn Rascal', 'Bramble Boar', 'Crystal Pebble-Shell', 'Elder Pebble-Shell'],
+            correctAnswers: 32, fastAnswers: 30, hintsUsed: 1,
           };
           window.StarlightUI.openVictoryModal({
-            completion: window.StarlightMath.completeSession(1, 0),
-            factsMastered: ['1 × 4 = 4', '1 × 7 = 7'],
+            completion: window.StarlightMath.completeSession(1, 1),
+            factsMastered: [
+              '1 × 1 = 1', '1 × 2 = 2', '1 × 3 = 3', '1 × 4 = 4', '1 × 5 = 5',
+              '1 × 6 = 6', '1 × 7 = 7', '1 × 8 = 8', '1 × 9 = 9', '1 × 10 = 10',
+            ],
           }, st, true);
           return true;
         })()`

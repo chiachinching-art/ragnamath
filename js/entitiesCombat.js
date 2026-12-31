@@ -3619,14 +3619,19 @@
       });
     }
 
+    function getViewportSize(ctx) {
+      const vw = World.camera.canvasW || (typeof window !== 'undefined' && window.innerWidth) || (ctx.canvas ? ctx.canvas.width : 1280);
+      const vh = World.camera.canvasH || (typeof window !== 'undefined' && window.innerHeight) || (ctx.canvas ? ctx.canvas.height : 720);
+      return { vw, vh };
+    }
+
     function drawFinisherSpotlight(ctx, state, scale) {
       const spot = state && state.finisherSpotlight;
       if (!spot || spot.timer <= 0) return;
       const maxT = Math.max(0.2, spot.maxTimer || 0.88);
       const u = Math.max(0, Math.min(1, 1 - spot.timer / maxT));
       const fade = u < 0.08 ? u / 0.08 : u > 0.72 ? Math.max(0, 1 - (u - 0.72) / 0.28) : 1;
-      const vw = World.camera.viewW || (ctx.canvas ? ctx.canvas.width : 1280);
-      const vh = World.camera.viewH || (ctx.canvas ? ctx.canvas.height : 720);
+      const { vw, vh } = getViewportSize(ctx);
       const tp = World.worldToScreen(spot.tx, spot.ty - 0.02);
       const hp = state.hero ? World.worldToScreen(state.hero.x, state.hero.y - 0.02) : tp;
       const cx = (tp.x + hp.x) * 0.5;
@@ -3762,19 +3767,27 @@
       const u = Math.max(0, Math.min(1, 1 - spot.timer / maxT));
       const pop = u < 0.14 ? 0.65 + Math.sin((u / 0.14) * Math.PI * 0.5) * 0.44 : u < 0.24 ? 1.09 - ((u - 0.14) / 0.10) * 0.09 : 1.0;
       const alpha = u < 0.08 ? u / 0.08 : u > 0.76 ? Math.max(0, 1 - (u - 0.76) / 0.24) : 1;
-      const vw = World.camera.viewW || (ctx.canvas ? ctx.canvas.width : 1280);
-      const vh = World.camera.viewH || (ctx.canvas ? ctx.canvas.height : 720);
+      const { vw, vh } = getViewportSize(ctx);
       const compact = vh < 500 || vw < 860;
 
-      // Place cleanly near the top of the screen below any visible mission bar (or near top if HUD hidden)
+      // Place cleanly near the top-center below any visible mission bar or top toast (never behind top-right minimap)
       let bannerY = compact ? 52 : 76;
       if (typeof document !== 'undefined') {
+        let topObstruction = 0;
         const plaque = document.getElementById('missionPlaque');
         if (plaque && !plaque.classList.contains('hidden')) {
           const pr = plaque.getBoundingClientRect();
-          if (pr && pr.height > 0 && pr.bottom > 0) {
-            bannerY = Math.min(vh * 0.26, Math.max(bannerY, Math.round(pr.bottom + (compact ? 20 : 28))));
+          if (pr && pr.height > 0 && pr.bottom > 0) topObstruction = Math.max(topObstruction, pr.bottom);
+        }
+        const toast = document.getElementById('toastBanner');
+        if (toast && !toast.classList.contains('hidden')) {
+          const tr = toast.getBoundingClientRect();
+          if (tr && tr.height > 0 && tr.top < vh * 0.35 && tr.bottom > 0) {
+            topObstruction = Math.max(topObstruction, tr.bottom);
           }
+        }
+        if (topObstruction > 0) {
+          bannerY = Math.min(vh * 0.30, Math.max(bannerY, Math.round(topObstruction + (compact ? 18 : 26))));
         } else {
           bannerY = compact ? 32 : 48;
         }
@@ -3838,8 +3851,7 @@
         const maxT = sm.maxTimer || 1.15;
         const u = 1 - sm.timer / maxT;
         const fade = u < 0.12 ? u / 0.12 : u > 0.65 ? Math.max(0, 1 - (u - 0.65) / 0.35) : 1;
-        const vw = World.camera.viewW || (ctx.canvas ? ctx.canvas.width : 1280);
-        const vh = World.camera.viewH || (ctx.canvas ? ctx.canvas.height : 720);
+        const { vw, vh } = getViewportSize(ctx);
         const cx = vw * 0.5;
         const cy = vh * 0.5;
         const rInner = Math.min(vw, vh) * 0.34;
@@ -4632,8 +4644,7 @@
         if ((s.delay || 0) > 0) return;
         const p = World.worldToScreen(s.x, s.y - 0.025);
         const u = Math.max(0, Math.min(1, 1 - s.life / s.maxLife));
-        const vw = World.camera.viewW || (ctx.canvas ? ctx.canvas.width : 1280);
-        const vh = World.camera.viewH || (ctx.canvas ? ctx.canvas.height : 720);
+        const { vh } = getViewportSize(ctx);
         const rawR = s.radius * World.camera.mapW;
         // Clamp crescent radius cleanly inside the viewport so Hit 2 never clips off the top on mobile landscape!
         const r = Math.min(rawR, vh * 0.22);
