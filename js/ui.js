@@ -135,6 +135,7 @@ window.StarlightUI = (function () {
       hudBagBadge: document.getElementById('hudBagBadge'),
       hudBagDrawer: document.getElementById('hudBagDrawer'),
       missionPlaque: document.getElementById('missionPlaque'),
+      starPowerPill: document.getElementById('starPowerPill'),
       nextStationBanner: document.getElementById('nextStationBanner'),
       nextStationBadge: document.getElementById('nextStationBadge'),
       nextStationEquation: document.getElementById('nextStationEquation'),
@@ -935,6 +936,18 @@ window.StarlightUI = (function () {
     if (els.hudLayer) els.hudLayer.classList.add('hud-ready');
     const h = state.hero;
     const mission = state.mission;
+
+    if (els.starPowerPill) {
+      const EntSp = window.StarlightEntities;
+      const spActive = !!(EntSp && EntSp.isClearingStarPowerActive && EntSp.isClearingStarPowerActive(state));
+      const spLeft = spActive && EntSp.getClearingStarPowerRemaining ? EntSp.getClearingStarPowerRemaining(state) : 0;
+      const showSp = spActive && spLeft > 0 && !modalsPart.isMathActive() && !isModalOpen();
+      els.starPowerPill.classList.toggle('hidden', !showSp);
+      if (showSp) {
+        const spTxt = spLeft === 1 ? '⚡ STAR POWER · 1 left!' : `⚡ STAR POWER · ${spLeft} left!`;
+        if (els.starPowerPill.textContent !== spTxt) els.starPowerPill.textContent = spTxt;
+      }
+    }
 
     els.hudLevelBadge.textContent = `Lv ${h.level}`;
     syncHeroPortraitArt();
@@ -2051,6 +2064,10 @@ window.StarlightUI = (function () {
     if (plaqueVisible && typeof plaque.getBoundingClientRect === 'function') {
       const pr = plaque.getBoundingClientRect();
       if (pr && pr.bottom > bottomY) bottomY = pr.bottom;
+    }
+    if (els.starPowerPill && !els.starPowerPill.classList.contains('hidden') && typeof els.starPowerPill.getBoundingClientRect === 'function') {
+      const sr = els.starPowerPill.getBoundingClientRect();
+      if (sr && sr.bottom > bottomY) bottomY = sr.bottom;
     }
     if (bottomY > 0) {
       els.toastBanner.style.top = `${Math.round(bottomY + (battleFocus ? 6 : 8))}px`;

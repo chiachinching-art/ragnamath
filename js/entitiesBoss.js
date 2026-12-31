@@ -11,17 +11,17 @@
   const BOSS_MAX_PHASES_BY_BIOME = {
     windmill_meadow: 3,
     arctic_pairs: 3,
-    mushroom_forest: 4,
-    crystal_cave: 4,
-    dragon_castle: 5,
+    mushroom_forest: 3,
+    crystal_cave: 3,
+    dragon_castle: 3,
   };
 
   const BOSS_MAX_PHASES_BY_ID = {
     elder_tortoise: 3,
     polar_bear: 3,
-    boss_mushroom_king: 4,
-    boss_crystal_wyrm: 4,
-    boss_dragon_lord: 5,
+    boss_mushroom_king: 3,
+    boss_crystal_wyrm: 3,
+    boss_dragon_lord: 3,
   };
 
   const BOSS_POSE_SPRITES = {

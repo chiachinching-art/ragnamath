@@ -3763,19 +3763,19 @@ test('Milestone 1 — Mid-stage defeat resume & scaled Boss phase (0..5) reload 
   dcState.mission.activeZoneId = z10.id;
   z10.state = 'active';
   E.spawnStageSquad(dcState, z10, sb.StarlightMissions.getWaveTemplate(9, 'dragon_castle'));
-  assert.strictEqual(dcState.boss.bossMaxPhases, 5, 'Dragon Castle boss must scale to 5 rounds');
-  dcState.boss.bossPhase = 4;
+  assert.strictEqual(dcState.boss.bossMaxPhases, 3, 'Dragon Castle boss must cap at 3 rounds');
+  dcState.boss.bossPhase = 3;
   dcState.boss.shieldActive = false;
   S.updateSection('resume', E.serializeResume(dcState));
-  assert.strictEqual(S.getSave().resume.bossPhase, 4, 'sanitizeResume must preserve bossPhase=4');
+  assert.strictEqual(S.getSave().resume.bossPhase, 3, 'sanitizeResume must preserve bossPhase=3');
   const dcRestored4 = E.createGameState(5, 'dragon_castle', 'multiply', S.getSave().resume);
-  assert.strictEqual(dcRestored4.boss.bossPhase, 4, 'Reloaded Dragon Castle boss resumes on Round 4');
+  assert.strictEqual(dcRestored4.boss.bossPhase, 3, 'Reloaded Dragon Castle boss resumes on Round 3');
 
-  dcRestored4.boss.bossPhase = 5;
+  dcRestored4.boss.bossPhase = 2;
   S.updateSection('resume', E.serializeResume(dcRestored4));
-  assert.strictEqual(S.getSave().resume.bossPhase, 5, 'sanitizeResume must allow bossPhase=5');
+  assert.strictEqual(S.getSave().resume.bossPhase, 2, 'sanitizeResume must allow bossPhase=2');
   const dcRestored5 = E.createGameState(5, 'dragon_castle', 'multiply', S.getSave().resume);
-  assert.strictEqual(dcRestored5.boss.bossPhase, 5, 'Reloaded Dragon Castle boss resumes on Final Round 5');
+  assert.strictEqual(dcRestored5.boss.bossPhase, 2, 'Reloaded Dragon Castle boss resumes on Round 2');
 });
 
 test('Milestone 1 — Pause state preservation, Parent-gated admin controls, Collection/Shop/Math/Copy fixes & Start Page Hero Picker', () => {
@@ -3928,9 +3928,9 @@ test('Milestone 1 — Epic Boss Overhaul: 10 Boss WebPs, scaled 3/3/4/4/5 rounds
   const expectedRounds = [
     ['windmill_meadow', 'elder_tortoise', 3, 'boss_elder_tortoise_atk', 'boss_elder_tortoise_skill'],
     ['arctic_pairs', 'polar_bear', 3, 'boss_polar_bear_atk', 'boss_polar_bear_skill'],
-    ['mushroom_forest', 'boss_mushroom_king', 4, 'boss_mushroom_king_atk', 'boss_mushroom_king_skill'],
-    ['crystal_cave', 'boss_crystal_wyrm', 4, 'boss_crystal_wyrm_atk', 'boss_crystal_wyrm_skill'],
-    ['dragon_castle', 'boss_dragon_lord', 5, 'boss_dragon_lord_atk', 'boss_dragon_lord_skill'],
+    ['mushroom_forest', 'boss_mushroom_king', 3, 'boss_mushroom_king_atk', 'boss_mushroom_king_skill'],
+    ['crystal_cave', 'boss_crystal_wyrm', 3, 'boss_crystal_wyrm_atk', 'boss_crystal_wyrm_skill'],
+    ['dragon_castle', 'boss_dragon_lord', 3, 'boss_dragon_lord_atk', 'boss_dragon_lord_skill'],
   ];
   expectedRounds.forEach(([biomeId, bossId, rounds, atkKey, skillKey]) => {
     assert.strictEqual(E.getBossMaxPhases(biomeId, bossId), rounds, `${biomeId} boss must have ${rounds} rounds`);
@@ -5595,8 +5595,8 @@ test('Strength-scaled hit caps (Light 2 / Medium 3 / Heavy 4 / Boss 3) & close-u
   assert.strictEqual(medium.hitMilestones[medium.hitMilestones.length - 1], 14);
 
   E.chargeMonsterEncounter(st, heavy, prob2x7, { speedCrit: false });
-  assert.strictEqual(heavy.hitsTotal, 3, 'Heavy monster charges with 3 combo taps per round');
-  assert.strictEqual(heavy.monsterMaxRounds, 2, 'Heavy monster takes 2 rounds');
+  assert.strictEqual(heavy.hitsTotal, 3, 'Heavy monster charges with 3 combo taps');
+  assert.strictEqual(heavy.monsterMaxRounds, 1, 'Regular Tier 3 heavy monster is 1 round under Clearing Star Power');
   assert.strictEqual(heavy.hitMilestones[heavy.hitMilestones.length - 1], 14);
 
   // Close-up flinch knockback with Tier 5 sword (swordPower === 5)
@@ -6592,6 +6592,7 @@ test('v43 British Voice Auto-Speak, Mute Guard & Spelling HIT! Callouts (2-4 Tap
   heavyMob.type = 'tortoise';
   heavyMob.monsterId = 'tortoise';
   heavyMob.behavior = 'charge';
+  heavyMob.isMiniBoss = true;
   heavyMob.x = state.hero.x + 0.04;
   heavyMob.y = state.hero.y;
   E.chargeMonsterEncounter(state, heavyMob, pCat);
@@ -7075,12 +7076,13 @@ test('v47 Phase 1 Task 2: Tiered 1-Hit/2-Hit Duels & Timing Bar Counter Engine',
   assert.strictEqual(finRes.isFinisher, true);
   assert.strictEqual(acorn2.alive, false, '1 quick follow-up HIT! must finish sliver monster');
 
-  // Tier 3 heavy monster (tortoise): 2 rounds!
+  // Mini-Boss (2 rounds!)
   const stHeavy = E.createGameState(2, 'windmill_meadow');
   const heavy = E.createMonster('tortoise', stHeavy.hero.x + 0.05, stHeavy.hero.y, false);
+  heavy.isMiniBoss = true;
   stHeavy.monsters = [heavy];
   E.chargeMonsterEncounter(stHeavy, heavy, M.generateSessionProblem(2, 5));
-  assert.strictEqual(heavy.monsterMaxRounds, 2, 'Tier 3 heavy monster must take 2 rounds');
+  assert.strictEqual(heavy.monsterMaxRounds, 2, 'Mini-Boss must take 2 rounds');
   assert.strictEqual(heavy.hitsTotal, 3);
   E.performManualHit(stHeavy);
   stHeavy.counterTiming.graceTimer = 0;
@@ -7169,9 +7171,10 @@ test('v47 Phase 1 Task 4: Meaningful Class & Biome Skills + Counter Cooldown Rec
   assert.strictEqual(st3.counterTiming, null, 'Prism Beam must skip fight-back');
   assert.strictEqual(m3.alive, false, 'Prism Beam must safely finish Tier 1 monster');
 
-  // 4. METEOR one-shots 2-round Heavy Monster in 1 round
+  // 4. METEOR one-shots 2-round Mini-Boss in 1 round
   const st4 = E.createGameState(2, 'windmill_meadow');
   const heavy = E.createMonster('tortoise', st4.hero.x + 0.06, st4.hero.y, false);
+  heavy.isMiniBoss = true;
   st4.monsters = [heavy];
   E.chargeMonsterEncounter(st4, heavy, M.generateSessionProblem(2, 5));
   assert.strictEqual(heavy.monsterMaxRounds, 2);
@@ -9293,9 +9296,10 @@ test('v67: 2-round monster auto-enters Round 2 & Bounce Pad requires explicit ta
   const E = sb.StarlightEntities;
   const M = sb.StarlightMath;
 
-  // 1. 2-round Heavy monster: after Round 1 finishes, automatically triggers onMonsterEncounter for Round 2
+  // 1. 2-round Mini-Boss: after Round 1 finishes, automatically triggers onMonsterEncounter for Round 2
   const st = E.createGameState(1, 'windmill_meadow');
   const heavy = E.createMonster('tortoise', st.hero.x + 0.05, st.hero.y, false);
+  heavy.isMiniBoss = true;
   st.monsters = [heavy];
   E.chargeMonsterEncounter(st, heavy, M.generateSessionProblem(1, 3), { speedCrit: true, usedHint: false, wrongAttempts: 0 });
   heavy.counterCheckedThisRound = true;
@@ -9710,6 +9714,7 @@ test('v70: Skills polish — all 5 Class Skills + 2 perks, 5 pure-biome Common S
     m.charged = true;
     m.alive = true;
     st.counterTiming = null;
+    st.pendingCounterStart = null;
     st.hero.cooldowns.frost_dash = 0;
     st.bursts = [];
     E.performActionSkill(st, 'frost_dash');
@@ -9731,6 +9736,7 @@ test('v70: Skills polish — all 5 Class Skills + 2 perks, 5 pure-biome Common S
 
     // METEOR (jagged ember-ring instead of flat orange circle bursts!)
     st.counterTiming = null;
+    st.pendingCounterStart = null;
     boss.charged = true;
     st.engagedMonsterId = boss.id;
     boss.counterTurnTimer = 0;
@@ -10831,6 +10837,161 @@ test('v80: Hero Class Skill stays hidden on fresh Spot 0 and reveals cleanly at 
 
   const swSrc = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
   assert.ok(/starlight-meadows-v(8[0-9]|9\d|\d{3})/.test(swSrc), 'sw.js must be bumped to v80+');
+});
+
+test('v81: Clearing Star Power — 1-question clearing charge, 1-round heavies, 2-round Mini-Boss, 3-round Bosses & free guard minions', () => {
+  const sb = createSandbox();
+  ['js/audio.js', 'js/storage.js', 'js/biomes.js', 'js/assets.js', 'js/mathEngine.js', 'js/world.js', 'js/missions.js', 'js/collection.js', 'js/shop.js', 'js/coop.js', 'js/entitiesData.js', 'js/entitiesCosmetics.js', 'js/entitiesCombat.js', 'js/entitiesBoss.js', 'js/entities.js'].forEach((p) => loadScript(sb, p));
+  const S = sb.StarlightStorage;
+  const E = sb.StarlightEntities;
+  const Coop = sb.StarlightCoop;
+  S.resetSave();
+
+  // 1. Unified 3-round Boss cap across all 5 worlds
+  [
+    ['windmill_meadow', 'elder_tortoise'],
+    ['arctic_pairs', 'polar_bear'],
+    ['mushroom_forest', 'boss_mushroom_king'],
+    ['crystal_cave', 'boss_crystal_wyrm'],
+    ['dragon_castle', 'boss_dragon_lord'],
+  ].forEach(([biomeId, bossId]) => {
+    assert.strictEqual(E.getBossMaxPhases(biomeId, bossId), 3, `${biomeId} boss must be capped at 3 rounds`);
+  });
+
+  // 2. Normal clearing: Question 1 activates Clearing Star Power; heavy Tier 3 regular monster is 1 round;
+  //    killing Monster 1 skips 2s encounterHold and auto-charges Monster 2 with zero speed-crit coin re-award
+  const st = E.createGameState(2, 'windmill_meadow', 'multiply');
+  const m1 = st.monsters[0];
+  const m2 = st.monsters[1];
+  assert.ok(m1 && m2, 'Spot 0 should have at least 2 monsters');
+  assert.strictEqual(E.isClearingStarPowerActive(st), false, 'Star Power inactive before Question 1');
+
+  const prob = { a: 2, b: 4, op: '×', answer: 8, prompt: '2 × 4 = ?' };
+  E.chargeMonsterEncounter(st, m1, prob, { coinBonus: 3, speedCrit: true });
+  assert.strictEqual(E.isClearingStarPowerActive(st), true, 'Question 1 must activate Clearing Star Power');
+  assert.strictEqual(E.getClearingStarPowerRemaining(st), 2, 'Remaining count includes both alive clearing monsters');
+  assert.strictEqual(E.canAutoChargeMonster(st, m2), true, 'Remaining regular monster in same clearing is auto-chargeable');
+
+  // Defeat m1 via finisher/kill: encounterHold must be bypassed because m2 is Star-Powered
+  E.killMonster(st, m1, {});
+  assert.strictEqual(st.encounterHold, null, 'Defeating m1 with Star-Powered m2 remaining must NOT set 2s encounterHold');
+  assert.strictEqual(E.isClearingStarPowerActive(st), true, 'Star Power stays active while m2 is alive');
+  assert.strictEqual(E.getClearingStarPowerRemaining(st), 1, '1 monster remaining under Star Power');
+
+  // Pressing HIT! near m2 auto-charges and immediately hits it instead of returning promptMonster
+  st.hero.x = m2.x - 0.04;
+  st.hero.y = m2.y;
+  st.hero.hitCooldown = 0;
+  const hitRes = E.performManualHit(st);
+  assert.ok(hitRes && hitRes.hit === true && !hitRes.promptMonster, 'HIT! near Star-Powered m2 must auto-charge and hit immediately');
+  assert.strictEqual(m2.charged || !!(st.counterTiming || st.pendingCounterStart), true, 'm2 is now charged or entered counter-block');
+  assert.strictEqual(m2.chargedFromClearingPower, true, 'm2 flagged as chargedFromClearingPower');
+  assert.strictEqual(m2.speedCritCharged, false, 'm2 must NOT re-award speed-crit bonus');
+  assert.strictEqual(m2.coinBonus, 0, 'm2 must NOT re-award opening coinBonus');
+  assert.strictEqual(m2.targetValue, 8, 'm2 reuses opening problem answer for reinforcement callouts');
+  assert.ok(m2.questionLabel && m2.questionLabel.includes('2'), 'm2 keeps clean questionLabel for Card Drops');
+
+  // Regular Tier 3 heavy monster (non-Mini-Boss) is strictly 1 round
+  const heavyState = E.createGameState(2, 'windmill_meadow', 'multiply');
+  heavyState.mission.stageIndex = 6; // Spot 7 has tortoise (Tier 3)
+  const tortoise = heavyState.monsters.find((x) => x.type === 'tortoise') || heavyState.monsters[0];
+  tortoise.type = 'tortoise';
+  tortoise.isMiniBoss = false;
+  tortoise.isBoss = false;
+  E.chargeMonsterEncounter(heavyState, tortoise, prob, {});
+  assert.strictEqual(tortoise.monsterMaxRounds, 1, 'Regular Tier 3 heavy monster must be 1 round under Clearing Star Power');
+
+  // 3. Spot 5 Mini-Boss: Question 1 covers helper + Mini-Boss Round 1; Mini-Boss Round 2 requires Question 2
+  const mbState = E.createGameState(2, 'windmill_meadow', 'multiply');
+  mbState.mission.stageIndex = 4;
+  const helper = mbState.monsters[0];
+  const miniBoss = mbState.monsters[1];
+  helper.isMiniBoss = false;
+  miniBoss.isMiniBoss = true;
+  miniBoss.isBoss = false;
+  miniBoss.monsterRound = 1;
+  E.chargeMonsterEncounter(mbState, helper, prob, {});
+  assert.strictEqual(E.canAutoChargeMonster(mbState, miniBoss), true, 'Mini-Boss Round 1 is covered by Spot 5 Question 1');
+  E.autoChargeFromClearingPower(mbState, miniBoss);
+  assert.strictEqual(miniBoss.monsterMaxRounds, 2, 'Mini-Boss must remain 2 rounds');
+  miniBoss.charged = false;
+  miniBoss.monsterRound = 2;
+  assert.strictEqual(E.canAutoChargeMonster(mbState, miniBoss), false, 'Mini-Boss Round 2 must require Question 2 (not auto-charged)');
+
+  // 4. Boss Round 2 summoned minions auto-charge with zero popup & crisp action callouts; Boss never auto-charges
+  const bossState = E.createGameState(3, 'mushroom_forest', 'multiply');
+  bossState.clearingCharge = null;
+  const boss = bossState.monsters[0];
+  boss.isBoss = true;
+  boss.bossMaxPhases = 3;
+  const minion = bossState.monsters[1];
+  minion.isSummonedMinion = true;
+  minion.isBoss = false;
+  assert.strictEqual(E.canAutoChargeMonster(bossState, boss), false, 'Final Boss must never auto-charge');
+  assert.strictEqual(E.canAutoChargeMonster(bossState, minion), true, 'Boss-summoned minion must auto-charge even without clearingCharge');
+  E.autoChargeFromClearingPower(bossState, minion);
+  assert.strictEqual(minion.charged, true, 'Summoned minion charged cleanly');
+  assert.strictEqual(minion.hitsTotal, 2, 'Summoned minion takes 2 snappy taps');
+  assert.strictEqual(JSON.stringify(minion.hitCallouts), JSON.stringify(['⚡ HIT 1!', '⭐ GUARD DOWN!']), 'Summoned minion uses crisp action callouts');
+
+  // 5. Co-op multi-seal monster (sealsTotal > 1) never auto-charges; 1-seal regular Co-op monster does
+  const origIsInCoop = Coop.isInCoop;
+  Coop.isInCoop = () => true;
+  try {
+    assert.strictEqual(Coop.isInCoop(), true, 'Co-op test stub must be active');
+    const coopSt = E.createGameState(2, 'windmill_meadow', 'multiply');
+    const c1 = coopSt.monsters[0];
+    const c2 = coopSt.monsters[1];
+    c1.sealsTotal = 1;
+    c2.sealsTotal = 2;
+    E.chargeMonsterEncounter(coopSt, c1, prob, {});
+    assert.strictEqual(E.canAutoChargeMonster(coopSt, c2), false, 'Co-op multi-seal monster must NOT auto-charge');
+    c2.sealsTotal = 1;
+    assert.strictEqual(E.canAutoChargeMonster(coopSt, c2), true, 'Co-op 1-seal regular monster DOES auto-charge');
+  } finally {
+    Coop.isInCoop = origIsInCoop;
+  }
+
+  // 6. spawnStageSquad clears any stale clearingCharge from a prior squad on the same stage
+  const respawnSt = E.createGameState(2, 'windmill_meadow', 'multiply');
+  E.chargeMonsterEncounter(respawnSt, respawnSt.monsters[0], prob, {});
+  assert.strictEqual(E.isClearingStarPowerActive(respawnSt), true, 'Star Power active before respawn');
+  const z0 = sb.StarlightMissions.getActiveZone(respawnSt.mission);
+  E.spawnStageSquad(respawnSt, z0, sb.StarlightMissions.getWaveTemplate(0, 'windmill_meadow'));
+  assert.strictEqual(respawnSt.clearingCharge, null, 'spawnStageSquad must clear stale clearingCharge');
+  assert.strictEqual(E.isClearingStarPowerActive(respawnSt), false, 'New respawned squad must require Question 1');
+});
+
+test('v81 Task 2: Golden Wanted clearing promotion, Heart Heal preserves Star Power & main.js tap auto-charge wiring', () => {
+  const sb = createSandbox();
+  ['js/audio.js', 'js/storage.js', 'js/biomes.js', 'js/assets.js', 'js/mathEngine.js', 'js/world.js', 'js/missions.js', 'js/collection.js', 'js/shop.js', 'js/entitiesData.js', 'js/entitiesCosmetics.js', 'js/entitiesCombat.js', 'js/entitiesBoss.js', 'js/entities.js'].forEach((p) => loadScript(sb, p));
+  const S = sb.StarlightStorage;
+  const E = sb.StarlightEntities;
+  S.resetSave();
+
+  const st = E.createGameState(2, 'windmill_meadow', 'multiply');
+  const m1 = st.monsters[0];
+  const m2 = st.monsters[1];
+  m1.isGoldenWanted = false;
+  m2.isGoldenWanted = true;
+  m2.wantedFact = { key: '2x7', a: 2, b: 7, op: '×', answer: 14 };
+
+  // Before Question 1, findClearingWantedMonster promotes m2's wantedFact even if hero meets m1 first
+  const promoted = E.findClearingWantedMonster(st);
+  assert.strictEqual(promoted && promoted.id, m2.id, 'Clearing with Golden Wanted Critter must promote its weak fact to Question 1');
+
+  // After Question 1 activates Star Power, findClearingWantedMonster returns null and Heart Heal preserves Star Power
+  E.chargeMonsterEncounter(st, m1, { a: 2, b: 7, op: '×', answer: 14, prompt: '2 × 7 = ?' }, {});
+  assert.strictEqual(E.findClearingWantedMonster(st), null, 'Once Star Power is active, no second Wanted promotion occurs');
+  st.hero.hp = Math.max(10, Math.round(st.hero.maxHp * 0.5));
+  st.hero.cooldowns.heal = 0;
+  E.executeHealSkill(st, { a: 2, b: 3, op: '×', answer: 6, prompt: '2 × 3 = ?' });
+  assert.strictEqual(E.isClearingStarPowerActive(st), true, 'Casting Heart Heal mid-clearing must preserve Clearing Star Power');
+
+  // main.js must auto-charge Star-Powered monsters on direct tap and promote Golden Wanted facts
+  const mainSrc = fs.readFileSync(path.join(root, 'js/main.js'), 'utf8');
+  assert.ok(mainSrc.includes('canAutoChargeMonster') && mainSrc.includes('autoChargeFromClearingPower'), 'js/main.js openMonsterEncounter must auto-charge Star-Powered monsters without math modal');
+  assert.ok(mainSrc.includes('findClearingWantedMonster'), 'js/main.js openMonsterEncounterNow must promote clearing Golden Wanted weak fact');
 });
 
 Promise.all(asyncQueue).then(() => {

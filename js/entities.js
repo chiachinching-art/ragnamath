@@ -149,7 +149,13 @@ window.StarlightEntities = (function () {
     triggerHeroAttackPose,
     triggerEntityEmote,
     triggerHeroEmote,
+    clearClearingCharge,
+    canAutoChargeMonster,
+    isClearingStarPowerActive,
+    getClearingStarPowerRemaining,
+    autoChargeFromClearingPower,
     chargeMonsterEncounter,
+    killMonster,
     awardTeamAssist,
     addTapRipple,
     petTheCompanion,
@@ -198,6 +204,11 @@ window.StarlightEntities = (function () {
 
   // Option B auto-battle hold: keep walk-up auto-battle seamless, hold for
   // 2.0s after defeat/pause OR clear immediately once the hero walks >= 0.055 away.
+  function findClearingWantedMonster(state) {
+    if (!state || isClearingStarPowerActive(state)) return null;
+    return (state.monsters || []).find((m) => m && m.alive && m.isGoldenWanted && m.wantedFact) || null;
+  }
+
   function setEncounterHold(state) {
     if (!state || !state.hero) return;
     state.autoRoute = null;
@@ -445,6 +456,7 @@ window.StarlightEntities = (function () {
       autoRoute: null,
       encounterHold: null,
       pendingAutoEncounter: null,
+      clearingCharge: null,
       chestPausedHold: false,
       chestPausedProblem: null,
       chestPausedState: null,
@@ -872,6 +884,7 @@ window.StarlightEntities = (function () {
     state.monsters = [];
     state.boss = null;
     state.engagedMonsterId = null;
+    state.clearingCharge = null;
     state.stageStats = { critters: 0, coins: 0, cards: 0 };
 
     const Coop = typeof window !== 'undefined' ? window.StarlightCoop : null;
@@ -1743,6 +1756,10 @@ window.StarlightEntities = (function () {
           if (m.isBoss && ((m.counterTurnTimer || 0) > 0 || m.minionShieldActive)) continue;
           const meetRadius = m.isBoss ? 0.088 : 0.066;
           if (dist(h.x, h.y, m.x, m.y) <= meetRadius) {
+            if (canAutoChargeMonster(state, m)) {
+              autoChargeFromClearingPower(state, m);
+              break;
+            }
             m.engageCooldown = 2.2;
             callbacks.onMonsterEncounter(m);
             break;
@@ -1756,6 +1773,7 @@ window.StarlightEntities = (function () {
       const aliveCount = state.monsters.filter((m) => m.alive).length;
       if (aliveCount === 0) {
         state.engagedMonsterId = null;
+        state.clearingCharge = null;
         if (state.devSandboxBoss) {
           if (!state.devSandboxBossCleared) {
             state.devSandboxBossCleared = true;
@@ -3275,6 +3293,23 @@ window.StarlightEntities = (function () {
             ctx.restore();
           }
 
+          // Ready-to-fight golden ring under remaining monsters while Clearing Star Power is active (or Boss guard minions)
+          if (!m.charged && !m.isGoldenWanted && canAutoChargeMonster(state, m)) {
+            const rp = 0.5 + 0.5 * Math.sin(state.time * 6.5 + m.id);
+            ctx.save();
+            ctx.fillStyle = `rgba(255, 224, 92, ${(0.16 + rp * 0.10).toFixed(2)})`;
+            ctx.beginPath();
+            ctx.ellipse(basePos.x, basePos.y + 2 * ringScale, (31 + rp * 4) * ringScale, (15.5 + rp * 2) * ringScale, 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.strokeStyle = '#4c2b1a';
+            ctx.lineWidth = 4.4 * ringScale;
+            ctx.stroke();
+            ctx.strokeStyle = '#ffe066';
+            ctx.lineWidth = 2.4 * ringScale;
+            ctx.stroke();
+            ctx.restore();
+          }
+
           // Charged target ring underneath monster!
           if (m.charged) {
             const isFin = m.hitsTotal - m.hitsDone === 1;
@@ -3771,7 +3806,11 @@ window.StarlightEntities = (function () {
             const topY = basePos.y - info.size * 0.94 - info.zPx - stunLift + Math.sin(state.time * 3 + m.id) * 2.5 * scale;
             drawClampedPillLabel(
               ctx,
-              heldNow ? '⚔️ Tap FIGHT!' : '❓ Meet to Battle!',
+              canAutoChargeMonster(state, m)
+                ? '⚡ Ready to Fight!'
+                : heldNow
+                ? '⚔️ Tap FIGHT!'
+                : '❓ Meet to Battle!',
               basePos.x,
               topY,
               {
@@ -4341,6 +4380,13 @@ window.StarlightEntities = (function () {
     setEncounterHold,
     clearEncounterHold,
     isEncounterHeld,
+    clearClearingCharge,
+    canAutoChargeMonster,
+    isClearingStarPowerActive,
+    getClearingStarPowerRemaining,
+    autoChargeFromClearingPower,
+    findClearingWantedMonster,
+    killMonster,
     addTapRipple,
     petTheCompanion,
     triggerPetBattleAssist,
