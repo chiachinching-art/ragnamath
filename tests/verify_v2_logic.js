@@ -10010,7 +10010,7 @@ test('v72: Dev Lab sandbox isolation, fresh-slot identity, exact combat math, no
   const worldSrc = fs.readFileSync(path.join(root, 'js/world.js'), 'utf8');
   const combatSrc = fs.readFileSync(path.join(root, 'js/entitiesCombat.js'), 'utf8');
   const cssSrc = fs.readFileSync(path.join(root, 'css/style.css'), 'utf8');
-  assert.ok(swSrc.includes('starlight-meadows-v73'), 'sw.js must be bumped to starlight-meadows-v73');
+  assert.ok(swSrc.includes('starlight-meadows-v74'), 'sw.js must be bumped to starlight-meadows-v74');
   assert.ok(worldSrc.includes('function drawBiomeBouncePadObject('), 'js/world.js must draw visible bounce pad objects for Maps 2-5');
   assert.ok(/kind:\s*'frost_dash'[\s\S]{0,180}delay:\s*0\.08/.test(combatSrc), 'Frost Dash effect must delay slightly after attack pose');
   assert.ok(cssSrc.includes('.glossy-btn:disabled'), 'css/style.css must visually style disabled glossy buttons (e.g. Co-op Start)');

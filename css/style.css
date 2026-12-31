@@ -2038,16 +2038,16 @@ to {transform: translate(-50%,-50%) scale(1.05);}
   position: relative;
   z-index: 2;
   flex: 0 0 auto;
-  border-radius: 20px;
-  border: 3.5px solid #6b3510;
-  overflow: hidden;
-  background: #fff2b2;
-  box-shadow: 0 6px 14px rgba(76, 43, 26, 0.2), inset 0 2px 0 rgba(255, 255, 255, 0.7);
+  border: none;
+  background: transparent;
+  box-shadow: none;
+  overflow: visible;
 }
 #worldClearCanvas {
   display: block;
-  width: 248px;
-  height: 182px;
+  width: 244px;
+  height: 184px;
+  background: transparent;
 }
 .world-clear-info {
   position: relative;
@@ -2146,33 +2146,37 @@ to {transform: translate(-50%,-50%) scale(1.05);}
   position: relative;
   border-color: #f59e0b !important;
   background: linear-gradient(180deg, #fffbe2 0%, #ffe791 100%) !important;
-  box-shadow: 0 0 0 4px rgba(255, 208, 48, 0.72), 0 0 22px rgba(255, 196, 20, 0.85) !important;
+  box-shadow: 0 0 0 3px rgba(255, 208, 48, 0.72), 0 0 18px rgba(255, 196, 20, 0.8) !important;
   animation: biomeUnlockPulse 1.15s ease-in-out infinite alternate;
+}
+.biome-pill-btn.biome-newly-unlocked .biome-pill-tag {
+  margin-top: 14px;
 }
 .biome-new-sparkle {
   position: absolute;
-  top: -10px;
-  right: 8px;
-  padding: 2px 8px;
+  top: 4px;
+  right: 7px;
+  padding: 1px 6px;
   border-radius: 999px;
   background: linear-gradient(180deg, #ffe96b, #f59e0b);
-  border: 2px solid #4c2b1a;
+  border: 1.8px solid #4c2b1a;
   color: #4c2308;
-  font-size: 10px;
+  font-size: 9px;
   font-weight: 950;
+  line-height: 1.25;
   letter-spacing: 0.3px;
-  box-shadow: 0 2px 6px rgba(76, 43, 26, 0.32);
+  box-shadow: 0 1px 3px rgba(76, 43, 26, 0.26);
   pointer-events: none;
   z-index: 3;
 }
 @keyframes biomeUnlockPulse {
   0% {
     transform: scale(1);
-    box-shadow: 0 0 0 3px rgba(255, 208, 48, 0.65), 0 0 14px rgba(255, 196, 20, 0.7);
+    box-shadow: 0 0 0 2.5px rgba(255, 208, 48, 0.65), 0 0 12px rgba(255, 196, 20, 0.68);
   }
   100% {
-    transform: scale(1.03);
-    box-shadow: 0 0 0 6px rgba(255, 224, 92, 0.92), 0 0 26px rgba(255, 190, 20, 0.98);
+    transform: scale(1.015);
+    box-shadow: 0 0 0 4.5px rgba(255, 224, 92, 0.92), 0 0 22px rgba(255, 190, 20, 0.95);
   }
 }
 

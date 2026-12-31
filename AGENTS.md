@@ -8,6 +8,7 @@ These rules apply to **every session** working in this repository.
 
 ## 0. Communication Style (User Preference)
 - **Plain, layman-friendly language:** The project owner is not a coder. When reporting findings, issues, design options, or progress in chat, explain everything in terms of **what players actually see, feel, and experience in the game**. Skip deep coding jargon, raw filenames (`.js`, `.css`, `.webp`), function/variable names, and internal technical terms unless explicitly asked.
+- **Test Results & Visual Proofs Folder (`testing result/`):** Whenever presenting verification results, visual proof sheets, or comparison screenshots to the user, always save the final result files inside the Google Drive project folder `testing result/` (`h:\My Drive\ragnamath\testing result\`) so the owner can open and review them directly in Drive.
 
 ## 1. Mandatory Session Continuity (`HANDOFF.md`)
 - **At session start:** Read `HANDOFF.md` first for current branch, latest `sw.js` cache version, test counts, and next steps.

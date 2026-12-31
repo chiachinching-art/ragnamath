@@ -3100,40 +3100,41 @@
     const Assets = typeof window !== 'undefined' ? window.StarlightAssets : null;
     ctx.clearRect(0, 0, width, height);
 
-    // Warm sunny storybook celebration sky & meadow podium
-    const bg = ctx.createLinearGradient(0, 0, 0, height);
-    bg.addColorStop(0, '#fff2b2');
-    bg.addColorStop(0.54, '#ffe599');
-    bg.addColorStop(0.55, '#9ed96b');
-    bg.addColorStop(1, '#68b648');
-    ctx.fillStyle = bg;
+    // Soft warm golden glow blended seamlessly onto the cream postcard (no boxed frame!)
+    const halo = ctx.createRadialGradient(
+      width * 0.50,
+      height * 0.54,
+      10,
+      width * 0.50,
+      height * 0.54,
+      Math.max(width, height) * 0.54
+    );
+    halo.addColorStop(0, 'rgba(255, 232, 128, 0.52)');
+    halo.addColorStop(0.55, 'rgba(255, 220, 112, 0.18)');
+    halo.addColorStop(1, 'rgba(255, 220, 112, 0)');
+    ctx.fillStyle = halo;
     ctx.fillRect(0, 0, width, height);
 
-    // Soft radiant sunbeams behind hero & pet
-    ctx.save();
-    ctx.translate(width * 0.5, height * 0.52);
-    for (let r = 0; r < 10; r++) {
-      const ang = (r / 10) * Math.PI * 2 + time * 0.22;
-      ctx.fillStyle = r % 2 === 0 ? 'rgba(255, 255, 232, 0.26)' : 'rgba(255, 224, 118, 0.16)';
-      ctx.beginPath();
-      ctx.moveTo(0, 0);
-      ctx.arc(0, 0, Math.max(width, height) * 0.8, ang, ang + 0.22);
-      ctx.closePath();
-      ctx.fill();
-    }
-    ctx.restore();
-
-    // Floating twinkling golden stars
-    for (let s = 0; s < 8; s++) {
-      const sx = width * (0.1 + ((s * 0.13 + time * 0.04) % 0.82));
-      const sy = height * (0.12 + ((s * 0.19) % 0.42)) + Math.sin(time * 3.1 + s * 1.3) * 5;
-      const sr = 4.2 + (s % 3) * 1.6;
+    // Soft floating golden stars around hero & pet
+    const starSpots = [
+      { x: 0.14, y: 0.22, r: 5.4, p: 0.0 },
+      { x: 0.86, y: 0.20, r: 5.0, p: 1.2 },
+      { x: 0.50, y: 0.12, r: 4.6, p: 2.1 },
+      { x: 0.11, y: 0.58, r: 4.0, p: 3.0 },
+      { x: 0.90, y: 0.54, r: 4.4, p: 4.1 },
+      { x: 0.62, y: 0.26, r: 3.6, p: 5.0 },
+    ];
+    for (let s = 0; s < starSpots.length; s++) {
+      const sp = starSpots[s];
+      const sx = width * sp.x;
+      const sy = height * sp.y + Math.sin(time * 2.8 + sp.p) * 4.5;
+      const sr = sp.r;
       ctx.save();
       ctx.translate(sx, sy);
-      ctx.rotate(time * (s % 2 === 0 ? 1.4 : -1.2) + s);
-      ctx.fillStyle = s % 2 === 0 ? '#ffe44d' : '#fffdf0';
-      ctx.strokeStyle = '#6c3810';
-      ctx.lineWidth = 1.4;
+      ctx.rotate(time * (s % 2 === 0 ? 1.1 : -1.0) + sp.p);
+      ctx.fillStyle = s % 2 === 0 ? '#ffd84d' : '#fff7c2';
+      ctx.strokeStyle = 'rgba(108, 56, 16, 0.72)';
+      ctx.lineWidth = 1.3;
       ctx.beginPath();
       for (let k = 0; k < 10; k++) {
         const rr = k % 2 === 0 ? sr : sr * 0.45;
@@ -3164,16 +3165,16 @@
     const petSx = 1 + (0.5 - petHopWave) * 0.10;
     const petSy = 1 + (petHopWave - 0.5) * 0.12;
 
-    const heroX = width * 0.35;
-    const heroBaseY = height * 0.84;
-    const petX = width * 0.70;
-    const petBaseY = height * 0.83;
+    const heroX = width * 0.34;
+    const heroBaseY = height * 0.85;
+    const petX = width * 0.71;
+    const petBaseY = height * 0.84;
 
-    // Ground shadows shrink gently at top of each hop
-    ctx.fillStyle = 'rgba(42, 84, 34, 0.24)';
+    // Gentle warm ground shadows directly on the cream card
+    ctx.fillStyle = 'rgba(130, 82, 34, 0.18)';
     ctx.beginPath();
-    ctx.ellipse(heroX, heroBaseY + 2, 44 * (1 - heroHopWave * 0.2), 13 * (1 - heroHopWave * 0.2), 0, 0, Math.PI * 2);
-    ctx.ellipse(petX, petBaseY + 2, 30 * (1 - petHopWave * 0.2), 10 * (1 - petHopWave * 0.2), 0, 0, Math.PI * 2);
+    ctx.ellipse(heroX, heroBaseY + 3, 42 * (1 - heroHopWave * 0.2), 11 * (1 - heroHopWave * 0.2), 0, 0, Math.PI * 2);
+    ctx.ellipse(petX, petBaseY + 3, 29 * (1 - petHopWave * 0.2), 8.5 * (1 - petHopWave * 0.2), 0, 0, Math.PI * 2);
     ctx.fill();
 
     const scale = Math.min(1.22, Math.max(0.86, width / 225));
