@@ -1947,9 +1947,10 @@
     }
 
     function closeStoryModal() {
+      const wasOpen = !!(els.storyModal && !els.storyModal.classList.contains('hidden'));
       ctx.holdEncountersAfterModal();
       if (els.storyModal) els.storyModal.classList.add('hidden');
-      if (ctx.notifyGuideEvent) ctx.notifyGuideEvent('quest_closed');
+      if (wasOpen && ctx.notifyGuideEvent) ctx.notifyGuideEvent('quest_closed');
     }
 
     function renderStoryModal() {
@@ -2011,9 +2012,10 @@
     }
 
     function closeDailyModal() {
+      const wasOpen = !!(els.dailyModal && !els.dailyModal.classList.contains('hidden'));
       ctx.holdEncountersAfterModal();
       if (els.dailyModal) els.dailyModal.classList.add('hidden');
-      if (ctx.notifyGuideEvent) ctx.notifyGuideEvent('quest_closed');
+      if (wasOpen && ctx.notifyGuideEvent) ctx.notifyGuideEvent('quest_closed');
     }
 
     function renderDailyModal() {
