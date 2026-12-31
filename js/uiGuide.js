@@ -144,6 +144,7 @@
     let shopCooldownCoins = null;
     let pendingCloseGuide = null;
     let pendingStickerWhere = false;
+    let pendingStickerPin = false;
 
     function getGuidesSeen() {
       const Store = window.StarlightStorage;
@@ -259,6 +260,7 @@
       shopCooldownCoins = null;
       pendingCloseGuide = null;
       pendingStickerWhere = false;
+      pendingStickerPin = false;
       hideSpotlight();
     }
 
@@ -800,16 +802,16 @@
         }
       }
 
-      // ================= STICKER LOCATION STEP (SHOW WHERE STICKER GOES AFTER BUYING) =================
+      // ================= STICKER LOCATION & PIN GUIDE (BUY -> USE -> PIN, WITH SKIP) =================
       if (pendingStickerWhere && !anyModalOpen) {
         const trayOpen = !!(els.emoteTray && !els.emoteTray.classList.contains('hidden'));
         if (trayOpen && els.emoteStickerBtn && isElementVisible(els.emoteStickerBtn)) {
           return {
             guide: 'sticker',
             stepKey: 'sticker_stamp',
-            badge: '⭐ YOUR STICKER!',
+            badge: '⭐ STICKER · 2/3',
             text: 'Tap your Sticker to stamp it over your hero!',
-            sub: 'You can also pin up to 3 Stickers on your Start Page from Hero Profile!',
+            sub: 'You can stamp stickers anytime in the world.',
             targetEl: els.emoteStickerBtn,
             nodim: true,
           };
@@ -818,10 +820,36 @@
           return {
             guide: 'sticker',
             stepKey: 'sticker_open_tray',
-            badge: '⭐ YOUR STICKER!',
+            badge: '⭐ STICKER · 1/3',
             text: 'Your Sticker lives here! Tap 😊 to open!',
-            sub: 'Stamp your sticker above your hero anytime.',
+            sub: 'Buy stickers in Coin Shop, stamp them here, and pin them in Hero Profile.',
             targetEl: els.emoteToggleBtn,
+            nodim: true,
+          };
+        }
+      }
+      if (pendingStickerPin) {
+        const profileOpen = !!(els.profileModal && !els.profileModal.classList.contains('hidden'));
+        if (profileOpen && els.profilePinnedStickers) {
+          const pinBtn = els.profilePinnedStickers.querySelector('.sticker-pin-btn');
+          if (pinBtn && isElementVisible(pinBtn)) {
+            return {
+              guide: 'sticker',
+              stepKey: 'sticker_pin_btn',
+              badge: '📌 PIN STICKER · 3/3',
+              text: 'Tap a Sticker to pin it on your Start Page!',
+              sub: 'You can pin up to 3 favourite stickers here — or tap Skip!',
+              targetEl: pinBtn,
+            };
+          }
+        } else if (!anyModalOpen && els.hudProfileBtn && isElementVisible(els.hudProfileBtn)) {
+          return {
+            guide: 'sticker',
+            stepKey: 'sticker_pin_open',
+            badge: '📌 PIN STICKER · 3/3',
+            text: 'Want to pin it on your Start Page? Tap your Hero name!',
+            sub: 'Open Hero Profile to pin stickers — or tap Skip to keep playing!',
+            targetEl: els.hudProfileBtn,
             nodim: true,
           };
         }
@@ -1193,7 +1221,16 @@
           }
         }
       } else if (eventName === 'sticker_stamped') {
+        const wasFollowingSticker = pendingStickerWhere;
         pendingStickerWhere = false;
+        if (wasFollowingSticker) {
+          pendingStickerPin = true;
+        } else if (activeGuide === 'sticker') {
+          hideSpotlight();
+        }
+      } else if (eventName === 'sticker_pinned') {
+        pendingStickerWhere = false;
+        pendingStickerPin = false;
         if (activeGuide === 'sticker') hideSpotlight();
       } else if (eventName === 'class_skill_used') {
         const wasUnseen = !getGuidesSeen().classSkill;
@@ -1290,8 +1327,9 @@
         hideSpotlight();
         return;
       }
-      if (pendingStickerWhere && activeGuide === 'sticker') {
+      if ((pendingStickerWhere || pendingStickerPin) && activeGuide === 'sticker') {
         pendingStickerWhere = false;
+        pendingStickerPin = false;
         if (Audio && Audio.hintChime) Audio.hintChime();
         hideSpotlight();
         return;
@@ -1326,6 +1364,7 @@
       replayBaselineDefeats = null;
       pendingCloseGuide = null;
       pendingStickerWhere = false;
+      pendingStickerPin = false;
       const Store = window.StarlightStorage;
       if (Store && Store.updateSection) {
         const allSeen = {

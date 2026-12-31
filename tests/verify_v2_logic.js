@@ -4735,15 +4735,15 @@ test('Co-op Presence Hardening — Hero class names, PeerJS open/retry/timeout r
   sbHero.StarlightStorage.updateHero({ coins: 42 });
   assert.strictEqual(sbHero.StarlightStorage.getSave().hero.name, 'Star Knight');
   sbHero.StarlightEntities.setHeroClass('silk_ranger');
-  assert.strictEqual(sbHero.StarlightStorage.getSave().hero.name, 'Star Knight', 'Switching to Silk Ranger must NOT overwrite hero name');
+  assert.strictEqual(sbHero.StarlightStorage.getSave().hero.name, 'Silk Ranger', 'Switching from default Star Knight to Silk Ranger must update hero name');
   assert.strictEqual(sbHero.StarlightStorage.getSave().profile.avatar, '🎀', 'Picking Silk Ranger updates default class icon');
   assert.strictEqual(sbHero.StarlightStorage.getSave().hero.coins, 42, 'Switching hero class preserves coins');
   sbHero.StarlightEntities.setHeroClass('astral_mystic');
-  assert.strictEqual(sbHero.StarlightStorage.getSave().hero.name, 'Star Knight', 'Switching to Astral Mystic must NOT overwrite hero name');
+  assert.strictEqual(sbHero.StarlightStorage.getSave().hero.name, 'Astral Mystic', 'Switching default hero to Astral Mystic updates hero name');
   sbHero.StarlightEntities.setHeroClass('sunstone_artificer');
-  assert.strictEqual(sbHero.StarlightStorage.getSave().hero.name, 'Star Knight', 'Switching to Sunstone Artificer must NOT overwrite hero name');
+  assert.strictEqual(sbHero.StarlightStorage.getSave().hero.name, 'Sunstone Artificer', 'Switching default hero to Sunstone Artificer updates hero name');
   sbHero.StarlightEntities.setHeroClass('knight');
-  assert.strictEqual(sbHero.StarlightStorage.getSave().hero.name, 'Star Knight', 'Switching back to knight preserves hero name');
+  assert.strictEqual(sbHero.StarlightStorage.getSave().hero.name, 'Star Knight', 'Switching back to knight restores Star Knight name');
   // Custom child name must NEVER be overwritten when changing hero class
   sbHero.StarlightStorage.updateHero({ name: 'Maya' });
   sbHero.StarlightEntities.setHeroClass('silk_ranger');
@@ -4938,7 +4938,7 @@ test('Persistent On-Hero Equipment (All 5 Classes + Walking Boots) & Kid-Readabl
   assert.strictEqual(idleM.active, false);
   const windupM = cosmetics.computeHeroAttackMotion(0.58, 0.62);
   assert.strictEqual(windupM.active, true);
-  assert.strictEqual(windupM.useAtkPose, false, 'Early anticipation wind-up briefly coils before _atk pose');
+  assert.strictEqual(windupM.useAtkPose, true, 'Hero enters _atk pose immediately during coil-back so pose clearly precedes VFX');
   assert.ok(windupM.lungePx < 0 && windupM.rot < 0, 'Anticipation wind-up must pull slightly back and lean back');
   const peakM = cosmetics.computeHeroAttackMotion(0.30, 0.62);
   assert.strictEqual(peakM.useAtkPose, true);
@@ -9288,6 +9288,109 @@ test('v67: 2-round monster auto-enters Round 2 & Bounce Pad requires explicit ta
   const launched = E.triggerBounceMushroom(st2);
   assert.strictEqual(launched, true, 'Explicit triggerBounceMushroom tap must launch hero');
   assert.ok(st2.hero.bounceArc, 'Hero must enter bounceArc after explicit bounce tap');
+});
+
+test('v68: Profile isolation, hero name/cooldown switch, bounce resume safety, attack-before-VFX timing & Silk TRAP web', () => {
+  const sb = createSandbox();
+  sb.StarlightAssets = { get: () => null, getAnchor: () => ({ cx: 0.5, footY: 0.9 }), getWhiteFlash: () => null, loadKeys: () => {} };
+  sb.StarlightAudio = {
+    swordSwing() {}, hitPop() {}, boing() {}, bounceLaunch() {}, coin() {}, apple() {},
+    starCard() {}, skillOpen() {}, skillBlast() {}, critFanfare() {}, wrongBonk() {},
+    hintChime() {}, chestOpen() {}, bossWarning() {}, levelUp() {}, petAttack() {},
+    petChirp() {}, frostDash() {}, whirlwind() {}, prismBeam() {}, meteorCrash() {}, shieldBlock() {},
+  };
+  loadScript(sb, 'js/biomes.js');
+  loadScript(sb, 'js/storage.js');
+  loadScript(sb, 'js/shop.js');
+  loadScript(sb, 'js/collection.js');
+  loadScript(sb, 'js/mathEngine.js');
+  loadScript(sb, 'js/spellingEngine.js');
+  loadScript(sb, 'js/world.js');
+  loadScript(sb, 'js/missions.js');
+  loadScript(sb, 'js/entitiesData.js');
+  loadScript(sb, 'js/entitiesCosmetics.js');
+  loadScript(sb, 'js/entitiesCombat.js');
+  loadScript(sb, 'js/entitiesBoss.js');
+  loadScript(sb, 'js/entities.js');
+
+  const Store = sb.StarlightStorage;
+  const E = sb.StarlightEntities;
+  const M = sb.StarlightMath;
+  const Sp = sb.StarlightSpelling;
+  const W = sb.StarlightWorld;
+
+  // 1. Hero switching updates default hero name & clears class skill cooldown, while keeping custom names
+  const st = E.createGameState(1, 'windmill_meadow');
+  st.hero.cooldowns.class_skill = 15;
+  E.setHeroClass('jade_brawler', st);
+  assert.strictEqual(Store.getSave().hero.name, 'Jade Brawler', 'Switching from default Star Knight must update name to Jade Brawler');
+  assert.strictEqual(st.hero.cooldowns.class_skill, 0, 'Switching hero class must clear class skill cooldown');
+  E.setHeroClass('silk_ranger', st);
+  assert.strictEqual(Store.getSave().hero.name, 'Silk Ranger', 'Switching default hero must update name to Silk Ranger');
+  Store.updateHero({ name: 'Mia' });
+  E.setHeroClass('astral_mystic', st);
+  assert.strictEqual(Store.getSave().hero.name, 'Mia', 'Custom child-entered name must be preserved across hero switches');
+
+  // 2. Fresh Slot 2 isolation: heroClass, subjectMode, and guidesSeen stay completely clean
+  Sp.setSubjectMode('spelling');
+  Store.updateSection('profile', { guidesSeen: { battle: true } });
+  Store.switchProfile(2);
+  const s2 = Store.getSave();
+  assert.strictEqual(s2.profile.heroClass, 'knight', 'Fresh Slot 2 must start as Star Knight');
+  assert.strictEqual(s2.hero.name, 'Star Knight', 'Fresh Slot 2 must have default Star Knight name');
+  assert.strictEqual(s2.spelling.subjectMode, 'mix', 'Fresh Slot 2 must not inherit Slot 1 spelling-only subjectMode');
+  assert.strictEqual(s2.profile.guidesSeen.battle, false, 'Fresh Slot 2 must start with unseen battle guide');
+
+  // 3. Bounce Mushroom mid-air resume safety & peakZ clamp
+  const stB = E.createGameState(1, 'windmill_meadow');
+  E.triggerBounceMushroom(stB);
+  assert.ok(stB.hero.bounceArc && stB.hero.bounceArc.peakZ <= 0.16, 'Bounce arc peakZ must stay safely framed in viewport');
+  const resMidBounce = E.serializeResume(stB);
+  assert.ok(resMidBounce && !W.pointInIsland(resMidBounce.heroX, resMidBounce.heroY), 'Mid-bounce resume must save safe mainland coordinates');
+
+  // 4. Animation timing: attack pose starts at t=0, combat VFX delayed >= 0.12s across heroes, class skills & BEAM
+  const parts = sb._StarlightEntitiesParts;
+  const motion0 = parts.createCosmetics ? null : null; // verify via HERO_ATTACK_POSE_DURATION + VFX delay
+  const stA = E.createGameState(1, 'windmill_meadow');
+  const mA = stA.monsters[0];
+  mA.x = stA.hero.x + 0.05;
+  mA.y = stA.hero.y;
+  E.chargeMonsterEncounter(stA, mA, M.generateSessionProblem(1, 2), { speedCrit: true });
+  stA.hero.hitCooldown = 0;
+  E.performManualHit(stA);
+  assert.ok(stA.hero.attackPoseTimer > 0, 'Hero must immediately enter attack pose on HIT');
+  assert.ok(stA.slashes.length > 0 && stA.slashes[0].delay >= 0.12, 'Sword slash VFX must be delayed >= 120ms so hero pose leads');
+
+  // Silk Ranger TRAP web: delayed >= 0.12s, targets torso, lasts >= 1.2s + 5.0s slow + 1.2s stun
+  E.setHeroClass('silk_ranger', stA);
+  const mWeb = E.createMonster('slime', stA.hero.x + 0.06, stA.hero.y, false);
+  stA.monsters.push(mWeb);
+  E.chargeMonsterEncounter(stA, mWeb, M.generateSessionProblem(1, 3), { speedCrit: false });
+  stA.classEffects = [];
+  stA.hero.cooldowns.class_skill = 0;
+  const rTrap = E.performClassSkill(stA);
+  assert.strictEqual(rTrap.ok, true);
+  const trapFx = stA.classEffects.find((e) => e.kind === 'silk_trap');
+  assert.ok(trapFx && trapFx.delay >= 0.12, 'Silk TRAP web VFX must wait for hero cast wind-up');
+  assert.ok(trapFx.maxLife >= 1.2, 'Silk TRAP launch+wrap effect must last >= 1.2s');
+  assert.strictEqual(mWeb.slowKind, 'web', 'Silk TRAP must attach persistent web wrap to monster');
+  assert.ok(mWeb.slowTimer >= 4.9 && mWeb.stunTimer >= 1.1, 'Silk TRAP must apply 5s slow and 1.2s stun');
+
+  // Prism Beam: delayed >= 0.14s so cast pose clearly precedes laser beam
+  M.setUnlockAll(true);
+  stA.skillBeams = [];
+  stA.hero.cooldowns.prism_beam = 0;
+  const mBeam = E.createMonster('slime', stA.hero.x + 0.10, stA.hero.y, false);
+  stA.monsters.push(mBeam);
+  E.chargeMonsterEncounter(stA, mBeam, M.generateSessionProblem(1, 4), { speedCrit: false });
+  E.performActionSkill(stA, 'prism_beam');
+  assert.ok(stA.skillBeams.length > 0 && stA.skillBeams[0].delay >= 0.14, 'BEAM laser must wait >= 140ms after cast pose');
+
+  // Heal casting pose timer
+  stA.hero.hp = 60;
+  stA.hero.cooldowns.heal = 0;
+  E.executeHealSkill(stA, { speedCrit: false });
+  assert.ok(stA.hero.healCastTimer >= 0.7, 'HEAL must trigger readable healCastTimer animation');
 });
 
 Promise.all(asyncQueue).then(() => {

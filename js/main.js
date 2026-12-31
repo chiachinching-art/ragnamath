@@ -198,7 +198,16 @@
   function resolveAdventureProblem(mCtx, opts) {
     const options = opts || {};
     const subjectMode = Spelling && Spelling.getSubjectMode ? Spelling.getSubjectMode() : 'math';
-    const subject = Spelling && Spelling.pickNextSubject ? Spelling.pickNextSubject(subjectMode) : 'math';
+    const sv = Storage && Storage.getSave ? Storage.getSave() : null;
+    const isFreshFirstBattle = !!(
+      subjectMode === 'mix' &&
+      sv &&
+      ((sv.math && sv.math.totalAnswered) || 0) === 0 &&
+      ((sv.spelling && sv.spelling.totalAnswered) || 0) === 0
+    );
+    const subject = isFreshFirstBattle
+      ? 'math'
+      : (Spelling && Spelling.pickNextSubject ? Spelling.pickNextSubject(subjectMode) : 'math');
     if (subject === 'spelling' && Spelling && Spelling.generateSpellingProblem) {
       if (Spelling.recordSubjectPick) Spelling.recordSubjectPick('spelling');
       const spellLvl = Spelling.getEffectiveLevel ? Spelling.getEffectiveLevel(mCtx.multiplier) : mCtx.multiplier;
@@ -621,15 +630,21 @@
         return;
       }
 
-      // 1b. Tap Island Return Pad (SLIDE BACK / HOP BACK, pad or floating pill) -> leave island reliably!
+      // 1b. Tap Island Return Pad (SLIDE BACK / HOP BACK, pad or floating pill below pad) -> leave island reliably!
       const rp = World.LANDMARKS.islandReturnPad;
-      const dRp = rp ? Math.min(Math.hypot(wpt.x - rp.x, wpt.y - rp.y), Math.hypot(wpt.x - rp.x, wpt.y - (rp.y - 0.042))) : 99;
-      if (
+      const dRp = rp
+        ? Math.min(
+            Math.hypot(wpt.x - rp.x, wpt.y - rp.y),
+            Math.hypot(wpt.x - rp.x, wpt.y - (rp.y + 0.036)),
+            Math.hypot(wpt.x - rp.x, wpt.y - (rp.y - 0.024))
+          )
+        : 99;
+      const heroOnOrNearIsland = !!(
         rp &&
-        World.pointInIsland &&
-        World.pointInIsland(gameState.hero.x, gameState.hero.y) &&
-        dRp < 0.068
-      ) {
+        ((World.pointInIsland && World.pointInIsland(gameState.hero.x, gameState.hero.y)) ||
+          Math.hypot(gameState.hero.x - rp.x, gameState.hero.y - rp.y) < 0.14)
+      );
+      if (rp && heroOnOrNearIsland && dRp < 0.078) {
         if (Entities.triggerIslandReturn) {
           Entities.triggerIslandReturn(gameState);
           if (Entities.addTapRipple) Entities.addTapRipple(gameState, rp.x, rp.y, '#8cf6ff');
@@ -1068,7 +1083,12 @@
       );
 
       ctx.clearRect(0, 0, cssW, cssH);
-      World.drawBackground(ctx);
+      const activeDuelNow = !!(
+        (gameState.counterTiming && !gameState.counterTiming.resolved) ||
+        gameState.pendingBlockFinisher ||
+        (Entities.getChargedMonster && Entities.getChargedMonster(gameState))
+      );
+      World.drawBackground(ctx, { hero: gameState.hero, inDuel: activeDuelNow });
       World.drawMissionZones(ctx, gameState.mission, gameState.time);
       if (World.drawAutoRoute && gameState.autoRoute) {
         World.drawAutoRoute(ctx, gameState.autoRoute, gameState.hero, gameState.time);
@@ -1170,6 +1190,7 @@
     if (Storage && Storage.subscribe) {
       Storage.subscribe((save, reason) => {
         if (reason === 'import' || reason === 'reset' || reason === 'profile') {
+          if (Spelling && Spelling.resetSubjectHistory) Spelling.resetSubjectHistory();
           if (UI && UI.resetGuideSession) UI.resetGuideSession();
           if (UI && UI.resetGearReminder) UI.resetGearReminder();
           startSession(MathEngine.getActiveSession(), {

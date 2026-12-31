@@ -207,6 +207,7 @@
           (activePid == null || gs.profileId === activePid) &&
           gs.biomeId === (sessions.activeBiome || 'windmill_meadow') &&
           gs.mission.multiplier === (sessions.activeSession || 1) &&
+          gs.hero.heroClass === ((save.profile && save.profile.heroClass) || 'knight') &&
           gs.hero.level === ((save.hero && save.hero.level) || 1) &&
           gs.hero.coins === ((save.hero && save.hero.coins) || 0);
         if (ready || tries >= 50) {
@@ -222,6 +223,11 @@
       const Store = window.StarlightStorage;
       if (!Store || !Store.switchProfile) return;
       if (Store.getActiveProfileId && Store.getActiveProfileId() === profileId) return;
+      if (startHeroAtkTimer) {
+        clearTimeout(startHeroAtkTimer);
+        startHeroAtkTimer = null;
+        startHeroAtkKey = null;
+      }
       closeStartPanels();
       Store.switchProfile(profileId);
       if (window.StarlightCoop && window.StarlightCoop.refreshLocalProfile) {
@@ -254,10 +260,19 @@
     }
 
     function enterFromStartPage() {
+      const Store = window.StarlightStorage;
+      const gs = ctx.getGameState ? ctx.getGameState() : null;
+      const activePid = Store && Store.getActiveProfileId ? Store.getActiveProfileId() : null;
+      if (activePid != null && gs && gs.profileId !== activePid) {
+        waitForStartSessionReady();
+        return;
+      }
       Audio.unlock();
       closeStartPage();
-      const save = window.StarlightStorage ? window.StarlightStorage.getSave() : null;
-      const name = save && save.hero && save.hero.name ? save.hero.name : 'Star Knight';
+      const save = Store ? Store.getSave() : null;
+      const Ent = window.StarlightEntities;
+      const cls = Ent && Ent.getHeroClass ? Ent.getHeroClass((save && save.profile && save.profile.heroClass) || 'knight') : null;
+      const name = (save && save.hero && save.hero.name) || (cls && cls.name) || 'Star Knight';
       ctx.showToast(`🌟 Welcome, ${name}! Your adventure continues!`);
     }
 

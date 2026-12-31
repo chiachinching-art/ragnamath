@@ -425,10 +425,12 @@
         tx,
         ty: ty - 0.02,
         angle,
+        comboStep: step,
         isBig: !!isBig,
         tintColor: tint.color,
         coreColor: tint.core,
         rainbow: tint.rainbow,
+        delay: 0.13,
         life: maxLife,
         maxLife,
       });
@@ -1944,7 +1946,7 @@
         addBurst(state, h.x, h.y, 'shieldBreak', 0.15);
         addBurst(state, h.x, h.y, 'heal', 0.11);
         spawnSparkles(state, h.x, h.y, '#ffe866', 24, 0.12);
-        state.classEffects.push({ kind: 'star_guard', sx: h.x, sy: h.y - 0.02, tx: h.x, ty: h.y - 0.02, life: 0.90, maxLife: 0.90 });
+        state.classEffects.push({ kind: 'star_guard', sx: h.x, sy: h.y - 0.02, tx: h.x, ty: h.y - 0.02, delay: 0.13, life: 0.90, maxLife: 0.90 });
         if (Audio.skillBlast) Audio.skillBlast('heal');
         if (typeof window !== 'undefined' && window.StarlightCoop && window.StarlightCoop.isInCoop && window.StarlightCoop.isInCoop()) {
           window.StarlightCoop.sendSkillRipple('star_guard', h.x, h.y);
@@ -1981,7 +1983,7 @@
         h.timingSlowTimer = Math.max(h.timingSlowTimer || 0, 5.5);
         const cx = m ? m.x : h.x + h.facing * 0.07;
         const cy = m ? m.y : h.y;
-        state.classEffects.push({ kind: 'silk_trap', sx: origin.x, sy: origin.y, tx: cx, ty: cy, life: 0.92, maxLife: 0.92 });
+        state.classEffects.push({ kind: 'silk_trap', sx: origin.x, sy: origin.y, tx: cx, ty: cy - 0.025, delay: 0.14, life: 1.35, maxLife: 1.35 });
         spawnSparkles(state, cx, cy, '#96f2ff', 24, 0.13);
         if (Audio.frostDash) Audio.frostDash();
         else Audio.hintChime();
@@ -2030,7 +2032,9 @@
       if (hc.id === 'astral_mystic') {
         // Portal Nova: expanding golden rune ring that widens the Timing Bar sweet spot & hits crates
         h.timingWideTimer = Math.max(h.timingWideTimer || 0, 5.5);
-        state.classEffects.push({ kind: 'portal_nova', sx: origin.x, sy: origin.y, tx: h.x, ty: h.y, life: 0.88, maxLife: 0.88 });
+        const novaTx = m ? m.x : h.x + h.facing * 0.12;
+        const novaTy = m ? m.y - 0.02 : h.y - 0.02;
+        state.classEffects.push({ kind: 'portal_nova', sx: origin.x, sy: origin.y, tx: novaTx, ty: novaTy, delay: 0.14, life: 0.92, maxLife: 0.92 });
         addBurst(state, h.x, h.y, 'strike', 0.18);
         spawnSparkles(state, h.x, h.y, '#ffe066', 26, 0.14);
         World.triggerShake(5, 0.22);
@@ -2091,6 +2095,7 @@
             tx: tgt.x + (i - 1) * 0.01,
             ty: tgt.y - 0.015 + (i % 2 ? -0.01 : 0.01),
             arcDir: i % 2 === 0 ? -1 : 1,
+            delay: 0.14 + i * 0.05,
             life: 0.60 + i * 0.06,
             maxLife: 0.60 + i * 0.06,
           });
@@ -2117,7 +2122,9 @@
 
       // Jade Brawler: Titan Smash — heavy emerald ground-pound shockwave with shake bouncing critters & smashing crates
       h.timingWideTimer = Math.max(h.timingWideTimer || 0, 5.5);
-      state.classEffects.push({ kind: 'titan_smash', sx: origin.x, sy: origin.y, tx: h.x + h.facing * 0.03, ty: h.y, life: 0.92, maxLife: 0.92 });
+      const smashTx = m ? m.x : h.x + h.facing * 0.04;
+      const smashTy = m ? m.y : h.y;
+      state.classEffects.push({ kind: 'titan_smash', sx: origin.x, sy: origin.y, tx: smashTx, ty: smashTy, delay: 0.14, life: 0.98, maxLife: 0.98 });
       addBurst(state, h.x, h.y, 'bounce', 0.20);
       spawnSparkles(state, h.x, h.y, '#56e88d', 30, 0.15);
       World.triggerShake(12, 0.36);
@@ -2320,6 +2327,7 @@
           ty: ty - 0.02,
           color: '#d48aff',
           core: '#ffffff',
+          delay: 0.15,
           life: 0.90,
           maxLife: 0.90,
         });
@@ -2372,6 +2380,7 @@
             ty: ty + oy,
             sx: tx + ox - 0.09,
             sy: ty + oy - 0.30,
+            delay: 0.14 + i * 0.05,
             life: 0.88 + i * 0.08,
             maxLife: 0.88 + i * 0.08,
             color: i % 2 === 1 ? '#ffe45c' : '#ff8c38',
@@ -2424,6 +2433,7 @@
       const healAmt = Math.round(h.maxHp * (isCrit ? 0.55 : 0.4));
       h.hp = Math.min(h.maxHp, h.hp + healAmt);
       h.shieldTimer = isCrit ? 8.0 : 6.0;
+      h.healCastTimer = 0.85;
       h.cooldowns.heal = h.maxCooldowns.heal;
       addBurst(state, h.x, h.y, 'heal', 0.1);
       spawnSparkles(state, h.x, h.y, '#70ff8d', 22, 0.09);
@@ -2491,6 +2501,7 @@
         comboStep: Math.max(1, Math.min(3, Number(o.comboStep) || (isBig ? 3 : 1))),
         isRainbow: !!isRainbow,
         isBig: !!isBig,
+        delay: o.delay != null ? o.delay : 0.13,
         life: isBig ? 0.76 : 0.58,
         maxLife: isBig ? 0.76 : 0.58,
       });
@@ -2922,11 +2933,19 @@
         if (p.life <= 0) state.popups.splice(i, 1);
       }
       for (let i = state.slashes.length - 1; i >= 0; i--) {
+        if ((state.slashes[i].delay || 0) > 0) {
+          state.slashes[i].delay = Math.max(0, state.slashes[i].delay - simDt);
+          continue;
+        }
         state.slashes[i].life -= simDt;
         if (state.slashes[i].life <= 0) state.slashes.splice(i, 1);
       }
       if (Array.isArray(state.classEffects)) {
         for (let i = state.classEffects.length - 1; i >= 0; i--) {
+          if ((state.classEffects[i].delay || 0) > 0) {
+            state.classEffects[i].delay = Math.max(0, state.classEffects[i].delay - simDt);
+            continue;
+          }
           state.classEffects[i].life -= simDt;
           if (state.classEffects[i].life <= 0) state.classEffects.splice(i, 1);
         }
@@ -2942,6 +2961,10 @@
         if (state.bursts[i].life <= 0) state.bursts.splice(i, 1);
       }
       for (let i = state.beams.length - 1; i >= 0; i--) {
+        if ((state.beams[i].delay || 0) > 0) {
+          state.beams[i].delay = Math.max(0, state.beams[i].delay - simDt);
+          continue;
+        }
         state.beams[i].life -= simDt;
         if (state.beams[i].life <= 0) state.beams.splice(i, 1);
       }
@@ -2952,10 +2975,18 @@
         }
       }
       for (let i = state.skillBeams.length - 1; i >= 0; i--) {
+        if ((state.skillBeams[i].delay || 0) > 0) {
+          state.skillBeams[i].delay = Math.max(0, state.skillBeams[i].delay - simDt);
+          continue;
+        }
         state.skillBeams[i].life -= simDt;
         if (state.skillBeams[i].life <= 0) state.skillBeams.splice(i, 1);
       }
       for (let i = state.meteors.length - 1; i >= 0; i--) {
+        if ((state.meteors[i].delay || 0) > 0) {
+          state.meteors[i].delay = Math.max(0, state.meteors[i].delay - simDt);
+          continue;
+        }
         state.meteors[i].life -= simDt;
         if (state.meteors[i].life <= 0) state.meteors.splice(i, 1);
       }
@@ -3217,6 +3248,19 @@
       // Directional Prism Laser Beams (Map 4 Skill!)
       state.skillBeams.forEach((sb) => {
         const p1 = World.worldToScreen(sb.sx, sb.sy);
+        if ((sb.delay || 0) > 0) {
+          // Subtle hand/weapon charge glint during hero cast wind-up before beam fires
+          ctx.save();
+          ctx.fillStyle = '#fff5ff';
+          ctx.strokeStyle = sb.color || '#d48aff';
+          ctx.lineWidth = 2.5 * scale;
+          ctx.beginPath();
+          ctx.arc(p1.x, p1.y, 9 * scale, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          ctx.restore();
+          return;
+        }
         const p2 = World.worldToScreen(sb.tx, sb.ty);
         const u = 1 - sb.life / sb.maxLife;
         const alpha = Math.max(0, 1 - u);
@@ -3247,6 +3291,7 @@
 
       // Falling Dragon Meteors (Map 5 Skill!)
       state.meteors.forEach((mt) => {
+        if ((mt.delay || 0) > 0) return;
         const u = Math.min(1, 1 - mt.life / mt.maxLife);
         const fallU = Math.min(1, u / 0.55);
         const mx = mt.sx + (mt.tx - mt.sx) * fallU;
@@ -3507,6 +3552,7 @@
         shopSwordInfo.equipped.sword !== 'default'
       );
       state.slashes.forEach((s) => {
+        if ((s.delay || 0) > 0) return;
         const p = World.worldToScreen(s.x, s.y - 0.025);
         const u = Math.max(0, Math.min(1, 1 - s.life / s.maxLife));
         const r = s.radius * World.camera.mapW;
@@ -3644,109 +3690,258 @@
           ? `hsl(${Math.floor((state.time * 360) % 360)}, 95%, 64%)`
           : ef.tintColor || null;
         const coreC = ef.coreColor || '#ffffff';
+        if ((ef.delay || 0) > 0) {
+          // Hero is visibly coiling/aiming in attack pose — show subtle weapon charge glint at hand origin
+          const pCharge = World.worldToScreen(ef.sx, ef.sy);
+          ctx.save();
+          ctx.fillStyle = '#fffdf0';
+          ctx.strokeStyle = ef.tintColor || '#ffe066';
+          ctx.lineWidth = 2.2 * scale;
+          ctx.beginPath();
+          ctx.arc(pCharge.x, pCharge.y, 7 * scale, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          ctx.restore();
+          return;
+        }
         ctx.save();
         ctx.globalAlpha = alpha;
         if (ef.kind === 'silk_ranger') {
-          const mx = (p1.x + p2.x) * 0.5;
-          const my = (p1.y + p2.y) * 0.5;
-          const nx = -(p2.y - p1.y) * 0.38;
-          const ny = (p2.x - p1.x) * 0.38;
-          const wave = Math.sin(u * Math.PI * 2) * (ef.isBig ? 1.4 : 1.0);
+          // Silk Ranger: visible glowing drawn bow at hands + travelling feathered arrow to monster!
+          const col = dynTint || '#f272ad';
+          const ang = Math.atan2(p2.y - p1.y, p2.x - p1.x);
+          const travelT = Math.min(1, u * 1.95);
+          if (u < 0.52) {
+            // Drawn bow arc & taut bowstring at Silk's hands
+            const bowAlpha = Math.min(1, (0.52 - u) * 3.2);
+            ctx.save();
+            ctx.globalAlpha = alpha * bowAlpha;
+            ctx.translate(p1.x, p1.y);
+            ctx.rotate(ang);
+            const bowR = (ef.isBig ? 22 : 17) * scale;
+            const pullBack = Math.max(0, 1 - u * 4.2) * 8 * scale;
+            ctx.strokeStyle = '#4c2b1a';
+            ctx.lineWidth = 4.6 * scale;
+            ctx.beginPath();
+            ctx.arc(0, 0, bowR, -Math.PI * 0.44, Math.PI * 0.44);
+            ctx.stroke();
+            ctx.strokeStyle = '#ffdf78';
+            ctx.lineWidth = 2.4 * scale;
+            ctx.stroke();
+            ctx.strokeStyle = '#fff4fb';
+            ctx.lineWidth = 1.6 * scale;
+            ctx.beginPath();
+            ctx.moveTo(Math.cos(-Math.PI * 0.44) * bowR, Math.sin(-Math.PI * 0.44) * bowR);
+            ctx.lineTo(-pullBack, 0);
+            ctx.lineTo(Math.cos(Math.PI * 0.44) * bowR, Math.sin(Math.PI * 0.44) * bowR);
+            ctx.stroke();
+            ctx.restore();
+          }
+          // Travelling silk-fletched arrow from bow to monster
+          const ax = p1.x + (p2.x - p1.x) * travelT;
+          const ay = p1.y + (p2.y - p1.y) * travelT;
+          const tailT = Math.max(0, travelT - 0.34);
+          const tx0 = p1.x + (p2.x - p1.x) * tailT;
+          const ty0 = p1.y + (p2.y - p1.y) * tailT;
+          ctx.strokeStyle = col;
+          ctx.lineWidth = (ef.isBig ? 5.5 : 3.8) * scale;
           ctx.lineCap = 'round';
-          ctx.strokeStyle = '#4c2b1a';
-          ctx.lineWidth = (ef.isBig ? 19 : 13.5) * scale * (1 - u * 0.35);
           ctx.beginPath();
-          ctx.moveTo(p1.x, p1.y);
-          ctx.bezierCurveTo(mx + nx * wave, my + ny * wave, mx - nx * wave, my - ny * wave, p2.x, p2.y);
+          ctx.moveTo(tx0, ty0);
+          ctx.lineTo(ax, ay);
           ctx.stroke();
-          ctx.strokeStyle = dynTint || '#f272ad';
-          ctx.lineWidth = (ef.isBig ? 14 : 9.5) * scale * (1 - u * 0.35);
+          ctx.save();
+          ctx.translate(ax, ay);
+          ctx.rotate(ang);
+          const arrLen = (ef.isBig ? 24 : 18) * scale;
+          ctx.strokeStyle = '#4c2b1a';
+          ctx.lineWidth = 4.4 * scale;
+          ctx.beginPath();
+          ctx.moveTo(-arrLen, 0);
+          ctx.lineTo(4 * scale, 0);
           ctx.stroke();
           ctx.strokeStyle = coreC;
-          ctx.lineWidth = (ef.isBig ? 5.5 : 3.5) * scale;
+          ctx.lineWidth = 2.2 * scale;
           ctx.stroke();
-        } else if (ef.kind === 'astral_mystic') {
-          const col = dynTint || '#ffd94d';
-          const r = (ef.isBig ? 36 : 24) * scale * (0.65 + u * 0.6);
+          // Arrowhead
+          ctx.fillStyle = col;
           ctx.strokeStyle = '#4c2b1a';
-          ctx.lineWidth = 5.5 * scale;
+          ctx.lineWidth = 1.8 * scale;
           ctx.beginPath();
-          ctx.arc(p2.x, p2.y, r, 0, Math.PI * 2);
-          ctx.stroke();
-          ctx.strokeStyle = col;
-          ctx.lineWidth = 3.2 * scale;
-          ctx.stroke();
-          ctx.beginPath();
-          for (let k = 0; k < 6; k++) {
-            const a = (k / 6) * Math.PI * 2 + u * 2.2;
-            const x = p2.x + Math.cos(a) * r * 0.85;
-            const y = p2.y + Math.sin(a) * r * 0.85;
-            if (k === 0) ctx.moveTo(x, y);
-            else ctx.lineTo(x, y);
-          }
+          ctx.moveTo(9 * scale, 0);
+          ctx.lineTo(-2 * scale, -5.5 * scale);
+          ctx.lineTo(-2 * scale, 5.5 * scale);
           ctx.closePath();
+          ctx.fill();
           ctx.stroke();
-          const bx = p1.x + (p2.x - p1.x) * Math.min(1, u * 1.6);
-          const by = p1.y + (p2.y - p1.y) * Math.min(1, u * 1.6);
+          ctx.restore();
+          if (travelT >= 0.92) {
+            const popU = Math.min(1, (u - 0.45) / 0.55);
+            const pr = (10 + popU * (ef.isBig ? 18 : 12)) * scale;
+            ctx.strokeStyle = col;
+            ctx.lineWidth = 2.4 * scale * (1 - popU * 0.6);
+            ctx.beginPath();
+            ctx.arc(p2.x, p2.y, pr, 0, Math.PI * 2);
+            ctx.stroke();
+          }
+        } else if (ef.kind === 'astral_mystic') {
+          // Astral Mystic: staff charge orb -> travelling cosmic star-bolt -> crisp starburst impact!
+          const col = dynTint || '#ffd94d';
+          const travelT = Math.min(1, u * 1.85);
+          if (u < 0.36) {
+            const orbR = (11 + Math.sin((u / 0.36) * Math.PI) * 6) * scale;
+            ctx.fillStyle = 'rgba(255, 240, 145, 0.72)';
+            ctx.strokeStyle = '#c48aff';
+            ctx.lineWidth = 2.4 * scale;
+            ctx.beginPath();
+            ctx.arc(p1.x, p1.y, orbR, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+          }
+          const bx = p1.x + (p2.x - p1.x) * travelT;
+          const by = p1.y + (p2.y - p1.y) * travelT - Math.sin(travelT * Math.PI) * 14 * scale;
+          const tailT = Math.max(0, travelT - 0.35);
+          const btx = p1.x + (p2.x - p1.x) * tailT;
+          const bty = p1.y + (p2.y - p1.y) * tailT - Math.sin(tailT * Math.PI) * 14 * scale;
+          ctx.strokeStyle = '#c48aff';
+          ctx.lineWidth = (ef.isBig ? 8 : 5.5) * scale;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(btx, bty);
+          ctx.lineTo(bx, by);
+          ctx.stroke();
           ctx.fillStyle = coreC;
           ctx.strokeStyle = '#4c2b1a';
-          ctx.lineWidth = 4.2 * scale;
+          ctx.lineWidth = 3.2 * scale;
           ctx.beginPath();
-          ctx.arc(bx, by, (ef.isBig ? 13 : 9.5) * scale, 0, Math.PI * 2);
+          ctx.arc(bx, by, (ef.isBig ? 12 : 9) * scale, 0, Math.PI * 2);
           ctx.fill();
           ctx.stroke();
           ctx.strokeStyle = col;
-          ctx.lineWidth = 2.4 * scale;
+          ctx.lineWidth = 2.0 * scale;
           ctx.stroke();
-        } else if (ef.kind === 'sunstone_artificer') {
-          const col = dynTint || '#ff9c24';
-          ctx.lineCap = 'round';
-          ctx.strokeStyle = '#4c2b1a';
-          ctx.lineWidth = (ef.isBig ? 23 : 15.5) * scale * (1 - u * 0.3);
-          ctx.beginPath();
-          ctx.moveTo(p1.x, p1.y);
-          ctx.lineTo(p2.x, p2.y);
-          ctx.stroke();
-          ctx.strokeStyle = col;
-          ctx.lineWidth = (ef.isBig ? 18 : 11.5) * scale * (1 - u * 0.3);
-          ctx.stroke();
-          ctx.strokeStyle = coreC;
-          ctx.lineWidth = (ef.isBig ? 7 : 4.5) * scale;
-          ctx.stroke();
-          ctx.fillStyle = col;
-          ctx.strokeStyle = '#4c2b1a';
-          ctx.lineWidth = 2.2 * scale;
-          ctx.beginPath();
-          ctx.arc(p2.x, p2.y, (ef.isBig ? 22 : 14) * scale * (1 - u * 0.4), 0, Math.PI * 2);
-          ctx.fill();
-          ctx.stroke();
-        } else if (ef.kind === 'jade_brawler') {
-          const col = dynTint || '#38d97c';
-          const r = (ef.isBig ? 42 : 28) * scale * (0.45 + u * 0.9);
-          ctx.strokeStyle = '#4c2b1a';
-          ctx.lineWidth = (ef.isBig ? 9.5 : 6.8) * scale;
-          ctx.beginPath();
-          ctx.ellipse(p2.x, p2.y + 8 * scale, r, r * 0.56, 0, 0, Math.PI * 2);
-          ctx.stroke();
-          ctx.strokeStyle = col;
-          ctx.lineWidth = (ef.isBig ? 6 : 4) * scale;
-          ctx.stroke();
-          ctx.fillStyle = col;
-          ctx.strokeStyle = '#255c37';
-          ctx.lineWidth = 2.2 * scale;
-          for (let k = 0; k < 5; k++) {
-            const a = -Math.PI * 0.85 + (k / 4) * Math.PI * 0.7;
-            const distR = r * 0.55;
-            const sx = p2.x + Math.cos(a) * distR;
-            const sy = p2.y + Math.sin(a) * distR * 0.55;
+          if (travelT >= 0.88) {
+            const burstU = Math.min(1, (u - 0.46) / 0.54);
+            const r = (ef.isBig ? 28 : 20) * scale * (0.45 + burstU * 0.75);
+            ctx.fillStyle = col;
+            ctx.strokeStyle = '#4c2b1a';
+            ctx.lineWidth = 2.2 * scale;
             ctx.beginPath();
-            ctx.moveTo(sx, sy - (ef.isBig ? 20 : 13) * scale * (1 - u * 0.3));
-            ctx.lineTo(sx + 6 * scale, sy + 4 * scale);
-            ctx.lineTo(sx - 6 * scale, sy + 4 * scale);
+            for (let k = 0; k < 12; k++) {
+              const a = (k / 12) * Math.PI * 2 + burstU * 1.4;
+              const rr = k % 2 === 0 ? r : r * 0.42;
+              const sx = p2.x + Math.cos(a) * rr;
+              const sy = p2.y + Math.sin(a) * rr;
+              if (k === 0) ctx.moveTo(sx, sy);
+              else ctx.lineTo(sx, sy);
+            }
             ctx.closePath();
             ctx.fill();
             ctx.stroke();
           }
+        } else if (ef.kind === 'sunstone_artificer') {
+          // Sunstone Artificer: muzzle flash + travelling star-missile & spinning gear with trail!
+          const col = dynTint || '#ff9c24';
+          const ang = Math.atan2(p2.y - p1.y, p2.x - p1.x);
+          const travelT = Math.min(1, u * 1.9);
+          if (u < 0.28) {
+            const mfR = (13 + (1 - u / 0.28) * 7) * scale;
+            ctx.fillStyle = '#fff8b8';
+            ctx.strokeStyle = '#ff8c1a';
+            ctx.lineWidth = 2.4 * scale;
+            ctx.beginPath();
+            for (let k = 0; k < 10; k++) {
+              const a = (k / 10) * Math.PI * 2;
+              const rr = k % 2 === 0 ? mfR : mfR * 0.45;
+              const sx = p1.x + Math.cos(a) * rr;
+              const sy = p1.y + Math.sin(a) * rr;
+              if (k === 0) ctx.moveTo(sx, sy);
+              else ctx.lineTo(sx, sy);
+            }
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+          }
+          const mx = p1.x + (p2.x - p1.x) * travelT;
+          const my = p1.y + (p2.y - p1.y) * travelT;
+          const tailT = Math.max(0, travelT - 0.4);
+          const mtx = p1.x + (p2.x - p1.x) * tailT;
+          const mty = p1.y + (p2.y - p1.y) * tailT;
+          ctx.strokeStyle = col;
+          ctx.lineWidth = (ef.isBig ? 7 : 5) * scale;
+          ctx.setLineDash([7 * scale, 5 * scale]);
+          ctx.beginPath();
+          ctx.moveTo(mtx, mty);
+          ctx.lineTo(mx, my);
+          ctx.stroke();
+          ctx.setLineDash([]);
+          // Spinning golden gear-star missile head
+          ctx.save();
+          ctx.translate(mx, my);
+          ctx.rotate(ang + u * 12);
+          const gr = (ef.isBig ? 13 : 10) * scale;
+          ctx.fillStyle = '#ffe566';
+          ctx.strokeStyle = '#4c2b1a';
+          ctx.lineWidth = 2.2 * scale;
+          ctx.beginPath();
+          for (let k = 0; k < 12; k++) {
+            const a = (k / 12) * Math.PI * 2;
+            const rr = k % 2 === 0 ? gr : gr * 0.62;
+            if (k === 0) ctx.moveTo(Math.cos(a) * rr, Math.sin(a) * rr);
+            else ctx.lineTo(Math.cos(a) * rr, Math.sin(a) * rr);
+          }
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+          ctx.restore();
+          if (travelT >= 0.9) {
+            const popU = Math.min(1, (u - 0.47) / 0.53);
+            ctx.fillStyle = coreC;
+            ctx.strokeStyle = col;
+            ctx.lineWidth = 3 * scale;
+            ctx.beginPath();
+            ctx.arc(p2.x, p2.y, (12 + popU * 10) * scale * (1 - popU * 0.5), 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+          }
+        } else if (ef.kind === 'jade_brawler') {
+          // Jade Brawler: alternating left jab / right cross / spinning kick contact impact!
+          const col = dynTint || '#38d97c';
+          const cStep = ef.comboStep || 1;
+          const ang = Math.atan2(p2.y - p1.y, p2.x - p1.x);
+          const yOff = (cStep === 1 ? -7 : cStep === 2 ? 4 : -13) * scale;
+          const hitX = p2.x;
+          const hitY = p2.y + yOff;
+          // Crisp kinetic punch/kick motion streaks from hero to contact point
+          ctx.strokeStyle = '#4c2b1a';
+          ctx.lineWidth = (ef.isBig ? 10 : 7) * scale * (1 - u * 0.5);
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(p1.x + (hitX - p1.x) * 0.25, p1.y + yOff * 0.5);
+          ctx.lineTo(hitX, hitY);
+          ctx.stroke();
+          ctx.strokeStyle = col;
+          ctx.lineWidth = (ef.isBig ? 6 : 4) * scale * (1 - u * 0.5);
+          ctx.stroke();
+          // Crisp impact squash starburst right at fist/kick contact (never covers monster!)
+          const ir = (ef.isBig ? 24 : 17) * scale * (0.5 + u * 0.7);
+          ctx.save();
+          ctx.translate(hitX, hitY);
+          ctx.rotate(ang + (cStep === 3 ? u * 4 : 0));
+          ctx.fillStyle = coreC;
+          ctx.strokeStyle = '#4c2b1a';
+          ctx.lineWidth = 2.4 * scale;
+          ctx.beginPath();
+          for (let k = 0; k < 10; k++) {
+            const a = (k / 10) * Math.PI * 2;
+            const rr = k % 2 === 0 ? ir : ir * 0.45;
+            if (k === 0) ctx.moveTo(Math.cos(a) * rr, Math.sin(a) * rr);
+            else ctx.lineTo(Math.cos(a) * rr, Math.sin(a) * rr);
+          }
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+          ctx.restore();
         } else if (ef.kind === 'star_guard') {
           const r = (24 + u * 34) * scale;
           ctx.strokeStyle = '#ffe45c';
@@ -3757,81 +3952,158 @@
           ctx.fillStyle = 'rgba(255, 234, 118, 0.14)';
           ctx.fill();
         } else if (ef.kind === 'silk_trap') {
-          const r = (20 + u * 42) * scale;
-          ctx.strokeStyle = '#ff8ac4';
-          ctx.lineWidth = 2.2 * scale;
-          for (let ring = 1; ring <= 3; ring++) {
+          // Silk Ranger TRAP: Phase 1 launches travelling web net from Silk's hands -> Phase 2 splats & wraps monster torso!
+          const travelU = Math.min(1, u / 0.34);
+          if (u < 0.34) {
+            const wx = p1.x + (p2.x - p1.x) * travelU;
+            const wy = p1.y + (p2.y - p1.y) * travelU - Math.sin(travelU * Math.PI) * 18 * scale;
+            // Trailing silk threads from Silk's hands
+            ctx.strokeStyle = '#ffd6ee';
+            ctx.lineWidth = 2.4 * scale;
             ctx.beginPath();
-            ctx.ellipse(p2.x, p2.y + 4 * scale, r * (ring / 3), r * 0.52 * (ring / 3), 0, 0, Math.PI * 2);
+            ctx.moveTo(p1.x, p1.y);
+            ctx.quadraticCurveTo((p1.x + wx) * 0.5, (p1.y + wy) * 0.5 - 10 * scale, wx, wy);
             ctx.stroke();
-          }
-          for (let sp = 0; sp < 8; sp++) {
-            const a = (sp / 8) * Math.PI * 2 + u * 0.4;
+            // Expanding flying web bola
+            const br = (10 + travelU * 14) * scale;
+            ctx.strokeStyle = '#4c2b1a';
+            ctx.lineWidth = 3.2 * scale;
             ctx.beginPath();
-            ctx.moveTo(p2.x, p2.y + 4 * scale);
-            ctx.lineTo(p2.x + Math.cos(a) * r, p2.y + 4 * scale + Math.sin(a) * r * 0.52);
+            ctx.arc(wx, wy, br, 0, Math.PI * 2);
             ctx.stroke();
+            ctx.strokeStyle = '#ff8ac4';
+            ctx.lineWidth = 1.9 * scale;
+            ctx.stroke();
+            for (let sp = 0; sp < 6; sp++) {
+              const a = (sp / 6) * Math.PI * 2 + travelU * 5;
+              ctx.beginPath();
+              ctx.moveTo(wx, wy);
+              ctx.lineTo(wx + Math.cos(a) * br, wy + Math.sin(a) * br);
+              ctx.stroke();
+            }
+          } else {
+            // Splat & body-wrap burst centered around monster torso (p2)
+            const wrapU = Math.min(1, (u - 0.34) / 0.66);
+            const rx = (22 + Math.sin(Math.min(1, wrapU * 2.5) * Math.PI * 0.5) * 16) * scale;
+            const ry = rx * 0.82;
+            ctx.globalAlpha = Math.max(0.15, (1 - wrapU * 0.72));
+            for (let ring = 1; ring <= 3; ring++) {
+              ctx.strokeStyle = '#4c2b1a';
+              ctx.lineWidth = 3.0 * scale;
+              ctx.beginPath();
+              ctx.ellipse(p2.x, p2.y, rx * (ring / 3), ry * (ring / 3), 0, 0, Math.PI * 2);
+              ctx.stroke();
+              ctx.strokeStyle = ring === 2 ? '#ffffff' : '#ff8ac4';
+              ctx.lineWidth = 1.8 * scale;
+              ctx.stroke();
+            }
+            for (let sp = 0; sp < 8; sp++) {
+              const a = (sp / 8) * Math.PI * 2 + 0.2;
+              ctx.strokeStyle = '#ffd6ee';
+              ctx.lineWidth = 1.8 * scale;
+              ctx.beginPath();
+              ctx.moveTo(p2.x, p2.y);
+              ctx.lineTo(p2.x + Math.cos(a) * rx, p2.y + Math.sin(a) * ry);
+              ctx.stroke();
+            }
           }
         } else if (ef.kind === 'portal_nova') {
-          const r = (18 + u * 56) * scale;
-          ctx.strokeStyle = '#ffe066';
-          ctx.lineWidth = 3.6 * scale * (1 - u * 0.4);
-          ctx.beginPath();
-          ctx.ellipse(p2.x, p2.y, r, r * 0.58, 0, 0, Math.PI * 2);
-          ctx.stroke();
-          ctx.strokeStyle = '#c48aff';
-          ctx.lineWidth = 2.2 * scale;
-          ctx.beginPath();
-          for (let k = 0; k < 6; k++) {
-            const a = (k / 6) * Math.PI * 2 + u * 3.0;
-            const x = p2.x + Math.cos(a) * r * 0.82;
-            const y = p2.y + Math.sin(a) * r * 0.48;
-            if (k === 0) ctx.moveTo(x, y);
-            else ctx.lineTo(x, y);
+          // Astral Mystic NOVA: staff charge -> travelling orb -> constellation starburst impact!
+          const travelU = Math.min(1, u / 0.32);
+          if (u < 0.32) {
+            const ox = p1.x + (p2.x - p1.x) * travelU;
+            const oy = p1.y + (p2.y - p1.y) * travelU - Math.sin(travelU * Math.PI) * 16 * scale;
+            ctx.fillStyle = '#fff5b8';
+            ctx.strokeStyle = '#c48aff';
+            ctx.lineWidth = 3.4 * scale;
+            ctx.beginPath();
+            ctx.arc(ox, oy, 12 * scale, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+          } else {
+            const novaU = Math.min(1, (u - 0.32) / 0.68);
+            const r = (18 + novaU * 42) * scale;
+            ctx.strokeStyle = '#ffe066';
+            ctx.lineWidth = 3.4 * scale * (1 - novaU * 0.4);
+            ctx.beginPath();
+            ctx.ellipse(p2.x, p2.y, r, r * 0.62, 0, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.strokeStyle = '#c48aff';
+            ctx.lineWidth = 2.4 * scale;
+            ctx.beginPath();
+            for (let k = 0; k < 12; k++) {
+              const a = (k / 12) * Math.PI * 2 + novaU * 2.4;
+              const rr = k % 2 === 0 ? r * 0.9 : r * 0.45;
+              const x = p2.x + Math.cos(a) * rr;
+              const y = p2.y + Math.sin(a) * rr * 0.62;
+              if (k === 0) ctx.moveTo(x, y);
+              else ctx.lineTo(x, y);
+            }
+            ctx.closePath();
+            ctx.stroke();
           }
-          ctx.closePath();
-          ctx.stroke();
         } else if (ef.kind === 'star_volley') {
           const mx = (p1.x + p2.x) * 0.5;
-          const my = (p1.y + p2.y) * 0.5 + (ef.arcDir || 1) * 34 * scale;
-          const t = Math.min(1, u * 1.15);
+          const my = (p1.y + p2.y) * 0.5 + (ef.arcDir || 1) * 32 * scale;
+          const t = Math.min(1, u * 1.25);
           const omt = 1 - t;
           const bx = omt * omt * p1.x + 2 * omt * t * mx + t * t * p2.x;
           const by = omt * omt * p1.y + 2 * omt * t * my + t * t * p2.y;
           ctx.strokeStyle = '#ffad38';
-          ctx.lineWidth = 5 * scale;
+          ctx.lineWidth = 4.6 * scale;
           ctx.lineCap = 'round';
+          ctx.setLineDash([7 * scale, 5 * scale]);
           ctx.beginPath();
           ctx.moveTo(p1.x, p1.y);
           ctx.quadraticCurveTo(mx, my, bx, by);
           ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.save();
+          ctx.translate(bx, by);
+          ctx.rotate(u * 14);
           ctx.fillStyle = '#fff5b0';
-          ctx.strokeStyle = '#ff7b1c';
-          ctx.lineWidth = 2.5 * scale;
+          ctx.strokeStyle = '#4c2b1a';
+          ctx.lineWidth = 2.2 * scale;
+          const gr = 10.5 * scale;
           ctx.beginPath();
-          ctx.arc(bx, by, 10 * scale, 0, Math.PI * 2);
+          for (let k = 0; k < 10; k++) {
+            const a = (k / 10) * Math.PI * 2;
+            const rr = k % 2 === 0 ? gr : gr * 0.52;
+            if (k === 0) ctx.moveTo(Math.cos(a) * rr, Math.sin(a) * rr);
+            else ctx.lineTo(Math.cos(a) * rr, Math.sin(a) * rr);
+          }
+          ctx.closePath();
           ctx.fill();
           ctx.stroke();
+          ctx.restore();
         } else if (ef.kind === 'titan_smash') {
-          const r = (20 + u * 54) * scale;
-          ctx.strokeStyle = '#40e882';
-          ctx.lineWidth = 5.2 * scale * (1 - u * 0.5);
+          // Jade Brawler SMASH: emerald shockwave + 5 jagged storybook ground-crack fissures!
+          const r = (18 + u * 48) * scale;
+          ctx.strokeStyle = '#4c2b1a';
+          ctx.lineWidth = 6.2 * scale * (1 - u * 0.45);
           ctx.beginPath();
-          ctx.ellipse(p2.x, p2.y + 6 * scale, r, r * 0.54, 0, 0, Math.PI * 2);
+          ctx.ellipse(p2.x, p2.y + 6 * scale, r, r * 0.52, 0, 0, Math.PI * 2);
           ctx.stroke();
-          ctx.fillStyle = '#7dffaf';
-          ctx.strokeStyle = '#1b5e35';
-          ctx.lineWidth = 2.4 * scale;
-          for (let k = 0; k < 7; k++) {
-            const a = (k / 7) * Math.PI * 2;
-            const sx = p2.x + Math.cos(a) * r * 0.68;
-            const sy = p2.y + 6 * scale + Math.sin(a) * r * 0.36;
+          ctx.strokeStyle = '#40e882';
+          ctx.lineWidth = 3.6 * scale * (1 - u * 0.45);
+          ctx.stroke();
+          // 5 jagged ground-crack fissures radiating cleanly under the monster
+          for (let k = 0; k < 5; k++) {
+            const a = (k / 5) * Math.PI * 2 + 0.35;
+            const len = r * 0.95;
+            const mx1 = p2.x + Math.cos(a) * len * 0.42 + Math.sin(a) * 5 * scale;
+            const my1 = p2.y + 6 * scale + Math.sin(a) * len * 0.24 - Math.cos(a) * 3 * scale;
+            const ex = p2.x + Math.cos(a) * len;
+            const ey = p2.y + 6 * scale + Math.sin(a) * len * 0.52;
+            ctx.strokeStyle = '#4c2b1a';
+            ctx.lineWidth = 4.2 * scale;
             ctx.beginPath();
-            ctx.moveTo(sx, sy - 24 * scale * (1 - u * 0.35));
-            ctx.lineTo(sx + 7 * scale, sy + 5 * scale);
-            ctx.lineTo(sx - 7 * scale, sy + 5 * scale);
-            ctx.closePath();
-            ctx.fill();
+            ctx.moveTo(p2.x, p2.y + 6 * scale);
+            ctx.lineTo(mx1, my1);
+            ctx.lineTo(ex, ey);
+            ctx.stroke();
+            ctx.strokeStyle = '#7dffaf';
+            ctx.lineWidth = 1.9 * scale;
             ctx.stroke();
           }
         }

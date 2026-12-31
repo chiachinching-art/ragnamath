@@ -775,7 +775,7 @@ window.StarlightWorld = (function () {
     ctx.restore();
   }
 
-  function drawBackground(ctx) {
+  function drawBackground(ctx, opts) {
     const mapKey = (activeBiome.assets && activeBiome.assets.mapKey) || 'map_windmill_meadow';
     const mapImg = window.StarlightAssets && window.StarlightAssets.get(mapKey);
     if (mapImg) {
@@ -811,7 +811,7 @@ window.StarlightWorld = (function () {
     ctx.restore();
 
     drawGroundAtmosphere(ctx);
-    drawInteractivePads(ctx, scale);
+    drawInteractivePads(ctx, scale, opts);
   }
 
   function drawSessionTint(ctx, tintColor) {
@@ -888,13 +888,16 @@ window.StarlightWorld = (function () {
     ctx.restore();
   }
 
-  function drawInteractivePads(ctx, scale) {
+  function drawInteractivePads(ctx, scale, opts) {
     lastPadLabelRects = [];
     const pulse = 0.5 + 0.5 * Math.sin(ambientTime * 3.6);
     const isArctic = activeBiome.palette && activeBiome.palette.ambientType === 'arctic';
+    const heroPos = opts && opts.hero ? opts.hero : null;
+    const inDuel = !!(opts && opts.inDuel);
+    const heroOnIsland = !!(heroPos && pointInIsland(heroPos.x, heroPos.y));
 
     const mb = activeBiome.landmarks.bounceMushroom;
-    if (mb) {
+    if (mb && !heroOnIsland && !inDuel) {
       const mp = worldToScreen(mb.x, mb.y);
       ctx.save();
       ctx.strokeStyle = isArctic
@@ -920,7 +923,7 @@ window.StarlightWorld = (function () {
     }
 
     const rp = activeBiome.landmarks.islandReturnPad;
-    if (rp && Number.isFinite(scale) && scale > 0) {
+    if (rp && heroOnIsland && !inDuel && Number.isFinite(scale) && scale > 0) {
       const rpos = worldToScreen(rp.x, rp.y);
       if (!Number.isFinite(rpos.x) || !Number.isFinite(rpos.y)) return;
       ctx.save();

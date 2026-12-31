@@ -309,7 +309,10 @@ window.StarlightEntities = (function () {
         }
         if (stageZone) mission.activeZoneId = stageZone.id;
       }
-      const safe = World.findNearestWalkable ? World.findNearestWalkable(resume.heroX, resume.heroY) : null;
+      const safe =
+        Number.isFinite(resume.heroX) && Number.isFinite(resume.heroY) && World.findNearestWalkable
+          ? World.findNearestWalkable(resume.heroX, resume.heroY)
+          : null;
       if (safe) spawn = safe;
     } else if (opts && opts.coopStageIndex > 0) {
       const maxStage = (mission.totalStages || 10) - 1;
@@ -567,6 +570,10 @@ window.StarlightEntities = (function () {
       .filter((m) => m.alive)
       .map((m, idx) => (Number.isInteger(m.spawnIndex) ? m.spawnIndex : idx));
     const defeatedInStage = baseMonsters.filter((m) => !m.alive).length;
+    const heroResumePos =
+      state.hero.bounceArc || !Number.isFinite(state.hero.x) || !Number.isFinite(state.hero.y)
+        ? getIslandSafeLanding(state)
+        : { x: state.hero.x, y: state.hero.y };
     return {
       biomeId: state.biomeId,
       multiplier: mission.multiplier,
@@ -575,8 +582,8 @@ window.StarlightEntities = (function () {
       half: mission.half || 1,
       phase: mission.phase === 'clue' ? 'clue' : 'battle',
       zones: mission.zones.map((z) => ({ id: z.id, stageIndex: z.stageIndex, name: z.name, x: z.x, y: z.y, radius: z.radius, factor: z.factor, number: z.number, state: z.state })),
-      heroX: state.hero.x,
-      heroY: state.hero.y,
+      heroX: heroResumePos.x,
+      heroY: heroResumePos.y,
       heroHp: Math.round(state.hero.hp),
       chestOpened: !!state.chest.opened,
       bossPhase: state.boss && state.boss.alive ? (state.boss.bossPhase || 1) : 0,
@@ -593,6 +600,9 @@ window.StarlightEntities = (function () {
     const cls = getHeroClass(classId);
     const store = typeof window !== 'undefined' && window.StarlightStorage ? window.StarlightStorage : null;
     const defaultIcons = new Set((HERO_CLASSES || []).map((c) => c.icon).filter(Boolean));
+    const defaultNames = new Set(
+      (HERO_CLASSES || []).map((c) => c.name).filter(Boolean).concat(['Hero', 'Star Knight', 'Player 1', 'Player 2', 'Player 3'])
+    );
     if (store) {
       const curSave = store.getSave ? store.getSave() : null;
       const curAvatar = curSave && curSave.profile ? curSave.profile.avatar : '';
@@ -600,7 +610,7 @@ window.StarlightEntities = (function () {
       if (!curAvatar || defaultIcons.has(curAvatar)) profilePatch.avatar = cls.icon || '⚔️';
       store.updateSection('profile', profilePatch);
       const curName = (curSave && curSave.hero && typeof curSave.hero.name === 'string') ? curSave.hero.name.trim() : '';
-      if (!curName) {
+      if (!curName || defaultNames.has(curName)) {
         if (store.updateHero) store.updateHero({ name: cls.name });
         else store.updateSection('hero', { name: cls.name });
         if (state && state.hero) state.hero.name = cls.name;
@@ -615,6 +625,13 @@ window.StarlightEntities = (function () {
       Assets.loadKeys(keysToLoad);
     }
     if (state && state.hero) {
+      // Never carry class skill cooldowns or class-specific buffs across hero switches
+      if (state.hero.cooldowns) {
+        state.hero.cooldowns.class_skill = 0;
+      }
+      state.hero.autoBlockCharges = 0;
+      state.hero.timingSlowTimer = 0;
+      state.hero.timingWideTimer = 0;
       applyEquipment(state);
       spawnSparkles(state, state.hero.x, state.hero.y - 0.02, cls.accentColor || '#ffe866', 18, 0.1);
     }
@@ -988,6 +1005,8 @@ window.StarlightEntities = (function () {
     if (h.bounceArc) return { ok: true, bouncing: true };
     const rp = World.LANDMARKS && World.LANDMARKS.islandReturnPad;
     const land = getIslandSafeLanding(state);
+    if (World.clearCombatCamera) World.clearCombatCamera(true);
+    if (World.clearCinematicZoom) World.clearCinematicZoom();
     state.autoRoute = null;
     state.chestPausedHold = false;
     h.islandEdgePushTimer = 0;
@@ -1104,17 +1123,23 @@ window.StarlightEntities = (function () {
   }
 
   function startBounceArc(hero, targetX, targetY, peakZ, duration, onLand) {
+    const sx = Number.isFinite(hero.x) ? hero.x : 0.46;
+    const sy = Number.isFinite(hero.y) ? hero.y : 0.57;
+    const tx = Number.isFinite(targetX) ? targetX : sx;
+    const ty = Number.isFinite(targetY) ? targetY : sy;
+    hero.x = sx;
+    hero.y = sy;
     hero.bounceArc = {
-      sx: hero.x,
-      sy: hero.y,
-      tx: targetX,
-      ty: targetY,
+      sx,
+      sy,
+      tx,
+      ty,
       t: 0,
-      duration,
-      peakZ,
+      duration: Math.max(0.35, Number(duration) || 1.0),
+      peakZ: Math.min(0.16, Math.max(0.06, Number(peakZ) || 0.14)),
       onLand,
     };
-    const nextFacing = targetX >= hero.x ? 1 : -1;
+    const nextFacing = tx >= sx ? 1 : -1;
     if (nextFacing !== hero.facing) {
       hero.facing = nextFacing;
       hero.turnSquish = 0.85;
@@ -1279,6 +1304,9 @@ window.StarlightEntities = (function () {
     if (h.attackPoseTimer > 0) h.attackPoseTimer = Math.max(0, h.attackPoseTimer - simDt);
     if (h.finisherPoseTimer > 0) h.finisherPoseTimer = Math.max(0, h.finisherPoseTimer - simDt);
     if (h.blockTimer > 0) h.blockTimer = Math.max(0, h.blockTimer - simDt);
+    if ((h.healCastTimer || 0) > 0) h.healCastTimer = Math.max(0, h.healCastTimer - simDt);
+    if ((h.victoryTimer || 0) > 0) h.victoryTimer = Math.max(0, h.victoryTimer - simDt);
+    if ((h.walkDustTimer || 0) > 0) h.walkDustTimer = Math.max(0, h.walkDustTimer - simDt);
     if (h.hpFlashTimer > 0) h.hpFlashTimer = Math.max(0, h.hpFlashTimer - simDt);
     if (h.skillRechargeFlash > 0) h.skillRechargeFlash = Math.max(0, h.skillRechargeFlash - simDt);
     const inShowcaseNow = !!(state.counterTiming && !state.counterTiming.resolved && (state.counterTiming.showcaseTimer || 0) > 0);
@@ -1323,6 +1351,7 @@ window.StarlightEntities = (function () {
 
     // Hero Movement (Bounce Arc OR Calm Joystick/Keyboard Walking)
     if (h.bounceArc) {
+      if (World.clearCombatCamera) World.clearCombatCamera(false);
       const arc = h.bounceArc;
       arc.t += simDt / arc.duration;
       const u = Math.min(1, arc.t);
@@ -1342,6 +1371,10 @@ window.StarlightEntities = (function () {
         h.bounceCooldown = 1.2;
         const onLand = arc.onLand;
         h.bounceArc = null;
+        if (state.pet && dist(state.pet.x, state.pet.y, h.x, h.y) > 0.14) {
+          state.pet.x = h.x - h.facing * 0.044;
+          state.pet.y = h.y - 0.012;
+        }
         spawnDustPuff(state, h.x, h.y, 5, 0.022);
         addBurst(state, h.x, h.y, 'bounce', 0.065);
         spawnSparkles(state, h.x, h.y, '#9ef5ff', 12, 0.07);
@@ -1594,7 +1627,13 @@ window.StarlightEntities = (function () {
         }
       }
 
-      // Cape & Wing sparkle trails while exploring
+      // Footstep dust puffs + Cape & Wing sparkle trails while exploring
+      if (Math.hypot(h.vx, h.vy) > 0.08) {
+        if ((h.walkDustTimer || 0) <= 0) {
+          h.walkDustTimer = 0.24;
+          spawnDustPuff(state, h.x - h.facing * 0.012, h.y + 0.004, 1, 0.008);
+        }
+      }
       if (Math.hypot(h.vx, h.vy) > 0.08 && Math.random() < simDt * 12) {
         const shopVisWalk =
           typeof window !== 'undefined' && window.StarlightShop
@@ -1683,6 +1722,7 @@ window.StarlightEntities = (function () {
         const res = Missions.onSquadCleared(state.mission);
         if (res.phase === 'clue') {
           collectRemainingLoot(state);
+          h.victoryTimer = Math.max(h.victoryTimer || 0, 1.45);
           Audio.starCard();
           spawnSparkles(state, h.x, h.y, '#ffe857', 22, 0.1);
           const clearedStageNum = state.mission.stageIndex + 1;
@@ -1713,6 +1753,7 @@ window.StarlightEntities = (function () {
             window.StarlightCollection.markBiomeShiny(state.biomeId);
           }
           Audio.levelUp();
+          h.victoryTimer = Math.max(h.victoryTimer || 0, 2.2);
           spawnSparkles(state, h.x, h.y, '#ffeb5c', 36, 0.13);
           if (typeof window !== 'undefined' && window.StarlightCoop && window.StarlightCoop.isHost && window.StarlightCoop.isHost()) {
             window.StarlightCoop.sendWorldSync({ stageIndex: state.mission.stageIndex, phase: 'victory', targetZoneId: null });
@@ -1892,7 +1933,12 @@ window.StarlightEntities = (function () {
     }
 
     if (goalX == null) {
-      if (p.attackTimer > 0.14 && p.attackTargetX != null) {
+      if (h.bounceArc) {
+        goalX = h.x - h.facing * 0.04;
+        goalY = h.y - 0.012;
+        spd = 0.95;
+        p.zHeight = Math.max(p.zHeight, (h.zHeight || 0) + 0.022);
+      } else if (p.attackTimer > 0.14 && p.attackTargetX != null) {
         // Swoop forward toward the monster during Finisher / Co-op Pet Battle Assist!
         goalX = h.x + (p.attackTargetX - h.x) * 0.72;
         goalY = h.y + (p.attackTargetY - h.y) * 0.72 - 0.018;
@@ -1955,6 +2001,8 @@ window.StarlightEntities = (function () {
     const h = state.hero;
     if (h.bounceArc || h.bounceCooldown > 0) return false;
     const mb = World.LANDMARKS.bounceMushroom;
+    if (World.clearCombatCamera) World.clearCombatCamera(true);
+    if (World.clearCinematicZoom) World.clearCinematicZoom();
     state.autoRoute = null;
     state.chestPausedHold = false;
     Audio.bounceLaunch();
@@ -2514,9 +2562,21 @@ window.StarlightEntities = (function () {
   /* ===================== WORLD RENDERING ===================== */
 
   function drawAnimatedSprite(ctx, key, nx, ny, baseSizePx, opts = {}) {
-    const img = Assets.get(key);
+    let drawKey = key;
+    let img = Assets.get(drawKey);
+    if (!img) {
+      if (typeof drawKey === 'string' && drawKey.startsWith('hero_')) {
+        if (Assets.loadKeys) Assets.loadKeys([drawKey]);
+        drawKey = 'hero_swordsman';
+        img = Assets.get(drawKey);
+      } else if (typeof drawKey === 'string' && drawKey.startsWith('pet_')) {
+        if (Assets.loadKeys) Assets.loadKeys([drawKey]);
+        drawKey = 'pet_dragon';
+        img = Assets.get(drawKey);
+      }
+    }
     if (!img) return null;
-    const anchor = Assets.getAnchor(key);
+    const anchor = Assets.getAnchor(drawKey);
     const scale = World.getScale();
     const pos = World.worldToScreen(nx, ny);
     const size = baseSizePx * scale;
@@ -2552,7 +2612,7 @@ window.StarlightEntities = (function () {
     ctx.drawImage(img, drawX, drawY, size, size);
 
     if (opts.hitFlash && opts.hitFlash > 0) {
-      const flashImg = Assets.getWhiteFlash(key);
+      const flashImg = Assets.getWhiteFlash(drawKey);
       if (flashImg) {
         ctx.globalAlpha = Math.min(0.85, opts.hitFlash * 6);
         ctx.drawImage(flashImg, drawX, drawY, size, size);
@@ -3196,22 +3256,39 @@ window.StarlightEntities = (function () {
             const cyM = basePos.y - info.size * 0.34 - info.zPx;
             const rad = info.size * 0.38;
             if (isWeb) {
-              ctx.strokeStyle = '#4c2b1a';
-              ctx.lineWidth = Math.max(2.5, 3.2 * scale);
-              for (let wi = 0; wi < 4; wi++) {
-                const angW = (wi * Math.PI) / 4 + 0.2;
+              // Body-wrapping silk web cocoon around monster torso/shoulders/arms:
+              // stays 100% solid through the 1.2s stun, then fades gradually over the 5.0s slow!
+              const webAlpha = (m.stunTimer || 0) > 0 ? 0.96 : Math.max(0.22, Math.min(0.95, (m.slowTimer || 0) / 3.8));
+              ctx.globalAlpha = webAlpha;
+              const bodyY = basePos.y - info.size * 0.44 - info.zPx;
+              const rxW = info.size * 0.34;
+              const ryW = info.size * 0.27;
+              // 3 concentric silk wrap bands hugging the torso
+              for (let band = 0; band < 3; band++) {
+                const by = bodyY + (band - 1) * (ryW * 0.56);
+                const bw = rxW * (band === 1 ? 1.0 : 0.84);
+                const curve = ryW * 0.24;
+                ctx.strokeStyle = '#4c2b1a';
+                ctx.lineWidth = Math.max(2.6, 3.6 * scale);
                 ctx.beginPath();
-                ctx.moveTo(cxM - Math.cos(angW) * rad, cyM - Math.sin(angW) * rad * 0.72);
-                ctx.lineTo(cxM + Math.cos(angW) * rad, cyM + Math.sin(angW) * rad * 0.72);
+                ctx.moveTo(cxM - bw, by - curve * 0.5);
+                ctx.quadraticCurveTo(cxM, by + curve, cxM + bw, by - curve * 0.5);
+                ctx.stroke();
+                ctx.strokeStyle = band === 1 ? '#ffffff' : '#ffb8e2';
+                ctx.lineWidth = Math.max(1.5, 2.0 * scale);
                 ctx.stroke();
               }
-              ctx.strokeStyle = '#ffb8e2';
-              ctx.lineWidth = Math.max(1.4, 1.8 * scale);
+              // Crisscross silk web strands binding arms & shoulders
               for (let wi = 0; wi < 4; wi++) {
-                const angW = (wi * Math.PI) / 4 + 0.2;
+                const angW = (wi * Math.PI) / 4 + 0.22;
+                ctx.strokeStyle = '#4c2b1a';
+                ctx.lineWidth = Math.max(2.2, 3.0 * scale);
                 ctx.beginPath();
-                ctx.moveTo(cxM - Math.cos(angW) * rad, cyM - Math.sin(angW) * rad * 0.72);
-                ctx.lineTo(cxM + Math.cos(angW) * rad, cyM + Math.sin(angW) * rad * 0.72);
+                ctx.moveTo(cxM - Math.cos(angW) * rxW, bodyY - Math.sin(angW) * ryW);
+                ctx.lineTo(cxM + Math.cos(angW) * rxW, bodyY + Math.sin(angW) * ryW);
+                ctx.stroke();
+                ctx.strokeStyle = wi % 2 === 0 ? '#ffd6ee' : '#c6f7ff';
+                ctx.lineWidth = Math.max(1.2, 1.7 * scale);
                 ctx.stroke();
               }
             } else {
@@ -3522,15 +3599,15 @@ window.StarlightEntities = (function () {
       }
     }
 
-    // Hero Swordsman
+    // Hero (render strictly above ground landmarks while bouncing so hero is never hidden)
     renderList.push({
-      y: state.hero.y,
+      y: state.hero.bounceArc ? 99 : state.hero.y,
       draw: () => drawHeroWorld(ctx, state, { drawAnimatedSprite, scale }),
     });
 
     // Companion Pet (Sparky or any bought Coin Shop pet!) — grows & glows as session stars rise
     renderList.push({
-      y: state.pet.y + 0.005,
+      y: state.hero.bounceArc ? 99.01 : state.pet.y + 0.005,
       draw: () => {
         const p = state.pet;
         const evolution = MathEngine.getPetEvolution();
