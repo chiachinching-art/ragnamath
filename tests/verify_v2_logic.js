@@ -10190,6 +10190,118 @@ test('v75 Parent PIN backup redaction, BLOCK-phase skill guard, emote dock & Bos
   assert.ok(cssSrc3.includes('.hud-layer.battle-focus .emote-dock {opacity: 0;visibility: hidden;pointer-events: none;}'));
 });
 
+test('v76 Coin Shop guide strictly locks to at most 1 prompt per clearing even after more defeats/coins or manual reopen', () => {
+  const sb = createSandbox();
+  sb.StarlightAudio = {
+    unlock() {}, swordSwing() {}, hitPop() {}, boing() {}, coin() {}, apple() {}, starCard() {},
+    skillOpen() {}, skillBlast() {}, critFanfare() {}, bossWarning() {}, levelUp() {}, hintChime() {}, wrongBonk() {},
+    frostDash() {}, prismBeam() {}, meteorCrash() {}, whirlwind() {}, petAttack() {}, shieldBlock() {},
+  };
+  loadScript(sb, 'js/storage.js');
+  loadScript(sb, 'js/biomes.js');
+  loadScript(sb, 'js/assets.js');
+  loadScript(sb, 'js/mathEngine.js');
+  loadScript(sb, 'js/world.js');
+  loadScript(sb, 'js/missions.js');
+  loadScript(sb, 'js/collection.js');
+  loadScript(sb, 'js/shop.js');
+  loadScript(sb, 'js/daily.js');
+  loadScript(sb, 'js/story.js');
+  loadScript(sb, 'js/entitiesData.js');
+  loadScript(sb, 'js/entitiesCosmetics.js');
+  loadScript(sb, 'js/entitiesCombat.js');
+  loadScript(sb, 'js/entitiesBoss.js');
+  loadScript(sb, 'js/entities.js');
+  loadScript(sb, 'js/uiGuide.js');
+
+  const S = sb.StarlightStorage;
+  const E = sb.StarlightEntities;
+  const Shop = sb.StarlightShop;
+  S.switchProfile(1);
+  S.resetSave();
+  S.updateSection('profile', {
+    tutorialDone: true,
+    guidesSeen: {
+      battle: true,
+      minimap: true,
+      album: true,
+      classSkill: true,
+      heal: true,
+      quest: true,
+      shop: false,
+      shopSteps: { weapon: false, boots: false, treat: false, style: false, sticker: false, wand: false },
+    },
+  });
+  S.updateHero({ coins: 200 });
+
+  const makeBtn = () => ({
+    disabled: false,
+    classList: { contains: () => false, add() {}, remove() {}, toggle() {} },
+    getBoundingClientRect: () => ({ left: 100, top: 100, right: 200, bottom: 140, width: 100, height: 40 }),
+    querySelector: () => null,
+  });
+  let shopHidden = true;
+  const buyTarget = makeBtn();
+  const gEls = {
+    spotlightGuide: { classList: { contains: () => false, add() {}, remove() {}, toggle() {} } },
+    sgHole: { style: {} }, sgPointer: { style: {} }, sgBubble: { style: {}, getBoundingClientRect: () => ({ width: 220, height: 70 }) },
+    sgBadge: {}, sgText: {}, sgSub: { classList: { add() {}, remove() {} } },
+    shopBtn: makeBtn(),
+    closeShopBtn: makeBtn(),
+    shopModal: { classList: { contains: (c) => c === 'hidden' ? shopHidden : false } },
+    shopGrid: { querySelector: (sel) => (sel === '[data-guide-target="buy-first-gear"]' ? buyTarget : null) },
+  };
+
+  const st = E.createGameState(1, 'windmill_meadow');
+  st.mission.stageIndex = 1;
+  st.mission.phase = 'battle';
+  st.hero.coins = 200;
+  st.hero.defeatedCount = 1;
+
+  const guide = sb._StarlightUIParts.createGuide({
+    els: gEls,
+    getGameState: () => st,
+    isStartPageOpen: () => false,
+    isPortrait: () => false,
+    isMathActive: () => false,
+    isModalOpen: () => !shopHidden,
+    showToast() {},
+  });
+
+  // 1. Spot 1 prompts opening Coin Shop for Step 1 (weapon)
+  const sOpen1 = guide.resolveActiveGuideStep(st);
+  assert.strictEqual(sOpen1 && sOpen1.stepKey, 'shop_open_weapon', 'Spot 1 must prompt opening Coin Shop for first weapon');
+
+  // 2. Open Shop -> highlights Buy weapon -> buy weapon -> highlights Close X -> close Shop
+  shopHidden = false;
+  const sBuy1 = guide.resolveActiveGuideStep(st);
+  assert.strictEqual(sBuy1 && sBuy1.stepKey, 'shop_buy_weapon', 'Inside Shop, must highlight weapon buy button');
+  const firstSword = Shop.getCatalog('sword').find((it) => it && it.price > 0);
+  const buyRes = Shop.buyItem(firstSword.id, 'sword', st);
+  assert.strictEqual(buyRes.ok, true);
+  guide.notifyGuideEvent('gear_bought', { category: 'sword' });
+  const sClose1 = guide.resolveActiveGuideStep(st);
+  assert.strictEqual(sClose1 && sClose1.stepKey, 'close_shop', 'After buying, must highlight Shop close button');
+  shopHidden = true;
+  guide.notifyGuideEvent('shop_closed');
+
+  // 3. Defeat another monster AND earn more coins at the SAME Spot 1 -> must NOT prompt Boots!
+  st.hero.defeatedCount += 1;
+  st.hero.coins += 60;
+  S.updateHero({ coins: st.hero.coins });
+  assert.strictEqual(guide.resolveActiveGuideStep(st), null, 'Same clearing must NOT prompt a second Coin Shop visit after extra defeats/coins');
+
+  // 4. Even if player manually re-opens Coin Shop at the SAME Spot 1 -> must NOT prompt Boots!
+  shopHidden = false;
+  assert.strictEqual(guide.resolveActiveGuideStep(st), null, 'Manually reopening Coin Shop at the same clearing must NOT trigger a second buy prompt');
+  shopHidden = true;
+
+  // 5. Moving to Spot 2 cleanly unlocks the next Coin Shop stop (boots)
+  st.mission.stageIndex = 2;
+  const sOpen2 = guide.resolveActiveGuideStep(st);
+  assert.strictEqual(sOpen2 && sOpen2.stepKey, 'shop_open_boots', 'Advancing to the next clearing must cleanly allow the next Coin Shop step (boots)');
+});
+
 Promise.all(asyncQueue).then(() => {
   console.log(`SUMMARY: ${passed} passed, ${failed} failed`);
   if (failed > 0) process.exit(1);

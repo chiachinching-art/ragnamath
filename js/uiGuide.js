@@ -178,12 +178,18 @@
       return featureSpotLock.guide === guideId;
     }
 
-    function claimFeatureSpot(state, guideId) {
+    function claimFeatureSpot(state, guideId, opts) {
       if (!state || !guideId) return;
       const spotKey = getCurrentSpotKey(state);
-      if (!featureSpotLock || featureSpotLock.spotKey !== spotKey) {
+      const force = !!(opts && opts.force);
+      if (force || !featureSpotLock || featureSpotLock.spotKey !== spotKey) {
         featureSpotLock = { spotKey, guide: guideId };
       }
+    }
+
+    function isShopDoneAtSpot(state) {
+      if (!state || !featureSpotLock) return false;
+      return featureSpotLock.spotKey === getCurrentSpotKey(state) && featureSpotLock.guide === 'shop_done';
     }
 
     function getGuidesSeen() {
@@ -1092,7 +1098,7 @@
       }
 
       // ================= GUIDE 3: PROGRESSIVE 6-STOP COIN SHOP TOUR =================
-      if (!guides.shop && !sessionDismissed.shop && (shopOpen || canShowSecondaryFeatureAtSpot(state, 'shop'))) {
+      if (!guides.shop && !sessionDismissed.shop && !isShopDoneAtSpot(state) && (shopOpen || canShowSecondaryFeatureAtSpot(state, 'shop'))) {
         const pendingShop = getPendingShopGuideStep(state);
         if (pendingShop && pendingShop.step) {
           const step = pendingShop.step;
@@ -1411,7 +1417,7 @@
           shopBoughtThisVisit = false;
           // Lock the rest of this mission spot so a second shop stop or other feature doesn't pile on right away!
           const gsClose = ctx.getGameState ? ctx.getGameState() : null;
-          if (gsClose) claimFeatureSpot(gsClose, 'shop_done');
+          if (gsClose) claimFeatureSpot(gsClose, 'shop_done', { force: true });
         } else {
           sessionDismissed.shop = true;
         }
