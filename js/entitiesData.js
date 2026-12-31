@@ -366,6 +366,31 @@
     return ACTION_SKILLS.find((s) => s.id === skillId) || null;
   }
 
+  function isClassSkillUnlocked(state) {
+    if (devUnlockAllSkills) return true;
+    if (state && state.devSandboxBoss) return true;
+    const Coop = typeof window !== 'undefined' ? window.StarlightCoop : null;
+    if (Coop && Coop.isInCoop && Coop.isInCoop()) return true;
+    const MathEngine = typeof window !== 'undefined' ? window.StarlightMath : null;
+    const prog = MathEngine && MathEngine.getSessionProgress ? MathEngine.getSessionProgress() : null;
+    if (prog && (prog.unlockAll || (prog.totalStars || 0) > 0 || (prog.unlockedMax || 1) > 1)) return true;
+    const Store = typeof window !== 'undefined' ? window.StarlightStorage : null;
+    const save = Store && Store.getSave ? Store.getSave() : null;
+    const prof = (save && save.profile) || {};
+    const g = prof.guidesSeen;
+    if (g && typeof g === 'object') {
+      if (g.classSkill) return true;
+      if (g.classSkills && typeof g.classSkills === 'object') {
+        const vals = Object.values(g.classSkills);
+        if (vals.some(Boolean)) return true;
+      }
+    }
+    if (save && save.parent && (Number(save.parent.sessionsCompleted) || 0) > 0) return true;
+    if (state && state.biomeId && state.biomeId !== 'windmill_meadow') return true;
+    if (state && state.mission && Number(state.mission.stageIndex) >= 1) return true;
+    return false;
+  }
+
   function isSkillUnlocked(skillId, state) {
     const sk = getSkillById(skillId);
     if (!sk) return false;
@@ -662,6 +687,7 @@
     setDevUnlockAllSkills,
     isDevUnlockAllSkills,
     getSkillById,
+    isClassSkillUnlocked,
     isSkillUnlocked,
     dist,
     createSessionStats,

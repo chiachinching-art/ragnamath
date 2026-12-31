@@ -1492,9 +1492,24 @@ window.StarlightUI = (function () {
     return null;
   }
 
+  let lastClassSkillUnlocked = null;
   function updateClassSkillButton(state) {
     const Entities = window.StarlightEntities;
     if (!els.skillClassBtn || !Entities || !Entities.getClassSkill || !state || !state.hero) return;
+    const unlocked = Entities.isClassSkillUnlocked ? Entities.isClassSkillUnlocked(state) : true;
+    els.skillClassBtn.classList.toggle('hidden', !unlocked);
+    if (!unlocked) {
+      lastClassSkillUnlocked = false;
+      els.skillClassBtn.classList.remove('skill-just-unlocked', 'charged-ready');
+      return;
+    }
+    if (lastClassSkillUnlocked === false) {
+      els.skillClassBtn.classList.add('skill-just-unlocked');
+      setTimeout(() => {
+        if (els.skillClassBtn) els.skillClassBtn.classList.remove('skill-just-unlocked');
+      }, 8000);
+    }
+    lastClassSkillUnlocked = true;
     const hc = Entities.getActiveHeroClass ? Entities.getActiveHeroClass() : { id: 'knight' };
     const sk = Entities.getClassSkill(hc.id);
     if (!sk) return;

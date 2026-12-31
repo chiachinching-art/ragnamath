@@ -9469,7 +9469,7 @@ test('v69: Combat polish — delayed impact flash, zero generic rings, melee das
   const swText = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
   assert.ok(!swText.includes('vfx_emerald_crater'), 'vfx_emerald_crater must stay lazy-loaded, not in CORE_PRECACHE');
   assert.ok(!swText.includes('vfx_constellation_sigil'), 'vfx_constellation_sigil must stay lazy-loaded, not in CORE_PRECACHE');
-  assert.ok(/starlight-meadows-v(69|7\d)/.test(swText), 'sw.js cache must be bumped to v69+');
+  assert.ok(/starlight-meadows-v(69|[7-9]\d|\d{3})/.test(swText), 'sw.js cache must be bumped to v69+');
 
   // 2. All 5 heroes: zero immediate hitFlash at launch, hitFlash triggers at impact, zero generic ground rings, melee dash on Star Knight & Jade Brawler
   ['knight', 'silk_ranger', 'astral_mystic', 'sunstone_artificer', 'jade_brawler'].forEach((clsId) => {
@@ -10030,7 +10030,7 @@ test('v72: Dev Lab sandbox isolation, fresh-slot identity, exact combat math, no
   const worldSrc = fs.readFileSync(path.join(root, 'js/world.js'), 'utf8');
   const combatSrc = fs.readFileSync(path.join(root, 'js/entitiesCombat.js'), 'utf8');
   const cssSrc = fs.readFileSync(path.join(root, 'css/style.css'), 'utf8');
-  assert.ok(/starlight-meadows-v7[4-9]/.test(swSrc), 'sw.js must be bumped to starlight-meadows-v74+');
+  assert.ok(/starlight-meadows-v(7[4-9]|[8-9]\d|\d{3})/.test(swSrc), 'sw.js must be bumped to starlight-meadows-v74+');
   assert.ok(worldSrc.includes('function drawBiomeBouncePadObject('), 'js/world.js must draw visible bounce pad objects for Maps 2-5');
   assert.ok(/kind:\s*'frost_dash'[\s\S]{0,180}delay:\s*0\.08/.test(combatSrc), 'Frost Dash effect must delay slightly after attack pose');
   assert.ok(cssSrc.includes('.glossy-btn:disabled'), 'css/style.css must visually style disabled glossy buttons (e.g. Co-op Start)');
@@ -10803,6 +10803,34 @@ test('v79: Guide popup consistency — quest close guard, peek-and-close safety,
   );
   const swSrc = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
   assert.ok(/starlight-meadows-v(79|[89]\d|\d{3})/.test(swSrc), 'sw.js must be bumped to v79+');
+});
+
+test('v80: Hero Class Skill stays hidden on fresh Spot 0 and reveals cleanly at Spot 2 (stageIndex >= 1)', () => {
+  const sb = createSandbox();
+  ['js/storage.js', 'js/biomes.js', 'js/assets.js', 'js/mathEngine.js', 'js/world.js', 'js/missions.js', 'js/entitiesData.js', 'js/entitiesCosmetics.js', 'js/entitiesCombat.js', 'js/entitiesBoss.js', 'js/entities.js'].forEach((p) => loadScript(sb, p));
+  const S = sb.StarlightStorage;
+  const E = sb.StarlightEntities;
+  S.resetSave();
+
+  const st0 = E.createGameState(1, 'windmill_meadow', 'multiply');
+  assert.strictEqual(E.isClassSkillUnlocked(st0), false, 'Fresh profile on Map 1 Spot 0 must hide Hero Class Skill until Spot 2');
+
+  st0.mission.stageIndex = 1;
+  assert.strictEqual(E.isClassSkillUnlocked(st0), true, 'Arriving at Spot 2 (stageIndex 1) must reveal Hero Class Skill');
+
+  // Once any Hero Class Skill guide is seen, Spot 0 stays permanently unlocked on replays
+  const g = S.getSave().profile.guidesSeen;
+  S.updateSection('profile', { guidesSeen: { ...g, classSkill: true, classSkills: { ...g.classSkills, knight: true } } });
+  const stReplay = E.createGameState(1, 'windmill_meadow', 'multiply');
+  assert.strictEqual(E.isClassSkillUnlocked(stReplay), true, 'Returning player who saw Hero Skill keeps it unlocked even on Map 1 Spot 0');
+
+  // Maps 2-5 always have Hero Class Skill unlocked
+  S.resetSave();
+  const stMap2 = E.createGameState(2, 'arctic_pairs', 'multiply');
+  assert.strictEqual(E.isClassSkillUnlocked(stMap2), true, 'Maps 2-5 must always have Hero Class Skill unlocked');
+
+  const swSrc = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
+  assert.ok(/starlight-meadows-v(8[0-9]|9\d|\d{3})/.test(swSrc), 'sw.js must be bumped to v80+');
 });
 
 Promise.all(asyncQueue).then(() => {
