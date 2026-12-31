@@ -145,6 +145,60 @@ window.StarlightCoop = (function () {
   const formatModeLevel = (m, lv) => { const n = int(lv, 1, 10, 1); return m === 'divide' ? `÷${n}` : m === 'add' ? `+Lv${n}` : m === 'sub' ? `−Lv${n}` : `×${n}`; };
   const formatMathBadge = (pref, cfg) => { const p = sanitizeMathPref(pref), c = cfg || { questMode: 'multiply', multiplier: 1 }; return p.mode === 'custom' ? `Own: ${formatModeLevel(p.questMode, p.level)}` : `Host: ${formatModeLevel(c.questMode, c.multiplier)}`; };
 
+  function isMathLevelUnlocked(questMode, level) {
+    const M = typeof window !== 'undefined' ? window.StarlightMath : null;
+    if (!M) return true;
+    const mode = sMode(questMode), lv = int(level, 1, 10, 1);
+    if (mode === 'divide') return M.isDivisionUnlocked ? !!M.isDivisionUnlocked(lv) : true;
+    if (mode === 'add' || mode === 'sub') return M.isAddSubLevelUnlocked ? !!M.isAddSubLevelUnlocked(mode, lv) : true;
+    return M.isSessionUnlocked ? !!M.isSessionUnlocked(lv) : true;
+  }
+
+  function hasAnyUnlockedLevel(questMode) {
+    for (let i = 1; i <= 10; i++) {
+      if (isMathLevelUnlocked(questMode, i)) return true;
+    }
+    return false;
+  }
+
+  function clampUnlockedMathConfig(questMode, level) {
+    const mode = sMode(questMode), lv = int(level, 1, 10, 1);
+    if (isMathLevelUnlocked(mode, lv)) return { questMode: mode, level: lv, clamped: false };
+    for (let i = lv - 1; i >= 1; i--) {
+      if (isMathLevelUnlocked(mode, i)) return { questMode: mode, level: i, clamped: true };
+    }
+    for (let i = 1; i <= 10; i++) {
+      if (isMathLevelUnlocked(mode, i)) return { questMode: mode, level: i, clamped: true };
+    }
+    return { questMode: 'multiply', level: 1, clamped: true };
+  }
+
+  function checkHostPartyConfigLock(cfg) {
+    const c = sCfg(cfg);
+    const w = typeof window !== 'undefined' ? window : {};
+    const B = w.StarlightBiomes, M = w.StarlightMath;
+    const biome = B && B.getBiome ? B.getBiome(c.biomeId) : null;
+    if (biome && M && M.isBiomeUnlocked && !M.isBiomeUnlocked(biome)) {
+      return {
+        ok: false,
+        reason: 'locked_biome',
+        message: `🔒 ${biome.name} is still locked! Earn ${biome.unlockStars || 0}★ Mastery Stars to host it.`,
+      };
+    }
+    if (!isMathLevelUnlocked(c.questMode, c.multiplier)) {
+      const lbl = formatModeLevel(c.questMode, c.multiplier);
+      const hint = c.questMode === 'divide'
+        ? `Master ×${c.multiplier} first to unlock ${lbl}!`
+        : `Clear ${formatModeLevel(c.questMode, Math.max(1, c.multiplier - 1))} first to unlock ${lbl}!`;
+      return {
+        ok: false,
+        reason: 'locked_table',
+        message: `🔒 ${lbl} is still locked! ${hint}`,
+      };
+    }
+    return { ok: true };
+  }
+
   function sCfg(raw, fb) {
     const f = fb || { biomeId: 'windmill_meadow', questMode: 'multiply', multiplier: 1 }, r = raw && typeof raw === 'object' ? raw : {};
     const B = typeof window !== 'undefined' ? window.StarlightBiomes : null;
@@ -373,7 +427,16 @@ window.StarlightCoop = (function () {
     }
 
     async function hostRoom(hOpts) {
-      const o = hOpts || {}; cleanup(); lastStartPkt = null;
+      const o = hOpts || {};
+      if (o.enforceLocks) {
+        const lock = checkHostPartyConfigLock(o.partyConfig || st.partyConfig);
+        if (!lock.ok) {
+          st.status = 'error';
+          st.statusMessage = lock.message;
+          emit('party_state');
+          return { ok: false, reason: lock.reason, error: lock.message };
+        }
+      } cleanup(); lastStartPkt = null;
       const norm = o.roomCode ? normalizeRoomCode(o.roomCode) : { ok: true, code: generateRoomCode() };
       if (!norm.ok) return fail('error', 'invalid_code', norm.error);
       const code = norm.code, peerId = PEER_PREFIX + code;
@@ -487,7 +550,21 @@ window.StarlightCoop = (function () {
 
     function startPartyAdventure(sOpts) {
       if (st.role !== 'host') return { ok: false, error: 'Only the Host can start the party adventure.' };
-      const o = sOpts || {}, pkt = sanitizePacket({ type: 'start_game', biomeId: o.biomeId || st.partyConfig.biomeId, questMode: o.questMode || st.partyConfig.questMode, multiplier: o.multiplier != null ? o.multiplier : st.partyConfig.multiplier, seed: o.seed || Math.floor(Math.random() * 1e6) + 1, stageIndex: 0, targetZoneId: o.targetZoneId || null });
+      const o = sOpts || {};
+      if (o.enforceLocks) {
+        const lock = checkHostPartyConfigLock({
+          biomeId: o.biomeId || st.partyConfig.biomeId,
+          questMode: o.questMode || st.partyConfig.questMode,
+          multiplier: o.multiplier != null ? o.multiplier : st.partyConfig.multiplier,
+        });
+        if (!lock.ok) {
+          st.status = 'error';
+          st.statusMessage = lock.message;
+          emit('party_state');
+          return { ok: false, reason: lock.reason, error: lock.message };
+        }
+      }
+      const pkt = sanitizePacket({ type: 'start_game', biomeId: o.biomeId || st.partyConfig.biomeId, questMode: o.questMode || st.partyConfig.questMode, multiplier: o.multiplier != null ? o.multiplier : st.partyConfig.multiplier, seed: o.seed || Math.floor(Math.random() * 1e6) + 1, stageIndex: 0, targetZoneId: o.targetZoneId || null });
       st.partyConfig = sCfg(pkt, st.partyConfig); st.inGame = true; st.status = 'playing'; st.activeSeals = {}; st.recentHits = [];
       lastStartPkt = pkt;
       broadcast(pkt); broadcastParty(); emit('start_game', pkt);
@@ -543,6 +620,7 @@ window.StarlightCoop = (function () {
       generateRoomCode, normalizeRoomCode, peerIdForCode, parseRoomCodeFromSearch, buildJoinLink,
       isPeerJsLoaded, ensurePeerJsLoaded, resetPeerJsLoaderForTest, sanitizePacket, sanitizeMathPref,
       formatModeLevel, formatMathBadge, buildLocalPlayerSnapshot, getCoopSealCount,
+      isMathLevelUnlocked, hasAnyUnlockedLevel, clampUnlockedMathConfig, checkHostPartyConfigLock,
       setTransport: (t) => { customTransport = t || null; }, resetTransport: () => { customTransport = null; },
       hostRoom, joinRoom, leaveParty, setPartyConfig, startPartyAdventure, refreshLocalProfile,
       setReady, toggleReady: () => setReady(!localReady), setMathPreference, getEffectiveMathConfig, sendPacket,

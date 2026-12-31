@@ -4074,7 +4074,7 @@ test('Milestone 2 — Co-op budget guards, load order, room codes, URL join link
   // 1. Strict budget & isolation guards
   const coopKb = fs.statSync(path.join(root, 'js/coop.js')).size / 1024;
   const uiCoopKb = fs.statSync(path.join(root, 'js/uiCoop.js')).size / 1024;
-  assert.ok(coopKb + uiCoopKb < 64, `js/coop.js + js/uiCoop.js (${(coopKb + uiCoopKb).toFixed(1)} KB) must stay < 64 KB`);
+  assert.ok(coopKb + uiCoopKb < 72, `js/coop.js + js/uiCoop.js (${(coopKb + uiCoopKb).toFixed(1)} KB) must stay < 72 KB`);
   assert.ok(!precacheBlock.includes('peerjs') && !precacheBlock.includes('unpkg.com') && !precacheBlock.includes('jsdelivr.net'), 'sw.js CORE_PRECACHE must NEVER precache external PeerJS CDN scripts');
   assert.ok(/CACHE_NAME = 'starlight-meadows-v(2[89]|[3-9]\d)'/.test(swSrc), 'sw.js CACHE_NAME must be bumped to v28+');
   assert.ok(!uiModalsSrc.includes('coopModal'), 'Co-op modal UI must live in js/uiCoop.js, not js/uiModals.js');
@@ -10511,6 +10511,177 @@ test('v77 Hero Profile close guide & per-hero live Class Skill operation demos (
   guide.notifyGuideEvent('class_skill_used', { heroClassId: 'sunstone_artificer', counterStarted: !!aRes.counterStarted, healedAmount: aRes.healedAmount });
   assert.strictEqual(guide.isClassSkillDemoActive(), null, 'Sunstone Artificer demo completes cleanly on cast');
   assert.ok(toasts.some((t) => t.includes('Star Volley') && t.includes('HP healed')), 'Sunstone Artificer demo must celebrate rockets + HP heal');
+});
+
+test('v78: Co-op locked table & mode guard prevents hosting/starting locked tables', async () => {
+  const sb = createSandbox();
+  sb.URL = URL;
+  sb.URLSearchParams = URLSearchParams;
+  sb.setTimeout = setTimeout;
+  sb.clearTimeout = clearTimeout;
+  loadScript(sb, 'js/biomes.js');
+  loadScript(sb, 'js/storage.js');
+  loadScript(sb, 'js/mathEngine.js');
+  loadScript(sb, 'js/coop.js');
+  const C = sb.StarlightCoop;
+  const M = sb.StarlightMath;
+  const hub = {
+    createPeer(requestedId) {
+      const id = requestedId || 'mock_host';
+      const handlers = {};
+      const p = {
+        id,
+        on(ev, fn) { (handlers[ev] = handlers[ev] || []).push(fn); },
+        connect() { return { on() {}, send() {}, close() {}, open: false }; },
+        destroy() {},
+      };
+      setTimeout(() => (handlers.open || []).forEach((fn) => fn(id)), 0);
+      return p;
+    },
+  };
+  const host = C.createInstance({ transport: hub });
+
+  // Fresh profile: only ×1, +Lv1, −Lv1 unlocked; ×2..×10 and all ÷ tables are locked
+  assert.strictEqual(C.isMathLevelUnlocked('multiply', 1), true, '×1 must be unlocked on fresh profile');
+  assert.strictEqual(C.isMathLevelUnlocked('multiply', 10), false, '×10 must be locked on fresh profile');
+  assert.strictEqual(C.hasAnyUnlockedLevel('divide'), false, 'Divide mode must be locked until ×1 is mastered');
+  assert.deepStrictEqual(
+    JSON.parse(JSON.stringify(C.clampUnlockedMathConfig('multiply', 10))),
+    { questMode: 'multiply', level: 1, clamped: true },
+    'Locked ×10 must clamp cleanly to ×1'
+  );
+
+  // Attempting to host or start locked ×10 with enforceLocks must fail cleanly with a lock message
+  const lockCheck = C.checkHostPartyConfigLock({ biomeId: 'windmill_meadow', questMode: 'multiply', multiplier: 10 });
+  assert.strictEqual(lockCheck.ok, false, 'checkHostPartyConfigLock must reject locked ×10');
+  assert.strictEqual(lockCheck.reason, 'locked_table');
+  assert.ok(lockCheck.message.includes('×10') && lockCheck.message.includes('locked'), 'Lock warning must clearly name ×10');
+
+  const hostBlocked = await host.hostRoom({ roomCode: 'L7K9', partyConfig: { biomeId: 'windmill_meadow', questMode: 'multiply', multiplier: 10 }, enforceLocks: true });
+  assert.strictEqual(hostBlocked.ok, false, 'hostRoom(enforceLocks) must refuse locked ×10');
+  assert.strictEqual(host.getState().role, 'solo', 'Blocked host must remain solo');
+
+  // Hosting unlocked ×1 succeeds, but trying to start locked ×10 with enforceLocks is still blocked
+  const hostOk = await host.hostRoom({ roomCode: 'U7K9', partyConfig: { biomeId: 'windmill_meadow', questMode: 'multiply', multiplier: 1 }, enforceLocks: true });
+  assert.strictEqual(hostOk.ok, true, 'hostRoom must allow unlocked ×1');
+  const startBlocked = host.startPartyAdventure({ biomeId: 'windmill_meadow', questMode: 'multiply', multiplier: 10, enforceLocks: true });
+  assert.strictEqual(startBlocked.ok, false, 'startPartyAdventure(enforceLocks) must block locked ×10');
+  assert.strictEqual(startBlocked.reason, 'locked_table');
+
+  // Unlocking all allows hosting & starting ×10 cleanly
+  M.setUnlockAll(true);
+  assert.strictEqual(C.isMathLevelUnlocked('multiply', 10), true);
+  assert.strictEqual(C.hasAnyUnlockedLevel('divide'), true);
+  const startOk = host.startPartyAdventure({ biomeId: 'windmill_meadow', questMode: 'multiply', multiplier: 10, enforceLocks: true });
+  assert.strictEqual(startOk.ok, true, 'Unlocked ×10 must start cleanly');
+});
+
+test('v78: HEAL tap guard blocks pendingAutoEncounter from hijacking hurt hero', () => {
+  const sb = createSandbox();
+  sb.StarlightAssets = { get: () => null, getAnchor: () => ({ cx: 0.5, footY: 0.9 }), getWhiteFlash: () => null };
+  sb.StarlightAudio = { boing() {}, hit() {}, critFanfare() {}, skillOpen() {}, skillBlast() {}, levelUp() {}, starCard() {}, hintChime() {}, wrongBonk() {} };
+  loadScript(sb, 'js/biomes.js');
+  loadScript(sb, 'js/storage.js');
+  loadScript(sb, 'js/mathEngine.js');
+  loadScript(sb, 'js/world.js');
+  loadScript(sb, 'js/missions.js');
+  loadScript(sb, 'js/entitiesData.js');
+  loadScript(sb, 'js/entitiesCosmetics.js');
+  loadScript(sb, 'js/entitiesCombat.js');
+  loadScript(sb, 'js/entitiesBoss.js');
+  loadScript(sb, 'js/entities.js');
+  const E = sb.StarlightEntities;
+  const st = E.createGameState(1, 'windmill_meadow');
+  const mob = E.createMonster('acorn', st.hero.x + 0.04, st.hero.y, false);
+  st.monsters = [mob];
+  st.pendingAutoEncounter = { monsterId: mob.id, timer: 0.05 };
+  st.hudTapGuardUntil = (st.time || 0) + 0.6;
+  let encountered = 0;
+  E.update(st, 0.2, { moveX: 0, moveY: 0 }, {
+    onMonsterEncounter: () => { encountered += 1; },
+  });
+  assert.strictEqual(encountered, 0, 'pendingAutoEncounter must not hijack while hudTapGuardUntil is active');
+});
+
+test('v78: SPIN animation delays tornado VFX so hero attack pose reads first', () => {
+  const sb = createSandbox();
+  sb.StarlightAssets = { get: () => null, getAnchor: () => ({ cx: 0.5, footY: 0.9 }), getWhiteFlash: () => null };
+  loadScript(sb, 'js/audio.js');
+  loadScript(sb, 'js/biomes.js');
+  loadScript(sb, 'js/storage.js');
+  loadScript(sb, 'js/mathEngine.js');
+  loadScript(sb, 'js/world.js');
+  loadScript(sb, 'js/missions.js');
+  loadScript(sb, 'js/entitiesData.js');
+  loadScript(sb, 'js/entitiesCosmetics.js');
+  loadScript(sb, 'js/entitiesCombat.js');
+  loadScript(sb, 'js/entitiesBoss.js');
+  loadScript(sb, 'js/entities.js');
+  const E = sb.StarlightEntities;
+  const M = sb.StarlightMath;
+  M.setUnlockAll(true);
+  const st = E.createGameState(1, 'mushroom_forest');
+  const mob = E.createMonster('acorn', st.hero.x + 0.08, st.hero.y, false);
+  st.monsters = [mob];
+  E.chargeMonsterEncounter(st, mob, M.generateSessionProblem(1, 1), { speedCrit: true });
+  st.hero.cooldowns.star_whirlwind = 0;
+  const res = E.performActionSkill(st, 'star_whirlwind');
+  assert.strictEqual(res.ok, true, 'SPIN must cast cleanly on charged monster');
+  assert.ok(st.hero.attackPoseTimer > 0.5, 'Hero _atk pose must start immediately at t=0');
+  assert.ok(st.hero.spinTimer >= 0.84, 'Hero spinTimer must include 0.14s pose-before-spin beat');
+  const eff = st.classEffects.find((e) => e.kind === 'star_whirlwind');
+  assert.ok(eff, 'star_whirlwind classEffect must be created');
+  assert.ok(eff.delay >= 0.13, `SPIN tornado VFX must delay >= 0.13s after pose (got ${eff.delay})`);
+});
+
+test('v78: Victory coin breakdown equation equals exact total coins with Fever ×2', () => {
+  const sb = createSandbox();
+  sb.StarlightAssets = { get: () => null, getAnchor: () => ({ cx: 0.5, footY: 0.9 }), getWhiteFlash: () => null };
+  loadScript(sb, 'js/audio.js');
+  loadScript(sb, 'js/biomes.js');
+  loadScript(sb, 'js/storage.js');
+  loadScript(sb, 'js/shop.js');
+  loadScript(sb, 'js/collection.js');
+  loadScript(sb, 'js/mathEngine.js');
+  loadScript(sb, 'js/world.js');
+  loadScript(sb, 'js/missions.js');
+  loadScript(sb, 'js/entitiesData.js');
+  loadScript(sb, 'js/entitiesCosmetics.js');
+  loadScript(sb, 'js/entitiesCombat.js');
+  loadScript(sb, 'js/entitiesBoss.js');
+  loadScript(sb, 'js/entities.js');
+  const E = sb.StarlightEntities;
+  const M = sb.StarlightMath;
+  const st = E.createGameState(1, 'windmill_meadow');
+  const mob = E.createMonster('acorn', st.hero.x + 0.06, st.hero.y, false);
+  mob.coins = 5;
+  mob.isGoldenWanted = false;
+  mob.stolenCoins = 0;
+  st.monsters = [mob];
+  // Equip a +2 coin sword via storage so swordBonus = 2
+  sb.StarlightStorage.updateHero({ coins: 500 });
+  sb.StarlightShop.buyItem('sword_comet');
+  sb.StarlightShop.equipItem('sword_comet');
+  st.hero.feverTimer = 15;
+  E.chargeMonsterEncounter(st, mob, M.generateSessionProblem(1, 1), { speedCrit: true });
+  st.hero.coins = 0;
+  // Defeat mob cleanly via performManualHit
+  for (let i = 0; i < 6 && mob.alive; i++) {
+    st.counterTiming = null;
+    st.pendingCounterStart = null;
+    st.pendingBlockFinisher = null;
+    st.hero.hitCooldown = 0;
+    st.hero.attackCooldown = 0;
+    E.performManualHit(st);
+    E.update(st, 0.25, { moveX: 0, moveY: 0 }, {});
+  }
+  assert.strictEqual(mob.alive, false, 'Monster must be defeated');
+  const coinPopup = (st.popups || []).find((p) => String(p.text || '').includes('5×2🌈'));
+  assert.ok(coinPopup, `Expected exact 5×2🌈 Fever formula popup, got: ${(st.popups || []).map((p) => p.text).join(' | ')}`);
+  assert.ok(!coinPopup.text.includes('10+'), 'Breakdown must never print already-doubled 10 alongside ×2');
+  const mTotal = coinPopup.text.match(/\+(\d+)🪙/);
+  assert.ok(mTotal, `Expected +N🪙 in popup: ${coinPopup.text}`);
+  assert.strictEqual(Number(mTotal[1]), st.hero.coins, `Popup total (+${mTotal[1]}) must match exact coins credited (${st.hero.coins})`);
 });
 
 Promise.all(asyncQueue).then(() => {

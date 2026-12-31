@@ -2600,7 +2600,9 @@
 
       if (skillId === 'star_whirlwind') {
         // Pure biome colour (golden-and-cyan star tornado with trailing sparkles across all 5 heroes!)
-        h.spinTimer = 0.78;
+        // Beat 1 (0–0.14s): clean hero _atk pose wind-up BEFORE tornado erupts!
+        triggerHeroAttackPose(state, 0.82);
+        h.spinTimer = 0.86;
         h.zHeight = Math.max(h.zHeight, 0.026);
         state.classEffects.push({
           kind: 'star_whirlwind',
@@ -2608,9 +2610,9 @@
           sy: h.y,
           tx: h.x,
           ty: h.y,
-          delay: 0.06,
-          life: 0.92,
-          maxLife: 0.92,
+          delay: 0.14,
+          life: 0.84,
+          maxLife: 0.84,
         });
         spawnSparkles(state, h.x, h.y - 0.02, '#ffe44d', 22, 0.14);
         spawnSparkles(state, h.x, h.y - 0.02, '#4ce8ff', 20, 0.13);
@@ -2984,9 +2986,11 @@
       const defeatedInStage = Math.max(0, totalInStage - aliveAfter);
       const feverMult = state.hero.feverTimer > 0 ? 2 : 1;
       const goldenMult = m.isGoldenWanted ? 2 : 1;
-      const baseCoins = Math.max(1, Math.round((m.coins || 4) * feverMult * goldenMult));
+      const rawBaseCoins = Math.max(1, Math.round(m.coins || 4));
+      const baseCoins = Math.max(1, Math.round(rawBaseCoins * feverMult * goldenMult));
       const stolenCount = m.stolenCoins > 0 ? Math.min(5, m.stolenCoins) : 0;
-      const stolenCoins = stolenCount * 2 * feverMult;
+      const rawStolenCoins = stolenCount * 2;
+      const stolenCoins = rawStolenCoins * feverMult;
       m.stolenCoins = 0;
       const swordCoins = Math.max(0, Math.round((bonusOpts && bonusOpts.swordBonus) || 0));
       const petCoins = Math.max(0, Math.round((bonusOpts && bonusOpts.petBonus) || 0));
@@ -3005,26 +3009,32 @@
       for (let i = 0; i < orbCount; i++) {
         spawnLoot(state, m.x, lootStartY, 'coin', 0, lootOpts);
       }
-      const partsList = [`${baseCoins}`];
-      if (stolenCoins > 0) partsList.push(`${stolenCoins}💰`);
+      // Show exact mathematically true equation (base × multiplier before adding flat gear/pet/card bonuses)
+      const baseTerm = goldenMult > 1 && feverMult > 1
+        ? `${rawBaseCoins}×2⭐×2🌈`
+        : goldenMult > 1
+        ? `${rawBaseCoins}×2⭐`
+        : feverMult > 1
+        ? `${rawBaseCoins}×2🌈`
+        : `${rawBaseCoins}`;
+      const partsList = [baseTerm];
+      if (stolenCoins > 0) partsList.push(feverMult > 1 ? `${rawStolenCoins}×2🌈💰` : `${rawStolenCoins}💰`);
       if (swordCoins > 0) partsList.push(`${swordCoins}⚔️`);
       if (petCoins > 0) partsList.push(`${petCoins}🐾`);
       if (cardCoins > 0) partsList.push(`${cardCoins}🃏`);
       if (classCoins > 0) partsList.push(`${classCoins}⭐`);
-      const tags = [];
-      if (goldenMult > 1) tags.push('⭐×2');
-      if (feverMult > 1) tags.push('🌈×2');
+      const multLabel = goldenMult > 1 && feverMult > 1 ? ' Wanted+Fever' : feverMult > 1 ? ' Fever' : goldenMult > 1 ? ' Wanted' : '';
       const breakdown = partsList.length > 1
-        ? ` (${partsList.join('+')}${tags.length ? ' ' + tags.join(' ') : ''})`
-        : tags.length
-        ? ` (${tags.join(' ')})`
+        ? ` (${partsList.join(' + ')})`
+        : multLabel
+        ? ` (${baseTerm}${multLabel})`
         : '';
       const countSuffix = aliveAfter > 0 && totalInStage > 1 ? ` · ${defeatedInStage}/${totalInStage} cleared` : '';
       addPopup(
         state,
         m.x,
         fromFinisher ? m.y - 0.165 : m.y - 0.13,
-        `🪙 +${totalDefeatCoins}🪙${breakdown}${countSuffix}`,
+        `+${totalDefeatCoins}🪙${breakdown}${countSuffix}`,
         '#ffe97d',
         1.08,
         rewardDelay > 0 ? { delay: rewardDelay, preferHigh: true, banner: true } : undefined
@@ -3574,6 +3584,46 @@
               ctx.beginPath();
               ctx.arc(0, 0, baseW * 0.42, 0, Math.PI * 2);
               ctx.fill();
+              ctx.stroke();
+            }
+            ctx.restore();
+          } else if (ef.kind === 'star_whirlwind') {
+            // Star Whirlwind back-layer tornado vortex drawn cleanly BEHIND hero so hero stays 100% readable!
+            const swirlAlpha = u > 0.72 ? Math.max(0, 1 - (u - 0.72) / 0.28) : Math.min(1, u / 0.12);
+            const outerR = (54 + u * 50) * scale;
+            ctx.save();
+            ctx.globalAlpha = swirlAlpha;
+            const wg = ctx.createRadialGradient(gp.x, gp.y - 10 * scale, outerR * 0.2, gp.x, gp.y - 10 * scale, outerR);
+            wg.addColorStop(0, 'rgba(255, 232, 112, 0.28)');
+            wg.addColorStop(0.55, 'rgba(76, 232, 255, 0.24)');
+            wg.addColorStop(1, 'rgba(76, 232, 255, 0)');
+            ctx.fillStyle = wg;
+            ctx.beginPath();
+            ctx.ellipse(gp.x, gp.y - 6 * scale, outerR, outerR * 0.44, 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.lineCap = 'round';
+            for (let arm = 0; arm < 2; arm++) {
+              const baseA = u * 11 + arm * Math.PI;
+              const startR = (42 + u * 16) * scale;
+              const endR = (68 + u * 44) * scale;
+              ctx.beginPath();
+              for (let s = 0; s <= 18; s++) {
+                const t = s / 18;
+                const a = baseA + t * Math.PI * 1.45;
+                const r = startR + (endR - startR) * t;
+                const px = gp.x + Math.cos(a) * r;
+                const py = gp.y - (8 + t * 24) * scale + Math.sin(a) * r * 0.36;
+                if (s === 0) ctx.moveTo(px, py);
+                else ctx.lineTo(px, py);
+              }
+              ctx.strokeStyle = '#4c2b1a';
+              ctx.lineWidth = (7.2 - u * 2.4) * scale;
+              ctx.stroke();
+              ctx.strokeStyle = arm === 0 ? '#ffe247' : '#4ce8ff';
+              ctx.lineWidth = (4.6 - u * 1.6) * scale;
+              ctx.stroke();
+              ctx.strokeStyle = '#ffffff';
+              ctx.lineWidth = 1.6 * scale;
               ctx.stroke();
             }
             ctx.restore();
@@ -5684,49 +5734,42 @@
             }
           }
         } else if (ef.kind === 'star_whirlwind') {
-          // Pure biome golden-and-cyan Star Whirlwind tornado + trailing stars sweeping outward!
+          // Wide outer-perimeter front sweep + orbiting stars (hero face & torso stay 100% unobstructed!)
           ctx.lineCap = 'round';
-          const swirlAlpha = u > 0.72 ? Math.max(0, 1 - (u - 0.72) / 0.28) : 1;
-          ctx.globalAlpha = swirlAlpha;
-          // 2 bold sweeping spiral arcs expanding outward around the hero
+          const swirlAlpha = u > 0.72 ? Math.max(0, 1 - (u - 0.72) / 0.28) : Math.min(1, u / 0.12);
+          ctx.globalAlpha = swirlAlpha * 0.88;
+          // Subtle low front-arc ribbon strictly around the hero's boots & wide perimeter
           for (let arm = 0; arm < 2; arm++) {
-            const baseA = u * 11 + arm * Math.PI;
-            const startR = (24 + u * 14) * scale;
-            const endR = (54 + u * 42) * scale;
-            ctx.beginPath();
-            for (let s = 0; s <= 18; s++) {
-              const t = s / 18;
-              const a = baseA + t * Math.PI * 1.55;
-              const r = startR + (endR - startR) * t;
-              const px = p1.x + Math.cos(a) * r;
-              const py = p1.y - (8 + t * 28) * scale + Math.sin(a) * r * 0.44;
-              if (s === 0) ctx.moveTo(px, py);
-              else ctx.lineTo(px, py);
+            const rx = (52 + arm * 12 + u * 36) * scale;
+            const ry = rx * 0.28;
+            const startA = 0.12 + arm * 0.25 + (u * 0.45);
+            const endA = Math.PI - 0.12 - arm * 0.18;
+            if (endA > startA) {
+              ctx.beginPath();
+              ctx.ellipse(p1.x, p1.y - 3 * scale, rx, ry, 0, startA, endA);
+              ctx.strokeStyle = '#4c2b1a';
+              ctx.lineWidth = (5.4 - u * 1.8) * scale;
+              ctx.stroke();
+              ctx.strokeStyle = arm === 0 ? '#ffe247' : '#4ce8ff';
+              ctx.lineWidth = (3.4 - u * 1.1) * scale;
+              ctx.stroke();
             }
-            ctx.strokeStyle = '#4c2b1a';
-            ctx.lineWidth = (9.5 - u * 3.5) * scale;
-            ctx.stroke();
-            ctx.strokeStyle = arm === 0 ? '#ffe247' : '#4ce8ff';
-            ctx.lineWidth = (6.0 - u * 2.2) * scale;
-            ctx.stroke();
-            ctx.strokeStyle = '#ffffff';
-            ctx.lineWidth = 2.0 * scale;
-            ctx.stroke();
           }
-          // 8 orbiting 4-point golden & cyan stars sweeping outward with sparkle trails!
+          // 8 orbiting 4-point golden & cyan stars sweeping cleanly outside the hero's silhouette!
+          ctx.globalAlpha = swirlAlpha;
           for (let k = 0; k < 8; k++) {
             const a = u * 8.5 + (k / 8) * Math.PI * 2;
-            const r = (30 + u * 56) * scale;
+            const r = (50 + u * 54) * scale;
             const sx = p1.x + Math.cos(a) * r;
-            const sy = p1.y - (14 + (k % 3) * 12) * scale + Math.sin(a) * r * 0.46;
-            const sr = (9.5 - u * 3.5) * scale;
+            const sy = p1.y - (6 + (k % 2) * 8) * scale + Math.sin(a) * r * 0.36;
+            const sr = (8.5 - u * 3.0) * scale;
             if (sr > 1.5) {
               ctx.save();
               ctx.translate(sx, sy);
               ctx.rotate(u * 9 + k);
               ctx.fillStyle = k % 2 === 0 ? '#ffe44d' : '#6cf0ff';
               ctx.strokeStyle = '#4c2b1a';
-              ctx.lineWidth = 1.7 * scale;
+              ctx.lineWidth = 1.6 * scale;
               ctx.beginPath();
               for (let j = 0; j < 8; j++) {
                 const rr = j % 2 === 0 ? sr : sr * 0.34;

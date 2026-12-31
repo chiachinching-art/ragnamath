@@ -2095,15 +2095,23 @@
     let drawFacing = h.facing;
     let spinHopZ = 0;
     if (h.spinTimer > 0) {
-      // Crisp vertical-axis tornado whirl so hero & all worn gear whip right-side-up cleanly
-      const spinU = Math.max(0, Math.min(1, 1 - h.spinTimer / 0.52));
-      const spinAng = spinU * Math.PI * 5;
-      const cosSpin = Math.cos(spinAng);
-      drawFacing = (cosSpin >= 0 ? 1 : -1) * (h.facing < 0 ? -1 : 1);
-      sx *= Math.max(0.45, Math.abs(cosSpin)) * 1.06;
-      sy *= 1.03;
-      rot += Math.sin(spinAng) * 0.11;
-      spinHopZ = Math.sin(spinU * Math.PI) * 0.024;
+      if (h.spinTimer > 0.72) {
+        // Beat 1 (first 0.14s): crisp readable _atk pose wind-up before spinning!
+        rot -= h.facing * 0.10;
+        sx *= 1.05;
+        sy *= 1.02;
+        spinHopZ = 0.012;
+      } else {
+        // Beat 2: crisp vertical-axis tornado whirl so hero & all worn gear whip right-side-up cleanly
+        const spinU = Math.max(0, Math.min(1, 1 - h.spinTimer / 0.72));
+        const spinAng = spinU * Math.PI * 4;
+        const cosSpin = Math.cos(spinAng);
+        drawFacing = (cosSpin >= 0 ? 1 : -1) * (h.facing < 0 ? -1 : 1);
+        sx *= Math.max(0.58, Math.abs(cosSpin)) * 1.05;
+        sy *= 1.03;
+        rot += Math.sin(spinAng) * 0.09;
+        spinHopZ = Math.sin(spinU * Math.PI) * 0.022;
+      }
     } else if (atkMotion.active) {
       rot += h.facing * atkMotion.rot;
       sx *= atkMotion.scaleX;
@@ -2775,34 +2783,23 @@
       );
     }
 
-    // Spin whirlwind ribbons when casting Star Whirlwind (pure golden-and-cyan biome colours!)
-    if (info && h.spinTimer > 0) {
-      const spinU = Math.max(0, Math.min(1, 1 - h.spinTimer / 0.78));
-      const spinAlpha = Math.min(1, h.spinTimer * 3.0);
+    // Subtle foot-level wind swirl for Star Whirlwind (only after 0.14s pose beat; hero stays 100% unobstructed!)
+    if (info && h.spinTimer > 0 && h.spinTimer <= 0.72) {
+      const spinU = Math.max(0, Math.min(1, 1 - h.spinTimer / 0.72));
+      const spinAlpha = Math.min(1, h.spinTimer * 3.0) * 0.55;
       const sx = info.pos.x;
       const sy = info.pos.y - info.zPx;
       ctx.save();
       ctx.globalAlpha = spinAlpha;
       ctx.lineCap = 'round';
-      for (let band = 0; band < 4; band++) {
-        const by = sy - (10 + band * 15) * scale;
-        const rx = (34 + band * 11 + spinU * 18) * scale;
-        const ry = rx * 0.34;
-        const rotA = (state.time || 0) * (15 + band * 2.5) + band * 1.4;
-        ctx.strokeStyle = '#4c2b1a';
-        ctx.lineWidth = (8.4 - band * 0.6) * scale;
-        ctx.beginPath();
-        ctx.ellipse(sx, by, rx, ry, 0, rotA, rotA + Math.PI * 1.45);
-        ctx.stroke();
-        ctx.strokeStyle = band % 2 === 0 ? '#ffe247' : '#4ce8ff';
-        ctx.lineWidth = (5.6 - band * 0.4) * scale;
-        ctx.stroke();
-        ctx.strokeStyle = '#ffffff';
-        ctx.lineWidth = 1.6 * scale;
-        ctx.beginPath();
-        ctx.ellipse(sx, by, rx * 0.94, ry * 0.94, 0, rotA + 0.15, rotA + Math.PI * 0.95);
-        ctx.stroke();
-      }
+      const rx = (42 + spinU * 18) * scale;
+      const ry = rx * 0.24;
+      const rotA = (state.time || 0) * 14;
+      ctx.strokeStyle = '#ffe247';
+      ctx.lineWidth = 3.6 * scale;
+      ctx.beginPath();
+      ctx.ellipse(sx, sy - 3 * scale, rx, ry, 0, rotA, rotA + Math.PI * 1.15);
+      ctx.stroke();
       ctx.restore();
     }
 

@@ -600,12 +600,16 @@
       };
       const cb = activeMath.onCancel;
       activeMath = null;
-      els.hudLayer.classList.remove('math-active');
+      els.hudLayer.classList.remove('math-active', 'encounter-heal-ready');
       els.mathBar.classList.remove('is-spelling', 'is-spelling-word');
       els.mathOverlayStack.classList.remove('is-spelling', 'is-spelling-word');
       els.mathBar.classList.add('hidden');
+      if (els.mathHealBtn) els.mathHealBtn.classList.add('hidden');
       els.hintCard.classList.add('hidden');
       els.mathOverlayStack.classList.add('hidden');
+      if (typeof document !== 'undefined' && document.activeElement && els.mathBar && els.mathBar.contains(document.activeElement) && document.activeElement.blur) {
+        try { document.activeElement.blur(); } catch (_) {}
+      }
       if (window.StarlightVoice) window.StarlightVoice.stop();
       if (cancelled && cb) cb(pauseState);
     }
@@ -3649,6 +3653,7 @@
 
     return {
       isMathActive,
+      getActiveMathContext: () => (activeMath ? activeMath.context : null),
       isSpellingChallengeActive,
       speakActiveSpelling,
       showStandaloneHint,
