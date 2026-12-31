@@ -1,6 +1,6 @@
-# Handoff — Starlight Meadows (`fix/v75-pin-guard-boss-clarity` / `v75`)
+# Handoff — Starlight Meadows (`main` / `v75`)
 
-- **Current Branch:** `fix/v75-pin-guard-boss-clarity` (branched from `main`, ready to merge)
+- **Current Branch:** `main` (merged `fix/v75-pin-guard-boss-clarity`, `v75`)
 - **PWA Cache (`sw.js`):** `starlight-meadows-v75` (`CORE_PRECACHE`: `45 files, < 3 MB`, including `js/uiGuide.js`; `install` fetches `CORE_PRECACHE` with `cache: 'reload'` so replaced sprites never linger stale; `js/pwa.js` checks `reg.update()` on foreground/focus/online and safely auto-refreshes on `controllerchange` when idle; all 8 `assets/pet_*_atk.webp` poses, 5 `assets/hero_*_finisher.webp` + `assets/hero_*_block.webp` poses, `assets/vfx_emerald_crater.webp` + `assets/vfx_constellation_sigil.webp` Finisher & Class Skill ground art, 5 Phase 2 monsters + `_atk.webp`, 145 British English spelling `.mp3` clips, 15 original monster `_atk.webp` sprites, Maps 2–5, extra heroes/pets, hero `_atk` poses, and Boss poses strictly lazy-loaded via `EXTRA_MANIFEST`; PeerJS lazy-loaded on demand)
 - **Save Schema (`js/storage.js`):** `schemaVersion: 14` (`starlight_save_v1`, 3 local player slots, forward migrations `v1 → v14`, per-profile `worldsCleared: {}` for first-clear World Celebration Cards, per-profile `guidesSeen` including `minimap`, `spelling: { subjectMode: 'mix', levelOverride: null, wordStats: {}, totalAnswered: 0 }`; untouched initial Stage 0 `resume` no longer counts as progress; all existing v1–v14 saves, coins, gear & math mastery preserved)
 - **Live Public URL:** `https://chiachinching-art.github.io/ragnamath/` (GitHub Pages from `main`)
