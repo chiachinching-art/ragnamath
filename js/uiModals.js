@@ -3410,8 +3410,58 @@
           if (res.ok) els.parentNewPinInput.value = '';
         });
       }
-      if (els.parentExportBtn && els.exportSaveFileBtn) {
-        els.parentExportBtn.addEventListener('click', () => els.exportSaveFileBtn.click());
+      function downloadSaveBackup() {
+        const store = window.StarlightStorage;
+        if (!store) return;
+        const json = store.exportSaveString();
+        const dateTag = new Date().toISOString().slice(0, 10);
+        const filename = `starlight-meadows-save-v${store.SCHEMA_VERSION}-${dateTag}.json`;
+        try {
+          const blob = new Blob([json], { type: 'application/json' });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = filename;
+          document.body.appendChild(a);
+          a.click();
+          document.body.removeChild(a);
+          setTimeout(() => URL.revokeObjectURL(url), 1000);
+          setSaveStatus(`✅ Downloaded ${filename}`, 'ok');
+        } catch (_) {
+          if (els.saveCodeInput) els.saveCodeInput.value = json;
+          setSaveStatus('⚠️ Download blocked — copy the save code above instead.', 'error');
+        }
+      }
+
+      function copySaveBackupCode() {
+        const store = window.StarlightStorage;
+        if (!store) return;
+        const json = store.exportSaveString();
+        if (els.saveCodeInput) {
+          els.saveCodeInput.value = json;
+          els.saveCodeInput.focus();
+          els.saveCodeInput.select();
+        }
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard
+            .writeText(json)
+            .then(() => setSaveStatus('📋 Save code copied! Paste it on another device.', 'ok'))
+            .catch(() => {
+              try {
+                document.execCommand('copy');
+              } catch (_) {}
+              setSaveStatus('📋 Save code ready in the box above (Ctrl+C / Copy).', 'ok');
+            });
+        } else {
+          try {
+            document.execCommand('copy');
+          } catch (_) {}
+          setSaveStatus('📋 Save code copied! Paste it on another device.', 'ok');
+        }
+      }
+
+      if (els.parentExportBtn) {
+        els.parentExportBtn.addEventListener('click', () => downloadSaveBackup());
       }
 
       // Settings Modal
@@ -3499,55 +3549,13 @@
 
       if (els.exportSaveFileBtn) {
         els.exportSaveFileBtn.addEventListener('click', () => {
-          const store = window.StarlightStorage;
-          if (!store) return;
-          const json = store.exportSaveString();
-          const dateTag = new Date().toISOString().slice(0, 10);
-          const filename = `starlight-meadows-save-v${store.SCHEMA_VERSION}-${dateTag}.json`;
-          try {
-            const blob = new Blob([json], { type: 'application/json' });
-            const url = URL.createObjectURL(blob);
-            const a = document.createElement('a');
-            a.href = url;
-            a.download = filename;
-            document.body.appendChild(a);
-            a.click();
-            document.body.removeChild(a);
-            setTimeout(() => URL.revokeObjectURL(url), 1000);
-            setSaveStatus(`✅ Downloaded ${filename}`, 'ok');
-          } catch (_) {
-            if (els.saveCodeInput) els.saveCodeInput.value = json;
-            setSaveStatus('⚠️ Download blocked — copy the save code above instead.', 'error');
-          }
+          requireParentGate('Download Save Backup', downloadSaveBackup);
         });
       }
 
       if (els.copySaveCodeBtn) {
         els.copySaveCodeBtn.addEventListener('click', () => {
-          const store = window.StarlightStorage;
-          if (!store) return;
-          const json = store.exportSaveString();
-          if (els.saveCodeInput) {
-            els.saveCodeInput.value = json;
-            els.saveCodeInput.focus();
-            els.saveCodeInput.select();
-          }
-          if (navigator.clipboard && navigator.clipboard.writeText) {
-            navigator.clipboard
-              .writeText(json)
-              .then(() => setSaveStatus('📋 Save code copied! Paste it on another device.', 'ok'))
-              .catch(() => {
-                try {
-                  document.execCommand('copy');
-                } catch (_) {}
-                setSaveStatus('📋 Save code ready in the box above (Ctrl+C / Copy).', 'ok');
-              });
-          } else {
-            try {
-              document.execCommand('copy');
-            } catch (_) {}
-            setSaveStatus('📋 Save code copied! Paste it on another device.', 'ok');
-          }
+          requireParentGate('Copy Save Backup Code', copySaveBackupCode);
         });
       }
 

@@ -545,19 +545,19 @@
       ctx.fill();
       ctx.stroke();
     } else if (clsId === 'astral_mystic') {
-      // Persistent dual elemental Astral Rune Rings floating directly over both open palms (matched to hero_astral_mystic.webp)
+      // Persistent dual elemental Astral Rune Rings floating cleanly outside both open palms (clear of face & torso)
       const palms = [
-        { px: -size * 0.24, py: -size * 0.46, r: size * 0.115, dir: -1 },
-        { px: size * 0.27, py: -size * 0.51, r: size * 0.125, dir: 1 },
+        { px: -size * 0.30, py: -size * 0.43, r: size * 0.084, dir: -1 },
+        { px: size * 0.32, py: -size * 0.47, r: size * 0.092, dir: 1 },
       ];
       palms.forEach((pl, idx) => {
-        const bob = Math.sin(time * 4.0 + idx * 1.4) * 1.1 * scale;
+        const bob = Math.sin(time * 4.0 + idx * 1.4) * 0.9 * scale;
         ctx.save();
         ctx.translate(pl.px, pl.py + bob);
 
-        // Soft tinted translucent fill so ring color pops over snow/sky/grass without additive washout
+        // Soft tinted translucent fill so ring color pops over snow/sky/grass without covering the hero
         ctx.fillStyle = primary;
-        ctx.globalAlpha = 0.26 + pulse * 0.10;
+        ctx.globalAlpha = 0.18 + pulse * 0.08;
         ctx.beginPath();
         ctx.arc(0, 0, pl.r, 0, Math.PI * 2);
         ctx.fill();
@@ -565,13 +565,13 @@
 
         // Crisp #4c2b1a framing outline + vivid elemental outer ring
         ctx.strokeStyle = '#4c2b1a';
-        ctx.lineWidth = Math.max(2.8, 3.6 * scale);
+        ctx.lineWidth = Math.max(2.1, 2.7 * scale);
         ctx.beginPath();
         ctx.arc(0, 0, pl.r, 0, Math.PI * 2);
         ctx.stroke();
 
         ctx.strokeStyle = primary;
-        ctx.lineWidth = Math.max(1.6, 2.2 * scale);
+        ctx.lineWidth = Math.max(1.3, 1.8 * scale);
         ctx.beginPath();
         ctx.arc(0, 0, pl.r, 0, Math.PI * 2);
         ctx.stroke();

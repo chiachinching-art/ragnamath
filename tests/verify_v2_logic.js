@@ -10010,7 +10010,7 @@ test('v72: Dev Lab sandbox isolation, fresh-slot identity, exact combat math, no
   const worldSrc = fs.readFileSync(path.join(root, 'js/world.js'), 'utf8');
   const combatSrc = fs.readFileSync(path.join(root, 'js/entitiesCombat.js'), 'utf8');
   const cssSrc = fs.readFileSync(path.join(root, 'css/style.css'), 'utf8');
-  assert.ok(swSrc.includes('starlight-meadows-v74'), 'sw.js must be bumped to starlight-meadows-v74');
+  assert.ok(/starlight-meadows-v7[4-9]/.test(swSrc), 'sw.js must be bumped to starlight-meadows-v74+');
   assert.ok(worldSrc.includes('function drawBiomeBouncePadObject('), 'js/world.js must draw visible bounce pad objects for Maps 2-5');
   assert.ok(/kind:\s*'frost_dash'[\s\S]{0,180}delay:\s*0\.08/.test(combatSrc), 'Frost Dash effect must delay slightly after attack pose');
   assert.ok(cssSrc.includes('.glossy-btn:disabled'), 'css/style.css must visually style disabled glossy buttons (e.g. Co-op Start)');
@@ -10109,6 +10109,85 @@ test('v73: Boss Intro Banter (all 5 worlds Mini-Boss & Final Boss), auto/tap-ski
   const cssSrc2 = fs.readFileSync(path.join(root, 'css/style.css'), 'utf8');
   assert.ok(htmlSrc.includes('id="worldClearModal"') && htmlSrc.includes('id="worldClearCanvas"'));
   assert.ok(cssSrc2.includes('.world-clear-shell') && cssSrc2.includes('.biome-newly-unlocked'));
+});
+
+test('v75 Parent PIN backup redaction, BLOCK-phase skill guard, emote dock & Boss layering', () => {
+  const sb = createSandbox();
+  sb.StarlightAudio = {
+    unlock() {}, swordSwing() {}, hitPop() {}, boing() {}, coin() {}, apple() {}, starCard() {},
+    skillOpen() {}, skillBlast() {}, critFanfare() {}, bossWarning() {}, levelUp() {}, hintChime() {}, wrongBonk() {},
+    frostDash() {}, prismBeam() {}, meteorCrash() {}, whirlwind() {}, petAttack() {}, shieldBlock() {},
+  };
+  loadScript(sb, 'js/storage.js');
+  loadScript(sb, 'js/biomes.js');
+  loadScript(sb, 'js/assets.js');
+  loadScript(sb, 'js/mathEngine.js');
+  loadScript(sb, 'js/spellingEngine.js');
+  loadScript(sb, 'js/world.js');
+  loadScript(sb, 'js/missions.js');
+  loadScript(sb, 'js/collection.js');
+  loadScript(sb, 'js/shop.js');
+  loadScript(sb, 'js/daily.js');
+  loadScript(sb, 'js/entitiesData.js');
+  loadScript(sb, 'js/entitiesCosmetics.js');
+  loadScript(sb, 'js/entitiesCombat.js');
+  loadScript(sb, 'js/entitiesBoss.js');
+  loadScript(sb, 'js/entities.js');
+  const S = sb.StarlightStorage;
+  const E = sb.StarlightEntities;
+  const Shop = sb.StarlightShop;
+  const M = sb.StarlightMath;
+
+  // 1. Export strips Parent PIN and import preserves local PIN when backup has none
+  S.switchProfile(1);
+  S.resetSave();
+  S.updateSection('parent', { pin: '4829', pinConfigured: true });
+  const exportedStr = S.exportSaveString();
+  assert.strictEqual(exportedStr.includes('4829'), false, 'Exported save backup must never contain plain-text Parent PIN');
+  const exportedObj = JSON.parse(exportedStr);
+  assert.strictEqual(exportedObj.parent.pin, null);
+  assert.strictEqual(exportedObj.parent.pinConfigured, false);
+  // Re-importing a PIN-free backup on the same device keeps the local Parent PIN intact
+  const imp = S.importSaveString(exportedStr);
+  assert.strictEqual(imp.ok, true);
+  assert.strictEqual(S.getSave().parent.pin, '4829');
+  assert.strictEqual(S.getSave().parent.pinConfigured, true);
+
+  // 2. Settings Save Backup Copy/Download buttons are parent-gated
+  const modalsSrc = fs.readFileSync(path.join(root, 'js/uiModals.js'), 'utf8');
+  assert.ok(modalsSrc.includes("requireParentGate('Download Save Backup', downloadSaveBackup)"));
+  assert.ok(modalsSrc.includes("requireParentGate('Copy Save Backup Code', copySaveBackupCode)"));
+
+  // 3. Sticker purchase persists across save reload
+  S.updateHero({ coins: 500 });
+  const buyRes = Shop.buyItem('sticker_meadow', 'sticker', { hero: { coins: 500 } });
+  assert.strictEqual(buyRes.ok, true);
+  assert.strictEqual(S.getSave().hero.coins, 480);
+  assert.ok(S.getSave().collection.stickers.includes('sticker_meadow'));
+  S.loadSave();
+  assert.strictEqual(S.getSave().hero.coins, 480, 'Coins after sticker buy must persist across reload');
+  assert.ok(S.getSave().collection.stickers.includes('sticker_meadow'), 'Bought sticker must persist across reload');
+
+  // 4. BLOCK-phase skill guard blocks SPIN & Class Skill during pendingCounterStart
+  const st = E.createGameState(3, 'mushroom_forest');
+  st.hero.cooldowns.star_whirlwind = 0;
+  st.hero.cooldowns.class_skill = 0;
+  const mob = st.monsters[0];
+  mob.x = st.hero.x + 0.06;
+  mob.y = st.hero.y;
+  E.chargeMonsterEncounter(st, mob, M.generateSessionProblem(3, 2), { coinBonus: 0 });
+  st.pendingCounterStart = { monsterId: mob.id, timer: 0.4 };
+  const spinRes = E.performActionSkill(st, 'star_whirlwind');
+  assert.strictEqual(spinRes.ok, false);
+  assert.strictEqual(spinRes.reason, 'counter', 'SPIN must be blocked during pendingCounterStart');
+  const clsRes = E.performClassSkill(st);
+  assert.strictEqual(clsRes.ok, false);
+  assert.strictEqual(clsRes.reason, 'counter', 'Class Skill must be blocked during pendingCounterStart');
+
+  // 5. Emote dock stays visible on Boss maps outside active combat & hides cleanly from a11y when hidden
+  const cssSrc3 = fs.readFileSync(path.join(root, 'css/style.css'), 'utf8');
+  assert.strictEqual(cssSrc3.includes('.hud-layer.boss-active .emote-dock'), false, 'Emote dock should not be hidden across entire Boss map');
+  assert.ok(cssSrc3.includes('.hud-layer.battle-focus .emote-dock {opacity: 0;visibility: hidden;pointer-events: none;}'));
 });
 
 Promise.all(asyncQueue).then(() => {

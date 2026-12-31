@@ -955,7 +955,12 @@ window.StarlightStorage = (function () {
     const save = getSave();
     save.schemaVersion = SCHEMA_VERSION;
     save.updatedAt = new Date().toISOString();
-    return JSON.stringify(save, null, 2);
+    const safeCopy = JSON.parse(JSON.stringify(save));
+    if (safeCopy && isPlainObject(safeCopy.parent)) {
+      safeCopy.parent.pin = null;
+      safeCopy.parent.pinConfigured = false;
+    }
+    return JSON.stringify(safeCopy, null, 2);
   }
 
   function validateAndMigrateImport(jsonText) {
@@ -1005,6 +1010,18 @@ window.StarlightStorage = (function () {
   function importSaveString(jsonText) {
     const check = validateAndMigrateImport(jsonText);
     if (!check.ok) return check;
+    const prevParent = cachedSave && isPlainObject(cachedSave.parent) ? cachedSave.parent : null;
+    if (
+      prevParent &&
+      prevParent.pinConfigured &&
+      prevParent.pin &&
+      check.save &&
+      isPlainObject(check.save.parent) &&
+      !check.save.parent.pinConfigured
+    ) {
+      check.save.parent.pin = prevParent.pin;
+      check.save.parent.pinConfigured = true;
+    }
     writeLocked = false;
     cachedSave = check.save;
     saveNow();

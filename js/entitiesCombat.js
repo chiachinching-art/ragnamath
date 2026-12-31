@@ -2122,7 +2122,7 @@
       if (UIRef && ((UIRef.isMathActive && UIRef.isMathActive()) || (UIRef.isHintOpen && UIRef.isHintOpen()))) {
         return { ok: false, reason: 'math_active' };
       }
-      if ((state.counterTiming && !state.counterTiming.resolved) || state.pendingBlockFinisher) {
+      if ((state.counterTiming && !state.counterTiming.resolved) || state.pendingBlockFinisher || state.pendingCounterStart) {
         return { ok: false, reason: 'counter' };
       }
       if (isBossDodgeActive(state)) {
@@ -2478,7 +2478,7 @@
           remaining: h.cooldowns[skillId],
         };
       }
-      if ((state && state.counterTiming && !state.counterTiming.resolved) || (state && state.pendingBlockFinisher)) {
+      if ((state && state.counterTiming && !state.counterTiming.resolved) || (state && state.pendingBlockFinisher) || (state && state.pendingCounterStart)) {
         return { ok: false, reason: 'counter' };
       }
       if (isBossDodgeActive(state)) {
