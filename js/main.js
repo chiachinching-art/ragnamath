@@ -460,6 +460,7 @@
 
   function handleClassSkill() {
     if (!gameState || UI.isModalOpen()) return;
+    if (Entities.isClassSkillUnlocked && !Entities.isClassSkillUnlocked(gameState)) return;
     if (UI.isMathActive()) {
       UI.showToast('💡 Answer the question first, then tap Q!');
       return;
