@@ -313,8 +313,18 @@
     if (isBossIntroEligible) {
       Audio.unlock();
       Entities.startBossIntroBanter(gameState, monster, () => {
+        if (Entities.canAutoChargeMonster && Entities.canAutoChargeMonster(gameState, monster)) {
+          Entities.autoChargeFromClearingPower(gameState, monster);
+          return;
+        }
         openMonsterEncounterNow(monster, opts);
       });
+      return;
+    }
+
+    if (Entities.canAutoChargeMonster && Entities.canAutoChargeMonster(gameState, monster)) {
+      Audio.unlock();
+      Entities.autoChargeFromClearingPower(gameState, monster);
       return;
     }
 
@@ -331,7 +341,13 @@
     const qMode = mCtx.questMode;
     const isDivide = qMode === 'divide';
     const isAddSub = qMode === 'add' || qMode === 'sub';
-    const isGoldenWanted = !isAddSub && !!(monster.isGoldenWanted && monster.wantedFact && MathEngine.generateFactProblem);
+    const wantedMob = !monster.isBoss && !isAddSub && MathEngine.generateFactProblem
+      ? ((monster.isGoldenWanted && monster.wantedFact)
+        ? monster
+        : (Entities.findClearingWantedMonster ? Entities.findClearingWantedMonster(gameState) : null))
+      : null;
+    const isGoldenWanted = !!wantedMob;
+    const wantedFact = wantedMob ? wantedMob.wantedFact : null;
     const bossMaxP = monster.bossMaxPhases || 3;
     const bossPh = monster.bossPhase || 1;
     const isBossP1 = monster.isBoss && bossPh === 1;
@@ -340,7 +356,7 @@
     const subjectMode = Spelling && Spelling.getSubjectMode ? Spelling.getSubjectMode() : 'math';
     const spellLvl = Spelling && Spelling.getEffectiveLevel ? Spelling.getEffectiveLevel(mult) : mult;
     const problemKey = isGoldenWanted
-      ? `wanted:${monster.wantedFact.key}:${subjectMode}:${spellLvl}`
+      ? `wanted:${wantedFact.key}:${subjectMode}:${spellLvl}`
       : `${qMode}:${mult}:${monster.isBoss ? monster.bossPhase : 0}:${subjectMode}:${spellLvl}`;
     const mixAllowedNow = !MathEngine.getMixAddSub || MathEngine.getMixAddSub();
     const reusePaused = isPausedProblemStillAllowed(monster.pausedProblem, problemKey, monster.pausedProblemKey, mixAllowedNow);
@@ -348,7 +364,7 @@
       ? monster.pausedProblem
       : resolveAdventureProblem(mCtx, {
           isGoldenWanted,
-          wantedFact: monster.wantedFact,
+          wantedFact,
           allowMix: !isBossFinal,
         });
     const isSpellingProb = !!(problem && problem.subject === 'spelling');

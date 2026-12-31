@@ -10949,6 +10949,38 @@ test('v81: Clearing Star Power — 1-question clearing charge, 1-round heavies, 
   }
 });
 
+test('v81 Task 2: Golden Wanted clearing promotion, Heart Heal preserves Star Power & main.js tap auto-charge wiring', () => {
+  const sb = createSandbox();
+  ['js/audio.js', 'js/storage.js', 'js/biomes.js', 'js/assets.js', 'js/mathEngine.js', 'js/world.js', 'js/missions.js', 'js/collection.js', 'js/shop.js', 'js/entitiesData.js', 'js/entitiesCosmetics.js', 'js/entitiesCombat.js', 'js/entitiesBoss.js', 'js/entities.js'].forEach((p) => loadScript(sb, p));
+  const S = sb.StarlightStorage;
+  const E = sb.StarlightEntities;
+  S.resetSave();
+
+  const st = E.createGameState(2, 'windmill_meadow', 'multiply');
+  const m1 = st.monsters[0];
+  const m2 = st.monsters[1];
+  m1.isGoldenWanted = false;
+  m2.isGoldenWanted = true;
+  m2.wantedFact = { key: '2x7', a: 2, b: 7, op: '×', answer: 14 };
+
+  // Before Question 1, findClearingWantedMonster promotes m2's wantedFact even if hero meets m1 first
+  const promoted = E.findClearingWantedMonster(st);
+  assert.strictEqual(promoted && promoted.id, m2.id, 'Clearing with Golden Wanted Critter must promote its weak fact to Question 1');
+
+  // After Question 1 activates Star Power, findClearingWantedMonster returns null and Heart Heal preserves Star Power
+  E.chargeMonsterEncounter(st, m1, { a: 2, b: 7, op: '×', answer: 14, prompt: '2 × 7 = ?' }, {});
+  assert.strictEqual(E.findClearingWantedMonster(st), null, 'Once Star Power is active, no second Wanted promotion occurs');
+  st.hero.hp = Math.max(10, Math.round(st.hero.maxHp * 0.5));
+  st.hero.cooldowns.heal = 0;
+  E.executeHealSkill(st, { a: 2, b: 3, op: '×', answer: 6, prompt: '2 × 3 = ?' });
+  assert.strictEqual(E.isClearingStarPowerActive(st), true, 'Casting Heart Heal mid-clearing must preserve Clearing Star Power');
+
+  // main.js must auto-charge Star-Powered monsters on direct tap and promote Golden Wanted facts
+  const mainSrc = fs.readFileSync(path.join(root, 'js/main.js'), 'utf8');
+  assert.ok(mainSrc.includes('canAutoChargeMonster') && mainSrc.includes('autoChargeFromClearingPower'), 'js/main.js openMonsterEncounter must auto-charge Star-Powered monsters without math modal');
+  assert.ok(mainSrc.includes('findClearingWantedMonster'), 'js/main.js openMonsterEncounterNow must promote clearing Golden Wanted weak fact');
+});
+
 Promise.all(asyncQueue).then(() => {
   console.log(`SUMMARY: ${passed} passed, ${failed} failed`);
   if (failed > 0) process.exit(1);

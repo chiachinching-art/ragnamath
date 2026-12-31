@@ -204,6 +204,11 @@ window.StarlightEntities = (function () {
 
   // Option B auto-battle hold: keep walk-up auto-battle seamless, hold for
   // 2.0s after defeat/pause OR clear immediately once the hero walks >= 0.055 away.
+  function findClearingWantedMonster(state) {
+    if (!state || isClearingStarPowerActive(state)) return null;
+    return (state.monsters || []).find((m) => m && m.alive && m.isGoldenWanted && m.wantedFact) || null;
+  }
+
   function setEncounterHold(state) {
     if (!state || !state.hero) return;
     state.autoRoute = null;
@@ -4358,6 +4363,7 @@ window.StarlightEntities = (function () {
     isClearingStarPowerActive,
     getClearingStarPowerRemaining,
     autoChargeFromClearingPower,
+    findClearingWantedMonster,
     killMonster,
     addTapRipple,
     petTheCompanion,
