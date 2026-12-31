@@ -387,6 +387,8 @@ window.StarlightEntities = (function () {
         recoilHop: 0,
         guardFlash: 0,
         shieldTimer: 0,
+        timingGentleSlowTimer: 0,
+        sunHealGlowTimer: 0,
         isThinking: false,
         thinkingShieldTimer: 0,
         safeSpawnTimer: 3,
@@ -627,6 +629,8 @@ window.StarlightEntities = (function () {
     if (Assets && Assets.loadKeys) {
       const keysToLoad = [`${cls.sprite}_atk`];
       if (cls.sprite !== 'hero_swordsman') keysToLoad.unshift(cls.sprite);
+      if (cls.id === 'astral_mystic' && !Assets.get('vfx_constellation_sigil')) keysToLoad.push('vfx_constellation_sigil');
+      if (cls.id === 'jade_brawler' && !Assets.get('vfx_emerald_crater')) keysToLoad.push('vfx_emerald_crater');
       Assets.loadKeys(keysToLoad);
     }
     if (state && state.hero) {
@@ -636,7 +640,9 @@ window.StarlightEntities = (function () {
       }
       state.hero.autoBlockCharges = 0;
       state.hero.timingSlowTimer = 0;
+      state.hero.timingGentleSlowTimer = 0;
       state.hero.timingWideTimer = 0;
+      state.hero.sunHealGlowTimer = 0;
       applyEquipment(state);
       spawnSparkles(state, state.hero.x, state.hero.y - 0.02, cls.accentColor || '#ffe866', 18, 0.1);
     }
@@ -654,6 +660,8 @@ window.StarlightEntities = (function () {
       if (heroClass.sprite !== 'hero_swordsman' && !Assets.get(heroClass.sprite)) toLoad.push(heroClass.sprite);
       const atkKey = `${heroClass.sprite}_atk`;
       if (!Assets.get(atkKey)) toLoad.push(atkKey);
+      if (heroClass.id === 'astral_mystic' && !Assets.get('vfx_constellation_sigil')) toLoad.push('vfx_constellation_sigil');
+      if (heroClass.id === 'jade_brawler' && !Assets.get('vfx_emerald_crater')) toLoad.push('vfx_emerald_crater');
       if (toLoad.length > 0) Assets.loadKeys(toLoad);
     }
     const cardInfo = getEquippedCardInfo();
@@ -1321,6 +1329,7 @@ window.StarlightEntities = (function () {
     if (h.finisherPoseTimer > 0) h.finisherPoseTimer = Math.max(0, h.finisherPoseTimer - simDt);
     if (h.blockTimer > 0) h.blockTimer = Math.max(0, h.blockTimer - simDt);
     if ((h.healCastTimer || 0) > 0) h.healCastTimer = Math.max(0, h.healCastTimer - simDt);
+    if ((h.sunHealGlowTimer || 0) > 0) h.sunHealGlowTimer = Math.max(0, h.sunHealGlowTimer - simDt);
     if ((h.victoryTimer || 0) > 0) h.victoryTimer = Math.max(0, h.victoryTimer - simDt);
     if ((h.walkDustTimer || 0) > 0) h.walkDustTimer = Math.max(0, h.walkDustTimer - simDt);
     if (h.hpFlashTimer > 0) h.hpFlashTimer = Math.max(0, h.hpFlashTimer - simDt);
@@ -1328,6 +1337,7 @@ window.StarlightEntities = (function () {
     const inShowcaseNow = !!(state.counterTiming && !state.counterTiming.resolved && (state.counterTiming.showcaseTimer || 0) > 0);
     if (!inShowcaseNow) {
       if (h.timingSlowTimer > 0) h.timingSlowTimer = Math.max(0, h.timingSlowTimer - simDt);
+      if ((h.timingGentleSlowTimer || 0) > 0) h.timingGentleSlowTimer = Math.max(0, h.timingGentleSlowTimer - simDt);
       if (h.timingWideTimer > 0) h.timingWideTimer = Math.max(0, h.timingWideTimer - simDt);
     }
     if ((state.catchBreathTimer || 0) > 0) state.catchBreathTimer = Math.max(0, state.catchBreathTimer - simDt);
@@ -2394,6 +2404,34 @@ window.StarlightEntities = (function () {
     if (sourceMonster && sourceMonster.isBoss && !o.isHazard && !o.fromMonsterStrike) {
       setBossPose(sourceMonster, 'atk', 0.4);
     }
+    // Star Knight's Star Guard bubble also blocks open-world / hazard hits cleanly, bursting
+    // into a bright Golden Counter-Spark and awarding +1 bonus coin!
+    if ((h.autoBlockCharges || 0) > 0 && !o.fromDuelCounter) {
+      h.autoBlockCharges -= 1;
+      h.blockDuration = 0.72;
+      h.blockTimer = 0.72;
+      const mx = sourceMonster ? (h.x + sourceMonster.x) * 0.5 : h.x + (h.facing || 1) * 0.03;
+      const my = sourceMonster ? (h.y + sourceMonster.y) * 0.5 : h.y - 0.02;
+      if (!Array.isArray(state.classEffects)) state.classEffects = [];
+      state.classEffects.push({
+        kind: 'star_guard_burst',
+        sx: h.x,
+        sy: h.y - 0.03,
+        tx: mx,
+        ty: my - 0.02,
+        delay: 0,
+        life: 0.74,
+        maxLife: 0.74,
+      });
+      spawnSparkles(state, h.x, h.y - 0.03, '#ffe44d', 24, 0.13);
+      spawnSparkles(state, mx, my - 0.02, '#fff8c2', 14, 0.10);
+      awardCoins(state, 1, 'star_guard');
+      if (Audio && Audio.shieldBlock) Audio.shieldBlock();
+      else if (Audio && Audio.critFanfare) Audio.critFanfare();
+      if (World && World.triggerShake) World.triggerShake(6.5, 0.22);
+      addPopup(state, h.x, h.y - 0.095, '🛡️ STAR GUARD! +1🪙', '#ffe85c', 1.24);
+      return;
+    }
     const rawDmg = Math.max(1, Math.round(dmg));
     let finalDmg = rawDmg;
     const gearReduction = (getGearStats().damageReductionPct || 0) / 100;
@@ -2809,77 +2847,86 @@ window.StarlightEntities = (function () {
     const minY = bounds.safeTop + boxH * 0.5;
     const maxY = Math.max(minY, bounds.safeBottom - boxH * 0.5);
     let y = Math.max(minY, Math.min(maxY, cy));
+    const gapX = 14;
+    const gapY = 8;
 
-    const overlaps = (testY) => {
-      const l = x - boxW * 0.5 - 3;
-      const r = x + boxW * 0.5 + 3;
-      const t = testY - boxH * 0.5 - 3;
-      const b = testY + boxH * 0.5 + 3;
+    const findBlocker = (testX, testY) => {
+      const l = testX - boxW * 0.5 - gapX * 0.5;
+      const r = testX + boxW * 0.5 + gapX * 0.5;
+      const t = testY - boxH * 0.5 - gapY * 0.5;
+      const b = testY + boxH * 0.5 + gapY * 0.5;
       for (let i = 0; i < placedRects.length; i++) {
         const o = placedRects[i];
-        if (l < o.r && r > o.l && t < o.b && b > o.t) return true;
+        if (l < o.r && r > o.l && t < o.b && b > o.t) return o;
       }
-      return false;
+      return null;
     };
 
-    if (overlaps(y)) {
-      const step = boxH + 6;
+    const overlaps = (testX, testY) => !!findBlocker(testX, testY);
+
+    let chosenX = x;
+    if (overlaps(x, y)) {
+      const step = boxH + gapY;
       const dir1 = preferDown ? 1 : -1;
       const dir2 = -dir1;
       let found = false;
-      for (let k = 1; k <= 8; k++) {
+      for (let k = 1; k <= 10; k++) {
         const y1 = y + dir1 * k * step;
-        if (y1 >= minY && y1 <= maxY && !overlaps(y1)) {
+        if (y1 >= minY && y1 <= maxY && !overlaps(x, y1)) {
           y = y1;
           found = true;
           break;
         }
         const y2 = y + dir2 * k * step;
-        if (y2 >= minY && y2 <= maxY && !overlaps(y2)) {
+        if (y2 >= minY && y2 <= maxY && !overlaps(x, y2)) {
           y = y2;
           found = true;
           break;
         }
       }
       if (!found) {
-        // Try shifting left/right into an open lane before falling back to clamping.
-        const shiftX = Math.max(60, boxW * 0.56);
-        const candidates = [
-          Math.max(minX, Math.min(maxX, x - shiftX)),
-          Math.max(minX, Math.min(maxX, x + shiftX)),
-        ];
-        for (let c = 0; c < candidates.length && !found; c++) {
-          const tx = candidates[c];
-          const l = tx - boxW * 0.5 - 3;
-          const r = tx + boxW * 0.5 + 3;
-          const t = y - boxH * 0.5 - 3;
-          const b = y + boxH * 0.5 + 3;
-          let hit = false;
-          for (let i = 0; i < placedRects.length; i++) {
-            const o = placedRects[i];
-            if (l < o.r && r > o.l && t < o.b && b > o.t) {
-              hit = true;
+        // Search clean non-overlapping horizontal lanes across rows, snapping clearly past blockers
+        const rowCandidates = [y];
+        for (let k = 1; k <= 6; k++) {
+          const y1 = y + dir1 * k * step;
+          if (y1 >= minY && y1 <= maxY) rowCandidates.push(y1);
+          const y2 = y + dir2 * k * step;
+          if (y2 >= minY && y2 <= maxY) rowCandidates.push(y2);
+        }
+        for (let ri = 0; ri < rowCandidates.length && !found; ri++) {
+          const ry = rowCandidates[ri];
+          const blocker = findBlocker(x, ry);
+          const xCandidates = [];
+          if (blocker) {
+            xCandidates.push(blocker.l - gapX - boxW * 0.5);
+            xCandidates.push(blocker.r + gapX + boxW * 0.5);
+          }
+          const shiftX = Math.max(64, boxW * 0.62 + gapX);
+          xCandidates.push(x - shiftX, x + shiftX, minX, maxX);
+          for (let ci = 0; ci < xCandidates.length; ci++) {
+            const tx = Math.max(minX, Math.min(maxX, xCandidates[ci]));
+            if (!overlaps(tx, ry)) {
+              chosenX = tx;
+              y = ry;
+              found = true;
               break;
             }
           }
-          if (!hit) {
-            const rect = { l: tx - boxW * 0.5, r: tx + boxW * 0.5, t: y - boxH * 0.5, b: y + boxH * 0.5 };
-            placedRects.push(rect);
-            return { x: tx, y, rect };
-          }
         }
-        y = Math.max(minY, Math.min(maxY, y));
+        if (!found) {
+          y = Math.max(minY, Math.min(maxY, y));
+        }
       }
     }
 
     const rect = {
-      l: x - boxW * 0.5,
-      r: x + boxW * 0.5,
+      l: chosenX - boxW * 0.5,
+      r: chosenX + boxW * 0.5,
       t: y - boxH * 0.5,
       b: y + boxH * 0.5,
     };
     placedRects.push(rect);
-    return { x, y, rect };
+    return { x: chosenX, y, rect };
   }
 
   function drawClampedPillLabel(ctx, text, rawX, rawY, opts, placedRects, bounds) {
@@ -3251,72 +3298,134 @@ window.StarlightEntities = (function () {
           if (!info) return;
 
           if ((m.tumbleTimer || 0) > 0 || (m.stunTimer || 0) > 0) {
+            // Bold circling golden cartoon dizzy stars above the stunned monster's head!
             ctx.save();
-            const starY = basePos.y - info.size * 0.92 - info.zPx;
-            ctx.font = `700 ${Math.max(10, Math.round(13 * scale))}px Fredoka, sans-serif`;
-            ctx.textAlign = 'center';
+            const starY = basePos.y - info.size * 0.94 - info.zPx;
+            const orbitRx = info.size * 0.36;
+            const orbitRy = info.size * 0.12;
+            // Subtle cartoon dizzy halo ring
+            ctx.strokeStyle = 'rgba(255, 232, 120, 0.72)';
+            ctx.lineWidth = Math.max(1.5, 2.0 * scale);
+            ctx.setLineDash([4 * scale, 4 * scale]);
+            ctx.beginPath();
+            ctx.ellipse(basePos.x, starY, orbitRx, orbitRy, 0, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.setLineDash([]);
+            // 3 circling golden cartoon 5-point dizzy stars with crisp #4c2b1a ink outlines
             for (let si = 0; si < 3; si++) {
-              const a = state.time * 8 + (si * Math.PI * 2) / 3;
-              const sxStar = basePos.x + Math.cos(a) * info.size * 0.34;
-              const syStar = starY + Math.sin(a) * info.size * 0.11;
-              ctx.fillText('⭐', sxStar, syStar);
+              const a = state.time * 6.5 + (si * Math.PI * 2) / 3;
+              const depth = 0.85 + Math.sin(a) * 0.22;
+              const sxStar = basePos.x + Math.cos(a) * orbitRx;
+              const syStar = starY + Math.sin(a) * orbitRy;
+              const outerR = Math.max(6.2, 8.8 * scale) * depth;
+              const innerR = outerR * 0.44;
+              ctx.save();
+              ctx.translate(sxStar, syStar);
+              ctx.rotate(state.time * 5 + si * 1.4);
+              ctx.fillStyle = '#ffe44d';
+              ctx.strokeStyle = '#4c2b1a';
+              ctx.lineWidth = Math.max(1.6, 2.1 * scale);
+              ctx.beginPath();
+              for (let k = 0; k < 10; k++) {
+                const rr = k % 2 === 0 ? outerR : innerR;
+                const ka = (k * Math.PI) / 5 - Math.PI / 2;
+                if (k === 0) ctx.moveTo(Math.cos(ka) * rr, Math.sin(ka) * rr);
+                else ctx.lineTo(Math.cos(ka) * rr, Math.sin(ka) * rr);
+              }
+              ctx.closePath();
+              ctx.fill();
+              ctx.stroke();
+              ctx.fillStyle = '#fff9cc';
+              ctx.beginPath();
+              ctx.arc(-outerR * 0.14, -outerR * 0.14, outerR * 0.22, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.restore();
             }
             if ((m.stunTimer || 0) > 0 && !((m.tumbleTimer || 0) > 0)) {
               const stFont = Math.max(9, Math.round(10.5 * scale));
               ctx.font = `900 ${stFont}px Fredoka, sans-serif`;
+              ctx.textAlign = 'center';
               ctx.lineWidth = 3.2;
               ctx.strokeStyle = '#4c2b1a';
-              ctx.strokeText('💫 STUNNED!', basePos.x, starY - 12 * scale);
+              ctx.strokeText('💫 STUNNED!', basePos.x, starY - 14 * scale);
               ctx.fillStyle = '#ffe97d';
-              ctx.fillText('💫 STUNNED!', basePos.x, starY - 12 * scale);
+              ctx.fillText('💫 STUNNED!', basePos.x, starY - 14 * scale);
             }
             ctx.restore();
           }
 
-          // Unmistakable storybook Frost Ice Crystals or Silk Web visual around slowed monsters
+          // Unmistakable storybook Frost Shimmer + Snowflake OR Pink-and-White Feet Silk Net!
           if ((m.slowTimer || 0) > 0) {
             ctx.save();
             const isWeb = m.slowKind === 'web';
             const cxM = basePos.x;
             const cyM = basePos.y - info.size * 0.34 - info.zPx;
-            const rad = info.size * 0.38;
             if (isWeb) {
-              // Body-wrapping silk web cocoon around monster torso/shoulders/arms:
-              // stays 100% solid through the 1.2s stun, then fades gradually over the 5.0s slow!
-              const webAlpha = (m.stunTimer || 0) > 0 ? 0.96 : Math.max(0.22, Math.min(0.95, (m.slowTimer || 0) / 3.8));
+              // Bright pink-and-white silk net tangled cleanly around the monster's feet while WEB SLOW! is active
+              const webAlpha = (m.slowTimer || 0) > 0.55 ? 0.96 : Math.max(0.28, (m.slowTimer || 0) / 0.55);
               ctx.globalAlpha = webAlpha;
-              const bodyY = basePos.y - info.size * 0.44 - info.zPx;
-              const rxW = info.size * 0.34;
-              const ryW = info.size * 0.27;
-              // 3 concentric silk wrap bands hugging the torso
-              for (let band = 0; band < 3; band++) {
-                const by = bodyY + (band - 1) * (ryW * 0.56);
-                const bw = rxW * (band === 1 ? 1.0 : 0.84);
-                const curve = ryW * 0.24;
+              const wiggle = 1 + Math.sin(state.time * 9 + m.id) * 0.04;
+              const feetY = basePos.y - info.size * 0.06 - info.zPx;
+              const rxW = info.size * 0.44 * wiggle;
+              const ryW = info.size * 0.20 * wiggle;
+              // Soft bright pink silk net fill right under/around feet
+              ctx.fillStyle = 'rgba(255, 130, 198, 0.28)';
+              ctx.beginPath();
+              ctx.ellipse(cxM, feetY, rxW, ryW, 0, 0, Math.PI * 2);
+              ctx.fill();
+              // 3 crisp woven pink-and-white concentric net rings around feet & ankles
+              for (let ring = 1; ring <= 3; ring++) {
                 ctx.strokeStyle = '#4c2b1a';
                 ctx.lineWidth = Math.max(2.6, 3.6 * scale);
                 ctx.beginPath();
-                ctx.moveTo(cxM - bw, by - curve * 0.5);
-                ctx.quadraticCurveTo(cxM, by + curve, cxM + bw, by - curve * 0.5);
+                ctx.ellipse(cxM, feetY, rxW * (ring / 3), ryW * (ring / 3), 0, 0, Math.PI * 2);
                 ctx.stroke();
-                ctx.strokeStyle = band === 1 ? '#ffffff' : '#ffb8e2';
-                ctx.lineWidth = Math.max(1.5, 2.0 * scale);
+                ctx.strokeStyle = ring === 2 ? '#ffffff' : '#ff5cb0';
+                ctx.lineWidth = Math.max(1.6, 2.2 * scale);
                 ctx.stroke();
               }
-              // Crisscross silk web strands binding arms & shoulders
-              for (let wi = 0; wi < 4; wi++) {
-                const angW = (wi * Math.PI) / 4 + 0.22;
+              // Radial web strands + ankle-wrap loops
+              for (let wi = 0; wi < 8; wi++) {
+                const angW = (wi / 8) * Math.PI * 2 + 0.2;
                 ctx.strokeStyle = '#4c2b1a';
-                ctx.lineWidth = Math.max(2.2, 3.0 * scale);
+                ctx.lineWidth = Math.max(2.2, 2.8 * scale);
                 ctx.beginPath();
-                ctx.moveTo(cxM - Math.cos(angW) * rxW, bodyY - Math.sin(angW) * ryW);
-                ctx.lineTo(cxM + Math.cos(angW) * rxW, bodyY + Math.sin(angW) * ryW);
+                ctx.moveTo(cxM, feetY);
+                ctx.lineTo(cxM + Math.cos(angW) * rxW, feetY + Math.sin(angW) * ryW);
                 ctx.stroke();
-                ctx.strokeStyle = wi % 2 === 0 ? '#ffd6ee' : '#c6f7ff';
+                ctx.strokeStyle = wi % 2 === 0 ? '#ffffff' : '#ff82c4';
                 ctx.lineWidth = Math.max(1.2, 1.7 * scale);
                 ctx.stroke();
               }
+              // Two playful tangled pink silk strands wrapping up the lower ankles
+              for (let band = 0; band < 2; band++) {
+                const by = basePos.y - info.size * (0.14 + band * 0.11) - info.zPx;
+                const bw = info.size * (0.31 - band * 0.03);
+                ctx.strokeStyle = '#4c2b1a';
+                ctx.lineWidth = Math.max(2.6, 3.4 * scale);
+                ctx.beginPath();
+                ctx.moveTo(cxM - bw, by - 3 * scale);
+                ctx.quadraticCurveTo(cxM, by + 5 * scale, cxM + bw, by - 3 * scale);
+                ctx.stroke();
+                ctx.strokeStyle = band === 0 ? '#ff66b8' : '#ffffff';
+                ctx.lineWidth = Math.max(1.5, 2.0 * scale);
+                ctx.stroke();
+              }
             } else {
+              // Light icy-blue shimmer around the slowed monster while FROST SLOW! is active
+              const frostAlpha = (m.slowTimer || 0) > 0.5 ? 1 : Math.max(0.25, (m.slowTimer || 0) / 0.5);
+              const shimPulse = 0.5 + 0.5 * Math.sin(state.time * 7.5 + m.id);
+              const shimR = info.size * (0.50 + shimPulse * 0.05);
+              const bodyCy = basePos.y - info.size * 0.42 - info.zPx;
+              const ig = ctx.createRadialGradient(cxM, bodyCy, info.size * 0.10, cxM, bodyCy, shimR);
+              ig.addColorStop(0, `rgba(216, 250, 255, ${(0.28 * frostAlpha).toFixed(3)})`);
+              ig.addColorStop(0.65, `rgba(116, 236, 255, ${(0.22 * frostAlpha).toFixed(3)})`);
+              ig.addColorStop(1, 'rgba(116, 236, 255, 0)');
+              ctx.fillStyle = ig;
+              ctx.beginPath();
+              ctx.arc(cxM, bodyCy, shimR, 0, Math.PI * 2);
+              ctx.fill();
+
               // 3 crisp storybook ice crystals hugging the monster's base
               const crystals = [
                 { ox: -0.34, oy: 0.16, h: 0.30, w: 0.13, rot: -0.25 },
@@ -3325,6 +3434,7 @@ window.StarlightEntities = (function () {
               ];
               crystals.forEach((cr) => {
                 ctx.save();
+                ctx.globalAlpha = frostAlpha;
                 ctx.translate(cxM + cr.ox * info.size, cyM + cr.oy * info.size);
                 ctx.rotate(cr.rot);
                 const ch = cr.h * info.size;
@@ -3336,13 +3446,52 @@ window.StarlightEntities = (function () {
                 ctx.lineTo(-cw * 0.75, ch * 0.35);
                 ctx.lineTo(-cw, -ch * 0.28);
                 ctx.closePath();
-                ctx.fillStyle = 'rgba(136, 240, 255, 0.78)';
+                ctx.fillStyle = 'rgba(136, 240, 255, 0.80)';
                 ctx.fill();
                 ctx.lineWidth = Math.max(1.8, 2.2 * scale);
                 ctx.strokeStyle = '#4c2b1a';
                 ctx.stroke();
                 ctx.restore();
               });
+
+              // Tiny crisp floating 6-branch snowflake bobbing above the slowed monster!
+              const flakeX = cxM + info.size * 0.28;
+              const flakeY = basePos.y - info.size * 0.92 - info.zPx + Math.sin(state.time * 4.5 + m.id) * 3.5 * scale;
+              const flR = Math.max(7.5, 10.2 * scale);
+              ctx.save();
+              ctx.globalAlpha = frostAlpha;
+              ctx.translate(flakeX, flakeY);
+              ctx.rotate(state.time * 1.1);
+              ctx.lineCap = 'round';
+              // Soft icy halo behind snowflake
+              ctx.fillStyle = 'rgba(138, 242, 255, 0.42)';
+              ctx.beginPath();
+              ctx.arc(0, 0, flR * 1.25, 0, Math.PI * 2);
+              ctx.fill();
+              // Dark ink backing + bright icy-white 6-branch snowflake
+              for (let pass = 0; pass < 2; pass++) {
+                ctx.strokeStyle = pass === 0 ? '#4c2b1a' : '#e8fcff';
+                ctx.lineWidth = pass === 0 ? Math.max(3.0, 3.8 * scale) : Math.max(1.5, 2.0 * scale);
+                for (let b = 0; b < 6; b++) {
+                  const ba = (b / 6) * Math.PI * 2;
+                  const bx = Math.cos(ba) * flR;
+                  const by = Math.sin(ba) * flR;
+                  ctx.beginPath();
+                  ctx.moveTo(0, 0);
+                  ctx.lineTo(bx, by);
+                  ctx.stroke();
+                  // Tiny chevron barb near tip
+                  const midX = Math.cos(ba) * flR * 0.58;
+                  const midY = Math.sin(ba) * flR * 0.58;
+                  const barb = flR * 0.34;
+                  ctx.beginPath();
+                  ctx.moveTo(midX + Math.cos(ba + 0.72) * barb, midY + Math.sin(ba + 0.72) * barb);
+                  ctx.lineTo(midX, midY);
+                  ctx.lineTo(midX + Math.cos(ba - 0.72) * barb, midY + Math.sin(ba - 0.72) * barb);
+                  ctx.stroke();
+                }
+              }
+              ctx.restore();
             }
             const hidingTagForCounterPill = !!(
               state.counterTiming &&
@@ -3561,7 +3710,8 @@ window.StarlightEntities = (function () {
             // Only the nearest uncharged critter shows the prompt; while auto-battle hold
             // is active, show "⚔️ Tap FIGHT!" so the player always knows they can engage immediately.
             const heldNow = isEncounterHeld(state);
-            const topY = basePos.y - info.size * 0.94 - info.zPx + Math.sin(state.time * 3 + m.id) * 2.5 * scale;
+            const stunLift = (m.stunTimer || 0) > 0 ? 28 * scale : 0;
+            const topY = basePos.y - info.size * 0.94 - info.zPx - stunLift + Math.sin(state.time * 3 + m.id) * 2.5 * scale;
             drawClampedPillLabel(
               ctx,
               heldNow ? '⚔️ Tap FIGHT!' : '❓ Meet to Battle!',
