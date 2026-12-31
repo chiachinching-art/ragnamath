@@ -274,6 +274,7 @@
 
   function openMonsterEncounter(monster, opts) {
     if (!gameState || !monster || !monster.alive || UI.isMathActive() || UI.isModalOpen()) return;
+    if (gameState.bossIntroBanter) return;
     if (
       (gameState.counterTiming && !gameState.counterTiming.resolved) ||
       (gameState.catchBreathTimer || 0) > 0 ||
@@ -301,6 +302,27 @@
     }
     if (manual && Entities.clearEncounterHold) Entities.clearEncounterHold(gameState);
     if (gameState.pendingAutoEncounter) gameState.pendingAutoEncounter = null;
+
+    // Priority 1: Stage 5 Mini-Boss & Stage 10 Final Boss one-line playful intro banter before Question 1
+    const isBossIntroEligible =
+      (monster.isBoss || monster.isMiniBoss) &&
+      !monster.introBanterDone &&
+      !monster.pausedProblem &&
+      (!monster.isBoss || (monster.bossPhase || 1) === 1) &&
+      Entities.startBossIntroBanter;
+    if (isBossIntroEligible) {
+      Audio.unlock();
+      Entities.startBossIntroBanter(gameState, monster, () => {
+        openMonsterEncounterNow(monster, opts);
+      });
+      return;
+    }
+
+    openMonsterEncounterNow(monster, opts);
+  }
+
+  function openMonsterEncounterNow(monster, opts) {
+    if (!gameState || !monster || !monster.alive || UI.isMathActive() || UI.isModalOpen()) return;
     Audio.unlock();
     if (Audio.battleStart) Audio.battleStart();
     else Audio.skillOpen();
@@ -639,6 +661,16 @@
   }
 
   function setupCanvasInput() {
+    // Tapping anywhere during Boss Intro Banter immediately skips to Question 1
+    window.addEventListener('pointerdown', (e) => {
+      if (gameState && gameState.bossIntroBanter && Entities.skipBossIntroBanter) {
+        e.preventDefault();
+        e.stopPropagation();
+        Audio.unlock();
+        Entities.skipBossIntroBanter(gameState);
+      }
+    }, true);
+
     canvas.addEventListener('pointermove', (e) => {
       const rect = canvas.getBoundingClientRect();
       cursorWorld = World.screenToWorld(e.clientX - rect.left, e.clientY - rect.top);
@@ -788,6 +820,14 @@
         return;
       }
       Audio.unlock();
+
+      if (gameState && gameState.bossIntroBanter && Entities.skipBossIntroBanter) {
+        if (key === ' ' || key === 'enter' || key === 'escape') {
+          e.preventDefault();
+          Entities.skipBossIntroBanter(gameState);
+          return;
+        }
+      }
 
       if (UI.isSpotlightActive && UI.isSpotlightActive()) {
         if (UI.isKeyAllowedDuringSpotlight && !UI.isKeyAllowedDuringSpotlight(key)) {
@@ -1062,7 +1102,8 @@
       }
       if (simDt > 0) {
         World.updateAmbient(simDt);
-        Entities.update(gameState, simDt, mathSlowMo ? { moveX: 0, moveY: 0 } : getMoveInput(), {
+        const holdForBanter = !!(gameState && gameState.bossIntroBanter);
+        Entities.update(gameState, simDt, (mathSlowMo || holdForBanter) ? { moveX: 0, moveY: 0 } : getMoveInput(), {
           onOpenSpellbook: () => UI.openSpellbook(gameState),
           onOpenChestLock: () => triggerChestLock(),
           onMonsterEncounter: (monster) => openMonsterEncounter(monster),

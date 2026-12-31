@@ -22,6 +22,8 @@ window.StarlightEntities = (function () {
     ACTION_SKILLS,
     CLASS_SKILLS,
     BOSS_TAUNTS,
+    BOSS_INTRO_BANTER,
+    getBossIntroBanter,
     HERO_EMOTES,
     HERO_CLASSES,
     getHeroClass,
@@ -54,6 +56,7 @@ window.StarlightEntities = (function () {
     drawRemotePetWorld,
     drawHeroWorld,
     drawShopPreview,
+    drawWorldClearShowcase,
   } = cosmetics;
 
   const combat = parts.createCombat({
@@ -1309,6 +1312,15 @@ window.StarlightEntities = (function () {
     state.time += simDt;
     const h = state.hero;
 
+    if (state.bossIntroBanter) {
+      state.bossIntroBanter.timer = Math.max(0, (state.bossIntroBanter.timer || 0) - rawDt);
+      if (state.bossIntroBanter.timer <= 0) {
+        const doneCb = state.bossIntroBanter.onComplete;
+        state.bossIntroBanter = null;
+        if (typeof doneCb === 'function') doneCb();
+      }
+    }
+
     Missions.tick(state.mission, simDt);
     if (state.owlSwoop) {
       state.owlSwoop.timer -= simDt;
@@ -2055,6 +2067,7 @@ window.StarlightEntities = (function () {
     if (state.pendingAutoEncounter) return true;
     if (state.autoRoute || (state.time || 0) < (state.goShieldUntil || 0)) return true;
     if (state.pendingCardDrops && state.pendingCardDrops.length > 0) return true;
+    if (state.bossIntroBanter) return true;
     if ((state.counterTiming && !state.counterTiming.resolved) || state.pendingCounterStart || state.pendingBlockFinisher) return true;
     if ((h.idleSafeTimer || 0) >= 1.8) return true;
     if ((state.monsters || []).some((m) => m.alive && m.pausedProblem)) return true;
@@ -2067,6 +2080,7 @@ window.StarlightEntities = (function () {
     const activeCounter = state.counterTiming && !state.counterTiming.resolved ? state.counterTiming : null;
     const activeShowcase = !!(activeCounter && (activeCounter.showcaseTimer || 0) > 0);
     const activeBlockFinish = !!state.pendingBlockFinisher;
+    const activeIntroBanter = !!state.bossIntroBanter;
     const bumpSafe = isPlayerSafeFromBump(state);
 
     for (let i = 0; i < state.monsters.length; i++) {
@@ -2134,6 +2148,13 @@ window.StarlightEntities = (function () {
       const hoverZ = isFlyingMob ? 0.026 + Math.sin((state.time || 0) * 4.2 + m.id) * 0.009 : 0;
 
       if (m.finishingFromBlock) {
+        m.animPhase += simDt * 3.0;
+        continue;
+      }
+
+      if (activeIntroBanter) {
+        if (isFlyingMob) m.zHeight = hoverZ;
+        m.facing = h.x >= m.x ? 1 : -1;
         m.animPhase += simDt * 3.0;
         continue;
       }
@@ -3296,7 +3317,18 @@ window.StarlightEntities = (function () {
           const drawXPos = m.x + (m.lungeX || 0) + (m.tugOffsetX || 0);
           const drawYPos = m.y + (m.lungeY || 0);
           const tumbleHop = (m.tumbleTimer || 0) > 0 ? Math.sin((m.tumbleTimer / (m.tumbleDuration || 0.80)) * Math.PI) * 0.038 : 0;
-          const drawZ = (m.zHeight || 0) + (m.recoilHop || 0) + tumbleHop;
+          let introHop = 0;
+          if (state.bossIntroBanter && state.bossIntroBanter.monsterId === m.id) {
+            const bElapsed = Math.max(0, (state.bossIntroBanter.maxTimer || 2.05) - (state.bossIntroBanter.timer || 0));
+            if (bElapsed < 0.78) {
+              const hopWave = Math.abs(Math.sin((bElapsed / 0.39) * Math.PI));
+              const decay = Math.max(0.2, 1 - bElapsed / 0.96);
+              introHop = hopWave * 0.036 * decay;
+              sx *= 1 + (0.5 - hopWave) * 0.14 * decay;
+              sy *= 1 + (hopWave - 0.5) * 0.16 * decay;
+            }
+          }
+          const drawZ = (m.zHeight || 0) + (m.recoilHop || 0) + tumbleHop + introHop;
           const mobCharScale = World.getCharacterScaleMultiplier ? World.getCharacterScaleMultiplier(!!m.isBoss) : 1;
           const drawDepth = World.getDepthScale ? World.getDepthScale(drawYPos) : 1;
           const info = drawAnimatedSprite(ctx, drawKey, drawXPos, drawYPos, m.size * mobCharScale * drawDepth, {
@@ -3707,6 +3739,7 @@ window.StarlightEntities = (function () {
               labelBounds
             );
           } else if (
+            !(state.bossIntroBanter && state.bossIntroBanter.monsterId === m.id) &&
             !m.finishingFromBlock &&
             !(m.tumbleTimer > 0) &&
             !state.pendingBlockFinisher &&
@@ -3744,7 +3777,7 @@ window.StarlightEntities = (function () {
           }
 
           // Playful Boss Comic Taunt Speech Bubble routed through drawClampedPillLabel / placedLabels AFTER combat pills
-          if (m.isBoss && m.taunt && m.taunt.timer > 0) {
+          if (m.isBoss && m.taunt && m.taunt.timer > 0 && !(state.bossIntroBanter && state.bossIntroBanter.monsterId === m.id)) {
             drawClampedPillLabel(
               ctx,
               m.taunt.text,
@@ -4005,6 +4038,212 @@ window.StarlightEntities = (function () {
         labelBounds
       );
     });
+
+    if (state.bossIntroBanter) {
+      drawBossIntroBubble(ctx, state, labelBounds, scale);
+    }
+  }
+
+  function startBossIntroBanter(state, monster, onComplete) {
+    if (!state || !monster || !monster.alive) {
+      if (typeof onComplete === 'function') onComplete();
+      return false;
+    }
+    const text = getBossIntroBanter(state.biomeId || 'windmill_meadow', !!monster.isBoss);
+    monster.introBanterDone = true;
+    monster.facing = state.hero && state.hero.x < monster.x ? -1 : 1;
+    if (state.hero) {
+      state.hero.facing = monster.x >= state.hero.x ? 1 : -1;
+      state.hero.vx = 0;
+      state.hero.vy = 0;
+    }
+    state.autoRoute = null;
+    state.bossIntroBanter = {
+      monsterId: monster.id,
+      text,
+      timer: 2.05,
+      maxTimer: 2.05,
+      isFinalBoss: !!monster.isBoss,
+      onComplete: typeof onComplete === 'function' ? onComplete : null,
+    };
+    spawnSparkles(state, monster.x, monster.y - 0.04, monster.isBoss ? '#ffe44d' : '#ffcf5c', 16, 0.08);
+    if (Audio && Audio.hintChime) Audio.hintChime();
+    return true;
+  }
+
+  function skipBossIntroBanter(state) {
+    if (!state || !state.bossIntroBanter) return false;
+    const cb = state.bossIntroBanter.onComplete;
+    state.bossIntroBanter = null;
+    if (typeof cb === 'function') cb();
+    return true;
+  }
+
+  function drawBossIntroBubble(ctx, state, labelBounds, scale) {
+    const b = state.bossIntroBanter;
+    if (!b || !b.text) return;
+    const m = (state.monsters || []).find((x) => x.id === b.monsterId && x.alive);
+    if (!m) return;
+
+    const cssW = (labelBounds && labelBounds.w) || (World.camera && World.camera.canvasW) || 844;
+    const cssH = (labelBounds && labelBounds.h) || (World.camera && World.camera.canvasH) || 390;
+    const compact = cssH <= 520 || cssW <= 900;
+    const basePos = World.worldToScreen(m.x, m.y);
+    const mobCharScale = World.getCharacterScaleMultiplier ? World.getCharacterScaleMultiplier(!!m.isBoss) : 1;
+    const drawDepth = World.getDepthScale ? World.getDepthScale(m.y) : 1;
+    const mobSizePx = (m.size || 96) * mobCharScale * drawDepth * scale;
+    const bossHeadY = basePos.y - mobSizePx * (m.isBoss ? 0.94 : 0.88);
+
+    // Measure live top HUD & minimap rects so the bubble never overlaps top-bar pills or minimap
+    let topClear = compact ? 66 : 92;
+    let minimapLeft = cssW - (compact ? 124 : 210);
+    let minimapBottom = compact ? 74 : 152;
+    if (typeof document !== 'undefined') {
+      const topIds = ['hudTopBar', 'missionPlaque', 'toastBanner'];
+      for (let i = 0; i < topIds.length; i++) {
+        const el = document.getElementById(topIds[i]);
+        if (!el || el.classList.contains('hidden')) continue;
+        const r = el.getBoundingClientRect();
+        if (r.width > 0 && r.height > 0 && r.top < cssH * 0.45) {
+          topClear = Math.max(topClear, r.bottom + 8);
+        }
+      }
+      const mm = document.getElementById('minimapBtn');
+      if (mm && !mm.classList.contains('hidden')) {
+        const mr = mm.getBoundingClientRect();
+        if (mr.width > 0 && mr.height > 0) {
+          minimapLeft = Math.min(minimapLeft, mr.left - 10);
+          minimapBottom = Math.max(minimapBottom, mr.bottom + 8);
+        }
+      }
+    }
+
+    ctx.save();
+    const fontSize = compact ? 13 : 15;
+    ctx.font = `800 ${fontSize}px "Fredoka", "Trebuchet MS", sans-serif`;
+
+    // Wrap into at most 2 clean balanced lines so it stays chunky and readable on phones
+    const maxBubbleTextW = Math.min(compact ? 256 : 330, cssW - 44);
+    const words = String(b.text).split(' ');
+    const lines = [];
+    let cur = '';
+    for (let i = 0; i < words.length; i++) {
+      const test = cur ? `${cur} ${words[i]}` : words[i];
+      if (ctx.measureText(test).width <= maxBubbleTextW || !cur) {
+        cur = test;
+      } else {
+        lines.push(cur);
+        cur = words[i];
+      }
+    }
+    if (cur) lines.push(cur);
+
+    let maxLineW = 0;
+    for (let i = 0; i < lines.length; i++) {
+      maxLineW = Math.max(maxLineW, ctx.measureText(lines[i]).width);
+    }
+
+    const padX = compact ? 14 : 18;
+    const padY = compact ? 9 : 11;
+    const lineH = Math.round(fontSize * 1.28);
+    const boxW = Math.ceil(maxLineW + padX * 2);
+    const boxH = Math.ceil(lines.length * lineH + padY * 2);
+    const tailH = compact ? 10 : 12;
+
+    // Pop-in animation over first 0.16s, gentle fade-out over last 0.16s
+    const elapsed = Math.max(0, (b.maxTimer || 2.05) - (b.timer || 0));
+    const popScale = elapsed < 0.16 ? 0.72 + 0.28 * (1 - Math.pow(1 - elapsed / 0.16, 3)) : 1;
+    const alpha = b.timer < 0.16 ? Math.max(0, b.timer / 0.16) : 1;
+
+    // Position high and centred near the Boss, clamped strictly inside safe viewport bounds
+    let cx = basePos.x;
+    let cy = bossHeadY - tailH - boxH * 0.5 - 6;
+
+    const minY = topClear + boxH * 0.5;
+    const maxY = cssH - boxH * 0.5 - (compact ? 22 : 30);
+    cy = Math.max(minY, Math.min(maxY, cy));
+
+    // Avoid overlapping top-right minimap when bubble sits in the upper band
+    const inMinimapBand = (cy - boxH * 0.5) < minimapBottom;
+    const rightLimit = inMinimapBand ? Math.min(cssW - 14, minimapLeft) : cssW - 14;
+    const leftLimit = 14;
+    cx = Math.max(leftLimit + boxW * 0.5, Math.min(rightLimit - boxW * 0.5, cx));
+
+    // Keep clear of hero & pet upper bodies if they stand right beside the boss
+    if (state.hero) {
+      const hp = World.worldToScreen(state.hero.x, state.hero.y);
+      const heroTop = hp.y - 68 * scale;
+      if (
+        Math.abs(cx - hp.x) < boxW * 0.48 + 26 * scale &&
+        cy + boxH * 0.5 > heroTop &&
+        cy - boxH * 0.5 < hp.y
+      ) {
+        const liftedY = heroTop - boxH * 0.5 - 10;
+        if (liftedY >= minY) cy = liftedY;
+      }
+    }
+
+    const left = cx - boxW * 0.5;
+    const top = cy - boxH * 0.5;
+    const radius = compact ? 14 : 16;
+    const tailTipX = Math.max(left + 18, Math.min(left + boxW - 18, basePos.x));
+    const tailBaseL = Math.max(left + 12, tailTipX - 9);
+    const tailBaseR = Math.min(left + boxW - 12, tailTipX + 9);
+    const showTail = basePos.y > top + boxH - 4;
+
+    ctx.globalAlpha = alpha;
+    ctx.translate(cx, cy);
+    ctx.scale(popScale, popScale);
+    ctx.translate(-cx, -cy);
+
+    // Warm storybook drop shadow
+    ctx.save();
+    ctx.fillStyle = 'rgba(56, 28, 10, 0.24)';
+    ctx.beginPath();
+    ctx.roundRect(left + 2, top + 4, boxW, boxH, radius);
+    ctx.fill();
+    ctx.restore();
+
+    // Chunky cream parchment bubble body + comic pointer tail
+    ctx.fillStyle = '#fffdf0';
+    ctx.strokeStyle = '#4c2b1a';
+    ctx.lineWidth = compact ? 3 : 3.4;
+    ctx.lineJoin = 'round';
+    ctx.beginPath();
+    ctx.roundRect(left, top, boxW, boxH, radius);
+    ctx.fill();
+    ctx.stroke();
+
+    if (showTail) {
+      ctx.beginPath();
+      ctx.moveTo(tailBaseL, top + boxH - 2);
+      ctx.lineTo(tailTipX, top + boxH + tailH);
+      ctx.lineTo(tailBaseR, top + boxH - 2);
+      ctx.closePath();
+      ctx.fillStyle = '#fffdf0';
+      ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(tailBaseL, top + boxH - 1);
+      ctx.lineTo(tailTipX, top + boxH + tailH);
+      ctx.lineTo(tailBaseR, top + boxH - 1);
+      ctx.stroke();
+    }
+
+    // Subtle warm golden inner accent strip at top of bubble
+    ctx.fillStyle = b.isFinalBoss ? 'rgba(255, 214, 92, 0.28)' : 'rgba(255, 228, 148, 0.24)';
+    ctx.beginPath();
+    ctx.roundRect(left + 4, top + 3, boxW - 8, Math.min(8, boxH * 0.24), radius);
+    ctx.fill();
+
+    // Crisp dark-brown storybook text
+    ctx.fillStyle = '#4c2b1a';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    const startTextY = top + padY + lineH * 0.5;
+    for (let i = 0; i < lines.length; i++) {
+      ctx.fillText(lines[i], cx, startTextY + i * lineH);
+    }
+    ctx.restore();
   }
 
   return {
@@ -4014,6 +4253,10 @@ window.StarlightEntities = (function () {
     HEAL_SKILL_INFO,
     ACTION_SKILLS,
     CLASS_SKILLS,
+    BOSS_INTRO_BANTER,
+    getBossIntroBanter,
+    startBossIntroBanter,
+    skipBossIntroBanter,
     HERO_EMOTES,
     HERO_CLASSES,
     getHeroClass,
@@ -4098,6 +4341,7 @@ window.StarlightEntities = (function () {
     addPopup,
     spawnSparkles,
     drawShopPreview,
+    drawWorldClearShowcase,
     getBossMaxPhases,
     getBossPoseSprites,
     setBossPose,
