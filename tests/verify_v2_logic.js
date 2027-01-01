@@ -2232,14 +2232,14 @@ test('Guidance & rewards: tutorial, fast bonus, gear reminder, 30% cards/pity, s
   assert.strictEqual(Shop.buyItem('sword_meadow', 'sword').ok, true);
   assert.strictEqual(Shop.getNextEquipment().item.id, 'shield_meadow');
 
-  // Faster correct = more bonus; hint caps bonus only; wrong = no bonus.
-  assert.strictEqual(E.calculateAnswerCoinBonus(2, {}), 5);
-  assert.strictEqual(E.calculateAnswerCoinBonus(6, {}), 4);
-  assert.strictEqual(E.calculateAnswerCoinBonus(12, {}), 3);
-  assert.strictEqual(E.calculateAnswerCoinBonus(25, {}), 2);
-  assert.strictEqual(E.calculateAnswerCoinBonus(2, { usedHint: true }), 1);
-  assert.strictEqual(E.calculateAnswerCoinBonus(2, { wrongAttempts: 1 }), 0);
-  assert.strictEqual(E.calculateAnswerCoinBonus(45, {}), 0);
+  // Faster correct = more bonus across the relaxed 60s window; hint caps bonus only; wrong = no bonus.
+  assert.strictEqual(E.calculateAnswerCoinBonus(6, {}), 5);
+  assert.strictEqual(E.calculateAnswerCoinBonus(12, {}), 4);
+  assert.strictEqual(E.calculateAnswerCoinBonus(25, {}), 3);
+  assert.strictEqual(E.calculateAnswerCoinBonus(45, {}), 2);
+  assert.strictEqual(E.calculateAnswerCoinBonus(6, { usedHint: true }), 1);
+  assert.strictEqual(E.calculateAnswerCoinBonus(6, { wrongAttempts: 1 }), 0);
+  assert.strictEqual(E.calculateAnswerCoinBonus(65, {}), 0);
 
   // Session stats: charge/kill/card queue/duplicate/loot/resume round-trip.
   S.updateHero({ coins: 0, starCards: 0 });
@@ -11348,6 +11348,26 @@ test('v83: First Battle battle_hit spotlight keeps world ticking for 3-hit combo
     guideSrc.includes("activeStepKey === 'battle_go' && els.hitActionBtn"),
     'battle_go dim layer must forward direct FIGHT! (#hitActionBtn) taps so the fighting button is never dead during Step 1/4'
   );
+});
+
+test('v84: Rotate gate shows iPhone Orientation Lock & Safari tips plus orientationchange/visualViewport refresh', () => {
+  const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+  const css = fs.readFileSync(path.join(root, 'css/style.css'), 'utf8');
+  const main = fs.readFileSync(path.join(root, 'js/main.js'), 'utf8');
+  const ui = readUiSource();
+  const sw = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
+
+  assert.ok(html.includes('Turn off Rotation Lock'), 'Rotate overlay must guide iPhone users to disable Rotation Lock');
+  assert.ok(html.includes('Open in Safari'), 'Rotate overlay must guide iPhone in-app browser users to open in Safari');
+  assert.ok(html.includes('id="rotateRefreshBtn"'), 'Rotate overlay must include a screen refresh button');
+  assert.ok(html.includes('id="rotateStatus"'), 'Rotate overlay must include an inline status line');
+  assert.ok(!html.includes('Play Here Anyway'), 'Landscape-only gate must still forbid portrait Play Anyway');
+  assert.ok(css.includes('max-height: 92dvh'), 'Rotate card must fit dynamic viewport height safely');
+  assert.ok(main.includes("addEventListener('orientationchange', scheduleResizeCanvas)"), 'main.js must listen to orientationchange with delayed resize sync');
+  assert.ok(main.includes('window.visualViewport'), 'main.js must sync canvas size with visualViewport');
+  assert.ok(ui.includes('rotateRefreshBtn') && ui.includes("addEventListener('orientationchange'"), 'ui.js must wire rotateRefreshBtn and orientationchange');
+  assert.ok(ui.includes('const SPEED_CRIT_SECONDS = 60;'), 'Question bonus timer must give kids a relaxed 60-second (1 minute) window');
+  assert.ok(sw.includes("const CACHE_NAME = 'starlight-meadows-v84'"), 'sw.js must bump CACHE_NAME to v84');
 });
 
 Promise.all(asyncQueue).then(() => {

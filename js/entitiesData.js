@@ -450,10 +450,10 @@
     if ((Number(options.wrongAttempts) || 0) > 0) return 0;
     const elapsed = Math.max(0, Number(elapsedSeconds) || 0);
     let bonus = 0;
-    if (elapsed <= 4) bonus = 5;
-    else if (elapsed <= 8) bonus = 4;
-    else if (elapsed <= 15) bonus = 3;
-    else if (elapsed <= 30) bonus = 2;
+    if (elapsed <= 8) bonus = 5;
+    else if (elapsed <= 16) bonus = 4;
+    else if (elapsed <= 30) bonus = 3;
+    else if (elapsed <= 60) bonus = 2;
     if (options.usedHint) bonus = Math.min(1, bonus);
     return bonus;
   }
@@ -467,7 +467,7 @@
     const elapsed = Number(info.elapsedSeconds);
     const fast = typeof info.fast === 'boolean'
       ? info.fast
-      : Number.isFinite(elapsed) && elapsed <= 8 && !info.usedHint && !(Number(info.wrongAttempts) > 0);
+      : Number.isFinite(elapsed) && elapsed <= 16 && !info.usedHint && !(Number(info.wrongAttempts) > 0);
     if (fast) stats.fastAnswers += 1;
     return stats;
   }

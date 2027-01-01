@@ -43,15 +43,25 @@
     maxRadius: 38,
   };
 
+  let resizeTimers = [];
   function resizeCanvas() {
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const w = window.innerWidth;
-    const h = window.innerHeight;
+    const w = (window.visualViewport && window.visualViewport.width) || window.innerWidth;
+    const h = (window.visualViewport && window.visualViewport.height) || window.innerHeight;
     canvas.width = Math.round(w * dpr);
     canvas.height = Math.round(h * dpr);
     canvas.style.width = `${w}px`;
     canvas.style.height = `${h}px`;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+
+  function scheduleResizeCanvas() {
+    resizeCanvas();
+    resizeTimers.forEach((id) => clearTimeout(id));
+    resizeTimers = [
+      setTimeout(resizeCanvas, 120),
+      setTimeout(resizeCanvas, 340),
+    ];
   }
 
   async function startSession(multiplier, opts) {
@@ -1281,6 +1291,10 @@
   async function boot() {
     resizeCanvas();
     window.addEventListener('resize', resizeCanvas);
+    window.addEventListener('orientationchange', scheduleResizeCanvas);
+    if (window.visualViewport && window.visualViewport.addEventListener) {
+      window.visualViewport.addEventListener('resize', resizeCanvas);
+    }
     document.addEventListener('gesturestart', (e) => e.preventDefault(), { passive: false });
 
     UI.init({
@@ -1291,6 +1305,7 @@
       onActionSkill: handleActionSkill,
       onOpenSpellbook: () => UI.openSpellbook(gameState),
       onOpenSettings: () => UI.openSettings(debugMode),
+      onOrientationRefresh: scheduleResizeCanvas,
       onSwitchSession: (m, biomeId, questMode, extraOpts) =>
         startSession(m, Object.assign({
           biomeId: biomeId || undefined,

@@ -9,7 +9,7 @@
 
   const parts = (window._StarlightUIParts = window._StarlightUIParts || {});
 
-  const SPEED_CRIT_SECONDS = 30; // calm counting time for young kids
+  const SPEED_CRIT_SECONDS = 60; // relaxed 1-minute counting time for young kids
   const OWL_CORRECT_QUOTES = [
     '🦉 Hoo-hoo! Brilliant math magic!',
     '🦉 Woohoo! You nailed that spell!',
@@ -719,7 +719,7 @@
           usedHint: !!activeMath.usedHint,
           hintRevealed: !!activeMath.hintRevealed,
           wrongAttempts: activeMath.wrongAttempts,
-          fast: elapsedSeconds <= 8 && !activeMath.usedHint && activeMath.wrongAttempts === 0,
+          fast: elapsedSeconds <= 16 && !activeMath.usedHint && activeMath.wrongAttempts === 0,
         };
         if (Audio.answerCorrect) Audio.answerCorrect();
         else Audio.coin();

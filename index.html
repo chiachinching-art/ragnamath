@@ -32,7 +32,16 @@
 <div class="wood-panel rotate-card">
 <div class="rotate-icon" aria-hidden="true">📱↻</div>
 <h2 id="rotateTitle">Rotate to Landscape!</h2>
-<p>Starlight Meadows is landscape-only so the map, hero and buttons stay big and clear. Turn your phone or tablet sideways to continue — your progress is paused safely.</p>
+<p class="rotate-subtitle">Starlight Meadows is landscape-only so the map, hero and buttons stay big and clear. Turn your phone or tablet sideways to continue — your progress is paused safely.</p>
+<div class="rotate-tips" role="note" aria-label="Tips if your screen does not rotate">
+<div class="rotate-tips-title">Stuck on iPhone or iPad?</div>
+<ul class="rotate-tips-list">
+<li><strong>1. Turn off Rotation Lock:</strong> Swipe down from the top-right corner and tap the <strong>🔒↻</strong> lock icon.</li>
+<li><strong>2. Opened from WhatsApp or chat?</strong> Tap <strong>Open in Safari</strong> (🧭 or ⋯ menu), then turn sideways.</li>
+</ul>
+</div>
+<button id="rotateRefreshBtn" class="glossy-btn btn-blue btn-small rotate-refresh-btn" type="button">↻ Already Sideways? Refresh Screen</button>
+<p id="rotateStatus" class="rotate-status hidden" aria-live="polite"></p>
 </div>
 </div>
 <section id="startPage" class="start-page" role="dialog" aria-modal="true" aria-labelledby="startTitle">

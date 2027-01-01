@@ -60,6 +60,8 @@ window.StarlightUI = (function () {
       loadingBarFill: document.getElementById('loadingBarFill'),
       loadingStatus: document.getElementById('loadingStatus'),
       rotateOverlay: document.getElementById('rotateOverlay'),
+      rotateRefreshBtn: document.getElementById('rotateRefreshBtn'),
+      rotateStatus: document.getElementById('rotateStatus'),
       startPage: document.getElementById('startPage'),
       startSummary: document.getElementById('startSummary'),
       startPinnedStickers: document.getElementById('startPinnedStickers'),
@@ -853,7 +855,10 @@ window.StarlightUI = (function () {
 
   /* ---------- Rotate Gate, Modal Guards & Overlay Close ---------- */
   function isPortrait() {
-    return typeof window !== 'undefined' && window.innerHeight > window.innerWidth;
+    if (typeof window === 'undefined') return false;
+    const w = (window.visualViewport && window.visualViewport.width) || window.innerWidth;
+    const h = (window.visualViewport && window.visualViewport.height) || window.innerHeight;
+    return h > w;
   }
 
   function isModalOpen() {
@@ -2507,9 +2512,32 @@ window.StarlightUI = (function () {
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') closeMobileHudDrawers();
     });
-    window.addEventListener('resize', () => {
+    const syncRotateGateState = () => {
       closeMobileHudDrawers();
-    });
+      if (els.rotateStatus && !isPortrait()) {
+        els.rotateStatus.textContent = '';
+        els.rotateStatus.classList.add('hidden');
+      }
+    };
+    window.addEventListener('resize', syncRotateGateState);
+    window.addEventListener('orientationchange', syncRotateGateState);
+    if (els.rotateRefreshBtn) {
+      els.rotateRefreshBtn.addEventListener('click', () => {
+        if (callbacks.onOrientationRefresh) callbacks.onOrientationRefresh();
+        try {
+          window.dispatchEvent(new Event('resize'));
+        } catch (_) {}
+        if (els.rotateStatus) {
+          if (isPortrait()) {
+            els.rotateStatus.textContent = 'Still upright — swipe down from the top-right to unlock 🔒↻, or tap Open in Safari.';
+            els.rotateStatus.classList.remove('hidden');
+          } else {
+            els.rotateStatus.textContent = '';
+            els.rotateStatus.classList.add('hidden');
+          }
+        }
+      });
+    }
 
     // Minimap mobile collapse toggle & Big Map modal
     if (els.minimapToggleBtn && els.hudTopRight) {
