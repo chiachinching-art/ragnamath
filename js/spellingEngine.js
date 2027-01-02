@@ -662,6 +662,34 @@ window.StarlightSpelling = (function () {
     return sp && sp.wordStats ? JSON.parse(JSON.stringify(sp.wordStats)) : {};
   }
 
+  function getPhonicsChunks(wordEntry) {
+    const word = String(
+      typeof wordEntry === 'string'
+        ? wordEntry
+        : (wordEntry && (wordEntry.word || wordEntry.answer)) || ''
+    ).toUpperCase().trim();
+    if (!word) return [];
+    const rawSyls = wordEntry && Array.isArray(wordEntry.syllables)
+      ? wordEntry.syllables.map((s) => String(s || '').toUpperCase().trim()).filter(Boolean)
+      : [];
+    if (rawSyls.length >= 2 && rawSyls.join('') === word) {
+      return rawSyls;
+    }
+    if (word.length <= 1) return [word];
+    let firstVowel = -1;
+    for (let i = 0; i < word.length; i++) {
+      if (VOWELS.includes(word[i]) || (i > 0 && word[i] === 'Y')) {
+        firstVowel = i;
+        break;
+      }
+    }
+    if (firstVowel > 0 && firstVowel < word.length) {
+      return [word.slice(0, firstVowel), word.slice(firstVowel)];
+    }
+    const splitAt = Math.max(1, Math.min(word.length - 1, Math.floor(word.length / 2)));
+    return [word.slice(0, splitAt), word.slice(splitAt)];
+  }
+
   function getWeakWords() {
     const stats = getWordStats();
     const list = [];
@@ -707,6 +735,7 @@ window.StarlightSpelling = (function () {
     resetSubjectHistory,
     pickHintEliminationIndex,
     buildSpellingHitCallouts,
+    getPhonicsChunks,
     buildConfirmSpeech,
     recordSpellingResult,
     getWordStats,

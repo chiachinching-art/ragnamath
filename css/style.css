@@ -191,6 +191,15 @@ html,body {margin: 0;padding: 0;width: 100%;height: 100%;overflow: hidden;backgr
 .hv-dot.crossed {background: #ff7a7a;border-color: #9c1e26;position: relative;opacity: 0.55;}
 .hv-numline {display: flex;align-items: center;gap: 6px;flex-wrap: wrap;font-size: 14px;font-weight: 900;}
 .hv-jump-pill {padding: 3px 9px;border-radius: 999px;background: #d9f7cb;border: 2px solid #2b8a3e;color: #1a5c28;font-size: 12px;}
+.phonics-chunks-row {display: flex;flex-wrap: wrap;align-items: center;justify-content: center;gap: 6px;margin: 2px 0;}
+.phonics-chunk-btn {padding: 5px 11px;border-radius: 12px;border: 2.5px solid #4c2b1a;font-family: var(--font-display);font-size: 14px;font-weight: 950;letter-spacing: 0.04em;color: #4c2b1a;cursor: pointer;box-shadow: 0 2px 0 #4c2b1a;transition: transform 0.12s ease,box-shadow 0.12s ease;}
+.phonics-chunk-btn.pc-tone-0 {background: linear-gradient(180deg,#fff3a8 0%,#ffd059 100%);}
+.phonics-chunk-btn.pc-tone-1 {background: linear-gradient(180deg,#c8f4ff 0%,#7ad8ff 100%);}
+.phonics-chunk-btn.pc-tone-2 {background: linear-gradient(180deg,#ffd4f0 0%,#ff9ed8 100%);}
+.phonics-chunk-btn.pc-tone-3 {background: linear-gradient(180deg,#d8ffbe 0%,#8ee872 100%);}
+.phonics-chunk-btn.active,.phonics-chunk-btn:active {transform: translateY(-2px) scale(1.08);box-shadow: 0 0 0 3px #ffe84d,0 2px 0 #4c2b1a;}
+.phonics-blend-btn {padding: 5px 11px;border-radius: 999px;border: 2.5px solid #1d5c1d;background: linear-gradient(180deg,#8df58a 0%,#35b83a 100%);color: #083d08;font-family: var(--font-display);font-size: 12px;font-weight: 950;cursor: pointer;box-shadow: 0 2px 0 #1d5c1d;}
+.is-story-riddle {background: rgba(255,248,214,0.95);border: 2px solid #d4961a;border-radius: 12px;padding: 5px 10px;color: #4c2b1a !important;font-weight: 900 !important;}
 .math-bar {padding: 10px 14px 12px;animation: slideUpPop 0.18s ease-out;}
 .math-bar.shake {animation: gentleShake 0.38s ease;}
 .math-bar-top {display: flex;align-items: center;justify-content: space-between;gap: 8px;flex-wrap: wrap;}

@@ -632,11 +632,70 @@
         els.hintRuleTitle.textContent = h.title;
         els.hintRuleSubtitle.textContent = h.subtitle || problem.clue || '';
         els.hintVisual.innerHTML = '';
-        const cluePill = document.createElement('div');
-        cluePill.className = 'hv-jump-pill';
-        cluePill.textContent = `🔊 Tap "Say Again" (or press V) to hear the word!`;
-        els.hintVisual.appendChild(cluePill);
-        els.hintFooterText.textContent = h.footer || 'Listen to every sound and pick the matching choice!';
+        const Spelling = window.StarlightSpelling;
+        const chunks = Spelling && Spelling.getPhonicsChunks ? Spelling.getPhonicsChunks(problem) : [];
+        if (chunks.length >= 2) {
+          const phonicsRow = document.createElement('div');
+          phonicsRow.className = 'phonics-chunks-row';
+          const isMissingMode = problem.mode === 'missing' && Number.isInteger(problem.maskStart);
+          const maskStart = isMissingMode ? problem.maskStart : -1;
+          const maskEnd = isMissingMode ? maskStart + (problem.maskLen || 1) : -1;
+          let charCursor = 0;
+          const chunkBtns = [];
+          chunks.forEach((chunk, idx) => {
+            const cStart = charCursor;
+            const cEnd = charCursor + chunk.length;
+            charCursor = cEnd;
+            let displayLabel = chunk;
+            if (isMissingMode && cEnd > maskStart && cStart < maskEnd) {
+              displayLabel = chunk
+                .split('')
+                .map((ch, ci) => (cStart + ci >= maskStart && cStart + ci < maskEnd ? '_' : ch))
+                .join('');
+            }
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = `phonics-chunk-btn pc-tone-${idx % 4}`;
+            btn.textContent = displayLabel;
+            btn.title = 'Tap to hear this sound chunk!';
+            btn.addEventListener('click', () => {
+              btn.classList.add('active');
+              setTimeout(() => btn.classList.remove('active'), 360);
+              if (window.StarlightVoice && window.StarlightVoice.speakPhonicsChunk) {
+                window.StarlightVoice.speakPhonicsChunk(chunk);
+              }
+              if (Audio && Audio.hintChime) Audio.hintChime();
+            });
+            phonicsRow.appendChild(btn);
+            chunkBtns.push({ btn, chunk });
+          });
+
+          const blendBtn = document.createElement('button');
+          blendBtn.type = 'button';
+          blendBtn.className = 'phonics-blend-btn';
+          blendBtn.textContent = '🔊 Blend Word';
+          blendBtn.addEventListener('click', () => {
+            chunkBtns.forEach((item, idx) => {
+              setTimeout(() => {
+                item.btn.classList.add('active');
+                setTimeout(() => item.btn.classList.remove('active'), 280);
+              }, idx * 290);
+            });
+            setTimeout(() => {
+              if (window.StarlightVoice && window.StarlightVoice.speakSpelling) {
+                window.StarlightVoice.speakSpelling(problem);
+              }
+            }, chunkBtns.length * 290 + 80);
+          });
+          phonicsRow.appendChild(blendBtn);
+          els.hintVisual.appendChild(phonicsRow);
+        } else {
+          const cluePill = document.createElement('div');
+          cluePill.className = 'hv-jump-pill';
+          cluePill.textContent = `🔊 Tap "Say Again" (or press V) to hear the word!`;
+          els.hintVisual.appendChild(cluePill);
+        }
+        els.hintFooterText.textContent = h.footer || 'Tap each sound block, then Blend Word to hear them together!';
         els.hintCard.classList.remove('hidden');
 
         // Only when the child actively taps HINT (never on wrong-answer auto-open),

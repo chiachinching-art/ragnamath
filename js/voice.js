@@ -477,6 +477,18 @@ window.StarlightVoice = (function () {
     );
   }
 
+  function speakPhonicsChunk(chunk, opts) {
+    const clean = String(chunk || '').trim();
+    if (!clean) return { spoken: false, reason: 'empty' };
+    return speak(
+      clean.toLowerCase(),
+      Object.assign(
+        { force: true, lang: 'en-GB', preferBritish: true, respectMute: true, rate: 0.82, pitch: 1.08, duckBgm: true },
+        opts || {}
+      )
+    );
+  }
+
   function speakProblem(problem, opts) {
     if (problem && problem.subject === 'spelling') {
       return speakSpelling(problem, opts);
@@ -516,6 +528,7 @@ window.StarlightVoice = (function () {
     speakSpelling,
     speakSpellingConfirm,
     speakSpellingClue,
+    speakPhonicsChunk,
     speakHint,
     pickBritishVoice,
   };

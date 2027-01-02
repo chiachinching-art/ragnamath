@@ -11783,6 +11783,39 @@ test('v87 Task 7: Everyday Story Riddles, full ÷/+/− Leitner weak-fact memory
   assert.ok(stSp.monsters.some((m) => m.isGoldenWanted && m.wantedWord === 'FRIEND'), 'Spelling mode Golden Wanted pulls weak spelling word');
 });
 
+test('v87 Task 8: Tappable phonics chunks across all 10 levels, speakPhonicsChunk & interactive Spelling Hint pills', () => {
+  const sb = createSandbox();
+  loadScript(sb, 'js/storage.js');
+  loadScript(sb, 'js/voice.js');
+  loadScript(sb, 'js/spellingEngine.js');
+
+  const Sp = sb.StarlightSpelling;
+  const V = sb.StarlightVoice;
+
+  assert.strictEqual(typeof Sp.getPhonicsChunks, 'function', 'StarlightSpelling must expose getPhonicsChunks');
+  assert.strictEqual(typeof Sp.getWeakWords, 'function', 'StarlightSpelling must expose getWeakWords');
+  assert.strictEqual(typeof V.speakPhonicsChunk, 'function', 'StarlightVoice must expose speakPhonicsChunk');
+
+  // Every word across all 10 levels produces >= 2 non-empty chunks joining back cleanly to word
+  const allWords = Sp.getAllWords();
+  assert.ok(allWords.length >= 140, 'Word bank must contain >= 140 words across 10 levels');
+  allWords.forEach((entry) => {
+    const chunks = Array.from(Sp.getPhonicsChunks(entry));
+    assert.ok(chunks.length >= 2, `Word ${entry.word} must produce >= 2 phonics chunks, got ${JSON.stringify(chunks)}`);
+    assert.ok(chunks.every((c) => typeof c === 'string' && c.length > 0), `Word ${entry.word} chunks must be non-empty`);
+    assert.strictEqual(chunks.join(''), entry.word.toUpperCase(), `Word ${entry.word} chunks must join back to exact word`);
+  });
+
+  // Short CVC word onset-rime check (e.g. CAT -> ['C', 'AT'])
+  const catChunks = Array.from(Sp.getPhonicsChunks({ word: 'CAT', syllables: ['CAT'] }));
+  assert.deepStrictEqual(catChunks, ['C', 'AT'], '1-syllable CVC CAT must split cleanly into onset-rime C + AT');
+
+  // UI wires tappable phonics chunk pills & Blend Word button inside Spelling Hint
+  const uiModalsSrc = fs.readFileSync(path.join(root, 'js/uiModals.js'), 'utf8');
+  assert.ok(uiModalsSrc.includes('getPhonicsChunks') && uiModalsSrc.includes('speakPhonicsChunk'), 'uiModals.js must render tappable phonics chunk buttons');
+  assert.ok(uiModalsSrc.includes('Blend Word'), 'Spelling Hint must include a Blend Word button');
+});
+
 Promise.all(asyncQueue).then(() => {
   console.log(`SUMMARY: ${passed} passed, ${failed} failed`);
   if (failed > 0) process.exit(1);
