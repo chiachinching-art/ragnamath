@@ -839,30 +839,43 @@ window.StarlightWorld = (function () {
     const rightHudH = compact ? 132 : 178;
     const joyW = compact ? 142 : 168;
     const joyH = compact ? 134 : 162;
-    let minX = 14 + boxW * 0.5;
-    let maxX = Math.max(minX, camera.canvasW - 14 - boxW * 0.5);
+    let minX = 16 + boxW * 0.5;
+    let maxX = Math.max(minX, camera.canvasW - 16 - boxW * 0.5);
     const minY = topClear + boxH * 0.5;
-    const maxY = Math.max(minY, camera.canvasH - (compact ? 42 : 52) - boxH * 0.5);
+    const maxY = Math.max(minY, camera.canvasH - (compact ? 46 : 58) - boxH * 0.5);
     let cy = clampVal(y, minY, maxY);
     // Keep top-right pad labels clear of the minimap card.
     if (cy - boxH * 0.5 < rightHudH && x + boxW * 0.5 > camera.canvasW - rightHudW) {
-      maxX = Math.max(minX, camera.canvasW - rightHudW - 8 - boxW * 0.5);
+      maxX = Math.max(minX, camera.canvasW - rightHudW - 10 - boxW * 0.5);
     }
     let cx = clampVal(x, minX, maxX);
     // Keep top-left pad labels (e.g., BOUNCE!) clear of Hero/Album/Daily CLAIM! HUD.
-    const leftHudW = compact ? 236 : 292;
-    const leftHudH = compact ? 106 : 186;
+    let leftHudW = compact ? 236 : 338;
+    let leftHudH = compact ? 106 : 196;
+    if (typeof document !== 'undefined') {
+      const tlEl = document.querySelector('.hud-top-left');
+      if (tlEl && typeof tlEl.getBoundingClientRect === 'function') {
+        const tlr = tlEl.getBoundingClientRect();
+        if (tlr && tlr.width > 0 && tlr.height > 0) {
+          leftHudW = Math.max(leftHudW, Math.ceil(tlr.right + 10));
+          leftHudH = Math.max(leftHudH, Math.ceil(tlr.bottom + 8));
+        }
+      }
+    }
     if (cy - boxH * 0.5 < leftHudH && cx - boxW * 0.5 < leftHudW) {
-      const belowLeftHudY = leftHudH + 6 + boxH * 0.5;
+      const belowLeftHudY = leftHudH + 8 + boxH * 0.5;
       if (belowLeftHudY <= maxY) cy = belowLeftHudY;
-      else cx = clampVal(leftHudW + 8 + boxW * 0.5, minX, maxX);
+      else cx = clampVal(leftHudW + 10 + boxW * 0.5, minX, maxX);
     }
     // Keep bottom-left pad labels (e.g., BOUNCE! / ICE SLIDE!) clear of the joystick zone.
     if (cy + boxH * 0.5 > camera.canvasH - joyH && cx - boxW * 0.5 < joyW) {
-      const aboveJoyY = camera.canvasH - joyH - 6 - boxH * 0.5;
+      const aboveJoyY = camera.canvasH - joyH - 8 - boxH * 0.5;
       if (aboveJoyY >= minY) cy = aboveJoyY;
-      else cx = clampVal(joyW + 8 + boxW * 0.5, minX, maxX);
+      else cx = clampVal(joyW + 10 + boxW * 0.5, minX, maxX);
     }
+    // Final viewport clamp so BOUNCE! / ICE SLIDE! is never clipped on any edge.
+    cx = clampVal(cx, minX, maxX);
+    cy = clampVal(cy, minY, maxY);
     lastPadLabelRects.push({
       l: cx - boxW * 0.5,
       r: cx + boxW * 0.5,

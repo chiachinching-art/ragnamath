@@ -12257,6 +12257,77 @@ test('v91: Story & Daily Claim buttons stay pinned above fold and Spotlight Guid
     'uiGuide must detect off-screen targets so .sg-dim never traps the player');
 });
 
+test('v92 QA Fixes: coin banner truth, Camp mini-game return, label layering, XP clamping, mode scoping, Co-op Lv gates & 50/50 visual', () => {
+  const uiModalsSrc = fs.readFileSync(path.join(root, 'js', 'uiModals.js'), 'utf8');
+  const uiCampSrc = fs.readFileSync(path.join(root, 'js', 'uiCamp.js'), 'utf8');
+  const entitiesSrc = fs.readFileSync(path.join(root, 'js', 'entities.js'), 'utf8');
+  const worldSrc = fs.readFileSync(path.join(root, 'js', 'world.js'), 'utf8');
+  const mainSrc = fs.readFileSync(path.join(root, 'js', 'main.js'), 'utf8');
+  const uiCoopSrc = fs.readFileSync(path.join(root, 'js', 'uiCoop.js'), 'utf8');
+  const coopSrc = fs.readFileSync(path.join(root, 'js', 'coop.js'), 'utf8');
+  const cssSrc = fs.readFileSync(path.join(root, 'css', 'style.css'), 'utf8');
+  const swSrc = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
+
+  // 1. Coin banner truth: HEAL & Chest never promise bonus coins; wrong/swapped questions use effectiveWrong
+  assert.ok(uiModalsSrc.includes('FAST HEAL · +55% HP') && uiModalsSrc.includes('isNonCoinContext'),
+    'HEAL/Chest speed banner must never promise bonus coins');
+  assert.ok(uiModalsSrc.includes('Math.max(activeMath.wrongAttempts || 0, activeMath.totalWrongAttempts || 0)'),
+    'Coin banner & credit must check effectiveWrong across swapped questions');
+
+  // 2. Camp mini-games return to Camp on completion/close + setEncounterHold(gs, 3.0) anti-chain grace
+  assert.ok(uiCampSrc.includes('returnToCamp: true') && uiCampSrc.includes('miniGameReturnToCamp') && uiCampSrc.includes('openCampModal(gs)'),
+    'Camp mini-games must return to Camp modal on completion instead of hijacking into world battle');
+  assert.ok(uiCampSrc.includes('setEncounterHold(gs, 3.0)'),
+    'Camp/mini-game exit must apply 3.0s encounter hold grace');
+
+  // 3. Skill/label layering: reserve monsters, #devLabBtn, #missionPlaque; BOUNCE! live HUD clamp
+  assert.ok(entitiesSrc.includes('#devLabBtn') && entitiesSrc.includes('#missionPlaque') && entitiesSrc.includes('isSkillCallout'),
+    'entities.js must reserve DEV LAB, Mission Plaque, and monster rects for skill/combat popups');
+  assert.ok(worldSrc.includes("querySelector('.hud-top-left')") && worldSrc.includes('Final viewport clamp'),
+    'world.js drawPadPillLabel must measure live HUD and clamp BOUNCE! inside viewport');
+
+  // 4. XP pacing: legacy overflowing saved.xp is scaled proportionally on load so 1 monster never jumps 4 levels
+  const sb = createSandbox();
+  loadScript(sb, 'js/storage.js');
+  loadScript(sb, 'js/biomes.js');
+  loadScript(sb, 'js/audio.js');
+  loadScript(sb, 'js/mathEngine.js');
+  loadScript(sb, 'js/shop.js');
+  loadScript(sb, 'js/collection.js');
+  loadScript(sb, 'js/world.js');
+  loadScript(sb, 'js/missions.js');
+  loadScript(sb, 'js/entitiesData.js');
+  loadScript(sb, 'js/entitiesCosmetics.js');
+  loadScript(sb, 'js/entitiesCombat.js');
+  loadScript(sb, 'js/entitiesBoss.js');
+  loadScript(sb, 'js/entities.js');
+  sb.StarlightStorage.updateHero({ level: 8, xp: 480, xpNext: 600 });
+  const stXp = sb.StarlightEntities.createGameState(1, 'windmill_meadow', 'multiply');
+  assert.strictEqual(stXp.hero.level, 8, 'Legacy Lv 8 save must stay Lv 8 on load');
+  assert.ok(stXp.hero.xp < stXp.hero.xpNext, `Legacy overflowing xp must be scaled below xpNext (${stXp.hero.xp} < ${stXp.hero.xpNext})`);
+  sb.StarlightEntities.awardXp(stXp, 30);
+  assert.ok(stXp.hero.level <= 9, `Defeating 1 monster from Lv 8 must not jump past Lv 9 (got Lv ${stXp.hero.level})`);
+
+  // 5. Mode scoping: WANTED badge says DOUBLE coins (never 2×), Mix spelling clearly labeled
+  assert.ok(entitiesSrc.includes('⭐ WANTED · DOUBLE 🪙') && !entitiesSrc.includes('⭐ WANTED · 2×🪙'),
+    'Golden Wanted badge must say DOUBLE coins rather than confusing 2×');
+  assert.ok(mainSrc.includes('MIX SPELLING ·') && mainSrc.includes('Math+Spelling Mix'),
+    'Spelling questions during Mix mode must clearly label Math+Spelling Mix');
+
+  // 6. Co-op world gate matches Hero Level (Lv 20) instead of stale 2★
+  assert.ok(uiCoopSrc.includes('(Lv ${b.unlockLevel || 20})') && !uiCoopSrc.includes('${b.unlockStars || 0}★'),
+    'Co-op map dropdown must show Hero Level unlock requirement matching World Maps');
+  assert.ok(coopSrc.includes('Reach Hero Lv ${biome.unlockLevel || 20}'),
+    'Co-op host lock message must reference Hero Level rather than Mastery Stars');
+
+  // 7. 50/50 & Hint crossed-out visual: unmistakable dim + red strikethrough + ✕ overlay
+  assert.ok(cssSrc.includes('.answer-btn.wrong-picked::after') && cssSrc.includes('line-through') && cssSrc.includes('opacity: 0.36'),
+    'Eliminated 50/50 and hint choices must be unmistakably dimmed and crossed out');
+
+  // 8. sw.js bumped to v92
+  assert.ok(swSrc.includes("const CACHE_NAME = 'starlight-meadows-v92'"), 'sw.js cache must be bumped to v92');
+});
+
 Promise.all(asyncQueue).then(() => {
   console.log(`SUMMARY: ${passed} passed, ${failed} failed`);
   if (failed > 0) process.exit(1);

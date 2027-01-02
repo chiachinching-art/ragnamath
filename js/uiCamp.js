@@ -57,6 +57,7 @@ window.StarlightCamp = (function () {
   let campHitTargets = [];
   let campGameStateRef = null;
   let activeMiniGameCb = null;
+  let miniGameReturnToCamp = false;
   let bound = false;
 
   function getLocalDateKey(d = new Date()) {
@@ -377,7 +378,7 @@ window.StarlightCamp = (function () {
     if (modal) modal.classList.add('hidden');
     if (wasOpen && window.StarlightEntities && window.StarlightEntities.setEncounterHold) {
       const gs = campGameStateRef || (window.__STARLIGHT__ && window.__STARLIGHT__.getState && window.__STARLIGHT__.getState()) || null;
-      if (gs) window.StarlightEntities.setEncounterHold(gs);
+      if (gs) window.StarlightEntities.setEncounterHold(gs, 3.0);
     }
   }
 
@@ -428,14 +429,14 @@ window.StarlightCamp = (function () {
     if (penBtn) {
       penBtn.addEventListener('click', () => {
         closeCampModal();
-        openIslandMiniGame('arctic_pairs', null, campGameStateRef);
+        openIslandMiniGame('arctic_pairs', null, campGameStateRef, { returnToCamp: true });
       });
     }
     const cryBtn = document.getElementById('campCrystalGameBtn');
     if (cryBtn) {
       cryBtn.addEventListener('click', () => {
         closeCampModal();
-        openIslandMiniGame('crystal_cave', null, campGameStateRef);
+        openIslandMiniGame('crystal_cave', null, campGameStateRef, { returnToCamp: true });
       });
     }
     const closeMgBtn = document.getElementById('closeMiniGameBtn');
@@ -514,16 +515,20 @@ window.StarlightCamp = (function () {
       if (modal) modal.classList.add('hidden');
     }
     const cb = activeMiniGameCb;
+    const shouldReturnCamp = miniGameReturnToCamp;
     activeMiniGameCb = null;
+    miniGameReturnToCamp = false;
     if (triggerSkipCallback && typeof cb === 'function') {
       cb({ skipped: true });
+    } else if (shouldReturnCamp && wasOpen) {
+      openCampModal(campGameStateRef);
     } else if (wasOpen && window.StarlightEntities && window.StarlightEntities.setEncounterHold) {
       const gs = campGameStateRef || (window.__STARLIGHT__ && window.__STARLIGHT__.getState && window.__STARLIGHT__.getState()) || null;
-      if (gs) window.StarlightEntities.setEncounterHold(gs);
+      if (gs) window.StarlightEntities.setEncounterHold(gs, 3.0);
     }
   }
 
-  function openIslandMiniGame(biomeId, onComplete, gameState) {
+  function openIslandMiniGame(biomeId, onComplete, gameState, opts) {
     if (typeof document === 'undefined') return false;
     if (miniGameFinishTimer) {
       clearTimeout(miniGameFinishTimer);
@@ -539,6 +544,7 @@ window.StarlightCamp = (function () {
 
     campGameStateRef = gameState || campGameStateRef;
     activeMiniGameCb = typeof onComplete === 'function' ? onComplete : null;
+    miniGameReturnToCamp = !!(opts && opts.returnToCamp && !activeMiniGameCb);
     if (skipBtn) skipBtn.classList.toggle('hidden', !activeMiniGameCb);
     boardEl.innerHTML = '';
 
@@ -550,11 +556,21 @@ window.StarlightCamp = (function () {
         window.StarlightUI.showToast(`🎉 ${celebrateText} +${rew.coins}🪙!`);
       }
       const cb = activeMiniGameCb;
+      const shouldReturnCamp = miniGameReturnToCamp;
       activeMiniGameCb = null;
+      miniGameReturnToCamp = false;
       miniGameFinishTimer = setTimeout(() => {
         miniGameFinishTimer = 0;
         modal.classList.add('hidden');
-        if (typeof cb === 'function') cb({ completed: true, coins: rew.coins });
+        const gs = gameState || campGameStateRef || (window.__STARLIGHT__ && window.__STARLIGHT__.getState && window.__STARLIGHT__.getState()) || null;
+        if (gs && window.StarlightEntities && window.StarlightEntities.setEncounterHold) {
+          window.StarlightEntities.setEncounterHold(gs, 3.0);
+        }
+        if (typeof cb === 'function') {
+          cb({ completed: true, coins: rew.coins });
+        } else if (shouldReturnCamp) {
+          openCampModal(gs);
+        }
       }, 950);
     };
 

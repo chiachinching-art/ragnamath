@@ -404,9 +404,10 @@
           allowMix: !isBossFinal,
         });
     const isSpellingProb = !!(problem && problem.subject === 'spelling');
+    const isMixSpelling = isSpellingProb && subjectMode === 'mix';
     const stepText = isSpellingProb
       ? problem.abstract && problem.clue
-        ? `💡 Clue: ${problem.clue}`
+        ? `${isMixSpelling ? '🎲 Math+Spelling Mix · ' : ''}💡 Clue: ${problem.clue}`
         : isBossP1
         ? `Boss Round 1/${bossMaxP}: Spell the word to shatter the Crystal Shield!`
         : isBossMid
@@ -414,8 +415,12 @@
         : isBossFinal
         ? `Boss Round ${bossMaxP}/${bossMaxP}: Spell the word for the Mega Crown Finisher!`
         : problem.mode === 'missing'
-        ? '🔤 Listen & pick the missing letter(s) to charge your Star Finisher!'
-        : '🔤 Listen & tap the right British English spelling!'
+        ? (isMixSpelling
+          ? '🎲 Math+Spelling Mix (change in Settings) · Pick the missing letter(s)!'
+          : '🔤 Listen & pick the missing letter(s) to charge your Star Finisher!')
+        : (isMixSpelling
+          ? '🎲 Math+Spelling Mix (change in Settings) · Tap the right spelling!'
+          : '🔤 Listen & tap the right British English spelling!')
       : isGoldenWanted
       ? '⭐ Golden Wanted Critter! Defeat for 2× Coins & Lucky Card Boost!'
       : problem && problem.isMixSurprise
@@ -442,6 +447,8 @@
       ? `⚡ BOSS ROUND ${bossPh}/${bossMaxP}`
       : isBossFinal
       ? `👑 BOSS FINAL ${bossMaxP}/${bossMaxP}`
+      : isMixSpelling
+      ? `🎲 MIX SPELLING · ${monster.name.toUpperCase()}`
       : `⚔️ ${monster.name.toUpperCase()}`;
 
     if (Entities.setHeroThinking) Entities.setHeroThinking(gameState, true);

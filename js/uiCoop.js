@@ -32,7 +32,7 @@
     function fillBiomes(sel, cur) {
       if (!sel || !window.StarlightBiomes || !window.StarlightBiomes.getBiomeList) return;
       const list = window.StarlightBiomes.getBiomeList(), M = window.StarlightMath, open = (b) => !M || !M.isBiomeUnlocked || M.isBiomeUnlocked(b);
-      sel.innerHTML = list.map((b) => `<option value="${esc(b.id)}"${open(b) ? '' : ' disabled'}>${esc((open(b) ? (b.icon || '🗺️') : '🔒') + ' Map ' + b.order + ': ' + b.name + (open(b) ? '' : ` (${b.unlockStars || 0}★)`))}</option>`).join('');
+      sel.innerHTML = list.map((b) => `<option value="${esc(b.id)}"${open(b) ? '' : ' disabled'}>${esc((open(b) ? (b.icon || '🗺️') : '🔒') + ' Map ' + b.order + ': ' + b.name + (open(b) ? '' : ` (Lv ${b.unlockLevel || 20})`))}</option>`).join('');
       const m = list.find((b) => b.id === cur && open(b)) || list.find(open) || list[0];
       if (m) sel.value = m.id;
     }

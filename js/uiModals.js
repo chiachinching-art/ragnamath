@@ -406,18 +406,19 @@
       const isFullWordSpelling = isSpelling && problem.mode === 'choose';
       const ps = opts.pausedState || null;
       const restoredWrong = Math.max(0, Number(ps && ps.wrongAttempts) || 0);
+      const restoredTotalWrong = Math.max(restoredWrong, Number(ps && ps.totalWrongAttempts) || 0);
       const restoredElapsed = Math.max(0, Number(ps && ps.elapsedSeconds) || 0);
       const restoredWrongIndices = Array.isArray(ps && ps.wrongIndices) ? ps.wrongIndices.slice() : [];
       activeMath = {
         context: opts.context || 'skill',
         skillType: opts.skillType || 'strike',
         problem,
-        critTimer: restoredWrong > 0 ? 0 : Math.max(0, SPEED_CRIT_SECONDS - restoredElapsed),
+        critTimer: restoredTotalWrong > 0 ? 0 : Math.max(0, SPEED_CRIT_SECONDS - restoredElapsed),
         usedHint: !!(ps && ps.usedHint),
         hintRevealed: !!(ps && ps.hintRevealed),
         spellingHintCrossedOut: !!(ps && ps.spellingHintCrossedOut),
         wrongAttempts: restoredWrong,
-        totalWrongAttempts: restoredWrong,
+        totalWrongAttempts: restoredTotalWrong,
         wrongIndices: restoredWrongIndices,
         usedFiftyFifty: !!(ps && ps.usedFiftyFifty),
         displayedCoinBonus: null,
@@ -599,6 +600,7 @@
         hintRevealed: !!activeMath.hintRevealed,
         spellingHintCrossedOut: !!activeMath.spellingHintCrossedOut,
         wrongAttempts: activeMath.wrongAttempts || 0,
+        totalWrongAttempts: Math.max(activeMath.wrongAttempts || 0, activeMath.totalWrongAttempts || 0),
         elapsedSeconds: Math.max(0, SPEED_CRIT_SECONDS - activeMath.critTimer),
         usedFiftyFifty: !!activeMath.usedFiftyFifty,
         wrongIndices: Array.isArray(activeMath.wrongIndices) ? activeMath.wrongIndices.slice() : [],
@@ -771,22 +773,23 @@
       const buttons = els.mathAnswersRow.querySelectorAll('.answer-btn');
 
       if (picked === problem.answer) {
+        const effectiveWrong = Math.max(activeMath.wrongAttempts || 0, activeMath.totalWrongAttempts || 0);
+        const isNonCoinContext = activeMath.skillType === 'heal' || activeMath.context === 'heal' || activeMath.skillType === 'chest' || activeMath.context === 'chest';
         const elapsedSeconds = Math.max(0, SPEED_CRIT_SECONDS - activeMath.critTimer);
         const computedBonus = window.StarlightEntities && window.StarlightEntities.calculateAnswerCoinBonus
           ? window.StarlightEntities.calculateAnswerCoinBonus(elapsedSeconds, {
               usedHint: activeMath.usedHint,
-              wrongAttempts: activeMath.wrongAttempts,
+              wrongAttempts: effectiveWrong,
             })
           : 0;
         // Always honour the exact bonus shown on the live fast-answer banner at tap time
-        // so the banner, floating popup, breakdown, and credited coins never disagree by 1 coin.
-        const coinBonus = activeMath.wrongAttempts > 0
+        // so the banner, floating popup, breakdown, and credited coins never disagree.
+        const coinBonus = (effectiveWrong > 0 || isNonCoinContext)
           ? 0
           : (typeof activeMath.displayedCoinBonus === 'number' && Number.isFinite(activeMath.displayedCoinBonus)
             ? Math.max(computedBonus, activeMath.displayedCoinBonus)
             : computedBonus);
-        const speedCrit = coinBonus >= 3 && !activeMath.usedHint && activeMath.wrongAttempts === 0;
-        const effectiveWrong = Math.max(activeMath.wrongAttempts || 0, activeMath.totalWrongAttempts || 0);
+        const speedCrit = (isNonCoinContext ? computedBonus >= 3 : coinBonus >= 3) && !activeMath.usedHint && effectiveWrong === 0;
         const answerMeta = {
           speedCrit,
           coinBonus,
@@ -916,18 +919,46 @@
 
     function updateSpeedCritBar() {
       if (!activeMath) return;
-      const pct = Math.max(0, (activeMath.critTimer / SPEED_CRIT_SECONDS) * 100);
+      const effectiveWrong = Math.max(activeMath.wrongAttempts || 0, activeMath.totalWrongAttempts || 0);
+      const isHeal = activeMath.skillType === 'heal' || activeMath.context === 'heal';
+      const isChest = activeMath.skillType === 'chest' || activeMath.context === 'chest';
+      const pct = effectiveWrong > 0 ? 0 : Math.max(0, (activeMath.critTimer / SPEED_CRIT_SECONDS) * 100);
       els.speedCritFill.style.width = `${pct.toFixed(1)}%`;
       const elapsedSeconds = Math.max(0, SPEED_CRIT_SECONDS - activeMath.critTimer);
       const coinBonus = window.StarlightEntities && window.StarlightEntities.calculateAnswerCoinBonus
         ? window.StarlightEntities.calculateAnswerCoinBonus(elapsedSeconds, {
             usedHint: activeMath.usedHint,
-            wrongAttempts: activeMath.wrongAttempts,
+            wrongAttempts: effectiveWrong,
           })
         : 0;
-      activeMath.displayedCoinBonus = activeMath.wrongAttempts > 0 ? 0 : coinBonus;
-      if (activeMath.wrongAttempts > 0) {
-        els.speedCritLabel.textContent = '🦉 TAKE YOUR TIME · NORMAL COINS';
+      const speedCrit = coinBonus >= 3 && !activeMath.usedHint && effectiveWrong === 0;
+      if (isHeal) {
+        activeMath.displayedCoinBonus = 0;
+        if (effectiveWrong > 0) {
+          els.speedCritLabel.textContent = '💚 HEART HEAL · +40% HP & SHIELD';
+          els.speedCritFill.style.width = '0%';
+        } else if (speedCrit) {
+          els.speedCritLabel.textContent = '💚 FAST HEAL · +55% HP & 8s SHIELD';
+        } else {
+          els.speedCritLabel.textContent = '💚 HEART HEAL · +40% HP & SHIELD';
+        }
+        return;
+      }
+      if (isChest) {
+        activeMath.displayedCoinBonus = 0;
+        if (effectiveWrong > 0) {
+          els.speedCritLabel.textContent = '🧰 TREASURE LOCK · NORMAL LOOT';
+          els.speedCritFill.style.width = '0%';
+        } else if (speedCrit) {
+          els.speedCritLabel.textContent = '🧰 FAST CHEST · 1.4× TREASURE!';
+        } else {
+          els.speedCritLabel.textContent = '🧰 TREASURE LOCK · NO RUSH!';
+        }
+        return;
+      }
+      activeMath.displayedCoinBonus = effectiveWrong > 0 ? 0 : coinBonus;
+      if (effectiveWrong > 0) {
+        els.speedCritLabel.textContent = '🦉 TAKE YOUR TIME · NO BONUS COINS';
         els.speedCritFill.style.width = '0%';
       } else if (activeMath.usedHint) {
         els.speedCritLabel.textContent = `🦉 HINT ON · +${coinBonus} BONUS COIN`;

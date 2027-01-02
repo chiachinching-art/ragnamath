@@ -217,14 +217,15 @@ window.StarlightEntities = (function () {
     return (state.monsters || []).find((m) => m && m.alive && m.isGoldenWanted && m.wantedFact) || null;
   }
 
-  function setEncounterHold(state) {
+  function setEncounterHold(state, durationSec) {
     if (!state || !state.hero) return;
+    const holdDur = Math.max(1.5, Number(durationSec) || 2.0);
     state.autoRoute = null;
-    state.encounterHold = { x: state.hero.x, y: state.hero.y, until: (state.time || 0) + 2.0 };
+    state.encounterHold = { x: state.hero.x, y: state.hero.y, until: (state.time || 0) + holdDur };
     clearClashPopups(state);
     (state.monsters || []).forEach((m) => {
       if (!m.alive) return;
-      m.engageCooldown = Math.max(m.engageCooldown || 0, 1.5);
+      m.engageCooldown = Math.max(m.engageCooldown || 0, Math.max(1.5, holdDur));
       m.atkCooldown = Math.max(m.atkCooldown || 0, 2.5);
       cancelMonsterAttack(m);
       if (m.chargeState === 'telegraph' || m.chargeState === 'charge') {
@@ -741,6 +742,11 @@ window.StarlightEntities = (function () {
     const targetXpNext = getXpNextForLevel(h.level);
     const rawXpNext = Math.max(100, Number(saved.xpNext) || targetXpNext);
     h.xpNext = Math.min(rawXpNext, targetXpNext);
+    if (h.xp >= h.xpNext) {
+      // Preserve proportional progress from older saves with larger xpNext curves
+      // so defeating 1 monster never triggers a multi-level cascade.
+      h.xp = Math.min(h.xpNext - 1, Math.max(0, Math.round((h.xp / Math.max(1, rawXpNext)) * h.xpNext)));
+    }
     h.coins = Math.max(0, Number(saved.coins) || 0);
     h.starCards = Math.max(0, Number(saved.starCards) || 0);
     h.maxHp = 120 + (h.level - 1) * 20;
@@ -2841,7 +2847,7 @@ window.StarlightEntities = (function () {
             addPopup(state, h.x, h.y - 0.045, `+${l.value} HP 🍎`, '#85ff8d', 1.0);
           } else if (l.kind === 'star') {
             awardStarCards(state, l.value);
-            awardXp(state, 18 * l.value);
+            awardXp(state, 10 * l.value);
             Audio.starCard();
             addPopup(state, h.x, h.y - 0.11, `+${l.value} ⭐ Star Card!`, '#fff078', 1.15, { preferHigh: true, banner: true });
           }
@@ -3249,6 +3255,22 @@ window.StarlightEntities = (function () {
       t: labelBounds.h - (labelBounds.compact ? 116 : 148),
       b: labelBounds.h,
     });
+    // Reserve live DOM HUD bars (Mission Plaque & Dev Lab pill) so SMASH/combat labels never overlap them.
+    if (typeof document !== 'undefined') {
+      ['#missionPlaque', '#devLabBtn', '#hudDevLabBtn', '.hud-dev-btn'].forEach((sel) => {
+        const el = document.querySelector(sel);
+        if (!el || typeof el.getBoundingClientRect !== 'function') return;
+        const r = el.getBoundingClientRect();
+        if (r && r.width > 0 && r.height > 0) {
+          placedLabels.push({
+            l: Math.floor(r.left - 8),
+            r: Math.ceil(r.right + 8),
+            t: Math.floor(r.top - 6),
+            b: Math.ceil(r.bottom + 6),
+          });
+        }
+      });
+    }
     // Reserve visible mission signpost rects so Meet/Star Buddy/ROAR/coin labels never overlap them.
     if (World.getLastSignpostRects) {
       const signRects = World.getLastSignpostRects();
@@ -3801,7 +3823,7 @@ window.StarlightEntities = (function () {
           if ((m.isGoldenWanted || m.isMiniBoss) && !m.isBoss) {
             drawClampedPillLabel(
               ctx,
-              m.isMiniBoss ? '⭐ MINI-BOSS · +10🪙' : '⭐ WANTED · 2×🪙',
+              m.isMiniBoss ? '⭐ MINI-BOSS · +10🪙' : '⭐ WANTED · DOUBLE 🪙',
               basePos.x,
               basePos.y - info.size * (m.charged ? 1.24 : 1.12) - info.zPx,
               {
@@ -4241,17 +4263,32 @@ window.StarlightEntities = (function () {
     for (let i = 0; i < deferredLabels.length; i++) deferredLabels[i]();
     drawFinisherBanner(ctx, state, scale);
 
-    // Reserve hero's center combat zone so wide reward banners float clearly
-    // above/outside the center instead of covering the hero.
+    // Reserve hero's center combat zone and on-screen monster body rects so skill & hit popups
+    // (FROST, SPIN, BEAM, NOVA, HIT, SMASH) float clearly above/beside sprites.
     const visiblePopups = (state.popups || []).filter((p) => (p.delay || 0) <= 0);
-    if (state.hero && visiblePopups.length > 0) {
-      const hp = World.worldToScreen(state.hero.x, state.hero.y);
+    if (visiblePopups.length > 0) {
       const heroCharScale = World.getCharacterScaleMultiplier ? World.getCharacterScaleMultiplier(false) : 1;
-      placedLabels.push({
-        l: hp.x - 54 * heroCharScale,
-        r: hp.x + 54 * heroCharScale,
-        t: hp.y - 76 * heroCharScale,
-        b: hp.y + 14 * heroCharScale,
+      if (state.hero) {
+        const hp = World.worldToScreen(state.hero.x, state.hero.y);
+        placedLabels.push({
+          l: hp.x - 56 * heroCharScale,
+          r: hp.x + 56 * heroCharScale,
+          t: hp.y - 82 * heroCharScale,
+          b: hp.y + 14 * heroCharScale,
+        });
+      }
+      (state.monsters || []).forEach((m) => {
+        if (!m || !m.alive) return;
+        const mp = World.worldToScreen(m.x, m.y);
+        if (mp.x < -40 || mp.x > labelBounds.w + 40 || mp.y < 10 || mp.y > labelBounds.h + 40) return;
+        const radX = (m.isBoss ? 68 : 48) * scale;
+        const topH = (m.isBoss ? 104 : 74) * scale;
+        placedLabels.push({
+          l: mp.x - radX,
+          r: mp.x + radX,
+          t: mp.y - topH,
+          b: mp.y + 14 * scale,
+        });
       });
     }
 
@@ -4260,24 +4297,26 @@ window.StarlightEntities = (function () {
       const u = 1 - pop.life / pop.maxLife;
       const bounce = u < 0.18 ? 0.78 + (u / 0.18) * 0.34 : 1.12 - (u - 0.18) * 0.14;
       const baseFont = Math.max(12, Math.round(14.5 * pop.scale * bounce * scale));
-      const isBanner = !!pop.banner;
+      const txtStr = String(pop.text || '');
+      const isSkillCallout = /FROST|SPIN|BEAM|NOVA|SMASH|HIT|TRAP|VOLLEY|GUARD|METEOR|CLASH|BLOCK/i.test(txtStr);
+      const isBanner = !!pop.banner || isSkillCallout;
       const popScreenY = pop.preferHigh
         ? Math.min(p.y, labelBounds.safeTop + (labelBounds.compact ? 14 : 20))
-        : p.y;
+        : p.y - (isSkillCallout ? 18 * scale : 0);
       drawClampedPillLabel(
         ctx,
         pop.text,
         p.x,
         popScreenY,
         {
-          fontSize: Math.min(baseFont, labelBounds.compact ? 14 : 20),
+          fontSize: Math.min(baseFont, labelBounds.compact ? 14 : 19),
           fill: pop.color || '#ffffff',
           stroke: '#3b1907',
-          strokeWidth: Math.max(2.8, 3.8 * scale),
-          bg: isBanner ? 'rgba(42, 18, 7, 0.78)' : null,
-          border: isBanner ? 'rgba(255, 232, 138, 0.78)' : null,
+          strokeWidth: Math.max(2.6, 3.4 * scale),
+          bg: isBanner ? 'rgba(36, 15, 6, 0.84)' : null,
+          border: isBanner ? 'rgba(255, 232, 138, 0.82)' : null,
           borderWidth: 1.8,
-          padX: isBanner ? 10 : 4,
+          padX: isBanner ? 9 : 4,
           padY: isBanner ? 4 : 2,
           alpha: Math.min(1, pop.life * 2.0),
           maxWidthFrac: 0.62,

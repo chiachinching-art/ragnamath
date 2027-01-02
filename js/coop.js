@@ -184,7 +184,7 @@ window.StarlightCoop = (function () {
       return {
         ok: false,
         reason: 'locked_biome',
-        message: `🔒 ${biome.name} is still locked! Earn ${biome.unlockStars || 0}★ Mastery Stars to host it.`,
+        message: `🔒 ${biome.name} is still locked! Reach Hero Lv ${biome.unlockLevel || 20} to host it.`,
       };
     }
     if (!isMathLevelUnlocked(c.questMode, c.multiplier)) {

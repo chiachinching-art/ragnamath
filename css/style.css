@@ -251,7 +251,9 @@ html,body {margin: 0;padding: 0;width: 100%;height: 100%;overflow: hidden;backgr
 .answer-btn {position: relative;height: 58px;border-radius: 16px;border: 3px solid var(--wood-dark);color: #fff;font-family: var(--font-display);font-size: clamp(22px,3.2vw,28px);font-weight: 900;text-shadow: 0 2.5px 0 rgba(42,16,4,0.85);cursor: pointer;display: flex;align-items: center;justify-content: center;box-shadow: inset 0 4px 0 rgba(255,255,255,0.48),inset 0 -5px 0 rgba(0,0,0,0.24),0 5px 0 var(--wood-dark);transition: transform 0.08s ease,filter 0.12s ease;}
 .answer-btn:hover {filter: brightness(1.07);}
 .answer-btn:active {transform: translateY(3px);box-shadow: inset 0 2px 0 rgba(255,255,255,0.35),0 2px 0 var(--wood-dark);}
-.answer-btn.wrong-picked {filter: grayscale(0.6) brightness(0.75);transform: scale(0.95);}
+.answer-btn.wrong-picked {opacity: 0.36;filter: grayscale(0.95) brightness(0.62);transform: scale(0.94);pointer-events: none;cursor: not-allowed;}
+.answer-btn.wrong-picked .ans-val {text-decoration: line-through;text-decoration-thickness: 3px;text-decoration-color: #ff4d4d;}
+.answer-btn.wrong-picked::after {content: '✕';position: absolute;inset: 0;display: flex;align-items: center;justify-content: center;font-size: 1.55em;font-weight: 900;color: rgba(255, 72, 72, 0.9);text-shadow: 0 2px 4px rgba(0, 0, 0, 0.7);pointer-events: none;}
 .answer-btn.think-pause {opacity: 0.68;filter: saturate(0.6);pointer-events: none;}
 .ans-orange {background: linear-gradient(180deg,var(--orange-top) 0%,var(--orange-bot) 100%);}
 .ans-green {background: linear-gradient(180deg,var(--green-top) 0%,var(--green-bot) 100%);}
