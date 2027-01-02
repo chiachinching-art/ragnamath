@@ -212,6 +212,7 @@ window.StarlightUI = (function () {
       certTablesLine: document.getElementById('certTablesLine'),
       certDateDisplay: document.getElementById('certDateDisplay'),
       dailyBtn: document.getElementById('dailyBtn'),
+      campBtn: document.getElementById('campBtn'),
       hudDailyCount: document.getElementById('hudDailyCount'),
       hudGearPill: document.getElementById('hudGearPill'),
       dailyModal: document.getElementById('dailyModal'),
@@ -2372,6 +2373,16 @@ window.StarlightUI = (function () {
     // Top-left & Top-right HUD Utility triggers
     if (els.hudPortraitBtn) els.hudPortraitBtn.addEventListener('click', openProfileModal);
     if (els.hudProfileBtn) els.hudProfileBtn.addEventListener('click', openProfileModal);
+    if (els.campBtn) {
+      els.campBtn.addEventListener('click', () => {
+        if (window.StarlightCamp && window.StarlightCamp.openCampModal) {
+          window.StarlightCamp.openCampModal(getGameStateCb ? getGameStateCb() : null);
+        }
+      });
+    }
+    if (window.StarlightCamp && window.StarlightCamp.bindEvents) {
+      window.StarlightCamp.bindEvents();
+    }
     els.bookBtn.addEventListener('click', () => callbacks.onOpenSpellbook());
     els.settingsBtn.addEventListener('click', () => callbacks.onOpenSettings());
     els.muteBtn.addEventListener('click', () => {

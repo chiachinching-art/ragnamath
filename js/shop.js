@@ -1404,6 +1404,75 @@ window.StarlightShop = (function () {
     return { ok: true, equipped: next, item };
   }
 
+  const COMPANION_EVO_PREFIXES = [
+    { stage: 0, minStars: 0, prefix: 'Baby', scale: 1.0, hasSparkleAura: false, hasCrown: false },
+    { stage: 1, minStars: 3, prefix: 'Starlit', scale: 1.06, hasSparkleAura: false, hasCrown: false },
+    { stage: 2, minStars: 9, prefix: 'Sky Dancer', scale: 1.12, hasSparkleAura: true, hasCrown: false },
+    { stage: 3, minStars: 18, prefix: 'Royal Crown', scale: 1.18, hasSparkleAura: true, hasCrown: true },
+  ];
+
+  function getCompanionEvolution(petId, masteryStarsOverride) {
+    const id = petId || 'pet_dragon';
+    const pet = getItem('pet', id) || getItem('pet', 'pet_dragon');
+    const shortName = (pet && (pet.shortName || pet.name)) || 'Sparky';
+    const stars =
+      typeof masteryStarsOverride === 'number'
+        ? Math.max(0, masteryStarsOverride)
+        : typeof window !== 'undefined' && window.StarlightMath && window.StarlightMath.getTotalMasteryStars
+        ? window.StarlightMath.getTotalMasteryStars()
+        : 0;
+    let tier = COMPANION_EVO_PREFIXES[0];
+    COMPANION_EVO_PREFIXES.forEach((t) => {
+      if (stars >= t.minStars) tier = t;
+    });
+    return {
+      petId: id,
+      stage: tier.stage,
+      stars,
+      title: `${tier.prefix} ${shortName}`,
+      icon: (pet && pet.icon) || '🐾',
+      scale: tier.scale,
+      hasSparkleAura: tier.hasSparkleAura,
+      hasCrown: tier.hasCrown,
+    };
+  }
+
+  function claimDailyPetCuddle(petId, gameState, todayOverride) {
+    const store = getStorage();
+    if (!store) return { ok: false, reason: 'unavailable' };
+    const today =
+      typeof todayOverride === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(todayOverride)
+        ? todayOverride
+        : new Date().toISOString().slice(0, 10);
+    const save = store.getSave();
+    const camp = (save.profile && save.profile.camp) || {};
+    if (camp.lastPetCuddleDay === today) {
+      return { ok: false, reason: 'already_cuddled', today };
+    }
+    const activePetId = petId || (save.shop && save.shop.equipped && save.shop.equipped.pet) || 'pet_dragon';
+    store.updateSection('profile', (draft) => {
+      if (!draft.camp || typeof draft.camp !== 'object') draft.camp = { trophies: [], lastPetCuddleDay: null };
+      draft.camp.lastPetCuddleDay = today;
+    });
+    store.updateSection('shop', (draft) => {
+      if (!draft.petFriendship || typeof draft.petFriendship !== 'object') draft.petFriendship = {};
+      const cur = Math.max(0, Number(draft.petFriendship[activePetId]) || 0);
+      draft.petFriendship[activePetId] = Math.min(MAX_PET_FRIENDSHIP, cur + 1);
+    });
+    const curCoins = gameState && gameState.hero ? (gameState.hero.coins || 0) : ((save.hero && save.hero.coins) || 0);
+    const nextCoins = curCoins + 5;
+    if (gameState && gameState.hero) gameState.hero.coins = nextCoins;
+    store.updateHero({ coins: nextCoins });
+    return {
+      ok: true,
+      petId: activePetId,
+      coins: 5,
+      coinsTotal: nextCoins,
+      friendship: getPetFriendship(activePetId),
+      today,
+    };
+  }
+
   return {
     SHOP_ITEMS,
     STAR_BOOTH_ITEMS,
@@ -1412,6 +1481,8 @@ window.StarlightShop = (function () {
     getEquippedTitleInfo,
     buyStarBoothItem,
     equipStarBoothItem,
+    getCompanionEvolution,
+    claimDailyPetCuddle,
     EQUIP_CATEGORIES,
     GEAR_CATEGORIES,
     DEFAULT_EQUIPPED,

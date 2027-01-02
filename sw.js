@@ -39,6 +39,7 @@ const CORE_PRECACHE = [
   './js/uiShop.js',
   './js/uiModals.js',
   './js/uiCoop.js',
+  './js/uiCamp.js',
   './js/ui.js',
   './js/main.js',
   './assets/icon-192.png',

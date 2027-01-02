@@ -54,6 +54,7 @@ const UI_MODULE_FILES = [
   'js/uiShop.js',
   'js/uiModals.js',
   'js/uiCoop.js',
+  'js/uiCamp.js',
   'js/ui.js',
 ];
 
@@ -11814,6 +11815,64 @@ test('v87 Task 8: Tappable phonics chunks across all 10 levels, speakPhonicsChun
   const uiModalsSrc = fs.readFileSync(path.join(root, 'js/uiModals.js'), 'utf8');
   assert.ok(uiModalsSrc.includes('getPhonicsChunks') && uiModalsSrc.includes('speakPhonicsChunk'), 'uiModals.js must render tappable phonics chunk buttons');
   assert.ok(uiModalsSrc.includes('Blend Word'), 'Spelling Hint must include a Blend Word button');
+});
+
+test('v88 Task 9: js/uiCamp.js load-order parity, all-8-pet growth, daily free cuddle & Friendly Boss Buddies', () => {
+  const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+  const sw = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
+
+  // 1. Load-order parity for js/uiCamp.js across index.html, sw.js, and sandbox UI_MODULE_FILES
+  assert.ok(fs.existsSync(path.join(root, 'js/uiCamp.js')), 'js/uiCamp.js must exist');
+  assert.ok(html.includes('<script src="js/uiCamp.js"></script>'), 'index.html must load js/uiCamp.js');
+  assert.ok(sw.includes("'./js/uiCamp.js'"), 'sw.js CORE_PRECACHE must include ./js/uiCamp.js');
+  assert.ok(UI_MODULE_FILES.includes('js/uiCamp.js'), 'verify_v2_logic.js UI_MODULE_FILES must include js/uiCamp.js');
+
+  const sb = createSandbox();
+  loadScript(sb, 'js/storage.js');
+  loadScript(sb, 'js/biomes.js');
+  loadScript(sb, 'js/mathEngine.js');
+  loadScript(sb, 'js/collection.js');
+  loadScript(sb, 'js/story.js');
+  loadScript(sb, 'js/shop.js');
+  loadScript(sb, 'js/uiCamp.js');
+
+  const Store = sb.StarlightStorage;
+  const Shop = sb.StarlightShop;
+  const Camp = sb.StarlightCamp;
+
+  // 2. All 8 companion pets have progressive Mastery Star evolution titles & stages
+  assert.strictEqual(typeof Shop.getCompanionEvolution, 'function', 'StarlightShop must expose getCompanionEvolution');
+  const pets = Shop.getCatalog('pet');
+  assert.strictEqual(pets.length, 8, 'Must have 8 companion pets');
+  pets.forEach((pet) => {
+    const e0 = Shop.getCompanionEvolution(pet.id, 0);
+    const e3 = Shop.getCompanionEvolution(pet.id, 18);
+    assert.strictEqual(e0.stage, 0, `${pet.id} at 0 stars is stage 0`);
+    assert.ok(e3.stage >= 3 && e3.hasCrown, `${pet.id} at 18 stars reaches crowned stage 3`);
+    assert.notStrictEqual(e0.title, e3.title, `${pet.id} must grow into a distinct higher title`);
+  });
+
+  // 3. Once-per-day free pet cuddle (+5 coins + friendship boost, blocked on 2nd tap same day, allowed next day)
+  assert.strictEqual(typeof Shop.claimDailyPetCuddle, 'function', 'StarlightShop must expose claimDailyPetCuddle');
+  const fakeState = { hero: { coins: 10, starCards: 0 } };
+  const c1 = Shop.claimDailyPetCuddle('pet_dragon', fakeState, '2027-01-02');
+  assert.strictEqual(c1.ok, true, 'First cuddle of day succeeds');
+  assert.strictEqual(c1.coins, 5);
+  assert.strictEqual(fakeState.hero.coins, 15, '+5 coins granted on daily cuddle');
+  const cDup = Shop.claimDailyPetCuddle('pet_dragon', fakeState, '2027-01-02');
+  assert.strictEqual(cDup.ok, false, 'Second cuddle on same day is blocked');
+  assert.strictEqual(fakeState.hero.coins, 15, 'Duplicate cuddle awards 0 coins');
+  const cNext = Shop.claimDailyPetCuddle('pet_dragon', fakeState, '2027-01-03');
+  assert.strictEqual(cNext.ok, true, 'Next calendar day allows free cuddle again');
+
+  // 4. Friendly Boss Buddies unlock strictly from profile.worldsCleared
+  assert.ok(Camp && typeof Camp.getFriendlyBossBuddies === 'function', 'window.StarlightCamp must expose getFriendlyBossBuddies');
+  assert.strictEqual(Camp.getFriendlyBossBuddies().length, 0, 'Fresh profile has 0 Friendly Boss Buddies');
+  Store.markWorldCleared('windmill_meadow');
+  Store.markWorldCleared('arctic_pairs');
+  const buddies = Array.from(Camp.getFriendlyBossBuddies());
+  assert.strictEqual(buddies.length, 2, 'Clearing 2 worlds unlocks 2 Friendly Boss Buddies');
+  assert.ok(buddies.some((b) => b.biomeId === 'windmill_meadow') && buddies.some((b) => b.biomeId === 'arctic_pairs'));
 });
 
 Promise.all(asyncQueue).then(() => {
