@@ -1285,8 +1285,17 @@
       : 1.0;
     const fadeAlpha = emote.timer < 0.35 ? Math.max(0, emote.timer / 0.35) : 1;
     const floatY = Math.sin((time || 0) * 5.2) * 2.2 * scale;
-    const bw = 38 * scale;
-    const bh = 30 * scale;
+    const text = String(emote.emoji);
+    const isPhrase = !emote.isSticker && text.length > 3;
+    let bw = 38 * scale;
+    const bh = (isPhrase ? 28 : 30) * scale;
+    if (isPhrase) {
+      ctx.save();
+      ctx.font = `900 ${Math.max(11, Math.round(12.5 * scale))}px "Fredoka", "Nunito", sans-serif`;
+      const tw = ctx.measureText ? ctx.measureText(text).width : text.length * 7 * scale;
+      ctx.restore();
+      bw = Math.max(76 * scale, tw + 20 * scale);
+    }
     const bx = screenX;
     const by = screenY + floatY;
 
@@ -1351,10 +1360,15 @@
     ctx.lineTo(5 * scale, bh * 0.5 - 0.5 * scale);
     ctx.stroke();
 
-    ctx.font = `${Math.max(15, Math.round(18 * scale))}px "Segoe UI Emoji", "Apple Color Emoji", sans-serif`;
+    if (isPhrase) {
+      ctx.font = `900 ${Math.max(11, Math.round(12.5 * scale))}px "Fredoka", "Nunito", sans-serif`;
+      ctx.fillStyle = '#4c2b1a';
+    } else {
+      ctx.font = `${Math.max(15, Math.round(18 * scale))}px "Segoe UI Emoji", "Apple Color Emoji", sans-serif`;
+    }
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(emote.emoji, 0, 1 * scale);
+    ctx.fillText(text, 0, 1 * scale);
     ctx.restore();
   }
 

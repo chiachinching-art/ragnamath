@@ -1978,7 +1978,7 @@
           addClassHitVfx(state, heroCls.id, h.x, h.y, m.x, m.y, ang, true, nextHitNum);
         }
         spawnDustPuff(state, h.x, h.y, 4, 0.014);
-        Audio.swordSwing();
+        if (Audio.heroStrike) Audio.heroStrike(heroCls.id); else Audio.swordSwing();
         if (nextHitNum <= skillChunk) triggerPetBattleAssist(state, m, false);
 
         const stepCallout =
@@ -2040,7 +2040,7 @@
           addClassHitVfx(state, heroCls.id, h.x, h.y, m.x, m.y, slashAng, isHit2, visualBeat);
         }
         spawnDustPuff(state, h.x, h.y, isHit2 ? 5 : 3, 0.014);
-        Audio.swordSwing();
+        if (Audio.heroStrike) Audio.heroStrike(heroCls.id); else Audio.swordSwing();
         if (nextHitNum === 1) triggerPetBattleAssist(state, m, false, { tagTeam: true });
 
         const stepCallout =
@@ -2136,7 +2136,7 @@
           addClassHitVfx(state, heroCls.id, h.x, h.y, m.x, m.y, ang, true);
         }
         spawnDustPuff(state, h.x, h.y, 4, 0.014);
-        Audio.swordSwing();
+        if (Audio.heroStrike) Audio.heroStrike(heroCls.id); else Audio.swordSwing();
         triggerPetBattleAssist(state, m, false);
 
         const prefix = opts.label ? `${opts.label} ` : '';

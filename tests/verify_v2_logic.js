@@ -2349,7 +2349,7 @@ test('Kid quests: GO auto-walk, picture guide, daily stars 1/3/5, Owl/Sparky sto
 
   // Story chain: sequential, derived from real play, claim once each.
   let story = Story.getState();
-  assert.strictEqual(story.total, 6);
+  assert.strictEqual(story.total, 12);
   assert.strictEqual(story.current.id, 'owl_wake_sparky');
   assert.strictEqual(story.canClaim, false);
   assert.strictEqual(Story.claimCurrent(null).ok, false, 'Cannot claim before goal');
@@ -11493,6 +11493,85 @@ test('v85 Task 3: Blocker-aware tutorial spotlight placement & mobile Victory/Sh
     /\.shop-item-desc\s*\{[^}]*margin-bottom:\s*[4-9]px/.test(css) || /\.shop-item-card\s+\.shop-item-desc\s*\{[^}]*margin-bottom/.test(css),
     'Shop item description must maintain bottom clearance above buy/action buttons'
   );
+});
+
+test('v85 Task 4: All-5-worlds walkable toys + 15-coin set secret, 32-step 2-verse BGM, heroStrike SFX, Story Ch.2 & Co-op safe phrases', () => {
+  const sb = createSandbox();
+  sb.StarlightAssets = { get: () => null, getAnchor: () => ({ cx: 0.5, footY: 0.9 }), getWhiteFlash: () => null };
+  loadScript(sb, 'js/storage.js');
+  loadScript(sb, 'js/biomes.js');
+  loadScript(sb, 'js/audio.js');
+  loadScript(sb, 'js/world.js');
+  loadScript(sb, 'js/mathEngine.js');
+  loadScript(sb, 'js/missions.js');
+  loadScript(sb, 'js/story.js');
+  loadScript(sb, 'js/coop.js');
+  loadScript(sb, 'js/entitiesData.js');
+  loadScript(sb, 'js/entitiesCosmetics.js');
+  loadScript(sb, 'js/entitiesCombat.js');
+  loadScript(sb, 'js/entitiesBoss.js');
+  loadScript(sb, 'js/entities.js');
+
+  const B = sb.StarlightBiomes;
+  const W = sb.StarlightWorld;
+  const E = sb.StarlightEntities;
+  const A = sb.StarlightAudio;
+  const Story = sb.StarlightStory;
+  const Coop = sb.StarlightCoop;
+
+  // 1. All 5 biomes have >= 3 walkable interactive toys
+  const allBiomes = B.getBiomeList();
+  assert.strictEqual(allBiomes.length, 5);
+  allBiomes.forEach((b) => {
+    assert.ok(Array.isArray(b.toys) && b.toys.length >= 3, `${b.id} must define >= 3 interactive toys`);
+    W.setBiome(b.id);
+    b.toys.forEach((t) => {
+      assert.strictEqual(W.isWalkable(t.x, t.y), true, `Toy ${t.id} in ${b.id} at (${t.x},${t.y}) must be walkable`);
+    });
+  });
+
+  // 2. Activating every toy in a biome awards one-time-per-run +15 coins secret treasure
+  const st = E.createGameState(1, 'windmill_meadow', 'multiply');
+  assert.ok(st.biomeToys && st.biomeToys.length >= 3, 'Windmill Meadow state must initialize >= 3 biomeToys');
+  const coinsStart = st.hero.coins;
+  st.biomeToys.forEach((toy) => {
+    st.hero.x = toy.x;
+    st.hero.y = toy.y;
+    E.update(st, 0.05, { dx: 0, dy: 0 }, {});
+  });
+  assert.strictEqual(st.toySetRewarded, true, 'Activating all biome toys must set state.toySetRewarded = true');
+  assert.strictEqual(st.hero.coins, coinsStart + 15, 'Completing all biome toys must award +15 bonus coins');
+  assert.ok(st.popups.some((p) => (p.text || '').includes('World Secret Found! +15')), 'Must show World Secret Found! +15 popup');
+  // Re-triggering toys after cooldown must NOT award a second +15 coins in the same run
+  st.biomeToys.forEach((toy) => { toy.cooldown = 0; st.hero.x = toy.x; st.hero.y = toy.y; E.update(st, 0.05, { dx: 0, dy: 0 }, {}); });
+  assert.strictEqual(st.hero.coins, coinsStart + 15, 'Toy set treasure must be strictly one-time per run');
+
+  // 3. 32-step 2-verse BGM across all 5 biomes & per-hero heroStrike(heroClass)
+  assert.ok(A.BIOME_MELODIES, 'StarlightAudio must expose BIOME_MELODIES');
+  ['windmill_meadow', 'arctic_pairs', 'mushroom_forest', 'crystal_cave', 'dragon_castle'].forEach((bid) => {
+    const m = A.BIOME_MELODIES[bid];
+    assert.ok(m, `BIOME_MELODIES must include ${bid}`);
+    assert.strictEqual(m.notes.length, 32, `${bid} notes must be 32-step 2-verse`);
+    assert.strictEqual(m.harmony.length, 32, `${bid} harmony must be 32-step 2-verse`);
+    assert.strictEqual(m.bass.length, 32, `${bid} bass must be 32-step 2-verse`);
+    assert.strictEqual(m.rhythm.length, 32, `${bid} rhythm must be 32-step 2-verse`);
+    assert.strictEqual(m.chords.length, 8, `${bid} chords must cover 8 bars`);
+  });
+  assert.strictEqual(typeof A.heroStrike, 'function', 'StarlightAudio must expose heroStrike(heroClass)');
+  ['knight', 'silk_ranger', 'astral_mystic', 'sunstone_artificer', 'jade_brawler'].forEach((cid) => {
+    A.heroStrike(cid); // must not throw headless
+  });
+
+  // 4. Story Quests Chapter 2 (12 total quests)
+  assert.strictEqual(Story.QUESTS.length, 12, 'Story QUESTS must expand to 12 quests (Chapter 1 + Chapter 2)');
+  assert.strictEqual(Story.getState().total, 12);
+
+  // 5. Kid-safe Co-op quick phrases whitelist (strictly blocks arbitrary free text)
+  assert.ok(Array.isArray(Coop.ALLOWED_QUICK_PHRASES) && Coop.ALLOWED_QUICK_PHRASES.length === 5, 'Co-op must define 5 kid-safe quick phrases');
+  const okPkt = Coop.sanitizePacket({ type: 'emote', playerId: 'p1', emoji: 'Over here!' });
+  assert.strictEqual(okPkt.emoji, 'Over here!', 'Whitelisted Co-op quick phrase must pass sanitizePacket');
+  const badPkt = Coop.sanitizePacket({ type: 'emote', playerId: 'p1', emoji: 'arbitrary free text chat' });
+  assert.strictEqual(badPkt.emoji, '⭐', 'Arbitrary non-whitelisted text must be rejected and clamped to safe ⭐');
 });
 
 Promise.all(asyncQueue).then(() => {

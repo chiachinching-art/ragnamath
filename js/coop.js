@@ -10,6 +10,8 @@ window.StarlightCoop = (function () {
   const SEAL_BIOMES = new Set(['mushroom_forest', 'crystal_cave', 'dragon_castle']);
   const VALID_MODES = new Set(['multiply', 'divide', 'add', 'sub']);
   const ALLOWED_EMOTES = new Set(['❤️', '⭐', '👍', '🎉', '💧']);
+  const ALLOWED_QUICK_PHRASES = ['Over here!', 'Nice block!', 'Team power!', 'Wait for me!', "Let's go!"];
+  const ALLOWED_QUICK_PHRASE_SET = new Set(ALLOWED_QUICK_PHRASES);
   const PEERJS_URLS = [
     'https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js',
     'https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js',
@@ -266,7 +268,7 @@ window.StarlightCoop = (function () {
       case 'error': { const reason = idStr(r.reason || 'unknown', 24); return { type: t, reason, message: SAFE_ERRS[reason] || 'Could not join party.' }; }
       case 'hero_state': return { type: t, playerId: pid, x: clamp(r.x, 0, 1, 0.5), y: clamp(r.y, 0, 1, 0.5), facing: Number(r.facing) < 0 ? -1 : 1, moving: !!r.moving, atkTimer: clamp(r.atkTimer, 0, 1, 0), hpPct: clamp(r.hpPct, 0, 1, 1) };
       case 'thinking': return { type: t, playerId: pid, thinking: !!r.thinking };
-      case 'emote': return { type: t, playerId: pid, emoji: ALLOWED_EMOTES.has(r.emoji) ? r.emoji : '⭐' };
+      case 'emote': return { type: t, playerId: pid, emoji: (ALLOWED_EMOTES.has(r.emoji) || ALLOWED_QUICK_PHRASE_SET.has(r.emoji)) ? r.emoji : '⭐' };
       case 'sticker': return { type: t, playerId: pid, stickerId: idStr(r.stickerId, 32) };
       case 'monster_hit': return { type: t, playerId: pid, monsterUid: idStr(r.monsterUid, 40), monsterType: idStr(r.monsterType, 32), isBoss: !!r.isBoss, bossPhase: int(r.bossPhase, 0, 5, 0), totalSeals: int(r.totalSeals, 1, 3, 1), coins: int(r.coins, 0, 100, 0) };
       case 'seal_break': return { type: t, monsterUid: idStr(r.monsterUid, 40), playerId: pid, bossPhase: int(r.bossPhase, 0, 5, 0), broken: int(r.broken, 1, 3, 1), total: int(r.total, 1, 3, 1), defeated: !!r.defeated, teamBreak: !!r.teamBreak, bonusCoins: r.teamBreak ? 5 : 0 };
@@ -616,7 +618,7 @@ window.StarlightCoop = (function () {
     function subscribe(fn) { if (typeof fn !== 'function') return () => {}; listeners.add(fn); return () => listeners.delete(fn); }
 
     return {
-      MAX_PLAYERS, PEER_PREFIX, CODE_ALPHABET, PEERJS_URLS, ICE_SERVERS, ALLOWED_PACKET_TYPES, HOST_ENDED_MSG,
+      MAX_PLAYERS, PEER_PREFIX, CODE_ALPHABET, PEERJS_URLS, ICE_SERVERS, ALLOWED_PACKET_TYPES, ALLOWED_QUICK_PHRASES, HOST_ENDED_MSG,
       generateRoomCode, normalizeRoomCode, peerIdForCode, parseRoomCodeFromSearch, buildJoinLink,
       isPeerJsLoaded, ensurePeerJsLoaded, resetPeerJsLoaderForTest, sanitizePacket, sanitizeMathPref,
       formatModeLevel, formatMathBadge, buildLocalPlayerSnapshot, getCoopSealCount,

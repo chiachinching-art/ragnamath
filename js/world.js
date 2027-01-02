@@ -1967,7 +1967,83 @@ window.StarlightWorld = (function () {
     if (pos.x < -60 || pos.x > camera.canvasW + 60 || pos.y < -60 || pos.y > camera.canvasH + 60) return;
 
     ctx.save();
-    if (toy.kind === 'spore_pad') {
+    if (toy.kind === 'dandelion_puff') {
+      const puff = toy.activeTimer > 0 ? Math.min(1, toy.activeTimer / 0.9) : 0;
+      const sway = Math.sin(time * 2.6 + toy.x * 14) * (0.06 + puff * 0.14);
+      ctx.translate(pos.x, pos.y);
+      ctx.fillStyle = 'rgba(26, 48, 18, 0.22)';
+      ctx.beginPath();
+      ctx.ellipse(0, 3 * scale, 14 * scale, 6 * scale, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.rotate(sway);
+      ctx.strokeStyle = '#4c2b1a';
+      ctx.lineWidth = 2.2 * scale;
+      ctx.lineCap = 'round';
+      // Leafy stem
+      ctx.beginPath();
+      ctx.moveTo(0, 2 * scale);
+      ctx.quadraticCurveTo(-2 * scale, -8 * scale, 0, -18 * scale);
+      ctx.stroke();
+      ctx.fillStyle = '#65c452';
+      ctx.beginPath();
+      ctx.ellipse(-7 * scale, -1 * scale, 7 * scale, 3.2 * scale, -0.35, 0, Math.PI * 2);
+      ctx.ellipse(7 * scale, -1 * scale, 7 * scale, 3.2 * scale, 0.35, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      // Fluffy golden-white dandelion puffball
+      const puffR = (toy.activated && puff <= 0 ? 10.5 : 13.5 - puff * 2.2) * scale;
+      ctx.fillStyle = toy.activated ? '#fff7be' : (toy.color || '#fff4a8');
+      ctx.beginPath();
+      ctx.arc(0, -21 * scale, puffR, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#ffffff';
+      [[-4, -24, 3], [4, -23, 2.8], [0, -18, 2.6]].forEach(([dx, dy, r]) => {
+        ctx.beginPath();
+        ctx.arc(dx * scale, dy * scale, r * scale, 0, Math.PI * 2);
+        ctx.fill();
+      });
+      if (puff > 0) {
+        for (let k = 0; k < 5; k++) {
+          const ang = -Math.PI * 0.85 + k * 0.42;
+          const d = (14 + (1 - puff) * 24) * scale;
+          ctx.fillStyle = '#fffef2';
+          ctx.beginPath();
+          ctx.arc(Math.cos(ang) * d, -21 * scale + Math.sin(ang) * d, 2.4 * scale, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        }
+      }
+    } else if (toy.kind === 'snow_star') {
+      const tw = toy.activeTimer > 0 ? Math.min(1, toy.activeTimer / 0.9) : 0;
+      const bounce = tw > 0 ? Math.sin(tw * Math.PI) * 5 * scale : Math.sin(time * 2.5 + toy.x * 16) * 1.4 * scale;
+      ctx.translate(pos.x, pos.y);
+      ctx.fillStyle = 'rgba(30, 60, 100, 0.24)';
+      ctx.beginPath();
+      ctx.ellipse(0, 3 * scale, 16 * scale, 6.5 * scale, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.translate(0, -14 * scale - bounce);
+      ctx.rotate(tw * 0.65);
+      ctx.fillStyle = toy.activated ? '#d4fbff' : (toy.color || '#8ef5ff');
+      ctx.strokeStyle = '#4c2b1a';
+      ctx.lineWidth = 2.2 * scale;
+      ctx.lineJoin = 'round';
+      // 6-point frosty snow star
+      ctx.beginPath();
+      for (let i = 0; i < 12; i++) {
+        const rad = (i % 2 === 0 ? 15 : 6.5) * scale;
+        const a = (i * Math.PI) / 6 - Math.PI / 2;
+        if (i === 0) ctx.moveTo(Math.cos(a) * rad, Math.sin(a) * rad);
+        else ctx.lineTo(Math.cos(a) * rad, Math.sin(a) * rad);
+      }
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(0, 0, 4.2 * scale, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (toy.kind === 'spore_pad') {
       const spring = toy.activeTimer > 0 ? Math.sin((toy.activeTimer / 0.55) * Math.PI * 2) * 0.22 : 0;
       const sx = 1 - spring * 0.65;
       const sy = 1 + spring;

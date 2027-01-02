@@ -488,7 +488,8 @@ window.StarlightEntities = (function () {
       monsters: [],
       boss: null,
       crates: [],
-      biomeToys: (World.BIOME_TOYS || []).map((t) => Object.assign({}, t, { cooldown: 0, activeTimer: 0, lit: false })),
+      biomeToys: (World.BIOME_TOYS || []).map((t) => Object.assign({}, t, { cooldown: 0, activeTimer: 0, lit: false, activated: false })),
+      toySetRewarded: false,
       loots: [],
       popups: [],
       slashes: [],
@@ -1258,9 +1259,29 @@ window.StarlightEntities = (function () {
 
       if (h.bounceArc || toy.cooldown > 0 || mathActive || hasCharged || autoRouting) continue;
       if (dist(h.x, h.y, toy.x, toy.y) <= (toy.radius || 0.04)) {
-        if (toy.kind === 'spore_pad') {
+        let triggered = false;
+        if (toy.kind === 'dandelion_puff') {
+          toy.activated = true;
+          toy.activeTimer = 0.9;
+          toy.cooldown = 1.4;
+          triggered = true;
+          spawnSparkles(state, toy.x, toy.y - 0.02, toy.color || '#fff4a8', 14, 0.085);
+          addPopup(state, toy.x, toy.y - 0.045, '💨 Puff! 🌼', '#fff08a', 1.05);
+          if (Audio.hintChime) Audio.hintChime();
+        } else if (toy.kind === 'snow_star') {
+          toy.activated = true;
+          toy.activeTimer = 0.95;
+          toy.cooldown = 1.4;
+          triggered = true;
+          spawnSparkles(state, toy.x, toy.y - 0.02, toy.color || '#8ef5ff', 14, 0.08);
+          addPopup(state, toy.x, toy.y - 0.045, '❄️ Twinkle! ⭐', '#aeeeff', 1.05);
+          if (Audio.crystalChime) Audio.crystalChime(i + 2);
+          else if (Audio.hintChime) Audio.hintChime();
+        } else if (toy.kind === 'spore_pad') {
+          toy.activated = true;
           toy.activeTimer = 0.55;
           toy.cooldown = 1.3;
+          triggered = true;
           h.sporeHopTimer = 0.42;
           h.landSquash = 0.5;
           addBurst(state, toy.x, toy.y, 'bounce', 0.065);
@@ -1268,22 +1289,47 @@ window.StarlightEntities = (function () {
           addPopup(state, toy.x, toy.y - 0.045, 'BOING! 🍄', toy.color || '#e3b8ff', 1.05);
           if (Audio.boing) Audio.boing();
         } else if (toy.kind === 'crystal_chime') {
+          toy.activated = true;
           toy.activeTimer = 1.0;
           toy.cooldown = 1.2;
+          triggered = true;
           spawnSparkles(state, toy.x, toy.y - 0.02, toy.color || '#6ef0ff', 12, 0.075);
           if (Audio.crystalChime) Audio.crystalChime(toy.noteIndex || i);
           else if (Audio.hintChime) Audio.hintChime();
         } else if (toy.kind === 'castle_brazier') {
           const wasLit = !!toy.lit;
           toy.lit = true;
+          toy.activated = true;
           toy.activeTimer = wasLit ? 0.7 : 1.25;
           toy.cooldown = 2.0;
+          triggered = true;
           spawnSparkles(state, toy.x, toy.y - 0.024, '#ff9c38', wasLit ? 8 : 16, 0.075);
           spawnSparkles(state, toy.x, toy.y - 0.028, '#ffe66b', wasLit ? 5 : 10, 0.065);
           if (!wasLit) {
             if (Audio.torchIgnite) Audio.torchIgnite();
             else if (Audio.hintChime) Audio.hintChime();
             addPopup(state, toy.x, toy.y - 0.05, '🔥 Lit!', '#ffbe4d', 1.0);
+          }
+        }
+        if (
+          triggered &&
+          !state.toySetRewarded &&
+          state.biomeToys.length > 0 &&
+          state.biomeToys.every((t) => t.activated || t.lit)
+        ) {
+          state.toySetRewarded = true;
+          awardCoins(state, 15, 'secret');
+          spawnSparkles(state, h.x, h.y - 0.02, '#ffe866', 24, 0.13);
+          addPopup(state, h.x, h.y - 0.085, '✨ World Secret Found! +15🪙', '#ffe45c', 1.32);
+          state.pendingToast = '✨ World Secret Found! +15🪙';
+          if (Audio.critFanfare) Audio.critFanfare();
+          if (typeof window !== 'undefined' && window.StarlightStorage && window.StarlightStorage.updateSection && state.biomeId) {
+            window.StarlightStorage.updateSection('profile', (draft) => {
+              if (!draft.camp || typeof draft.camp !== 'object') draft.camp = { trophies: [], lastPetCuddleDay: null };
+              if (!Array.isArray(draft.camp.trophies)) draft.camp.trophies = [];
+              const badge = `toy_${state.biomeId}`;
+              if (!draft.camp.trophies.includes(badge)) draft.camp.trophies.push(badge);
+            });
           }
         }
       }

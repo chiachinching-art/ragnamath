@@ -599,6 +599,11 @@ window.StarlightBiomes = (function () {
         { x: 0.31, y: 0.67 },
         { x: 0.65, y: 0.62 },
       ],
+      toys: [
+        { id: 'dandelion_1', kind: 'dandelion_puff', x: 0.37, y: 0.54, radius: 0.044, color: '#fff4a8' },
+        { id: 'dandelion_2', kind: 'dandelion_puff', x: 0.48, y: 0.62, radius: 0.044, color: '#ffe588' },
+        { id: 'dandelion_3', kind: 'dandelion_puff', x: 0.30, y: 0.72, radius: 0.044, color: '#ffd86b' },
+      ],
       waves: [
         [{ type: 'acorn', count: 2 }],
         [{ type: 'turnip', count: 2 }, { type: 'acorn', count: 2 }],
@@ -740,6 +745,11 @@ window.StarlightBiomes = (function () {
         { x: 0.57, y: 0.46 },
         { x: 0.36, y: 0.66 },
         { x: 0.81, y: 0.63 },
+      ],
+      toys: [
+        { id: 'snow_star_1', kind: 'snow_star', x: 0.38, y: 0.52, radius: 0.044, color: '#8ef5ff' },
+        { id: 'snow_star_2', kind: 'snow_star', x: 0.44, y: 0.68, radius: 0.044, color: '#bfe8ff' },
+        { id: 'snow_star_3', kind: 'snow_star', x: 0.31, y: 0.74, radius: 0.044, color: '#d8f4ff' },
       ],
       waves: [
         [{ type: 'penguin', count: 2 }],
