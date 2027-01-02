@@ -2245,4 +2245,11 @@ to {transform: translate(-50%,-50%) scale(1.05);}
   }
 }
 
+/* v90: Hero Level Evolution HUD Portrait Frame Tiers (Wood -> Silver -> Gold -> Crystal -> Royal) */
+.hud-portrait.evo-frame-wood { border-color: #6b4226; }
+.hud-portrait.evo-frame-silver { border-color: #8fd9ff; box-shadow: 0 4px 0 #2d4c63, 0 0 12px rgba(143, 217, 255, 0.55); }
+.hud-portrait.evo-frame-gold { border-color: #ffd84d; box-shadow: 0 4px 0 #6e450a, 0 0 14px rgba(255, 216, 77, 0.65); }
+.hud-portrait.evo-frame-crystal { border-color: #d696ff; box-shadow: 0 4px 0 #4d2273, 0 0 16px rgba(214, 150, 255, 0.72); }
+.hud-portrait.evo-frame-royal { border-color: #ffcf48; box-shadow: 0 4px 0 #6b2406, 0 0 18px rgba(255, 207, 72, 0.85), inset 0 0 8px rgba(255, 245, 170, 0.6); }
+
 

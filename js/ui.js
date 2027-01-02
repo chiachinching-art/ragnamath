@@ -990,6 +990,14 @@ window.StarlightUI = (function () {
     }
 
     els.hudLevelBadge.textContent = `Lv ${h.level}`;
+    if (els.hudPortraitBtn && window.StarlightEntities && window.StarlightEntities.getHeroEvolution) {
+      const evo = window.StarlightEntities.getHeroEvolution(h.level || 1);
+      const tierCls = `evo-frame-${evo.frameTier || 'wood'}`;
+      if (!els.hudPortraitBtn.classList.contains(tierCls)) {
+        els.hudPortraitBtn.classList.remove('evo-frame-wood', 'evo-frame-silver', 'evo-frame-gold', 'evo-frame-crystal', 'evo-frame-royal');
+        els.hudPortraitBtn.classList.add(tierCls);
+      }
+    }
     syncHeroPortraitArt();
     if (coopPart) coopPart.updateCoopHud();
     if (els.hudProfileBtn && window.StarlightStorage) {
@@ -2735,6 +2743,7 @@ window.StarlightUI = (function () {
     speakActiveSpelling: () => (modalsPart && modalsPart.speakActiveSpelling ? modalsPart.speakActiveSpelling() : false),
     isModalOpen,
     updateSpotlightGuide: (st) => guidePart && guidePart.updateSpotlightGuide(st),
+    showReplayLevelUpGuide: (el, info) => (guidePart && guidePart.showReplayLevelUpGuide ? guidePart.showReplayLevelUpGuide(el, info) : false),
     notifyGuideEvent: (ev, payload) => guidePart && guidePart.notifyGuideEvent(ev, payload),
     getPendingShopGuideStep: (state) => (guidePart && guidePart.getPendingShopGuideStep ? guidePart.getPendingShopGuideStep(state) : null),
     resetGuideSession: () => guidePart && guidePart.resetGuideSession && guidePart.resetGuideSession(),

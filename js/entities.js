@@ -17,6 +17,10 @@ window.StarlightEntities = (function () {
 
   const {
     nextId,
+    HERO_LEVEL_EVOLUTIONS,
+    getHeroEvolution,
+    getXpNextForLevel,
+    getWrongAnswerXpMultiplier,
     HERO_ATTACK_POSE_DURATION,
     HEAL_SKILL_INFO,
     ACTION_SKILLS,
@@ -378,7 +382,7 @@ window.StarlightEntities = (function () {
         maxMp: 100,
         level: 1,
         xp: 0,
-        xpNext: 100,
+        xpNext: getXpNextForLevel(1),
         coins: 0,
         starCards: 0,
         defeatedCount: 0,
@@ -715,10 +719,13 @@ window.StarlightEntities = (function () {
     const cardHpBonus = (cardPerk && cardPerk.maxHpBonus) || 0;
     const cardSpeedPct = (cardPerk && cardPerk.speedPct) || 0;
     const classSpeedPct = heroClass.speedPct || 0;
+    const evo = getHeroEvolution(h.level || 1);
+    const evoSpeedPct = evo ? (evo.speedBonusPct || 0) : 0;
+    h.evolution = evo;
     h.maxHp = 120 + (Math.max(1, h.level || 1) - 1) * 20 + gear.maxHpBonus + cardHpBonus;
     if (h.maxHp > oldMax) h.hp = Math.min(h.maxHp, (h.hp || oldMax) + (h.maxHp - oldMax));
     else h.hp = Math.min(h.hp || h.maxHp, h.maxHp);
-    h.speed = 0.105 * (1 + (gear.speedPct + cardSpeedPct + classSpeedPct) / 100);
+    h.speed = 0.105 * (1 + (gear.speedPct + cardSpeedPct + classSpeedPct + evoSpeedPct) / 100);
     return gear;
   }
 
@@ -731,7 +738,9 @@ window.StarlightEntities = (function () {
     const h = state.hero;
     h.level = Math.max(1, Number(saved.level) || 1);
     h.xp = Math.max(0, Number(saved.xp) || 0);
-    h.xpNext = Math.max(100, Number(saved.xpNext) || 100);
+    const targetXpNext = getXpNextForLevel(h.level);
+    const rawXpNext = Math.max(100, Number(saved.xpNext) || targetXpNext);
+    h.xpNext = Math.min(rawXpNext, targetXpNext);
     h.coins = Math.max(0, Number(saved.coins) || 0);
     h.starCards = Math.max(0, Number(saved.starCards) || 0);
     h.maxHp = 120 + (h.level - 1) * 20;
@@ -1239,37 +1248,71 @@ window.StarlightEntities = (function () {
     }
   }
 
+  function applyWrongAnswerPenalty(state, monster) {
+    if (!state || !state.hero) return { damage: 0, knockedBack: false };
+    const h = state.hero;
+    const mAtk = monster && Number(monster.atk) ? Number(monster.atk) : 6;
+    const baseDmg = Math.max(8, Math.round(mAtk * 1.45));
+    const dmgReduction = (h.gear && h.gear.dmgReduction) || 0;
+    const damage = Math.max(6, Math.round(baseDmg * (1 - dmgReduction)));
+    h.hp = Math.max(0, (h.hp || 0) - damage);
+    h.combo = 0;
+    h.hurtTimer = 0.55;
+    h.hitFlash = 0.25;
+    if (monster && monster.alive) {
+      monster.attackAnimTimer = 0.45;
+      monster.lungeTimer = 0.32;
+    }
+    addPopup(state, h.x, h.y - 0.11, `-${damage} ❤️`, '#ff5c5c', 1.24, { preferHigh: true });
+    let knockedBack = false;
+    if (h.hp <= 0) {
+      knockedBack = true;
+      h.hp = Math.max(40, Math.round(h.maxHp * 0.5));
+      h.safeGraceTimer = 2.0;
+      const spawn = (state.biome && state.biome.landmarks && state.biome.landmarks.heroSpawn) || { x: 0.46, y: 0.57 };
+      h.x = spawn.x;
+      h.y = spawn.y;
+      state.pendingToast = '💫 Ouch! Catch your breath — heal up and try that spot again!';
+    }
+    return { damage, knockedBack, hpRemaining: h.hp };
+  }
+
   function awardXp(state, amount, opts) {
     const h = state.hero;
     const fxDelay = Math.max(0, Number(opts && opts.delay) || 0);
+    const prevEvo = getHeroEvolution(h.level || 1);
     let leveledUp = false;
-    h.xp += amount;
+    h.xp += Math.max(0, Math.round(Number(amount) || 0));
     while (h.xp >= h.xpNext) {
       h.xp -= h.xpNext;
       h.level += 1;
       leveledUp = true;
-      h.xpNext = Math.round(h.xpNext * 1.35);
+      h.xpNext = getXpNextForLevel(h.level);
       applyEquipment(state);
       h.hp = h.maxHp;
       h.mp = h.maxMp;
       Audio.levelUp();
+      const newEvo = getHeroEvolution(h.level);
+      const evolvedNow = newEvo.stage > prevEvo.stage && h.level === newEvo.minLevel;
       addPopup(
         state,
         h.x,
         fxDelay > 0 ? h.y - 0.19 : h.y - 0.06,
-        `LEVEL UP! Lv ${h.level}!`,
-        '#ffe84d',
-        1.32,
+        evolvedNow ? `${newEvo.icon} HERO EVOLVED! Lv ${h.level}!` : `LEVEL UP! Lv ${h.level}!`,
+        evolvedNow ? '#7ef6ff' : '#ffe84d',
+        evolvedNow ? 1.42 : 1.32,
         fxDelay > 0 ? { banner: true, delay: fxDelay + 0.08, preferHigh: true } : { banner: true }
       );
       if (fxDelay <= 0) {
-        addBurst(state, h.x, h.y, 'heal', 0.1);
+        addBurst(state, h.x, h.y, 'heal', evolvedNow ? 0.16 : 0.1);
       }
-      spawnSparkles(state, h.x, h.y, '#ffe857', 24, 0.11);
+      spawnSparkles(state, h.x, h.y, evolvedNow ? '#7ef6ff' : '#ffe857', evolvedNow ? 36 : 24, 0.11);
       const store = typeof window !== 'undefined' && window.StarlightStorage ? window.StarlightStorage : null;
       const savedName = store && store.getSave && store.getSave().hero && store.getSave().hero.name;
       const heroName = (typeof savedName === 'string' && savedName.trim()) ? savedName.trim() : getActiveHeroClass().name;
-      state.pendingToast = `🎉 ${heroName} reached Level ${h.level}! Full HP restored!`;
+      state.pendingToast = evolvedNow
+        ? `🌟 ${heroName} evolved into ${newEvo.icon} ${newEvo.title} (Lv ${h.level})! Hero grew bigger with new visual powers!`
+        : `🎉 ${heroName} reached Level ${h.level}! Full HP restored!`;
     }
     syncHeroToStorage(state);
     if (leveledUp && typeof window !== 'undefined' && window.StarlightCoop && window.StarlightCoop.refreshLocalProfile) {
@@ -2733,7 +2776,8 @@ window.StarlightEntities = (function () {
     const h = state.hero;
     const hc = getActiveHeroClass();
     const cardPerk = h.cardPerk || getEquippedCardPerk();
-    const magnetRadius = (hc.magnetRadius || 0.15) + ((cardPerk && cardPerk.magnetBonus) || 0);
+    const evoMagnet = (h.evolution && h.evolution.magnetBonus) || 0;
+    const magnetRadius = (hc.magnetRadius || 0.15) + ((cardPerk && cardPerk.magnetBonus) || 0) + evoMagnet;
     for (let i = state.loots.length - 1; i >= 0; i--) {
       const l = state.loots[i];
       if ((l.delay || 0) > 0) {
@@ -4522,6 +4566,12 @@ window.StarlightEntities = (function () {
     recordSessionAnswer,
     getMonsterStrengthTier,
     getMonsterHitCap,
+    HERO_LEVEL_EVOLUTIONS,
+    getHeroEvolution,
+    getXpNextForLevel,
+    getWrongAnswerXpMultiplier,
+    applyWrongAnswerPenalty,
+    awardXp,
     awardCoins,
     awardStarCards,
     collectRemainingLoot,

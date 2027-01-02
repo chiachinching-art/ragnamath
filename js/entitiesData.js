@@ -666,9 +666,117 @@
     };
   }
 
+  const HERO_LEVEL_EVOLUTIONS = [
+    {
+      stage: 0,
+      minLevel: 1,
+      title: 'Meadow Apprentice',
+      icon: '🌱',
+      sizeScale: 1.0,
+      vfxScale: 1.0,
+      speedBonusPct: 0,
+      magnetBonus: 0,
+      frameTier: 'wood',
+      auraStyle: 'none',
+      auraColor: 'rgba(255, 226, 122, 0)',
+      unlockHint: 'Reach Lv 20 to grow bigger, gain a Starlight Aura & unlock Arctic Pairs!',
+    },
+    {
+      stage: 1,
+      minLevel: 20,
+      title: 'Starlight Adventurer',
+      icon: '✨',
+      sizeScale: 1.08,
+      vfxScale: 1.15,
+      speedBonusPct: 4,
+      magnetBonus: 0.03,
+      frameTier: 'silver',
+      auraStyle: 'ring',
+      auraColor: '#7be8ff',
+      unlockHint: 'Reach Lv 40 for Orbiting Star-Sparks & unlock Mushroom Forest!',
+    },
+    {
+      stage: 2,
+      minLevel: 40,
+      title: 'Forest Champion',
+      icon: '🌟',
+      sizeScale: 1.15,
+      vfxScale: 1.28,
+      speedBonusPct: 7,
+      magnetBonus: 0.06,
+      frameTier: 'gold',
+      auraStyle: 'sparks',
+      auraColor: '#ffe066',
+      unlockHint: 'Reach Lv 60 for a Radiant Crystal Halo & unlock Crystal Cave!',
+    },
+    {
+      stage: 3,
+      minLevel: 60,
+      title: 'Crystal Master',
+      icon: '💎',
+      sizeScale: 1.21,
+      vfxScale: 1.40,
+      speedBonusPct: 10,
+      magnetBonus: 0.09,
+      frameTier: 'crystal',
+      auraStyle: 'halo',
+      auraColor: '#c98aff',
+      unlockHint: 'Reach Lv 80 for the Royal Star-Crown & unlock Dragon Castle!',
+    },
+    {
+      stage: 4,
+      minLevel: 80,
+      title: 'Royal Star Legend',
+      icon: '👑',
+      sizeScale: 1.26,
+      vfxScale: 1.52,
+      speedBonusPct: 13,
+      magnetBonus: 0.12,
+      frameTier: 'royal',
+      auraStyle: 'crown',
+      auraColor: '#ffcf48',
+      unlockHint: 'Grand Legend form reached! Keep shining across every world!',
+    },
+  ];
+
+  function getHeroEvolution(level) {
+    const lvl = Math.max(1, Math.floor(Number(level) || 1));
+    let current = HERO_LEVEL_EVOLUTIONS[0];
+    let next = HERO_LEVEL_EVOLUTIONS[1] || null;
+    for (let i = 0; i < HERO_LEVEL_EVOLUTIONS.length; i++) {
+      if (lvl >= HERO_LEVEL_EVOLUTIONS[i].minLevel) {
+        current = HERO_LEVEL_EVOLUTIONS[i];
+        next = HERO_LEVEL_EVOLUTIONS[i + 1] || null;
+      }
+    }
+    return Object.assign({}, current, {
+      level: lvl,
+      nextLevel: next ? next.minLevel : null,
+      nextTitle: next ? next.title : null,
+      nextIcon: next ? next.icon : null,
+      levelsToNext: next ? Math.max(0, next.minLevel - lvl) : 0,
+    });
+  }
+
+  function getXpNextForLevel(level) {
+    const lvl = Math.max(1, Math.floor(Number(level) || 1));
+    return Math.min(320, 110 + (lvl - 1) * 2);
+  }
+
+  function getWrongAnswerXpMultiplier(wrongAttempts) {
+    const misses = Math.max(0, Math.floor(Number(wrongAttempts) || 0));
+    if (misses <= 0) return 1;
+    if (misses === 1) return 0.5;
+    return 0.25;
+  }
+
   window._StarlightEntitiesParts = window._StarlightEntitiesParts || {};
   window._StarlightEntitiesParts.data = {
     nextId,
+    HERO_LEVEL_EVOLUTIONS,
+    getHeroEvolution,
+    getXpNextForLevel,
+    getWrongAnswerXpMultiplier,
     HERO_ATTACK_POSE_DURATION,
     FINISHER_STYLES,
     SIGNATURE_FINISHERS,

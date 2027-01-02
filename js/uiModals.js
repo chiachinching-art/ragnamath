@@ -231,22 +231,8 @@
         footerEl.textContent = suffixText ? `${hint.footer}${suffixText}` : hint.footer;
         return;
       }
-      const baseText = hint.scaffoldFooter || 'Use the visual trick above to figure it out!';
-      footerEl.innerHTML = '';
-      const span = document.createElement('span');
-      span.textContent = baseText;
-      footerEl.appendChild(span);
-      if (typeof onReveal === 'function') {
-        const btn = document.createElement('button');
-        btn.type = 'button';
-        btn.className = 'hint-reveal-btn';
-        btn.textContent = '👀 Show Answer';
-        btn.addEventListener('click', (e) => {
-          e.stopPropagation();
-          onReveal();
-        });
-        footerEl.appendChild(btn);
-      }
+      const baseText = hint.scaffoldFooter || 'Count the picture trick above to figure it out yourself!';
+      footerEl.textContent = baseText;
     }
 
     /* ---------- Standalone Owl Sage Hint (For Clue Plaque & Wrong-Zone Blocks) ---------- */
@@ -431,12 +417,14 @@
         hintRevealed: !!(ps && ps.hintRevealed),
         spellingHintCrossedOut: !!(ps && ps.spellingHintCrossedOut),
         wrongAttempts: restoredWrong,
+        totalWrongAttempts: restoredWrong,
         wrongIndices: restoredWrongIndices,
         usedFiftyFifty: !!(ps && ps.usedFiftyFifty),
         displayedCoinBonus: null,
         guessCooldown: 0,
         onSuccess: opts.onSuccess,
         onWrong: opts.onWrong,
+        onSwapQuestion: opts.onSwapQuestion,
         onCancel: opts.onCancel,
       };
 
@@ -798,14 +786,15 @@
             ? Math.max(computedBonus, activeMath.displayedCoinBonus)
             : computedBonus);
         const speedCrit = coinBonus >= 3 && !activeMath.usedHint && activeMath.wrongAttempts === 0;
+        const effectiveWrong = Math.max(activeMath.wrongAttempts || 0, activeMath.totalWrongAttempts || 0);
         const answerMeta = {
           speedCrit,
           coinBonus,
           elapsedSeconds,
           usedHint: !!activeMath.usedHint,
           hintRevealed: !!activeMath.hintRevealed,
-          wrongAttempts: activeMath.wrongAttempts,
-          fast: elapsedSeconds <= 16 && !activeMath.usedHint && activeMath.wrongAttempts === 0,
+          wrongAttempts: effectiveWrong,
+          fast: elapsedSeconds <= 16 && !activeMath.usedHint && effectiveWrong === 0,
         };
         if (Audio.answerCorrect) Audio.answerCorrect();
         else Audio.coin();
@@ -847,11 +836,12 @@
         if (cb) cb(Object.assign({}, answerMeta, { skillType, problem }));
       } else {
         activeMath.wrongAttempts += 1;
+        activeMath.totalWrongAttempts = (activeMath.totalWrongAttempts || 0) + 1;
         if (Array.isArray(activeMath.wrongIndices) && !activeMath.wrongIndices.includes(idx)) {
           activeMath.wrongIndices.push(idx);
         }
         activeMath.critTimer = 0; // Guessing wrong cancels Speed Crit so thinking beats mashing!
-        activeMath.guessCooldown = 0.75; // Gentle think-pause before next try
+        activeMath.guessCooldown = 1.4; // Real think-pause before next try
         const isSpelling = isSpellingProblem(problem);
         const gsWrongCheck = ctx.getGameState ? ctx.getGameState() : null;
         const inDevSandboxWrong = !!(gsWrongCheck && gsWrongCheck.devSandboxBoss);
@@ -862,12 +852,49 @@
         } else if (!inDevSandboxWrong) {
           MathEngine.recordResult(problem.ruleId, false, activeMath.usedHint, problem);
         }
-        if (activeMath.onWrong) activeMath.onWrong();
+        const wrongOutcome = activeMath.onWrong ? activeMath.onWrong({ wrongAttempts: activeMath.wrongAttempts, totalWrongAttempts: activeMath.totalWrongAttempts }) : null;
+        if (wrongOutcome && wrongOutcome.knockedBack) {
+          closeMathChallenge(false, { silent: true });
+          return;
+        }
         const gsWrong = ctx.getGameState();
         if (gsWrong && window.StarlightEntities && window.StarlightEntities.triggerHeroEmote) {
           window.StarlightEntities.triggerHeroEmote(gsWrong, '💧', 2.5);
         }
         Audio.wrongBonk();
+        els.mathBar.classList.remove('shake');
+        void els.mathBar.offsetWidth;
+        els.mathBar.classList.add('shake');
+
+        // Anti-mashing: on the 2nd wrong guess on the same question, swap to a fresh question so kids cannot click through!
+        if (activeMath.wrongAttempts >= 2 && typeof activeMath.onSwapQuestion === 'function') {
+          const nextProb = activeMath.onSwapQuestion(problem);
+          if (nextProb && Array.isArray(nextProb.choices) && nextProb.choices.length > 0) {
+            activeMath.problem = nextProb;
+            activeMath.wrongAttempts = 0;
+            activeMath.wrongIndices = [];
+            activeMath.usedFiftyFifty = false;
+            renderMathPromptElement(els.mathPrompt, nextProb);
+            buttons.forEach((btn, i) => {
+              const hasChoice = i < nextProb.choices.length;
+              btn.classList.remove('wrong-picked');
+              btn.classList.add('think-pause');
+              btn.classList.toggle('hidden', !hasChoice);
+              btn.disabled = !hasChoice;
+              const valEl = btn.querySelector('.ans-val');
+              if (valEl && hasChoice) valEl.textContent = nextProb.choices[i];
+            });
+            els.hintCard.classList.add('hidden');
+            els.mathFeedbackLine.textContent = isSpelling
+              ? '🦉 Monster dodged! Fresh word — listen carefully and take your time!'
+              : '🦉 Monster dodged! Fresh spell — count carefully and try this one!';
+            els.mathFeedbackLine.classList.remove('hidden');
+            updateSpeedCritBar();
+            updateFiftyFiftyButton();
+            return;
+          }
+        }
+
         if (buttons[idx]) {
           buttons[idx].classList.add('wrong-picked');
           buttons[idx].disabled = true;
@@ -875,12 +902,9 @@
         buttons.forEach((btn) => {
           if (!btn.disabled) btn.classList.add('think-pause');
         });
-        els.mathBar.classList.remove('shake');
-        void els.mathBar.offsetWidth;
-        els.mathBar.classList.add('shake');
         els.mathFeedbackLine.textContent = isSpelling
-          ? '🦉 Nice try! Listen again or read the clue above, then try again!'
-          : '🦉 Nice try! Look at the visual trick above, then try again!';
+          ? '🦉 Ouch! Monster bonked you! Listen again or read the clue above, then try again!'
+          : '🦉 Ouch! Monster bonked you! Count the picture trick above — 1 fair retry before a new spell!';
         els.mathFeedbackLine.classList.remove('hidden');
         updateSpeedCritBar();
         // Gently open clue/visual trick (without spoiling the answer or auto-crossing out a spelling choice!)
@@ -1029,8 +1053,12 @@
         els.biomeSelectorRow.innerHTML = '';
         window.StarlightBiomes.getBiomeList().forEach((b) => {
           const isCurrent = b.id === activeBiomeId;
-          const unlocked = MathEngine.isBiomeUnlocked ? MathEngine.isBiomeUnlocked(b) : true;
-          const reqStars = b.unlockStars != null ? b.unlockStars : 0;
+          const unlockStatus = MathEngine.getBiomeUnlockStatus
+            ? MathEngine.getBiomeUnlockStatus(b)
+            : { unlocked: MathEngine.isBiomeUnlocked ? MathEngine.isBiomeUnlocked(b) : true, requiredLevel: b.unlockLevel || 1, currentLevel: 1, levelsNeeded: 0 };
+          const unlocked = unlockStatus.unlocked;
+          const reqLevel = unlockStatus.requiredLevel || b.unlockLevel || 1;
+          const curLvl = unlockStatus.currentLevel || 1;
           const gearTip = window.StarlightShop && window.StarlightShop.getRecommendedGear ? window.StarlightShop.getRecommendedGear(b).label : '';
           const isNewlyUnlocked = !!(unlocked && newlyUnlockedBiomeId && b.id === newlyUnlockedBiomeId);
           const btn = document.createElement('button');
@@ -1039,16 +1067,16 @@
           btn.dataset.biomeId = b.id;
           btn.title = unlocked
             ? gearTip
-            : `Locked — earn ${reqStars} total mastery stars (you have ${curMasteryStars}/${reqStars}) to unlock ${b.name}.`;
+            : `Locked — reach Hero Lv ${reqLevel} (you are Lv ${curLvl}) to unlock ${b.name}.`;
           btn.disabled = !unlocked;
           btn.innerHTML = `
             ${isNewlyUnlocked ? '<span class="biome-new-sparkle">✨ NEW!</span>' : ''}
             <span class="biome-pill-icon">${unlocked ? b.icon : '🔒'}</span>
             <span class="biome-pill-info">
               <span class="biome-pill-name">${b.name}</span>
-              <span class="biome-pill-sub">Map ${b.order} · ×${b.recommendedMultiplier} Focus${b.recommendedGearTier ? ` · Gear Tier ${b.recommendedGearTier} tip` : ''}</span>
+              <span class="biome-pill-sub">Map ${b.order} · ×${b.recommendedMultiplier} Focus${reqLevel > 1 ? ` · Lv ${reqLevel}` : ''}</span>
             </span>
-            <span class="biome-pill-tag">${isCurrent ? 'HERE' : unlocked ? 'GO ▶' : `★ ${curMasteryStars}/${reqStars}`}</span>
+            <span class="biome-pill-tag">${isCurrent ? 'HERE' : unlocked ? 'GO ▶' : `Lv ${curLvl}/${reqLevel}`}</span>
           `;
           if (unlocked) {
             btn.addEventListener('click', () => {
@@ -1324,16 +1352,19 @@
         cheer: 'What a superstar adventure!',
       };
       const nextBiome = getNextBiomeInOrder(bid);
-      const curStars = MathEngine.getTotalMasteryStars ? MathEngine.getTotalMasteryStars() : 0;
-      const reqStars = nextBiome && nextBiome.unlockStars != null ? nextBiome.unlockStars : 0;
+      const heroLvl = (gs && gs.hero && gs.hero.level) || (MathEngine.getHeroLevel ? MathEngine.getHeroLevel() : 1);
+      const nextStatus = nextBiome && MathEngine.getBiomeUnlockStatus
+        ? MathEngine.getBiomeUnlockStatus(nextBiome, heroLvl)
+        : { unlocked: !!(nextBiome && (!MathEngine.isBiomeUnlocked || MathEngine.isBiomeUnlocked(nextBiome))), requiredLevel: (nextBiome && nextBiome.unlockLevel) || 1, currentLevel: heroLvl, levelsNeeded: 0 };
       const nextUnlocked =
         typeof o.forceNextUnlocked === 'boolean'
           ? o.forceNextUnlocked
-          : !!(nextBiome && (!MathEngine.isBiomeUnlocked || MathEngine.isBiomeUnlocked(nextBiome)));
-      const starsNeeded =
+          : nextStatus.unlocked;
+      const reqLevel = nextStatus.requiredLevel || (nextBiome && nextBiome.unlockLevel) || 20;
+      const levelsNeeded =
         typeof o.forceStarsNeeded === 'number'
           ? o.forceStarsNeeded
-          : Math.max(1, reqStars - curStars);
+          : Math.max(1, nextStatus.levelsNeeded || (reqLevel - heroLvl));
 
       worldClearPendingVictory = victoryRes ? { res: victoryRes, state: gs } : null;
 
@@ -1360,7 +1391,7 @@
         }
       } else if (nextBiome && !nextUnlocked) {
         if (els.worldClearStarNote) {
-          els.worldClearStarNote.textContent = `⭐ ${starsNeeded} more Mastery Star${starsNeeded === 1 ? '' : 's'} to open ${nextBiome.name}!`;
+          els.worldClearStarNote.textContent = `⭐ Hero Lv ${heroLvl} / ${reqLevel} — Level up ${levelsNeeded} more to evolve your Hero & open ${nextBiome.name}!`;
           els.worldClearStarNote.classList.remove('hidden');
         }
         if (els.worldClearPrimaryBtn) {
@@ -1487,7 +1518,18 @@
         }
       }
 
-      if (comp.multiplier < 10) {
+      const nextWorldBiome = getNextBiomeInOrder(curBiome.id);
+      const curHeroLvl = (gs && gs.hero && gs.hero.level) || (MathEngine.getHeroLevel ? MathEngine.getHeroLevel() : 1);
+      const nextWorldStatus = nextWorldBiome && MathEngine.getBiomeUnlockStatus
+        ? MathEngine.getBiomeUnlockStatus(nextWorldBiome, curHeroLvl)
+        : null;
+      const needLevelReplay = !!(nextWorldBiome && nextWorldStatus && !nextWorldStatus.unlocked);
+
+      if (needLevelReplay) {
+        els.victoryNextBtn.classList.add('hidden');
+        els.victorySubtitle.textContent = `Awesome! Hero Lv ${curHeroLvl} / ${nextWorldStatus.requiredLevel} — replay ${curBiome.name} to grow bigger, evolve your Hero & unlock ${nextWorldBiome.icon} ${nextWorldBiome.name}!`;
+        els.victoryReplayBtn.textContent = `🔁 REPLAY ${curBiome.name.toUpperCase()} & LEVEL UP!`;
+      } else if (comp.multiplier < 10) {
         els.victoryNextBtn.classList.remove('hidden');
         els.victoryNextBtn.textContent = nextDest.isNewMap
           ? `NEXT MAP: ${nextDest.biomeIcon} ${nextDest.biomeName} (${nextModeLabel}) ▶`
@@ -1495,13 +1537,28 @@
         els.victoryNextBtn.dataset.nextMult = String(nextDest.multiplier);
         els.victoryNextBtn.dataset.nextBiome = nextDest.biomeId || '';
         els.victoryNextBtn.dataset.nextMode = questMode;
+        els.victoryReplayBtn.textContent = '🔁 Replay This Map';
       } else {
         els.victoryNextBtn.classList.add('hidden');
+        els.victoryReplayBtn.textContent = '🔁 Replay This Map';
       }
       els.victoryReplayBtn.dataset.replayMult = String(comp.multiplier);
       els.victoryReplayBtn.dataset.replayBiome = curBiome.id;
       els.victoryReplayBtn.dataset.replayMode = questMode;
       els.victoryModal.classList.remove('hidden');
+      if (needLevelReplay && window.StarlightUI && window.StarlightUI.showReplayLevelUpGuide) {
+        setTimeout(() => {
+          if (els.victoryModal && !els.victoryModal.classList.contains('hidden')) {
+            window.StarlightUI.showReplayLevelUpGuide(els.victoryReplayBtn, {
+              currentLevel: curHeroLvl,
+              requiredLevel: nextWorldStatus.requiredLevel,
+              currentBiomeName: curBiome.name,
+              nextBiomeName: nextWorldBiome.name,
+              nextBiomeIcon: nextWorldBiome.icon,
+            });
+          }
+        }, 260);
+      }
     }
 
     function closeVictoryModal() {
@@ -2024,7 +2081,7 @@
         btn.textContent = unlocked ? btn.dataset.baseLabel : `🔒 ${btn.dataset.baseLabel}`;
         btn.title = unlocked
           ? `Warp to ${btn.dataset.baseLabel}`
-          : `Locked — earn ${biome.unlockStars || 0} mastery stars or turn on Unlock All first.`;
+          : `Locked — reach Hero Lv ${biome.unlockLevel || 20} or turn on Unlock All first.`;
       });
     }
 
@@ -3033,7 +3090,7 @@
           const biome = window.StarlightBiomes && window.StarlightBiomes.getBiome ? window.StarlightBiomes.getBiome(bId) : null;
           if (biome && MathEngine.isBiomeUnlocked && !MathEngine.isBiomeUnlocked(biome)) {
             if (Audio && Audio.wrongBonk) Audio.wrongBonk();
-            ctx.showToast(`🔒 ${bName} is locked! Earn ${biome.unlockStars || 0} mastery stars or turn on Unlock All first.`);
+            ctx.showToast(`🔒 ${bName} is locked! Reach Hero Lv ${biome.unlockLevel || 20} or turn on Unlock All first.`);
             return;
           }
           requestDevProgressAction(`Warp to ${bName} (×${mult})? This starts a fresh Mission 1 on that map (without turning on permanent Unlock All).`, () => {

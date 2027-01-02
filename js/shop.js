@@ -657,8 +657,8 @@ window.StarlightShop = (function () {
       category: 'consumable',
       name: '50/50 Star Wand',
       icon: '🪄',
-      price: 20,
-      desc: 'Tap during a math question to gently hide 2 wrong choices!',
+      price: 100,
+      desc: 'Precious emergency lifeline! Tap during a tough question to gently hide 2 wrong choices.',
     },
     {
       id: 'pet_treat_starlight',
@@ -1308,7 +1308,7 @@ window.StarlightShop = (function () {
     { id: 'title_card_hunter', kind: 'title', name: 'Card Hunter', icon: '🃏', starCost: 3, desc: 'Display "🃏 Card Hunter" on your Hero Profile!' },
     { id: 'title_bestie_champion', kind: 'title', name: 'Bestie Champion', icon: '🐾', starCost: 4, desc: 'Display "🐾 Bestie Champion" on your Hero Profile!' },
     { id: 'title_dragon_tamer', kind: 'title', name: 'Dragon Tamer', icon: '🐉', starCost: 5, desc: 'Display "🐉 Dragon Tamer" on your Hero Profile!' },
-    { id: 'wand_pack_2', kind: 'wand_pack', name: 'Star Wand Pack (+2 Wands)', icon: '🪄', starCost: 2, wands: 2, desc: 'Refill +2 magical 50/50 Star Wands right away!' },
+    { id: 'wand_pack_2', kind: 'wand_pack', name: 'Star Wand Pack (+2 Wands)', icon: '🪄', starCost: 5, wands: 2, desc: 'Refill +2 precious 50/50 Star Wands for tough boss spells!' },
   ];
 
   function getStarBoothItems() {
