@@ -63,6 +63,12 @@ const SCREENS = [
   { id: '01g_spelling_missing', label: 'Spelling Battle — Missing Vowel (Picture + Say Again)', kind: 'spelling_modal', level: 1, word: 'CAT' },
   { id: '01h_spelling_fullword', label: 'Spelling Battle — Level 10 Boss Word (4-Choice)', kind: 'spelling_modal', level: 10, word: 'STRAWBERRY' },
   { id: '02_shop_modal', label: 'Coin Shop Modal', kind: 'modal', modalId: 'shopModal' },
+  { id: '02d_star_booth', label: 'Star Booth — Shiny Forge, Trails & Titles', kind: 'star_booth', modalId: 'shopModal' },
+  { id: '02e_story_riddle', label: 'Everyday Story Riddle Math Modal', kind: 'story_riddle' },
+  { id: '02f_phonics_hint', label: 'Spelling Hint — Tappable Phonics Chunks', kind: 'phonics_hint' },
+  { id: '02g_starlight_camp', label: 'Cosy Starlight Camp — Boss Buddies & Trophies', kind: 'camp_modal', modalId: 'campModal' },
+  { id: '02h_penguin_pairs', label: 'Bonus Island Mini-Game — Penguin Pairs', kind: 'minigame_modal', modalId: 'miniGameModal' },
+  { id: '02i_family_photo', label: 'Start Screen — 3-Sibling Family Campfire Photo', kind: 'family_photo', modalId: 'familyPhotoModal' },
   { id: '02b_card_drop', label: 'Monster Card Drop Reveal', kind: 'modal', modalId: 'cardDropModal' },
   { id: '02c_victory_summary', label: 'Session Summary — Coins/Cards/Gear Goal', kind: 'modal', modalId: 'victoryModal' },
   { id: '03_parent_report', label: 'Parent Progress Report', kind: 'modal', modalId: 'parentModal' },
@@ -449,7 +455,24 @@ async function inspectScreenHealth(cdp, screen) {
             }
           });
         }
-      } else if (kind === 'modal' && modalId) {
+      } else if (kind === 'story_riddle') {
+        const bar = document.getElementById('mathBar');
+        const sub = document.getElementById('mathSubHintLine');
+        const barRect = rectOf(bar);
+        if (!barRect) issues.push('Story Riddle #mathBar is not visible');
+        else if (barRect.left < -2 || barRect.right > vw + 2 || barRect.top < -2 || barRect.bottom > vh + 2) {
+          issues.push('Story Riddle #mathBar overflows viewport');
+        }
+        if (!sub || !rectOf(sub) || !sub.classList.contains('is-story-riddle') || (sub.textContent || '').trim().length < 12) {
+          issues.push('Story Riddle prompt not visible in #mathSubHintLine');
+        }
+      } else if (kind === 'phonics_hint') {
+        const hintCard = document.getElementById('hintCard');
+        const hRect = rectOf(hintCard);
+        if (!hRect) issues.push('Phonics Hint #hintCard is not visible');
+        const chunkBtns = document.querySelectorAll('#hintVisual .phonics-chunk-btn');
+        if (chunkBtns.length < 2) issues.push('Expected >= 2 tappable phonics chunk buttons, found ' + chunkBtns.length);
+      } else if ((kind === 'modal' || kind === 'star_booth' || kind === 'camp_modal' || kind === 'minigame_modal' || kind === 'family_photo') && modalId) {
         const backdrop = document.getElementById(modalId);
         if (!backdrop || backdrop.classList.contains('hidden')) {
           issues.push('Modal #' + modalId + ' is not visible');
@@ -621,6 +644,90 @@ async function captureViewport(cdp, baseUrl, viewport, outDir) {
       await evaluate(cdp, 'window.StarlightUI.closeStartPage(); window.StarlightDaily.recordMathSolve(3); window.StarlightUI.openDailyModal(); true;');
     } else if (screen.modalId === 'storyModal') {
       await evaluate(cdp, 'window.StarlightUI.closeStartPage(); window.StarlightUI.openStoryModal(); true;');
+    } else if (screen.kind === 'star_booth') {
+      await evaluate(
+        cdp,
+        `(() => {
+          window.StarlightUI.closeStartPage();
+          window.StarlightStorage.updateHero({ starCards: 12 });
+          window.StarlightCollection.recordDefeat('acorn', '2 × 3 = 6', { roll: 0.01 });
+          window.StarlightUI.openShopModal();
+          const tab = document.querySelector('#shopCategoryTabs [data-shop-group="starbooth"]');
+          if (tab) {
+            tab.click();
+            tab.scrollIntoView({ inline: 'end', block: 'nearest' });
+          }
+          return true;
+        })()`
+      );
+      await new Promise((r) => setTimeout(r, 120));
+    } else if (screen.kind === 'story_riddle') {
+      await evaluate(
+        cdp,
+        `(() => {
+          window.StarlightUI.closeStartPage();
+          window.StarlightUI.closeAllOverlays();
+          const prob = window.StarlightMath.generateFactProblem(4, 5);
+          window.StarlightMath.attachStoryRiddle(prob, { force: true });
+          window.StarlightUI.openMathChallenge({
+            context: 'encounter',
+            skillType: 'encounter',
+            badgeKey: 'encounter',
+            problem: prob,
+          });
+          return true;
+        })()`
+      );
+      await new Promise((r) => setTimeout(r, 260));
+    } else if (screen.kind === 'phonics_hint') {
+      await evaluate(
+        cdp,
+        `(() => {
+          window.StarlightUI.closeStartPage();
+          window.StarlightUI.closeAllOverlays();
+          const prob = window.StarlightSpelling.generateSpellingProblem(7, { forcedWord: 'BUTTERFLY' });
+          window.StarlightUI.openMathChallenge({
+            context: 'encounter',
+            skillType: 'encounter',
+            badgeKey: 'encounter',
+            problem: prob,
+          });
+          const hintBtn = document.getElementById('hintToggleBtn');
+          if (hintBtn) hintBtn.click();
+          return true;
+        })()`
+      );
+      await new Promise((r) => setTimeout(r, 260));
+    } else if (screen.kind === 'camp_modal') {
+      await evaluate(
+        cdp,
+        `(() => {
+          window.StarlightUI.closeStartPage();
+          window.StarlightStorage.markWorldCleared('windmill_meadow');
+          window.StarlightStorage.markWorldCleared('arctic_pairs');
+          window.StarlightCamp.openCampModal(window.__STARLIGHT__.state);
+          return true;
+        })()`
+      );
+    } else if (screen.kind === 'minigame_modal') {
+      await evaluate(
+        cdp,
+        `(() => {
+          window.StarlightUI.closeStartPage();
+          window.StarlightUI.closeAllOverlays();
+          window.StarlightCamp.openIslandMiniGame('arctic_pairs', () => {}, window.__STARLIGHT__.state);
+          return true;
+        })()`
+      );
+    } else if (screen.kind === 'family_photo') {
+      await evaluate(
+        cdp,
+        `(() => {
+          window.StarlightUI.closeAllOverlays();
+          window.StarlightCamp.openFamilyPhotoModal();
+          return true;
+        })()`
+      );
     } else if (screen.modalId === 'shopModal') {
       await evaluate(cdp, 'window.StarlightUI.openShopModal(); true;');
     } else if (screen.modalId === 'cardDropModal') {

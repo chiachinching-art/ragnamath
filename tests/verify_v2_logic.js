@@ -11379,7 +11379,8 @@ test('v84: Rotate gate shows iPhone Orientation Lock & Safari tips plus orientat
   assert.ok(main.includes('window.visualViewport'), 'main.js must sync canvas size with visualViewport');
   assert.ok(ui.includes('rotateRefreshBtn') && ui.includes("addEventListener('orientationchange'"), 'ui.js must wire rotateRefreshBtn and orientationchange');
   assert.ok(ui.includes('const SPEED_CRIT_SECONDS = 60;'), 'Question bonus timer must give kids a relaxed 60-second (1 minute) window');
-  assert.ok(sw.includes("const CACHE_NAME = 'starlight-meadows-v84'"), 'sw.js must bump CACHE_NAME to v84');
+  const swMatch = sw.match(/const CACHE_NAME = 'starlight-meadows-v(\d+)'/);
+  assert.ok(swMatch && Number(swMatch[1]) >= 84, 'sw.js must keep CACHE_NAME at v84+');
 });
 
 test('v85 Task 1: Co-op leave closes modal cleanly, +/− mastery stars evolve Sparky & World 1 clear uses Windmill Meadow', () => {
@@ -11951,6 +11952,23 @@ test('v88 Task 10: Bonus Island Mini-Games (Penguin Pairs ×2 & Crystal Array), 
   assert.strictEqual(fam.totalCards, 3, 'Combined Family Cards sums Slot 1 (1) + Slot 2 (2) = 3');
   assert.strictEqual(fam.slots[1].name, 'Leo');
   assert.strictEqual(fam.slots[1].heroClass, 'astral_mystic');
+});
+
+test('v88 Task 11: sw.js cache bumped to v88 with js/uiCamp.js in CORE_PRECACHE (<3MB)', () => {
+  const sw = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
+  assert.ok(sw.includes("const CACHE_NAME = 'starlight-meadows-v88'"), 'sw.js must bump CACHE_NAME to v88');
+  const precacheMatch = sw.match(/const CORE_PRECACHE = \[([\s\S]*?)\];/);
+  assert.ok(precacheMatch, 'CORE_PRECACHE must exist in sw.js');
+  const entries = (precacheMatch[1].match(/'([^']+)'/g) || []).map((s) => s.slice(1, -1));
+  assert.ok(entries.includes('./js/uiCamp.js'), 'CORE_PRECACHE must include ./js/uiCamp.js');
+  let totalBytes = 0;
+  entries.forEach((rel) => {
+    if (rel === './') return;
+    const fp = path.join(root, rel.replace(/^\.\//, ''));
+    assert.ok(fs.existsSync(fp), `CORE_PRECACHE asset missing: ${rel}`);
+    totalBytes += fs.statSync(fp).size;
+  });
+  assert.ok(totalBytes < 3 * 1024 * 1024, `CORE_PRECACHE ${(totalBytes / 1024 / 1024).toFixed(2)} MB must stay < 3 MB`);
 });
 
 Promise.all(asyncQueue).then(() => {
