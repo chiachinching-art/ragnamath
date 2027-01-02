@@ -590,32 +590,31 @@
       const bRect = bubbleEl ? bubbleEl.getBoundingClientRect() : { width: 260, height: 84 };
       const bw = Math.max(170, bRect.width || 260);
       const bh = Math.max(60, bRect.height || 84);
-      const gap = 10;
       const ptrOffset = 22;
 
-      // Choose best placement (above, below, left, right) that fits cleanly inside viewport
-      let place = 'below';
+      // Preferred side per guide step (refined by blocker-aware placement scoring)
+      let preferredPlace = 'below';
       const isBigMapPickStep = activeStepKey === 'minimap_pick';
       if (activeStepKey === 'battle_answer') {
-        place = 'above';
+        preferredPlace = 'above';
       } else if (activeStepKey === 'minimap_open') {
-        place = (left - ptrOffset - bw - 18 >= 0) ? 'left' : 'below';
+        preferredPlace = (left - ptrOffset - bw - 18 >= 0) ? 'left' : 'below';
       } else if (activeStepKey === 'battle_hit' || activeStepKey === 'battle_block' || activeStepKey === 'skill_class' || activeStepKey === 'skill_class_demo_block' || activeStepKey === 'skill_heal' || (activeStepKey && activeStepKey.startsWith('mapSkill_'))) {
-        place = (left - ptrOffset - bw - 18 >= 0) ? 'left' : 'above';
+        preferredPlace = (left - ptrOffset - bw - 18 >= 0) ? 'left' : 'above';
       } else if (bottom + ptrOffset + bh + 18 <= vh) {
-        place = 'below';
+        preferredPlace = 'below';
       } else if (top - ptrOffset - bh - 18 >= 0) {
-        place = 'above';
+        preferredPlace = 'above';
       } else if (left - ptrOffset - bw - 18 >= 0) {
-        place = 'left';
+        preferredPlace = 'left';
       } else {
-        place = 'right';
+        preferredPlace = 'right';
       }
 
       let px = cx;
       let py = top - ptrOffset;
       let bx = cx - bw * 0.5;
-      let by = top - ptrOffset - bh - gap;
+      let by = top - ptrOffset - bh - 10;
       let ptrChar = '👇';
       let dirClass = '';
 
@@ -660,14 +659,7 @@
         }
         by = Math.max(12, Math.min(vh - bh - 12, cr.top + (cr.height - bh) * 0.5));
         py = cy;
-      } else if (place === 'below') {
-        px = cx;
-        py = bottom + ptrOffset;
-        bx = cx - bw * 0.5;
-        by = bottom + ptrOffset + 18;
-        ptrChar = '👆';
-        dirClass = 'dir-up';
-      } else if (place === 'above') {
+      } else {
         let anchorTop = top;
         if (activeStepKey === 'battle_answer') {
           if (els.mathOverlayStack && isElementVisible(els.mathOverlayStack)) {
@@ -679,26 +671,21 @@
             anchorTop = Math.min(anchorTop, Math.round(mbRect.top - 6));
           }
         }
-        px = cx;
-        py = Math.max(24, anchorTop - ptrOffset);
-        bx = cx - bw * 0.5;
-        by = anchorTop - ptrOffset - bh - 16;
-        ptrChar = '👇';
-        dirClass = '';
-      } else if (place === 'left') {
-        px = left - ptrOffset;
-        py = cy;
-        bx = left - ptrOffset - bw - 16;
-        by = cy - bh * 0.5;
-        ptrChar = '👉';
-        dirClass = 'dir-right';
-      } else {
-        px = right + ptrOffset;
-        py = cy;
-        bx = right + ptrOffset + 16;
-        by = cy - bh * 0.5;
-        ptrChar = '👈';
-        dirClass = 'dir-left';
+        const targetBox = { left, top: anchorTop, right, bottom, width: w, height: Math.max(h, bottom - anchorTop) };
+        const blockers = collectVisibleBlockerRects(activeTargetEl);
+        const best = chooseBestBubblePlacement(
+          targetBox,
+          { width: bw, height: bh },
+          { width: vw, height: vh },
+          blockers,
+          preferredPlace
+        );
+        bx = best.bx;
+        by = best.by;
+        px = best.px;
+        py = best.py;
+        ptrChar = best.ptrChar;
+        dirClass = best.dirClass;
       }
 
       bx = Math.max(10, Math.min(vw - bw - 10, Math.round(bx)));
@@ -716,6 +703,152 @@
         bubbleEl.style.left = `${bx}px`;
         bubbleEl.style.top = `${by}px`;
       }
+    }
+
+    function rectOverlapArea(a, b) {
+      if (!a || !b) return 0;
+      const x1 = Math.max(a.left, b.left);
+      const y1 = Math.max(a.top, b.top);
+      const x2 = Math.min(a.right, b.right);
+      const y2 = Math.min(a.bottom, b.bottom);
+      if (x2 <= x1 || y2 <= y1) return 0;
+      return (x2 - x1) * (y2 - y1);
+    }
+
+    function collectVisibleBlockerRects(targetEl) {
+      if (typeof document === 'undefined' || !document.querySelectorAll) return [];
+      const selectors = [
+        '#missionPlaque',
+        '#toastBanner',
+        '#starPowerPill',
+        '#nextStationBanner',
+        '.shop-preview-banner',
+        '.shop-preview-pane',
+        '.daily-rewards-grid',
+        '.daily-reward-grid',
+      ];
+      const rects = [];
+      selectors.forEach((sel) => {
+        try {
+          document.querySelectorAll(sel).forEach((el) => {
+            if (!el || !isElementVisible(el)) return;
+            if (targetEl && (el === targetEl || (el.contains && el.contains(targetEl)) || (targetEl.contains && targetEl.contains(el)))) {
+              return;
+            }
+            const r = el.getBoundingClientRect();
+            if (r && r.width > 4 && r.height > 4) {
+              rects.push({ left: r.left, top: r.top, right: r.right, bottom: r.bottom });
+            }
+          });
+        } catch (_) {}
+      });
+      return rects;
+    }
+
+    function chooseBestBubblePlacement(targetRect, bubbleSize, viewport, blockers = [], preferredPlace = 'below') {
+      const margin = 10;
+      const ptrOffset = 22;
+      const vw = Math.max(320, (viewport && viewport.width) || 844);
+      const vh = Math.max(240, (viewport && viewport.height) || 390);
+      const bw = Math.max(150, (bubbleSize && bubbleSize.width) || 240);
+      const bh = Math.max(54, (bubbleSize && bubbleSize.height) || 78);
+      const left = Number(targetRect.left) || 0;
+      const top = Number(targetRect.top) || 0;
+      const right = targetRect.right != null ? Number(targetRect.right) : left + (Number(targetRect.width) || 0);
+      const bottom = targetRect.bottom != null ? Number(targetRect.bottom) : top + (Number(targetRect.height) || 0);
+      const cx = (left + right) * 0.5;
+      const cy = (top + bottom) * 0.5;
+      const tRect = { left, top, right, bottom };
+
+      const candidates = [
+        {
+          place: 'below',
+          rawBx: cx - bw * 0.5,
+          rawBy: bottom + ptrOffset + 18,
+          px: cx,
+          py: bottom + ptrOffset,
+          ptrChar: '👆',
+          dirClass: 'dir-up',
+        },
+        {
+          place: 'above',
+          rawBx: cx - bw * 0.5,
+          rawBy: top - ptrOffset - bh - 16,
+          px: cx,
+          py: Math.max(24, top - ptrOffset),
+          ptrChar: '👇',
+          dirClass: '',
+        },
+        {
+          place: 'left',
+          rawBx: left - ptrOffset - bw - 16,
+          rawBy: cy - bh * 0.5,
+          px: left - ptrOffset,
+          py: cy,
+          ptrChar: '👉',
+          dirClass: 'dir-right',
+        },
+        {
+          place: 'left',
+          rawBx: left - ptrOffset - bw - 16,
+          rawBy: Math.max(margin, bottom - bh),
+          px: left - ptrOffset,
+          py: cy,
+          ptrChar: '👉',
+          dirClass: 'dir-right',
+        },
+        {
+          place: 'right',
+          rawBx: right + ptrOffset + 16,
+          rawBy: cy - bh * 0.5,
+          px: right + ptrOffset,
+          py: cy,
+          ptrChar: '👈',
+          dirClass: 'dir-left',
+        },
+        {
+          place: 'right',
+          rawBx: right + ptrOffset + 16,
+          rawBy: Math.max(margin, bottom - bh),
+          px: right + ptrOffset,
+          py: cy,
+          ptrChar: '👈',
+          dirClass: 'dir-left',
+        },
+      ];
+
+      let best = null;
+      candidates.forEach((cand) => {
+        const bx = Math.max(margin, Math.min(vw - bw - margin, Math.round(cand.rawBx)));
+        const by = Math.max(margin, Math.min(vh - bh - margin, Math.round(cand.rawBy)));
+        const box = { left: bx, top: by, right: bx + bw, bottom: by + bh };
+        const clampShift = Math.abs(bx - cand.rawBx) + Math.abs(by - cand.rawBy);
+        const targetOverlap = rectOverlapArea(box, tRect);
+        let blockerOverlap = 0;
+        (blockers || []).forEach((b) => {
+          blockerOverlap += rectOverlapArea(box, b);
+        });
+        const totalOverlap = targetOverlap + blockerOverlap;
+        const score =
+          targetOverlap * 4.5 +
+          blockerOverlap * 2.5 +
+          clampShift * 18 +
+          (cand.place === preferredPlace ? -150 : 0);
+        if (!best || score < best.score) {
+          best = {
+            place: cand.place,
+            bx,
+            by,
+            px: cand.px,
+            py: cand.py,
+            ptrChar: cand.ptrChar,
+            dirClass: cand.dirClass,
+            overlap: totalOverlap,
+            score,
+          };
+        }
+      });
+      return best;
     }
 
     function schedulePositionLoop() {
@@ -1849,6 +1982,7 @@
       getActiveGuideState,
       getGuidesSeen,
       getPendingShopGuideStep,
+      chooseBestBubblePlacement,
       SHOP_GUIDE_STEPS,
     };
   };

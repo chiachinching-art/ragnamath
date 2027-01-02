@@ -11465,6 +11465,36 @@ test('v85 Task 2: Real multiplication skip-count callouts & snappier auto-charge
   assert.strictEqual(miniBoss.hitsTotal, 5, 'Mini-Boss keeps full 5 hits even if auto-charged');
 });
 
+test('v85 Task 3: Blocker-aware tutorial spotlight placement & mobile Victory/Shop layout fit', () => {
+  const sb = createSandbox();
+  loadScript(sb, 'js/uiGuide.js');
+  const guide = sb._StarlightUIParts.createGuide({ els: {} });
+  assert.strictEqual(typeof guide.chooseBestBubblePlacement, 'function', 'uiGuide must expose chooseBestBubblePlacement');
+
+  // Target near top-center; a large blocker sits right below it (e.g. #toastBanner / #missionPlaque)
+  const target = { left: 360, top: 80, right: 440, bottom: 120, width: 80, height: 40 };
+  const bubble = { width: 220, height: 74 };
+  const vp = { width: 844, height: 390 };
+  const blockers = [{ left: 260, top: 130, right: 560, bottom: 260 }];
+  const picked = guide.chooseBestBubblePlacement(target, bubble, vp, blockers, 'below');
+  assert.notStrictEqual(picked.place, 'below', 'Must avoid below placement when a blocker sits right below the target');
+  assert.ok(picked.bx >= 10 && picked.bx + bubble.width <= vp.width - 10, 'Bubble X must stay inside viewport');
+  assert.ok(picked.by >= 10 && picked.by + bubble.height <= vp.height - 10, 'Bubble Y must stay inside viewport');
+  assert.strictEqual(picked.overlap, 0, 'Chosen quadrant must have zero blocker overlap when unobstructed sides exist');
+
+  // Mobile landscape Victory facts wrap cleanly into compact rows (no right-edge clipping) & shop card desc keeps clearance
+  const css = fs.readFileSync(path.join(root, 'css/style.css'), 'utf8');
+  const mobileVictoryBlock = css.slice(css.indexOf('@media (max-height: 540px)'));
+  assert.ok(
+    /\.victory-facts-list\s*\{[^}]*flex-wrap:\s*wrap/.test(mobileVictoryBlock),
+    'Mobile landscape @media (max-height: 540px) .victory-facts-list must wrap into compact rows'
+  );
+  assert.ok(
+    /\.shop-item-desc\s*\{[^}]*margin-bottom:\s*[4-9]px/.test(css) || /\.shop-item-card\s+\.shop-item-desc\s*\{[^}]*margin-bottom/.test(css),
+    'Shop item description must maintain bottom clearance above buy/action buttons'
+  );
+});
+
 Promise.all(asyncQueue).then(() => {
   console.log(`SUMMARY: ${passed} passed, ${failed} failed`);
   if (failed > 0) process.exit(1);
