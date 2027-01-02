@@ -597,6 +597,46 @@
       return chargeMonsterEncounter(state, monster, prob, { fromClearingPower: true, coinBonus: 0, speedCrit: false });
     }
 
+    function buildMathHitCallouts(problem, totalTaps) {
+      const taps = Math.max(1, Math.round(Number(totalTaps) || 1));
+      const ans = Number(problem && problem.answer);
+      const safeAns = Number.isFinite(ans) ? ans : 0;
+      if (safeAns === 0 || taps === 1) {
+        return [`${safeAns}! ✨`];
+      }
+      const op = (problem && problem.op) || '×';
+      const a = Number(problem && problem.a);
+      const b = Number(problem && problem.b);
+      if (op === '×' && Number.isFinite(a) && Number.isFinite(b) && a > 0 && b > 0 && a * b === safeAns) {
+        let unit = a;
+        let count = b;
+        if (count < taps && a >= taps) {
+          unit = b;
+          count = a;
+        }
+        if (count >= taps) {
+          const out = [];
+          let prevStep = 0;
+          for (let i = 0; i < taps; i++) {
+            const isLast = i === taps - 1;
+            let k = isLast ? count : Math.round((count * (i + 1)) / taps);
+            k = Math.max(prevStep + 1, Math.min(count - (taps - 1 - i), k));
+            prevStep = k;
+            const val = unit * k;
+            out.push(isLast ? `${safeAns}! ✨` : `${val}!`);
+          }
+          return out;
+        }
+      }
+      const out = [];
+      for (let i = 0; i < taps; i++) {
+        const isLast = i === taps - 1;
+        const val = isLast ? safeAns : Math.max(1, Math.round((safeAns * (i + 1)) / taps));
+        out.push(isLast ? `${safeAns}! ✨` : `${val}!`);
+      }
+      return out;
+    }
+
     function chargeMonsterEncounter(state, monster, problem, opts = {}) {
       if (!monster || !monster.alive || !problem) return null;
       const h = state.hero;
@@ -623,7 +663,7 @@
 
       const mobTier = mTierFromMonster(monster);
       const isZeroAnswer = !isSpelling && !fromSummonedMinion && Number(problem && problem.answer) === 0;
-      const totalTaps = fromSummonedMinion
+      const baseTaps = fromSummonedMinion
         ? 2
         : isZeroAnswer
         ? 1
@@ -632,6 +672,14 @@
         : mobTier === 2
         ? 4
         : 3;
+      const isRegularAutoPack =
+        fromClearingPower &&
+        !fromSummonedMinion &&
+        !isZeroAnswer &&
+        !monster.isBoss &&
+        !monster.isMiniBoss &&
+        !monster.isGoldenWanted;
+      const totalTaps = isRegularAutoPack ? Math.min(3, baseTaps) : baseTaps;
       let milestones;
       let spellingCallouts = null;
       if (fromSummonedMinion) {
@@ -651,11 +699,15 @@
         }
         milestones = Array.from({ length: totalTaps }, (_, idx) => idx + 1);
       } else {
-        milestones = isZeroAnswer
-          ? [0]
-          : Array.from({ length: totalTaps }, (_, idx) =>
-              idx === totalTaps - 1 ? problem.answer : Math.max(1, Math.round((problem.answer * (idx + 1)) / totalTaps))
-            );
+        spellingCallouts = buildMathHitCallouts(problem, totalTaps);
+        milestones = spellingCallouts.map((c, idx) => {
+          const parsed = parseInt(String(c), 10);
+          return Number.isFinite(parsed)
+            ? parsed
+            : idx === totalTaps - 1
+            ? problem.answer
+            : Math.max(1, Math.round((problem.answer * (idx + 1)) / totalTaps));
+        });
       }
 
       // Clear any prior charge and any stale world attack / clash / timing bar states
@@ -764,11 +816,12 @@
       const groupSizes = milestones.map((v, i) => v - (i ? milestones[i - 1] : 0));
       if (isSpelling) {
         monster.hitExplanation = spellingCallouts.join(' → ');
-      } else if (isAddSub) {
-        monster.hitExplanation =
-          problem.answer === 0 ? '1 instant star hit!' : `1 big strike = ${problem.answer}`;
+      } else if (fromSummonedMinion) {
+        monster.hitExplanation = '2 strikes to break guard!';
+      } else if (isZeroAnswer) {
+        monster.hitExplanation = '1 instant star hit!';
       } else {
-        monster.hitExplanation = `1 big strike = ${problem.answer}`;
+        monster.hitExplanation = `${totalTaps} strikes to ${problem.answer}!`;
       }
       const tapMsg = isSpelling
         ? `🔤 TAP HIT! → ${monster.targetValue}!`
@@ -1106,7 +1159,7 @@
       const h = state.hero;
       const ang = opts.ang != null ? opts.ang : Math.atan2(m.y - h.y, m.x - h.x);
       const currentCount = opts.currentCount != null ? opts.currentCount : (m.targetValue || 1);
-      const finalCallout = opts.finalCallout || (m.isSpellingCharge && Array.isArray(m.hitCallouts) && m.hitCallouts.length > 0 ? m.hitCallouts[m.hitCallouts.length - 1] : null);
+      const finalCallout = opts.finalCallout || (Array.isArray(m.hitCallouts) && m.hitCallouts.length > 0 ? m.hitCallouts[m.hitCallouts.length - 1] : null);
       const isBoss = !!m.isBoss;
       const isMediumFinisher = !isBoss && !!(m.isMiniBoss || m.isGoldenWanted || (m.tier || 1) >= 3 || opts.finisherStyle);
       const finisherTier = isBoss ? 'boss' : isMediumFinisher ? 'medium' : 'regular';
@@ -1810,7 +1863,7 @@
 
       const currentCount = m.targetValue || 1;
       const finalCallout =
-        m.isSpellingCharge && Array.isArray(m.hitCallouts) && m.hitCallouts.length > 0
+        Array.isArray(m.hitCallouts) && m.hitCallouts.length > 0
           ? m.hitCallouts[m.hitCallouts.length - 1]
           : null;
 
@@ -1929,7 +1982,7 @@
         if (nextHitNum <= skillChunk) triggerPetBattleAssist(state, m, false);
 
         const stepCallout =
-          m.isSpellingCharge && Array.isArray(m.hitCallouts) && m.hitCallouts[nextHitNum - 1]
+          Array.isArray(m.hitCallouts) && m.hitCallouts[nextHitNum - 1]
             ? m.hitCallouts[nextHitNum - 1]
             : Array.isArray(m.hitMilestones) && m.hitMilestones[nextHitNum - 1] != null
             ? `${m.hitMilestones[nextHitNum - 1]}!`
@@ -1991,7 +2044,7 @@
         if (nextHitNum === 1) triggerPetBattleAssist(state, m, false, { tagTeam: true });
 
         const stepCallout =
-          m.isSpellingCharge && Array.isArray(m.hitCallouts) && m.hitCallouts[nextHitNum - 1]
+          Array.isArray(m.hitCallouts) && m.hitCallouts[nextHitNum - 1]
             ? m.hitCallouts[nextHitNum - 1]
             : Array.isArray(m.hitMilestones) && m.hitMilestones[nextHitNum - 1] != null
             ? `${m.hitMilestones[nextHitNum - 1]}!`
@@ -6273,6 +6326,7 @@
       isClearingStarPowerActive,
       getClearingStarPowerRemaining,
       autoChargeFromClearingPower,
+      buildMathHitCallouts,
       chargeMonsterEncounter,
       awardTeamAssist,
       advanceBossRound,

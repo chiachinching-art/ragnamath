@@ -2062,7 +2062,7 @@ test('Landscape-only, resume, safe spawn, chest reward, HIT explanation & path p
   mob.monsterId = 'turnip'; mob.type = 'turnip';
   E.chargeMonsterEncounter(st, mob, M.generateSessionProblem(2, 7), {});
   assert.strictEqual(mob.hitsTotal, 4);
-  assert.strictEqual(mob.hitExplanation, '1 big strike = 14');
+  assert.strictEqual(mob.hitExplanation, '4 strikes to 14!');
 
   // Chest grants directly and queues one clear reward modal payload.
   const coins0 = st.hero.coins;
@@ -11407,6 +11407,62 @@ test('v85 Task 1: Co-op leave closes modal cleanly, +/− mastery stars evolve S
     /windmill_meadow:\s*\{\s*displayName:\s*'Windmill Meadow'/.test(uiModalsSrc),
     "WORLD_CLEAR_META.windmill_meadow must use displayName: 'Windmill Meadow'"
   );
+});
+
+test('v85 Task 2: Real multiplication skip-count callouts & snappier auto-charged pack hits', () => {
+  const sb = createSandbox();
+  sb.StarlightAssets = { get: () => null, getAnchor: () => ({ cx: 0.5, footY: 0.9 }), getWhiteFlash: () => null };
+  sb.StarlightAudio = {
+    swordSwing() {}, hitPop() {}, boing() {}, bounceLaunch() {}, coin() {}, apple() {},
+    starCard() {}, skillOpen() {}, skillBlast() {}, critFanfare() {}, wrongBonk() {},
+    hintChime() {}, chestOpen() {}, bossWarning() {}, levelUp() {}, heroStrike() {},
+  };
+  loadScript(sb, 'js/storage.js');
+  loadScript(sb, 'js/biomes.js');
+  loadScript(sb, 'js/world.js');
+  loadScript(sb, 'js/mathEngine.js');
+  loadScript(sb, 'js/missions.js');
+  loadScript(sb, 'js/entitiesData.js');
+  loadScript(sb, 'js/entitiesCosmetics.js');
+  loadScript(sb, 'js/entitiesCombat.js');
+  loadScript(sb, 'js/entitiesBoss.js');
+  loadScript(sb, 'js/entities.js');
+  const E = sb.StarlightEntities;
+
+  assert.strictEqual(typeof E.buildMathHitCallouts, 'function', 'StarlightEntities must export buildMathHitCallouts');
+
+  // 1. Exact multiplication skip-count multiples
+  const c3x4 = Array.from(E.buildMathHitCallouts({ a: 3, b: 4, op: '×', answer: 12 }, 4));
+  assert.deepStrictEqual(c3x4, ['3!', '6!', '9!', '12! ✨'], '3 × 4 over 4 hits must skip-count 3, 6, 9, 12! ✨');
+
+  const c3x6 = Array.from(E.buildMathHitCallouts({ a: 3, b: 6, op: '×', answer: 18 }, 3));
+  assert.deepStrictEqual(c3x6, ['6!', '12!', '18! ✨'], '3 × 6 over 3 hits must use true multiples of 3');
+
+  const c9x0 = Array.from(E.buildMathHitCallouts({ a: 9, b: 0, op: '×', answer: 0 }, 1));
+  assert.deepStrictEqual(c9x0, ['0! ✨'], '9 × 0 must resolve in 1 clean zero callout with no NaN');
+
+  // 2. Auto-charged regular Tier 2 / Tier 3 pack followers cap at 3 hits; direct opener & Boss/Mini-Boss keep full weight
+  const st = E.createGameState(3, 'windmill_meadow', 'multiply');
+  const tier3Mob = E.createMonster('tortoise', st.hero.x + 0.08, st.hero.y, false);
+  const tier2Mob = E.createMonster('bramble_boar', st.hero.x + 0.08, st.hero.y, false);
+  const miniBoss = E.createMonster('tortoise', st.hero.x + 0.09, st.hero.y, false);
+  miniBoss.isMiniBoss = true;
+  st.monsters = [tier3Mob, tier2Mob, miniBoss];
+
+  E.chargeMonsterEncounter(st, tier3Mob, { a: 3, b: 5, op: '×', answer: 15 }, { fromClearingPower: false });
+  assert.strictEqual(tier3Mob.hitsTotal, 5, 'Direct Tier 3 opener keeps full 5 hits');
+  assert.strictEqual(tier3Mob.hitExplanation, '5 strikes to 15!');
+  assert.deepStrictEqual(Array.from(tier3Mob.hitCallouts), ['3!', '6!', '9!', '12!', '15! ✨']);
+
+  E.chargeMonsterEncounter(st, tier3Mob, { a: 3, b: 5, op: '×', answer: 15 }, { fromClearingPower: true });
+  assert.strictEqual(tier3Mob.hitsTotal, 3, 'Auto-charged Tier 3 follower caps at 3 snappy hits');
+  assert.strictEqual(tier3Mob.hitExplanation, '3 strikes to 15!');
+
+  E.chargeMonsterEncounter(st, tier2Mob, { a: 3, b: 4, op: '×', answer: 12 }, { fromClearingPower: true });
+  assert.strictEqual(tier2Mob.hitsTotal, 3, 'Auto-charged Tier 2 follower caps at 3 snappy hits');
+
+  E.chargeMonsterEncounter(st, miniBoss, { a: 3, b: 5, op: '×', answer: 15 }, { fromClearingPower: true });
+  assert.strictEqual(miniBoss.hitsTotal, 5, 'Mini-Boss keeps full 5 hits even if auto-charged');
 });
 
 Promise.all(asyncQueue).then(() => {
