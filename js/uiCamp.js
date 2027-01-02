@@ -633,7 +633,7 @@ window.StarlightCamp = (function () {
               }
             } else {
               busy = true;
-              if (statusEl) statusEl.textContent = '❄️ Almost! Try flipping another pair!';
+              if (statusEl) statusEl.textContent = '❄️ Almost! Take a look at both cards, then try another pair!';
               setTimeout(() => {
                 first.btn.classList.remove('flipped');
                 second.btn.classList.remove('flipped');
@@ -641,7 +641,7 @@ window.StarlightCamp = (function () {
                 second.btn.textContent = '❄️';
                 flipped = [];
                 busy = false;
-              }, 720);
+              }, 1650);
             }
           }
         });

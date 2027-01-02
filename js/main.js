@@ -361,6 +361,10 @@
     openMonsterEncounterNow(monster, opts);
   }
 
+  let activeEncounterMonster = null;
+  let activeEncounterProblem = null;
+  let activeEncounterProblemKey = null;
+
   function openMonsterEncounterNow(monster, opts) {
     if (!gameState || !monster || !monster.alive || UI.isMathActive() || UI.isModalOpen()) return;
     Audio.unlock();
@@ -441,6 +445,9 @@
       : `⚔️ ${monster.name.toUpperCase()}`;
 
     if (Entities.setHeroThinking) Entities.setHeroThinking(gameState, true);
+    activeEncounterMonster = monster;
+    activeEncounterProblem = problem;
+    activeEncounterProblemKey = problemKey;
     UI.openMathChallenge({
       context: 'encounter',
       skillType: 'encounter',
@@ -451,6 +458,9 @@
       pausedState: reusePaused ? (monster.pausedState || null) : null,
       onWrong: () => Missions.recordWrongMath(gameState.mission),
       onCancel: (pauseState) => {
+        activeEncounterMonster = null;
+        activeEncounterProblem = null;
+        activeEncounterProblemKey = null;
         if (Entities.setHeroThinking) Entities.setHeroThinking(gameState, false);
         // Keep the exact same math question & hint/wrong/elapsed state when resuming this battle.
         monster.pausedProblem = problem;
@@ -472,6 +482,9 @@
         UI.showToast('👋 Battle paused — walk away, heal up, or tap GO / FIGHT when ready!');
       },
       onSuccess: (answerMeta) => {
+        activeEncounterMonster = null;
+        activeEncounterProblem = null;
+        activeEncounterProblemKey = null;
         if (Entities.setHeroThinking) Entities.setHeroThinking(gameState, false);
         monster.pausedProblem = null;
         monster.pausedProblemKey = null;
@@ -619,8 +632,19 @@
       UI.showToast(`⏳ HEAL recharging (${Math.ceil(h.cooldowns.heal)}s)!`);
       return;
     }
+    let resumeMonster = null;
+    let savedCombo = h.comboCount || 0;
     if (switchingFromEncounter) {
-      UI.closeMathChallenge(true);
+      const savedPauseState = UI.closeMathChallenge(false, { silent: true });
+      if (activeEncounterMonster && activeEncounterMonster.alive) {
+        resumeMonster = activeEncounterMonster;
+        resumeMonster.pausedProblem = activeEncounterProblem;
+        resumeMonster.pausedProblemKey = activeEncounterProblemKey;
+        resumeMonster.pausedState = savedPauseState || null;
+      }
+      activeEncounterMonster = null;
+      activeEncounterProblem = null;
+      activeEncounterProblemKey = null;
     }
     gameState.pendingAutoEncounter = null;
     gameState.hudTapGuardUntil = (gameState.time || 0) + 0.6;
@@ -640,6 +664,16 @@
         });
       }
     };
+    const restoreBattleAfterHeal = () => {
+      if (gameState && gameState.hero) {
+        gameState.hero.comboCount = Math.max(gameState.hero.comboCount || 0, savedCombo);
+      }
+      if (resumeMonster && resumeMonster.alive && gameState && gameState.monsters && gameState.monsters.includes(resumeMonster)) {
+        openMonsterEncounterNow(resumeMonster, { manual: true, resumingFromHeal: true });
+        return true;
+      }
+      return false;
+    };
     UI.openMathChallenge({
       context: 'heal',
       skillType: 'heal',
@@ -651,12 +685,12 @@
       onWrong: () => Missions.recordWrongMath(gameState.mission),
       onCancel: () => {
         if (Entities.setHeroThinking) Entities.setHeroThinking(gameState, false);
-        holdAfterHeal();
+        if (!restoreBattleAfterHeal()) holdAfterHeal();
       },
       onSuccess: (answerMeta) => {
         if (Entities.setHeroThinking) Entities.setHeroThinking(gameState, false);
         Entities.executeHealSkill(gameState, answerMeta || {});
-        holdAfterHeal();
+        if (!restoreBattleAfterHeal()) holdAfterHeal();
       },
     });
   }

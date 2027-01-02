@@ -3854,6 +3854,41 @@
               ctx.stroke();
             }
             ctx.restore();
+          } else if (ef.kind === 'star_guard') {
+            // Star Guard golden halo drawn cleanly BEHIND hero so hero pose & face stay 100% readable!
+            const snapU = Math.min(1, u / 0.38);
+            const r = (28 + snapU * 26) * scale;
+            ctx.save();
+            ctx.globalAlpha = Math.max(0, 1 - u * 0.88);
+            ctx.strokeStyle = '#4c2b1a';
+            ctx.lineWidth = 5.4 * scale * (1 - u * 0.35);
+            ctx.beginPath();
+            ctx.ellipse(gp.x, gp.y + 8 * scale, r, r * 0.56, 0, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.strokeStyle = '#ffe24d';
+            ctx.lineWidth = 3.2 * scale * (1 - u * 0.35);
+            ctx.stroke();
+            ctx.restore();
+          } else if (ef.kind === 'frost_dash') {
+            // Frost Dash icy trail drawn cleanly BEHIND hero & monster so both stay 100% readable!
+            const sp = World.worldToScreen(ef.sx, ef.sy);
+            const streakAlpha = Math.max(0, 1 - u * 1.15);
+            ctx.save();
+            ctx.lineCap = 'round';
+            ctx.globalAlpha = streakAlpha * 0.9;
+            ctx.strokeStyle = '#4c2b1a';
+            ctx.lineWidth = 12 * scale * (1 - u * 0.45);
+            ctx.beginPath();
+            ctx.moveTo(sp.x, sp.y + 6 * scale);
+            ctx.lineTo(gp.x, gp.y + 6 * scale);
+            ctx.stroke();
+            ctx.strokeStyle = '#5ee8ff';
+            ctx.lineWidth = 8 * scale * (1 - u * 0.45);
+            ctx.stroke();
+            ctx.strokeStyle = '#e8fbff';
+            ctx.lineWidth = 3.2 * scale * (1 - u * 0.45);
+            ctx.stroke();
+            ctx.restore();
           } else if (ef.kind === 'star_whirlwind') {
             // Star Whirlwind back-layer tornado vortex drawn cleanly BEHIND hero so hero stays 100% readable!
             const swirlAlpha = u > 0.72 ? Math.max(0, 1 - (u - 0.72) / 0.28) : Math.min(1, u / 0.12);
@@ -4777,11 +4812,12 @@
           ctx.stroke();
         } else {
           const boomU = (u - 0.65) / 0.35;
-          ctx.globalAlpha = Math.max(0, 1 - boomU);
-          ctx.fillStyle = mt.color || '#ff9c38';
+          ctx.globalAlpha = Math.max(0, (1 - boomU) * 0.72);
+          ctx.strokeStyle = mt.color || '#ff9c38';
+          ctx.lineWidth = (5.5 - boomU * 3.0) * scale;
           ctx.beginPath();
-          ctx.arc(tp.x, tp.y, (18 + boomU * 34) * scale, 0, Math.PI * 2);
-          ctx.fill();
+          ctx.ellipse(tp.x, tp.y + 8 * scale, (22 + boomU * 34) * scale, (12 + boomU * 18) * scale, 0, 0, Math.PI * 2);
+          ctx.stroke();
         }
         ctx.restore();
       });
@@ -5560,26 +5596,15 @@
           }
           ctx.restore();
         } else if (ef.kind === 'star_guard') {
-          // Star Knight Star Guard cast: golden star-shield snap-in burst (pure gold, zero cyan!)
-          const snapU = Math.min(1, u / 0.38);
-          const r = (22 + snapU * 30) * scale;
+          // Foreground Star Guard: crisp outer-perimeter twinkling stars only (ring stays behind hero!)
           ctx.globalAlpha = Math.max(0, 1 - u * 0.9);
-          ctx.strokeStyle = '#4c2b1a';
-          ctx.lineWidth = 6.2 * scale * (1 - u * 0.4);
-          ctx.beginPath();
-          ctx.arc(p2.x, p2.y, r, 0, Math.PI * 2);
-          ctx.stroke();
-          ctx.strokeStyle = '#ffe24d';
-          ctx.lineWidth = 3.8 * scale * (1 - u * 0.4);
-          ctx.stroke();
-          // 6 golden twinkling stars popping outward around the shield activation
           for (let k = 0; k < 6; k++) {
             const a = (k / 6) * Math.PI * 2 + u * 1.4;
-            const d = (26 + u * 26) * scale;
-            const sr = (8.5 - u * 4) * scale;
+            const d = (34 + u * 26) * scale;
+            const sr = (7.5 - u * 3.5) * scale;
             if (sr > 1.2) {
               const sx = p2.x + Math.cos(a) * d;
-              const sy = p2.y + Math.sin(a) * d;
+              const sy = p2.y + Math.sin(a) * d * 0.65;
               ctx.fillStyle = k % 2 === 0 ? '#fff6a8' : '#ffd838';
               ctx.strokeStyle = '#4c2b1a';
               ctx.lineWidth = 1.5 * scale;
@@ -5958,30 +5983,14 @@
             }
           }
         } else if (ef.kind === 'frost_dash') {
-          // Pure biome icy-blue Frost Dash streak + crystal burst (never hero-tinted!)
-          ctx.lineCap = 'round';
-          const streakAlpha = Math.max(0, 1 - u * 1.15);
-          ctx.globalAlpha = streakAlpha;
-          ctx.strokeStyle = '#4c2b1a';
-          ctx.lineWidth = 14 * scale * (1 - u * 0.45);
-          ctx.beginPath();
-          ctx.moveTo(p1.x, p1.y);
-          ctx.lineTo(p2.x, p2.y);
-          ctx.stroke();
-          ctx.strokeStyle = '#5ee8ff';
-          ctx.lineWidth = 9.5 * scale * (1 - u * 0.45);
-          ctx.stroke();
-          ctx.strokeStyle = '#e8fbff';
-          ctx.lineWidth = 4.0 * scale * (1 - u * 0.45);
-          ctx.stroke();
-          // Crisp icy crystal burst shards at impact!
+          // Foreground Frost Dash: outer crystal shards only (trail streak stays cleanly behind hero & monster!)
           ctx.globalAlpha = Math.max(0, 1 - u);
           for (let k = 0; k < 6; k++) {
             const a = (k / 6) * Math.PI * 2 + 0.3;
-            const d = (12 + u * 34) * scale;
+            const d = (22 + u * 34) * scale;
             const sx = p2.x + Math.cos(a) * d;
-            const sy = p2.y + Math.sin(a) * d;
-            const sz = (9.5 - u * 4.5) * scale;
+            const sy = p2.y + Math.sin(a) * d * 0.72;
+            const sz = (8.5 - u * 4.0) * scale;
             if (sz > 1.2) {
               ctx.save();
               ctx.translate(sx, sy);

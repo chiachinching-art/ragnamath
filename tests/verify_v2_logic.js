@@ -11954,9 +11954,10 @@ test('v88 Task 10: Bonus Island Mini-Games (Penguin Pairs ×2 & Crystal Array), 
   assert.strictEqual(fam.slots[1].heroClass, 'astral_mystic');
 });
 
-test('v88 Task 11: sw.js cache bumped to v88 with js/uiCamp.js in CORE_PRECACHE (<3MB)', () => {
+test('v88 Task 11: sw.js cache bumped (>= v88) with js/uiCamp.js in CORE_PRECACHE (<3MB)', () => {
   const sw = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
-  assert.ok(sw.includes("const CACHE_NAME = 'starlight-meadows-v88'"), 'sw.js must bump CACHE_NAME to v88');
+  const cacheMatch = sw.match(/const CACHE_NAME = 'starlight-meadows-v(\d+)'/);
+  assert.ok(cacheMatch && Number(cacheMatch[1]) >= 88, 'sw.js CACHE_NAME must be >= v88');
   const precacheMatch = sw.match(/const CORE_PRECACHE = \[([\s\S]*?)\];/);
   assert.ok(precacheMatch, 'CORE_PRECACHE must exist in sw.js');
   const entries = (precacheMatch[1].match(/'([^']+)'/g) || []).map((s) => s.slice(1, -1));
@@ -12018,6 +12019,75 @@ test('v88 Final Review: Boss Buddy sprite keys, Division weak-fact hint, Finishe
   assert.strictEqual(cuddleBlocked.reason, 'dev_sandbox');
   Camp.awardMiniGameReward(sandboxGs);
   assert.strictEqual(Store.getSave().hero.coins, baseCoins, 'Dev sandbox mini-game must not persist coins to storage');
+});
+
+test('v89 QA Fixes: HEAL battle restore, Arctic Pairs table lock, coin banner sync, VFX layering & polish', () => {
+  const sb = createSandbox();
+  loadScript(sb, 'js/storage.js');
+  loadScript(sb, 'js/biomes.js');
+  loadScript(sb, 'js/audio.js');
+  loadScript(sb, 'js/voice.js');
+  loadScript(sb, 'js/mathEngine.js');
+  loadScript(sb, 'js/spellingEngine.js');
+  loadScript(sb, 'js/world.js');
+  loadScript(sb, 'js/missions.js');
+  loadScript(sb, 'js/entitiesData.js');
+  loadScript(sb, 'js/entitiesCosmetics.js');
+  loadScript(sb, 'js/entitiesCombat.js');
+  loadScript(sb, 'js/entitiesBoss.js');
+  loadScript(sb, 'js/entities.js');
+
+  const M = sb.StarlightMath;
+  const E = sb.StarlightEntities;
+  const V = sb.StarlightVoice;
+  const mainSrc = fs.readFileSync(path.join(root, 'js', 'main.js'), 'utf8');
+  const uiModalsSrc = fs.readFileSync(path.join(root, 'js', 'uiModals.js'), 'utf8');
+  const uiSrc = fs.readFileSync(path.join(root, 'js', 'ui.js'), 'utf8');
+  const uiCampSrc = fs.readFileSync(path.join(root, 'js', 'uiCamp.js'), 'utf8');
+  const entitiesSrc = fs.readFileSync(path.join(root, 'js', 'entities.js'), 'utf8');
+  const combatSrc = fs.readFileSync(path.join(root, 'js', 'entitiesCombat.js'), 'utf8');
+  const swSrc = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
+
+  // 1. HEAL during encounter preserves exact battle monster, question, pausedState, combo & restores battle
+  assert.ok(mainSrc.includes('restoreBattleAfterHeal') && mainSrc.includes('closeMathChallenge(false, { silent: true })'),
+    'triggerHeal must silently suspend active encounter and restore exact battle state after healing');
+
+  // 2. Arctic Pairs (x2) never serves an unrelated table weak fact (e.g. 4 x 9) on Golden Wanted
+  M.recordResult('x4', false, false, { a: 4, b: 9, op: '×', answer: 36, ruleId: 'x4' });
+  const arcticSt = E.createGameState(2, 'arctic_pairs', 'multiply');
+  const badWanted = arcticSt.monsters.find((m) => m.isGoldenWanted && m.wantedFact && m.wantedFact.a !== 2 && m.wantedFact.b !== 2);
+  assert.strictEqual(badWanted, undefined, 'Arctic Pairs (x2) must never spawn Golden Wanted with off-table fact like 4 x 9');
+
+  // 3. Coin banner & credited coin bonus stay locked to displayedCoinBonus
+  assert.ok(uiModalsSrc.includes('activeMath.displayedCoinBonus =') && uiModalsSrc.includes('Math.max(computedBonus, activeMath.displayedCoinBonus)'),
+    'uiModals.js must honour exact displayedCoinBonus from the fast-answer banner');
+
+  // 4. Skill effect layering: deferredLabels after drawCombatVfx + behind-entity star_guard & frost_dash
+  assert.ok(entitiesSrc.includes('const deferredLabels = []') && entitiesSrc.includes('for (let i = 0; i < deferredLabels.length; i++) deferredLabels[i]()'),
+    'entities.js must draw FIGHT bubbles & status labels after combat VFX');
+  assert.ok(combatSrc.includes("ef.kind === 'star_guard'") && combatSrc.includes("ef.kind === 'frost_dash'"),
+    'entitiesCombat.js must layer star_guard and frost_dash cleanly behind hero & monster');
+
+  // 5. Cooldown aria-label sync, empty stars (☆) for locked tables, HUD hidden behind start page, Owl Sage HUD bounds & Penguin Pairs flip time
+  assert.ok(uiSrc.includes("maskEl.setAttribute('aria-hidden', 'true')") && uiSrc.includes('recharging, ${secs}'),
+    'updateSkillButton must sync aria-label seconds with visual cooldown mask');
+  assert.ok(uiModalsSrc.includes('aria-label="${earned} of 3 stars"') && uiModalsSrc.includes("'★' : '☆'"),
+    'Locked/unearned tables must render empty star ☆ and explicit aria-label');
+  assert.ok(uiSrc.includes("hud-behind-start") && entitiesSrc.includes("querySelector('.hud-top-left')"),
+    'HUD must hide behind Start Page and measure live .hud-top-left bounds for Owl Sage label');
+  assert.ok(uiCampSrc.includes('1650'), 'Penguin Pairs mismatch flip-back delay must be >= 1.5s for young readers');
+
+  // 6. Phonics audio check (bus.mp3 exists + speakPhonicsChunk maps phonetic sounds)
+  const busMp3 = path.join(root, 'assets', 'audio', 'spelling', 'bus.mp3');
+  assert.ok(fs.existsSync(busMp3) && fs.statSync(busMp3).size > 1000, 'assets/audio/spelling/bus.mp3 must exist and be non-empty');
+  assert.strictEqual(typeof V.speakPhonicsChunk, 'function');
+
+  // 7. Story Riddles trigger on Bonus Chests & Golden Wanted, and ~25% on regular battles
+  assert.ok(mainSrc.includes('!!options.isGoldenWanted || !!options.isChest || Math.random() < 0.25'),
+    'Story Riddles must trigger on Golden Wanted, Bonus Chests, and ~25% of regular battles');
+
+  // 8. sw.js cache bumped to v89
+  assert.ok(swSrc.includes("const CACHE_NAME = 'starlight-meadows-v89'"), 'sw.js must be bumped to v89');
 });
 
 Promise.all(asyncQueue).then(() => {

@@ -986,14 +986,13 @@ window.StarlightEntities = (function () {
         const localWeak = MathEngine && MathEngine.getWeakFacts
           ? MathEngine.getWeakFacts(mult, qMode)
           : [];
-        const modeWeak = localWeak.length > 0
+        // Keep × and ÷ Golden Wanted critters strictly aligned with the world's active table
+        // so e.g. Arctic Pairs (×2) never serves an unrelated table like 4 × 9.
+        const anyMathWeak = (qMode === 'multiply' || qMode === 'divide')
           ? localWeak
-          : (MathEngine && MathEngine.getWeakFacts ? MathEngine.getWeakFacts(null, qMode) : []);
-        const anyMathWeak = modeWeak.length > 0
-          ? modeWeak
-          : ((qMode === 'multiply' || qMode === 'divide') && MathEngine && MathEngine.getWeakFacts
-            ? MathEngine.getWeakFacts()
-            : []);
+          : (localWeak.length > 0
+            ? localWeak
+            : (MathEngine && MathEngine.getWeakFacts ? MathEngine.getWeakFacts(null, qMode) : []));
 
         const preferSpelling =
           subjectMode === 'spelling' ||
@@ -3181,11 +3180,23 @@ window.StarlightEntities = (function () {
       t: labelBounds.h - (labelBounds.compact ? 136 : 166),
       b: labelBounds.h,
     });
+    let topLeftR = labelBounds.compact ? 236 : 338;
+    let topLeftB = labelBounds.compact ? 106 : 192;
+    if (typeof document !== 'undefined') {
+      const tlEl = document.querySelector('.hud-top-left');
+      if (tlEl && typeof tlEl.getBoundingClientRect === 'function') {
+        const tlr = tlEl.getBoundingClientRect();
+        if (tlr && tlr.width > 0 && tlr.height > 0) {
+          topLeftR = Math.max(topLeftR, Math.ceil(tlr.right + 10));
+          topLeftB = Math.max(topLeftB, Math.ceil(tlr.bottom + 8));
+        }
+      }
+    }
     placedLabels.push({
       l: 0,
-      r: labelBounds.compact ? 236 : 292,
+      r: topLeftR,
       t: 0,
-      b: labelBounds.compact ? 106 : 186,
+      b: topLeftB,
     });
     // Reserve bottom-right action/HIT cluster so reward popups never clip or overlap buttons.
     placedLabels.push({
@@ -3235,6 +3246,7 @@ window.StarlightEntities = (function () {
     drawBossHazards(ctx, state, scale);
 
     const renderList = [];
+    const deferredLabels = [];
 
     const npcKey = (state.biome && state.biome.assets && state.biome.assets.npcKey) || 'npc_owl';
     const npcName = (state.biome && state.biome.assets && state.biome.assets.npcName) || '📖 Owl Sage';
@@ -3253,7 +3265,7 @@ window.StarlightEntities = (function () {
         if (info && isEntityOnScreen(info.pos)) {
           const heroNearNpc = dist(state.hero.x, state.hero.y, state.owlNpc.x, state.owlNpc.y) < 0.16;
           const lbl = heroNearNpc ? `${npcName} · Tap!` : npcName;
-          drawClampedPillLabel(
+          deferredLabels.push(() => drawClampedPillLabel(
             ctx,
             lbl,
             info.pos.x,
@@ -3269,7 +3281,7 @@ window.StarlightEntities = (function () {
             },
             placedLabels,
             labelBounds
-          );
+          ));
         }
       },
     });
@@ -3852,7 +3864,7 @@ window.StarlightEntities = (function () {
                 ? `✨ Hit ${m.hitsDone} of ${m.hitsTotal} · FINISH! → ${m.targetValue}`
                 : `✨ FINISH! → ${m.targetValue}`
               : `⚔️ Hit ${m.hitsDone} of ${m.hitsTotal} → ${m.targetValue}`;
-            drawClampedPillLabel(
+            deferredLabels.push(() => drawClampedPillLabel(
               ctx,
               pillText,
               basePos.x,
@@ -3869,7 +3881,7 @@ window.StarlightEntities = (function () {
               },
               placedLabels,
               labelBounds
-            );
+            ));
 
             // Hit pips row
             const pipCount = Math.min(10, m.hitsTotal);
@@ -3906,7 +3918,7 @@ window.StarlightEntities = (function () {
               : ctSweet
               ? '✨ BLOCK NOW! ✨'
               : '🛡️ WATCH GOLD!';
-            drawClampedPillLabel(
+            deferredLabels.push(() => drawClampedPillLabel(
               ctx,
               ctPillText,
               basePos.x,
@@ -3922,7 +3934,7 @@ window.StarlightEntities = (function () {
               },
               placedLabels,
               labelBounds
-            );
+            ));
           } else if (
             !(state.bossIntroBanter && state.bossIntroBanter.monsterId === m.id) &&
             !m.finishingFromBlock &&
@@ -3942,7 +3954,7 @@ window.StarlightEntities = (function () {
             const heldNow = isEncounterHeld(state);
             const stunLift = (m.stunTimer || 0) > 0 ? 28 * scale : 0;
             const topY = basePos.y - info.size * 0.94 - info.zPx - stunLift + Math.sin(state.time * 3 + m.id) * 2.5 * scale;
-            drawClampedPillLabel(
+            deferredLabels.push(() => drawClampedPillLabel(
               ctx,
               canAutoChargeMonster(state, m)
                 ? '⚡ Ready to Fight!'
@@ -3962,7 +3974,7 @@ window.StarlightEntities = (function () {
               },
               placedLabels,
               labelBounds
-            );
+            ));
           }
 
           // Playful Boss Comic Taunt Speech Bubble routed through drawClampedPillLabel / placedLabels AFTER combat pills
@@ -4180,6 +4192,9 @@ window.StarlightEntities = (function () {
 
     drawCombatVfx(ctx, state, scale);
     drawBossSkillVfx(ctx, state, scale);
+    // Draw FIGHT bubbles, hit counters, BLOCK cues, and NPC labels AFTER combat VFX
+    // so skill rings, frost streaks, and meteor impacts never obscure readable labels!
+    for (let i = 0; i < deferredLabels.length; i++) deferredLabels[i]();
     drawFinisherBanner(ctx, state, scale);
 
     // Reserve hero's center combat zone so wide reward banners float clearly

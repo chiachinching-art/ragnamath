@@ -477,11 +477,20 @@ window.StarlightVoice = (function () {
     );
   }
 
+  const PHONICS_CHUNK_SPEECH = {
+    b: 'buh', c: 'cuh', d: 'duh', f: 'fff', g: 'guh', h: 'huh',
+    j: 'juh', k: 'kuh', l: 'lll', m: 'mmm', n: 'nnn', p: 'puh',
+    q: 'kwuh', r: 'rrr', s: 'sss', t: 'tuh', v: 'vvv', w: 'wuh',
+    x: 'ks', y: 'yuh', z: 'zzz',
+    us: 'uss', un: 'uhn', ug: 'uhg', ub: 'uhb', ut: 'uht', up: 'uhp',
+  };
+
   function speakPhonicsChunk(chunk, opts) {
-    const clean = String(chunk || '').trim();
+    const clean = String(chunk || '').trim().toLowerCase();
     if (!clean) return { spoken: false, reason: 'empty' };
+    const spokenText = PHONICS_CHUNK_SPEECH[clean] || clean;
     return speak(
-      clean.toLowerCase(),
+      spokenText,
       Object.assign(
         { force: true, lang: 'en-GB', preferBritish: true, respectMute: true, rate: 0.82, pitch: 1.08, duckBgm: true },
         opts || {}

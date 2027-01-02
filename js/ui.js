@@ -964,8 +964,12 @@ window.StarlightUI = (function () {
       return;
     }
     // Reveal the HUD only once real save state is being written into it,
-    // so default Lv 1 / 0 coins never flash behind the start page.
-    if (els.hudLayer) els.hudLayer.classList.add('hud-ready');
+    // and keep it completely hidden while the Start Page is open so the HP bar
+    // never overlaps or bleeds through the title screen.
+    if (els.hudLayer) {
+      els.hudLayer.classList.add('hud-ready');
+      els.hudLayer.classList.toggle('hud-behind-start', isStartPageOpen());
+    }
     const h = state.hero;
     const mission = state.mission;
 
@@ -974,10 +978,14 @@ window.StarlightUI = (function () {
       const spActive = !!(EntSp && EntSp.isClearingStarPowerActive && EntSp.isClearingStarPowerActive(state));
       const spLeft = spActive && EntSp.getClearingStarPowerRemaining ? EntSp.getClearingStarPowerRemaining(state) : 0;
       const showSp = spActive && spLeft > 0 && !modalsPart.isMathActive() && !isModalOpen();
+      const wasSpHidden = els.starPowerPill.classList.contains('hidden');
       els.starPowerPill.classList.toggle('hidden', !showSp);
       if (showSp) {
         const spTxt = spLeft === 1 ? '⚡ STAR POWER · 1 left!' : `⚡ STAR POWER · ${spLeft} left!`;
         if (els.starPowerPill.textContent !== spTxt) els.starPowerPill.textContent = spTxt;
+      }
+      if (wasSpHidden === showSp && els.toastBanner && !els.toastBanner.classList.contains('hidden')) {
+        positionToastBelowHud();
       }
     }
 
@@ -1494,7 +1502,7 @@ window.StarlightUI = (function () {
           : !charged.isBoss && mobMaxRounds > 1 && !willFinish
           ? `ROUND ${charged.monsterRound || 1}/${mobMaxRounds}`
           : charged.hitsTotal > 1
-          ? `TAP ${charged.hitsDone + 1}/${charged.hitsTotal}`
+          ? `TAP ${Math.min(charged.hitsTotal, charged.hitsDone + 1)}/${charged.hitsTotal}`
           : willFinish
           ? 'FINISH'
           : '1 HIT';
@@ -1587,12 +1595,23 @@ window.StarlightUI = (function () {
 
   function updateSkillButton(btn, maskEl, cd) {
     if (!btn || !maskEl) return;
+    const nameEl = btn.querySelector('.skill-name');
+    const skillName = (nameEl && nameEl.textContent && nameEl.textContent.trim()) || 'Skill';
+    if (maskEl.setAttribute) maskEl.setAttribute('aria-hidden', 'true');
     if (cd > 0.05) {
+      const secs = Math.ceil(cd);
+      const label = `${secs}s`;
       btn.classList.add('on-cooldown');
-      maskEl.textContent = `${Math.ceil(cd)}s`;
+      if (maskEl.textContent !== label) maskEl.textContent = label;
+      const aria = `${skillName} recharging, ${secs} ${secs === 1 ? 'second' : 'seconds'} left`;
+      if (btn.getAttribute('aria-label') !== aria) btn.setAttribute('aria-label', aria);
     } else {
       btn.classList.remove('on-cooldown');
-      maskEl.textContent = '';
+      if (maskEl.textContent !== '') maskEl.textContent = '';
+      const subEl = btn.querySelector('.skill-sub');
+      const subText = (subEl && subEl.textContent && subEl.textContent.trim()) || 'Ready';
+      const aria = `${skillName} — ${subText}`;
+      if (btn.getAttribute('aria-label') !== aria) btn.setAttribute('aria-label', aria);
     }
   }
 

@@ -433,6 +433,7 @@
         wrongAttempts: restoredWrong,
         wrongIndices: restoredWrongIndices,
         usedFiftyFifty: !!(ps && ps.usedFiftyFifty),
+        displayedCoinBonus: null,
         guessCooldown: 0,
         onSuccess: opts.onSuccess,
         onWrong: opts.onWrong,
@@ -599,11 +600,11 @@
       }
     }
 
-    function closeMathChallenge(cancelled = false) {
+    function closeMathChallenge(cancelled = false, opts = null) {
       clearBlendWordTimers();
       if (!activeMath) {
         hideStandaloneHint();
-        return;
+        return null;
       }
       const pauseState = {
         usedHint: !!activeMath.usedHint,
@@ -627,7 +628,9 @@
         try { document.activeElement.blur(); } catch (_) {}
       }
       if (window.StarlightVoice) window.StarlightVoice.stop();
+      if (opts && opts.silent) return pauseState;
       if (cancelled && cb) cb(pauseState);
+      return pauseState;
     }
 
     function showMathHint(revealAnswer = false, opts = {}) {
@@ -781,12 +784,19 @@
 
       if (picked === problem.answer) {
         const elapsedSeconds = Math.max(0, SPEED_CRIT_SECONDS - activeMath.critTimer);
-        const coinBonus = window.StarlightEntities && window.StarlightEntities.calculateAnswerCoinBonus
+        const computedBonus = window.StarlightEntities && window.StarlightEntities.calculateAnswerCoinBonus
           ? window.StarlightEntities.calculateAnswerCoinBonus(elapsedSeconds, {
               usedHint: activeMath.usedHint,
               wrongAttempts: activeMath.wrongAttempts,
             })
           : 0;
+        // Always honour the exact bonus shown on the live fast-answer banner at tap time
+        // so the banner, floating popup, breakdown, and credited coins never disagree by 1 coin.
+        const coinBonus = activeMath.wrongAttempts > 0
+          ? 0
+          : (typeof activeMath.displayedCoinBonus === 'number' && Number.isFinite(activeMath.displayedCoinBonus)
+            ? Math.max(computedBonus, activeMath.displayedCoinBonus)
+            : computedBonus);
         const speedCrit = coinBonus >= 3 && !activeMath.usedHint && activeMath.wrongAttempts === 0;
         const answerMeta = {
           speedCrit,
@@ -891,6 +901,7 @@
             wrongAttempts: activeMath.wrongAttempts,
           })
         : 0;
+      activeMath.displayedCoinBonus = activeMath.wrongAttempts > 0 ? 0 : coinBonus;
       if (activeMath.wrongAttempts > 0) {
         els.speedCritLabel.textContent = '🦉 TAKE YOUR TIME · NORMAL COINS';
         els.speedCritFill.style.width = '0%';
@@ -1079,15 +1090,15 @@
           const isActive = prog.activeSession === lv.level && prog.questMode === modeKey;
           const earned = (asProg.starsBySession && asProg.starsBySession[lv.level]) || 0;
           let starsHtml = '';
-          for (let s = 1; s <= 3; s++) starsHtml += `<span class="${s <= earned ? 'star-on' : ''}">★</span>`;
+          for (let s = 1; s <= 3; s++) starsHtml += `<span class="${s <= earned ? 'star-on' : 'star-off'}" aria-hidden="true">${s <= earned ? '★' : '☆'}</span>`;
           const card = document.createElement('div');
           card.className = `session-card${isActive ? ' active' : ''}${unlocked ? '' : ' locked'}`;
           card.innerHTML = `
             <button type="button" class="session-main-btn" data-addsub-mode="${modeKey}" data-addsub-level="${lv.level}" ${unlocked ? '' : 'disabled'}>
-              <span style="font-size:24px">${unlocked ? lv.icon : '🔒'}</span>
+              <span style="font-size:24px" aria-hidden="true">${unlocked ? lv.icon : '🔒'}</span>
               <span class="session-card-mult">${sym} Lv ${lv.level}</span>
               <span class="session-card-name">${lv.title}</span>
-              <span class="session-card-stars">${starsHtml}</span>
+              <span class="session-card-stars" aria-label="${earned} of 3 stars">${starsHtml}</span>
               <span class="session-card-tag">${isActive ? `PLAYING ${sym}` : unlocked ? `PLAY ${sym} ▶` : `Clear ${sym} Lv ${lv.level - 1}`}</span>
             </button>
           `;
@@ -1111,17 +1122,17 @@
 
         let starsHtml = '';
         for (let s = 1; s <= 3; s++) {
-          starsHtml += `<span class="${s <= earned ? 'star-on' : ''}">★</span>`;
+          starsHtml += `<span class="${s <= earned ? 'star-on' : 'star-off'}" aria-hidden="true">${s <= earned ? '★' : '☆'}</span>`;
         }
 
         const card = document.createElement('div');
         card.className = `session-card${isActive || isDivActive ? ' active' : ''}${unlocked ? '' : ' locked'}`;
         card.innerHTML = `
           <button type="button" class="session-main-btn" ${unlocked ? '' : 'disabled'}>
-            <span style="font-size:24px">${unlocked ? sess.icon : '🔒'}</span>
+            <span style="font-size:24px" aria-hidden="true">${unlocked ? sess.icon : '🔒'}</span>
             <span class="session-card-mult">×${sess.multiplier}</span>
             <span class="session-card-name">${sess.title.replace(/^×\d+\s*/, '')}</span>
-            <span class="session-card-stars">${starsHtml}</span>
+            <span class="session-card-stars" aria-label="${earned} of 3 stars">${starsHtml}</span>
             <span class="session-card-tag">${isActive ? 'PLAYING ×' : unlocked ? 'PLAY × ▶' : `Clear ×${sess.multiplier - 1}`}</span>
           </button>
           <button type="button" class="session-div-btn${isDivActive ? ' active' : ''}" data-div-mult="${sess.multiplier}" ${divUnlocked ? '' : 'disabled'}>

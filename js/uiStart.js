@@ -258,12 +258,14 @@
       closeStartPanels();
       renderStartPage();
       if (els.startPage) els.startPage.classList.remove('hidden');
+      if (els.hudLayer) els.hudLayer.classList.add('hud-behind-start');
       if (els.startContinueBtn) els.startContinueBtn.focus();
     }
 
     function closeStartPage() {
       closeStartPanels();
       if (els.startPage) els.startPage.classList.add('hidden');
+      if (els.hudLayer) els.hudLayer.classList.remove('hud-behind-start');
     }
 
     function enterFromStartPage() {
