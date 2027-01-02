@@ -341,7 +341,7 @@
         renderModal();
       });
       if (c.copyBtn) c.copyBtn.addEventListener('click', handleCopyLink);
-      if (c.hostLeave) c.hostLeave.addEventListener('click', () => { Coop.leaveParty(); ctx.showToast('🚪 Party ended — back in Solo mode!'); closeModal(); });
+      if (c.hostLeave) c.hostLeave.addEventListener('click', () => { Coop.leaveParty(); ctx.showToast('🚪 Party ended — back in Solo mode!'); closeCoopModal(); });
       [c.biomeSel, c.modeSel, c.levelSel].forEach((s) => s && s.addEventListener('change', () => {
         const rawCfg = readCfg(false);
         if (Coop.checkHostPartyConfigLock) {
@@ -379,7 +379,7 @@
         ctx.showToast(nowReady ? '✅ Ready! Waiting for Host to start!' : '⏳ Marked as Waiting.');
         renderModal();
       });
-      if (c.guestLeave) c.guestLeave.addEventListener('click', () => { Coop.leaveParty(); ctx.showToast('👋 Left party — continuing solo with all your loot saved!'); closeModal(); });
+      if (c.guestLeave) c.guestLeave.addEventListener('click', () => { Coop.leaveParty(); ctx.showToast('👋 Left party — continuing solo with all your loot saved!'); closeCoopModal(); });
 
       const syncCustom = () => {
         const rawMode = c.customMode ? c.customMode.value : 'multiply';

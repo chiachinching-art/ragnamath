@@ -11370,6 +11370,45 @@ test('v84: Rotate gate shows iPhone Orientation Lock & Safari tips plus orientat
   assert.ok(sw.includes("const CACHE_NAME = 'starlight-meadows-v84'"), 'sw.js must bump CACHE_NAME to v84');
 });
 
+test('v85 Task 1: Co-op leave closes modal cleanly, +/− mastery stars evolve Sparky & World 1 clear uses Windmill Meadow', () => {
+  const uiCoopSrc = fs.readFileSync(path.join(root, 'js/uiCoop.js'), 'utf8');
+  const uiModalsSrc = fs.readFileSync(path.join(root, 'js/uiModals.js'), 'utf8');
+
+  // 1. Zero undefined closeModal() calls; both hostLeave and guestLeave call closeCoopModal()
+  assert.ok(!/\bcloseModal\s*\(/.test(uiCoopSrc), 'js/uiCoop.js must not call undefined closeModal()');
+  assert.ok(
+    /hostLeave[\s\S]*?closeCoopModal\(\)/.test(uiCoopSrc) && /guestLeave[\s\S]*?closeCoopModal\(\)/.test(uiCoopSrc),
+    'Both hostLeave and guestLeave handlers in js/uiCoop.js must call closeCoopModal()'
+  );
+
+  // 2. Earning stars purely in Addition/Subtraction evolves Sparky via getTotalMasteryStars()
+  const sb = createSandbox();
+  loadScript(sb, 'js/storage.js');
+  loadScript(sb, 'js/biomes.js');
+  loadScript(sb, 'js/mathEngine.js');
+  const M = sb.StarlightMath;
+  assert.strictEqual(M.getTotalSessionStars(), 0);
+  assert.strictEqual(M.getPetEvolution().stage, 0, 'Fresh profile starts at stage 0 (Baby Sparky)');
+
+  const r1 = M.completeAddSubSession('add', 1, 0); // +3 stars -> 3 total -> stage 1
+  assert.strictEqual(M.getTotalSessionStars(), 0, 'Pure +/− play leaves × session stars at 0');
+  assert.ok(M.getTotalMasteryStars() >= 3);
+  assert.strictEqual(M.getPetEvolution().stage, 1, '3 +/− mastery stars must evolve Sparky to stage 1');
+  assert.strictEqual(r1.petEvolved, true, 'Crossing an evolution threshold in +/− must report petEvolved: true');
+
+  M.completeAddSubSession('add', 2, 0); // +3 -> 6
+  const r3 = M.completeAddSubSession('sub', 1, 0); // +3 -> 9 -> stage 2
+  assert.ok(M.getTotalMasteryStars() >= 9);
+  assert.ok(M.getPetEvolution().stage >= 2, '9 +/− mastery stars must advance Sparky to stage 2+ (Sky Dancer Sparky)');
+  assert.strictEqual(r3.petEvolved, true, 'Crossing to stage 2 in +/− must report petEvolved: true');
+
+  // 3. World 1 clear postcard uses consistent 'Windmill Meadow' naming
+  assert.ok(
+    /windmill_meadow:\s*\{\s*displayName:\s*'Windmill Meadow'/.test(uiModalsSrc),
+    "WORLD_CLEAR_META.windmill_meadow must use displayName: 'Windmill Meadow'"
+  );
+});
+
 Promise.all(asyncQueue).then(() => {
   console.log(`SUMMARY: ${passed} passed, ${failed} failed`);
   if (failed > 0) process.exit(1);

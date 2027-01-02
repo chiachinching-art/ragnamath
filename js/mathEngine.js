@@ -348,7 +348,10 @@ window.StarlightMath = (function () {
   }
 
   function getPetEvolution(totalStars) {
-    const total = totalStars == null ? getTotalSessionStars() : Math.max(0, Math.min(30, Number(totalStars) || 0));
+    const raw = typeof totalStars === 'number'
+      ? totalStars
+      : Math.max(getTotalSessionStars(), getTotalMasteryStars());
+    const total = Math.max(0, Math.min(90, Number(raw) || 0));
     let current = PET_EVOLUTIONS[0];
     PET_EVOLUTIONS.forEach((evolution) => {
       if (total >= evolution.minStars) current = evolution;
@@ -410,6 +413,7 @@ window.StarlightMath = (function () {
     const key = mode === 'sub' ? 'sub' : 'add';
     const lv = clampSession(level);
     const starsEarned = retries <= 1 ? 3 : retries <= 3 ? 2 : 1;
+    const previousPet = getPetEvolution();
     if (!addSubProgress[key]) addSubProgress[key] = { unlockedMax: 1, starsBySession: {} };
     const prev = addSubProgress[key].starsBySession[lv] || 0;
     const bestStars = Math.max(prev, starsEarned);
@@ -426,8 +430,8 @@ window.StarlightMath = (function () {
       unlockedMax: addSubProgress[key].unlockedMax,
       totalStars: petEvolution.totalStars,
       petEvolution,
-      petEvolved: false,
-      previousPetTitle: petEvolution.title,
+      petEvolved: petEvolution.stage > previousPet.stage,
+      previousPetTitle: previousPet.title,
     };
   }
 

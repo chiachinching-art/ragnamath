@@ -887,7 +887,7 @@
     let worldClearDelayTimer = 0;
 
     const WORLD_CLEAR_META = {
-      windmill_meadow: { displayName: 'Starlight Meadows', cheer: 'What a superstar adventure!' },
+      windmill_meadow: { displayName: 'Windmill Meadow', cheer: 'What a superstar adventure!' },
       arctic_pairs: { displayName: 'Arctic Pairs', cheer: 'What a snowy superstar adventure!' },
       mushroom_forest: { displayName: 'Mushroom Forest', cheer: 'What a bouncy superstar adventure!' },
       crystal_cave: { displayName: 'Crystal Cave', cheer: 'What a sparkling superstar adventure!' },
