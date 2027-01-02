@@ -18,6 +18,7 @@ html,body {margin: 0;padding: 0;width: 100%;height: 100%;overflow: hidden;backgr
 .overlay-backdrop,.modal-backdrop {position: fixed;inset: 0;z-index: 90;display: flex;align-items: center;justify-content: center;background: rgba(25,18,12,0.62);backdrop-filter: blur(4px);padding: 14px;}
 #settingsModal.modal-backdrop {z-index: 92;}
 #parentModal.modal-backdrop {z-index: 96;}
+#finisherPreviewModal.modal-backdrop {z-index: 98;}
 .dev-warp-btn.is-locked {opacity: 0.62;filter: grayscale(0.35);}
 .loading-card {width: min(420px,92vw);padding: 26px 28px;text-align: center;}
 .loading-emblem {font-size: 40px;color: var(--gold-mid);text-shadow: 0 3px 0 var(--wood-dark);animation: pulseFloat 1.5s ease-in-out infinite;}

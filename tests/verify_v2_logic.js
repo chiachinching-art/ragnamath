@@ -11971,6 +11971,55 @@ test('v88 Task 11: sw.js cache bumped to v88 with js/uiCamp.js in CORE_PRECACHE 
   assert.ok(totalBytes < 3 * 1024 * 1024, `CORE_PRECACHE ${(totalBytes / 1024 / 1024).toFixed(2)} MB must stay < 3 MB`);
 });
 
+test('v88 Final Review: Boss Buddy sprite keys, Division weak-fact hint, Finisher Preview z-index & Dev Sandbox isolation', () => {
+  const sb = createSandbox();
+  loadScript(sb, 'js/storage.js');
+  loadScript(sb, 'js/biomes.js');
+  loadScript(sb, 'js/mathEngine.js');
+  loadScript(sb, 'js/collection.js');
+  loadScript(sb, 'js/shop.js');
+  loadScript(sb, 'js/uiCamp.js');
+  const Store = sb.StarlightStorage;
+  const MathE = sb.StarlightMath;
+  const Shop = sb.StarlightShop;
+  const Camp = sb.StarlightCamp;
+  const assetsSrc = fs.readFileSync(path.join(root, 'js', 'assets.js'), 'utf8');
+  const cssSrc = fs.readFileSync(path.join(root, 'css', 'style.css'), 'utf8');
+
+  // 1. Every Friendly Boss Buddy sprite key exists in js/assets.js manifest
+  assert.ok(Array.isArray(Camp.FRIENDLY_BOSS_META) && Camp.FRIENDLY_BOSS_META.length === 5);
+  Camp.FRIENDLY_BOSS_META.forEach((b) => {
+    assert.ok(
+      assetsSrc.includes(`${b.sprite}:`),
+      `Camp Boss Buddy sprite key "${b.sprite}" must exist in js/assets.js`
+    );
+  });
+
+  // 2. Division weak-fact problem builds a proper division hint with exact quotient (never multiplication 36!)
+  const divProb = MathE.generateWeakFactProblem({ mode: 'divide', a: 12, b: 3, key: 'divide:12:3' });
+  assert.strictEqual(divProb.op, '÷');
+  assert.strictEqual(divProb.answer, 4);
+  assert.strictEqual(divProb.hint.type, 'division', 'Division weak-fact hint must use division type');
+  assert.strictEqual(divProb.hint.answer, 4, 'Division weak-fact hint answer must equal quotient 4');
+  assert.strictEqual(divProb.hint.dividend, 12);
+  assert.strictEqual(divProb.hint.divisor, 3);
+  assert.ok(Array.from(divProb.choices).includes(4), 'Division choices must include quotient 4');
+  assert.ok(!Array.from(divProb.choices).includes(36), 'Division choices must not include product 36');
+
+  // 3. #finisherPreviewModal stacks strictly above #shopModal and #profileModal (z-index > 90)
+  const fpZ = cssSrc.match(/#finisherPreviewModal\.modal-backdrop\s*\{\s*z-index:\s*(\d+)/);
+  assert.ok(fpZ && Number(fpZ[1]) > 90, '#finisherPreviewModal must have z-index > 90 to appear above Shop & Profile modals');
+
+  // 4. Dev Sandbox isolation: cuddle & mini-game do not mutate persisted StarlightStorage
+  const baseCoins = Store.getSave().hero.coins;
+  const sandboxGs = { devSandboxBoss: true, hero: { coins: baseCoins } };
+  const cuddleBlocked = Shop.claimDailyPetCuddle('pet_dragon', sandboxGs, '2027-01-02');
+  assert.strictEqual(cuddleBlocked.ok, false, 'Dev sandbox must block persisted pet cuddle');
+  assert.strictEqual(cuddleBlocked.reason, 'dev_sandbox');
+  Camp.awardMiniGameReward(sandboxGs);
+  assert.strictEqual(Store.getSave().hero.coins, baseCoins, 'Dev sandbox mini-game must not persist coins to storage');
+});
+
 Promise.all(asyncQueue).then(() => {
   console.log(`SUMMARY: ${passed} passed, ${failed} failed`);
   if (failed > 0) process.exit(1);

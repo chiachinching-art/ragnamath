@@ -489,6 +489,14 @@ async function inspectScreenHealth(cdp, screen) {
             if (!preview || preview.width === 0 || preview.height === 0) {
               issues.push('Coin Shop #shopPreviewCanvas did not initialize');
             }
+            const finModal = document.getElementById('finisherPreviewModal');
+            if (finModal) {
+              const shopZ = parseInt(getComputedStyle(backdrop).zIndex || '0', 10);
+              const finZ = parseInt(getComputedStyle(finModal).zIndex || '0', 10);
+              if (!(finZ > shopZ)) {
+                issues.push('Finisher Preview modal z-index (' + finZ + ') must exceed Shop modal z-index (' + shopZ + ')');
+              }
+            }
           }
           if (modalId === 'parentModal') {
             const text = backdrop.innerText || '';
@@ -709,6 +717,7 @@ async function captureViewport(cdp, baseUrl, viewport, outDir) {
           return true;
         })()`
       );
+      await new Promise((r) => setTimeout(r, 320));
     } else if (screen.kind === 'minigame_modal') {
       await evaluate(
         cdp,

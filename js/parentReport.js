@@ -146,7 +146,7 @@ window.StarlightParent = (function () {
     const mastery = math ? math.getAllMastery() : {};
     const sessProg = math ? math.getSessionProgress() : { starsBySession: {}, unlockedMax: 1, unlockAll: false };
     const factStats = math && math.getFactStats ? math.getFactStats() : {};
-    const weakFacts = math && math.getWeakFacts ? math.getWeakFacts() : [];
+    const weakFacts = math && math.getWeakFacts ? math.getWeakFacts(null, 'all') : [];
 
     let totalCorrect = 0;
     let totalMisses = 0;

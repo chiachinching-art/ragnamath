@@ -240,7 +240,7 @@ window.StarlightMath = (function () {
         ? 'divide'
         : problem && (problem.op === '+' || problem.questMode === 'add')
         ? 'add'
-        : problem && (problem.op === '−' || problem.questMode === 'sub')
+        : problem && (problem.op === '−' || problem.op === '-' || problem.questMode === 'sub')
         ? 'sub'
         : null;
     if (modeBucket) {
@@ -1170,8 +1170,28 @@ window.StarlightMath = (function () {
       if (fMode === 'divide' && fb > 0 && fa % fb === 0) {
         const ans = Math.round(fa / fb);
         const ruleId = `x${clampSession(fb)}`;
-        const choices = buildChoices(ans, ruleId, ans, fb);
-        const hint = buildHintPayload(ruleId, fa, fb, '÷', ans);
+        const divCands = new Set();
+        [ans + 1, ans - 1, ans + 2, ans - 2, ans + 3, fb, fb + 1, ans + 4].forEach((v) => {
+          if (v >= 1 && v <= Math.max(12, ans + 4) && v !== ans) divCands.add(v);
+        });
+        const divPool = shuffle(Array.from(divCands));
+        const choices = shuffle([
+          ans,
+          divPool[0] != null ? divPool[0] : ans + 1,
+          divPool[1] != null ? divPool[1] : ans + 2,
+          divPool[2] != null ? divPool[2] : ans + 3,
+        ]);
+        const hint = {
+          type: 'division',
+          title: `🔄 ÷${fb} Reverse Quest!`,
+          subtitle: `Think backwards! What × ${fb} = ${fa}?`,
+          dividend: fa,
+          divisor: fb,
+          quotient: ans,
+          answer: ans,
+          scaffoldFooter: `Count how many groups of ${fb} make ${fa}!`,
+          footer: `${ans} × ${fb} = ${fa}  →  ${fa} ÷ ${fb} = ${ans}!`,
+        };
         return {
           ruleId,
           questMode: 'divide',

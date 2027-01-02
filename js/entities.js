@@ -991,7 +991,9 @@ window.StarlightEntities = (function () {
           : (MathEngine && MathEngine.getWeakFacts ? MathEngine.getWeakFacts(null, qMode) : []);
         const anyMathWeak = modeWeak.length > 0
           ? modeWeak
-          : (MathEngine && MathEngine.getWeakFacts ? MathEngine.getWeakFacts() : []);
+          : ((qMode === 'multiply' || qMode === 'divide') && MathEngine && MathEngine.getWeakFacts
+            ? MathEngine.getWeakFacts()
+            : []);
 
         const preferSpelling =
           subjectMode === 'spelling' ||
@@ -1372,7 +1374,7 @@ window.StarlightEntities = (function () {
           addPopup(state, h.x, h.y - 0.085, '✨ World Secret Found! +15🪙', '#ffe45c', 1.32);
           state.pendingToast = '✨ World Secret Found! +15🪙';
           if (Audio.critFanfare) Audio.critFanfare();
-          if (typeof window !== 'undefined' && window.StarlightStorage && window.StarlightStorage.updateSection && state.biomeId) {
+          if (!state.devSandboxBoss && typeof window !== 'undefined' && window.StarlightStorage && window.StarlightStorage.updateSection && state.biomeId) {
             window.StarlightStorage.updateSection('profile', (draft) => {
               if (!draft.camp || typeof draft.camp !== 'object') draft.camp = { trophies: [], lastPetCuddleDay: null };
               if (!Array.isArray(draft.camp.trophies)) draft.camp.trophies = [];

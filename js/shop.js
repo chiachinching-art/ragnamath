@@ -1437,13 +1437,21 @@ window.StarlightShop = (function () {
     };
   }
 
+  function getLocalDateKey(d = new Date()) {
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
+  }
+
   function claimDailyPetCuddle(petId, gameState, todayOverride) {
     const store = getStorage();
     if (!store) return { ok: false, reason: 'unavailable' };
+    if (gameState && gameState.devSandboxBoss) return { ok: false, reason: 'dev_sandbox' };
     const today =
       typeof todayOverride === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(todayOverride)
         ? todayOverride
-        : new Date().toISOString().slice(0, 10);
+        : getLocalDateKey();
     const save = store.getSave();
     const camp = (save.profile && save.profile.camp) || {};
     if (camp.lastPetCuddleDay === today) {

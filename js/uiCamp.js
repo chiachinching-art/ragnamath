@@ -11,39 +11,39 @@ window.StarlightCamp = (function () {
       biomeId: 'windmill_meadow',
       bossId: 'elder_tortoise',
       name: 'Elder Pebble-Shell',
-      sprite: 'monster_elder_tortoise',
+      sprite: 'boss_elder_tortoise',
       icon: '🐢',
       greeting: '🐢 "Lovely campfire, young hero! Fancy a warm cup of clover tea?"',
     },
     {
       biomeId: 'arctic_pairs',
       bossId: 'polar_bear',
-      name: 'Frosty Bear King',
-      sprite: 'monster_polar_bear',
+      name: 'King Glacius',
+      sprite: 'boss_polar_bear',
       icon: '🐻‍❄️',
       greeting: '🐻‍❄️ "Brrr-illiant work in Arctic Pairs! Your doubles were super sharp!"',
     },
     {
       biomeId: 'mushroom_forest',
       bossId: 'boss_mushroom_king',
-      name: 'King Cap-a-Lot',
-      sprite: 'monster_boss_mushroom_king',
+      name: 'King Sporecap',
+      sprite: 'boss_mushroom_king',
       icon: '🍄',
       greeting: '🍄 "Boing! Thanks for bouncing with my mushroom friends!"',
     },
     {
       biomeId: 'crystal_cave',
       bossId: 'boss_crystal_wyrm',
-      name: 'Prism Wyrm',
-      sprite: 'monster_boss_crystal_wyrm',
+      name: 'Emperor Prism-Golem',
+      sprite: 'boss_crystal_wyrm',
       icon: '💎',
       greeting: '💎 "The crystal chimes still sing your melody!"',
     },
     {
       biomeId: 'dragon_castle',
       bossId: 'boss_dragon_lord',
-      name: 'Ember Sovereign',
-      sprite: 'monster_boss_dragon_lord',
+      name: 'Grand Dragon Ignis',
+      sprite: 'boss_dragon_lord',
       icon: '🐉',
       greeting: '🐉 "A true Royal Star Champion! Let us roast marshmallows together!"',
     },
@@ -51,12 +51,20 @@ window.StarlightCamp = (function () {
 
   let campRaf = 0;
   let familyRaf = 0;
+  let miniGameFinishTimer = 0;
   let campBubble = null;
   let campHearts = [];
   let campHitTargets = [];
   let campGameStateRef = null;
   let activeMiniGameCb = null;
   let bound = false;
+
+  function getLocalDateKey(d = new Date()) {
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
+  }
 
   function getStorage() {
     return typeof window !== 'undefined' && window.StarlightStorage ? window.StarlightStorage : null;
@@ -116,15 +124,6 @@ window.StarlightCamp = (function () {
     const heroKey = (heroCls && heroCls.sprite) || 'hero_swordsman';
     const pets = getOwnedPets(save);
     const buddies = getFriendlyBossBuddies(save);
-
-    // Lazy-load any needed camp sprites
-    if (Assets && Assets.loadKeys) {
-      const need = [];
-      if (!Assets.get(heroKey)) need.push(heroKey);
-      pets.forEach((p) => { if (p.sprite && !Assets.get(p.sprite)) need.push(p.sprite); });
-      buddies.forEach((b) => { if (b.sprite && !Assets.get(b.sprite)) need.push(b.sprite); });
-      if (need.length) Assets.loadKeys(need);
-    }
 
     ctx.clearRect(0, 0, width, height);
 
@@ -313,7 +312,7 @@ window.StarlightCamp = (function () {
     }
 
     if (cuddleBtn) {
-      const today = new Date().toISOString().slice(0, 10);
+      const today = getLocalDateKey();
       const lastDay = save.profile && save.profile.camp ? save.profile.camp.lastPetCuddleDay : null;
       const doneToday = lastDay === today;
       cuddleBtn.disabled = doneToday;
@@ -323,14 +322,32 @@ window.StarlightCamp = (function () {
     }
   }
 
+  function preloadCampSprites() {
+    const Assets = typeof window !== 'undefined' ? window.StarlightAssets : null;
+    const Ent = typeof window !== 'undefined' ? window.StarlightEntities : null;
+    const store = getStorage();
+    if (!Assets || !Assets.loadKeys || !store) return;
+    const save = store.getSave();
+    const heroCls = Ent && Ent.getActiveHeroClass ? Ent.getActiveHeroClass() : { sprite: 'hero_swordsman' };
+    const need = [];
+    const heroKey = (heroCls && heroCls.sprite) || 'hero_swordsman';
+    if (!Assets.get(heroKey)) need.push(heroKey);
+    getOwnedPets(save).forEach((p) => { if (p.sprite && !Assets.get(p.sprite)) need.push(p.sprite); });
+    getFriendlyBossBuddies(save).forEach((b) => { if (b.sprite && !Assets.get(b.sprite)) need.push(b.sprite); });
+    if (need.length) Assets.loadKeys(need);
+  }
+
   function openCampModal(gameState) {
     if (typeof document === 'undefined') return;
     campGameStateRef = gameState || null;
+    campBubble = null;
+    campHearts = [];
     if (window.StarlightUI && window.StarlightUI.closeAllOverlays) {
       window.StarlightUI.closeAllOverlays();
     }
     const modal = document.getElementById('campModal');
     if (!modal) return;
+    preloadCampSprites();
     renderCampModalContent();
     modal.classList.remove('hidden');
     if (window.StarlightAudio && window.StarlightAudio.hintChime) {
@@ -356,7 +373,12 @@ window.StarlightCamp = (function () {
     stopCampLoop();
     if (typeof document === 'undefined') return;
     const modal = document.getElementById('campModal');
+    const wasOpen = modal && !modal.classList.contains('hidden');
     if (modal) modal.classList.add('hidden');
+    if (wasOpen && window.StarlightEntities && window.StarlightEntities.setEncounterHold) {
+      const gs = campGameStateRef || (window.__STARLIGHT__ && window.__STARLIGHT__.getState && window.__STARLIGHT__.getState()) || null;
+      if (gs) window.StarlightEntities.setEncounterHold(gs);
+    }
   }
 
   function bindCampEvents() {
@@ -470,27 +492,43 @@ window.StarlightCamp = (function () {
     const store = getStorage();
     const bonus = 10;
     const gs = gameState || campGameStateRef || (typeof window !== 'undefined' && window.__STARLIGHT__ && window.__STARLIGHT__.getState && window.__STARLIGHT__.getState()) || null;
+    const isSandbox = !!(gs && gs.devSandboxBoss);
     const curCoins = gs && gs.hero
       ? (gs.hero.coins || 0)
       : (store ? (store.getSave().hero.coins || 0) : 0);
     const nextCoins = curCoins + bonus;
     if (gs && gs.hero) gs.hero.coins = nextCoins;
-    if (store) store.updateHero({ coins: nextCoins });
-    return { ok: true, coins: bonus, coinsTotal: nextCoins };
+    if (store && !isSandbox) store.updateHero({ coins: nextCoins });
+    return { ok: true, coins: bonus, coinsTotal: nextCoins, sandbox: isSandbox };
   }
 
   function closeMiniGameModal(triggerSkipCallback) {
+    if (miniGameFinishTimer) {
+      clearTimeout(miniGameFinishTimer);
+      miniGameFinishTimer = 0;
+    }
+    let wasOpen = false;
     if (typeof document !== 'undefined') {
       const modal = document.getElementById('miniGameModal');
+      wasOpen = !!(modal && !modal.classList.contains('hidden'));
       if (modal) modal.classList.add('hidden');
     }
     const cb = activeMiniGameCb;
     activeMiniGameCb = null;
-    if (triggerSkipCallback && typeof cb === 'function') cb({ skipped: true });
+    if (triggerSkipCallback && typeof cb === 'function') {
+      cb({ skipped: true });
+    } else if (wasOpen && window.StarlightEntities && window.StarlightEntities.setEncounterHold) {
+      const gs = campGameStateRef || (window.__STARLIGHT__ && window.__STARLIGHT__.getState && window.__STARLIGHT__.getState()) || null;
+      if (gs) window.StarlightEntities.setEncounterHold(gs);
+    }
   }
 
   function openIslandMiniGame(biomeId, onComplete, gameState) {
     if (typeof document === 'undefined') return false;
+    if (miniGameFinishTimer) {
+      clearTimeout(miniGameFinishTimer);
+      miniGameFinishTimer = 0;
+    }
     const modal = document.getElementById('miniGameModal');
     const titleEl = document.getElementById('miniGameTitle');
     const subEl = document.getElementById('miniGameSubtitle');
@@ -513,7 +551,8 @@ window.StarlightCamp = (function () {
       }
       const cb = activeMiniGameCb;
       activeMiniGameCb = null;
-      setTimeout(() => {
+      miniGameFinishTimer = setTimeout(() => {
+        miniGameFinishTimer = 0;
         modal.classList.add('hidden');
         if (typeof cb === 'function') cb({ completed: true, coins: rew.coins });
       }, 950);
@@ -634,25 +673,30 @@ window.StarlightCamp = (function () {
     }
   }
 
+  function preloadFamilySprites(famData) {
+    const Assets = typeof window !== 'undefined' ? window.StarlightAssets : null;
+    const Ent = typeof window !== 'undefined' ? window.StarlightEntities : null;
+    const Shop = typeof window !== 'undefined' ? window.StarlightShop : null;
+    if (!Assets || !Assets.loadKeys) return;
+    const slots = (famData && famData.slots) || [];
+    const need = [];
+    slots.forEach((sl) => {
+      const cls = Ent && Ent.getHeroClass ? Ent.getHeroClass(sl.heroClass) : null;
+      const hKey = (cls && cls.sprite) || 'hero_swordsman';
+      const pItem = Shop && Shop.getItem ? Shop.getItem('pet', sl.equippedPet || 'pet_dragon') : null;
+      const pKey = (pItem && pItem.sprite) || 'pet_dragon';
+      if (!Assets.get(hKey)) need.push(hKey);
+      if (!Assets.get(pKey)) need.push(pKey);
+    });
+    if (need.length) Assets.loadKeys(need);
+  }
+
   function drawFamilyPhotoScene(ctx, width, height, nowSec, famData) {
     if (!ctx) return;
     const Assets = typeof window !== 'undefined' ? window.StarlightAssets : null;
     const Ent = typeof window !== 'undefined' ? window.StarlightEntities : null;
     const Shop = typeof window !== 'undefined' ? window.StarlightShop : null;
     const slots = (famData && famData.slots) || [];
-
-    if (Assets && Assets.loadKeys) {
-      const need = [];
-      slots.forEach((sl) => {
-        const cls = Ent && Ent.getHeroClass ? Ent.getHeroClass(sl.heroClass) : null;
-        const hKey = (cls && cls.sprite) || 'hero_swordsman';
-        const pItem = Shop && Shop.getItem ? Shop.getItem('pet', sl.equippedPet || 'pet_dragon') : null;
-        const pKey = (pItem && pItem.sprite) || 'pet_dragon';
-        if (!Assets.get(hKey)) need.push(hKey);
-        if (!Assets.get(pKey)) need.push(pKey);
-      });
-      if (need.length) Assets.loadKeys(need);
-    }
 
     ctx.clearRect(0, 0, width, height);
     const bg = ctx.createLinearGradient(0, 0, 0, height);
@@ -672,14 +716,42 @@ window.StarlightCamp = (function () {
       ctx.arc(sx, sy, i % 3 === 0 ? 2.2 : 1.4, 0, Math.PI * 2);
       ctx.fill();
     }
-    const glow = ctx.createRadialGradient(width * 0.5, height * 0.78, 8, width * 0.5, height * 0.78, 120);
-    glow.addColorStop(0, 'rgba(255, 224, 118, 0.45)');
+    const fireX = width * 0.5;
+    const fireY = height * 0.62;
+    const glow = ctx.createRadialGradient(fireX, fireY, 8, fireX, fireY, 130);
+    glow.addColorStop(0, 'rgba(255, 224, 118, 0.52)');
     glow.addColorStop(1, 'rgba(255, 140, 40, 0)');
     ctx.fillStyle = glow;
     ctx.fillRect(0, 0, width, height);
 
+    // Cosy storybook campfire logs & flickering flames behind the siblings
+    ctx.save();
+    ctx.fillStyle = '#6b3e1b';
+    ctx.strokeStyle = '#4c2b1a';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.roundRect(fireX - 18, fireY + 4, 36, 7, 3.5);
+    ctx.fill();
+    ctx.stroke();
+    const flicker = Math.sin(nowSec * 9.5) * 2.5;
+    ctx.fillStyle = '#ff7b1f';
+    ctx.beginPath();
+    ctx.moveTo(fireX - 11, fireY + 6);
+    ctx.quadraticCurveTo(fireX - 9, fireY - 12 - flicker, fireX, fireY - 22 - flicker);
+    ctx.quadraticCurveTo(fireX + 9, fireY - 12 - flicker, fireX + 11, fireY + 6);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#ffe566';
+    ctx.beginPath();
+    ctx.moveTo(fireX - 5.5, fireY + 5);
+    ctx.quadraticCurveTo(fireX, fireY - 11 - flicker * 0.6, fireX + 5.5, fireY + 5);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+
     // Draw all 3 sibling profiles standing side by side
-    const xs = [width * 0.21, width * 0.50, width * 0.79];
+    const xs = [width * 0.20, width * 0.50, width * 0.80];
     slots.slice(0, 3).forEach((sl, idx) => {
       const cx = xs[idx];
       const baseY = height * 0.78;
@@ -701,6 +773,18 @@ window.StarlightCamp = (function () {
       }
       if (hImg) {
         ctx.drawImage(hImg, cx - 36, baseY - 68 - hop, 72, 72);
+      }
+
+      // Pinned sticker badge floating cheerfully beside hero shoulder
+      if (Array.isArray(sl.pinnedStickers) && sl.pinnedStickers.length > 0 && Shop && Shop.getItem) {
+        const stItem = Shop.getItem('sticker', sl.pinnedStickers[0]);
+        if (stItem && stItem.icon) {
+          ctx.save();
+          ctx.font = '16px "Fredoka", "Nunito", sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText(stItem.icon, cx - 30, baseY - 54 - hop);
+          ctx.restore();
+        }
       }
 
       // Nameplate & optional Hero Title
@@ -731,6 +815,7 @@ window.StarlightCamp = (function () {
     const canvas = document.getElementById('familyPhotoCanvas');
     if (!modal) return;
     const fam = getFamilyPhotoData();
+    preloadFamilySprites(fam);
     if (summaryEl) {
       summaryEl.innerHTML = `⭐ Combined Family Stars: <strong>${fam.totalStars}</strong> · 🃏 Combined Cards: <strong>${fam.totalCards}</strong> · 👨‍👩‍👧‍👦 3 Local Sibling Slots`;
     }

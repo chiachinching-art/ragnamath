@@ -592,7 +592,15 @@
       updateFiftyFiftyButton();
     }
 
+    let blendWordTimers = [];
+    function clearBlendWordTimers() {
+      while (blendWordTimers.length > 0) {
+        clearTimeout(blendWordTimers.pop());
+      }
+    }
+
     function closeMathChallenge(cancelled = false) {
+      clearBlendWordTimers();
       if (!activeMath) {
         hideStandaloneHint();
         return;
@@ -675,17 +683,18 @@
           blendBtn.className = 'phonics-blend-btn';
           blendBtn.textContent = '🔊 Blend Word';
           blendBtn.addEventListener('click', () => {
+            clearBlendWordTimers();
             chunkBtns.forEach((item, idx) => {
-              setTimeout(() => {
+              blendWordTimers.push(setTimeout(() => {
                 item.btn.classList.add('active');
-                setTimeout(() => item.btn.classList.remove('active'), 280);
-              }, idx * 290);
+                blendWordTimers.push(setTimeout(() => item.btn.classList.remove('active'), 280));
+              }, idx * 290));
             });
-            setTimeout(() => {
+            blendWordTimers.push(setTimeout(() => {
               if (window.StarlightVoice && window.StarlightVoice.speakSpelling) {
                 window.StarlightVoice.speakSpelling(problem);
               }
-            }, chunkBtns.length * 290 + 80);
+            }, chunkBtns.length * 290 + 80));
           });
           phonicsRow.appendChild(blendBtn);
           els.hintVisual.appendChild(phonicsRow);
@@ -2336,10 +2345,16 @@
           els.parentWeakFactsList.innerHTML =
             '<div class="parent-weak-empty">🌟 No tricky facts queued right now — great momentum!</div>';
         } else {
+          const formatWeakFact = (f) => {
+            if (f.mode === 'divide') return `${f.a} ÷ ${f.b} = ${f.b ? Math.round(f.a / f.b) : 0}`;
+            if (f.mode === 'add') return `${f.a} + ${f.b} = ${f.a + f.b}`;
+            if (f.mode === 'sub') return `${f.a} − ${f.b} = ${f.a - f.b}`;
+            return `${f.a} × ${f.b} = ${f.a * f.b}`;
+          };
           els.parentWeakFactsList.innerHTML = rep.weakFacts
             .map(
               (f) =>
-                `<span class="parent-weak-chip"><strong>${f.a} × ${f.b} = ${f.a * f.b}</strong> · ${f.misses} miss${f.misses === 1 ? '' : 'es'} · Box ${f.box}/4</span>`
+                `<span class="parent-weak-chip"><strong>${formatWeakFact(f)}</strong> · ${f.misses} miss${f.misses === 1 ? '' : 'es'} · Box ${f.box}/4</span>`
             )
             .join('');
         }
