@@ -1,6 +1,6 @@
-# Handoff — Starlight Meadows (`feat/hero-evolution-level-gates` / `v90`)
+# Handoff — Starlight Meadows (`main` / `v90`)
 
-- **Current Branch:** `feat/hero-evolution-level-gates` (`v90` Level-Gated Maps, Automatic Hero Evolution, Expensive Hints, Anti-Mashing Wrong Answers & End-of-Map Replay Guide)
+- **Current Branch:** `main` (`v90` Level-Gated Maps, Automatic Hero Evolution, Expensive Hints, Anti-Mashing Wrong Answers & End-of-Map Replay Guide)
 - **PWA Cache (`sw.js`):** `starlight-meadows-v90` (`CORE_PRECACHE`: `46 entries / 45 files, 2.95 MB < 3 MB`, including `js/uiGuide.js` and `js/uiCamp.js`; `install` fetches `CORE_PRECACHE` with `cache: 'reload'` so replaced sprites never linger stale; `js/pwa.js` checks `reg.update()` on foreground/focus/online and safely auto-refreshes on `controllerchange` when idle; all 8 `assets/pet_*_atk.webp` poses, 5 `assets/hero_*_finisher.webp` + `assets/hero_*_block.webp` poses, `assets/vfx_emerald_crater.webp` + `assets/vfx_constellation_sigil.webp`, 5 Phase 2 monsters + `_atk.webp`, 145 British English spelling `.mp3` clips, 15 original monster `_atk.webp` sprites, Maps 2–5, extra heroes/pets, hero `_atk` poses, and Boss poses strictly lazy-loaded via `EXTRA_MANIFEST`; PeerJS lazy-loaded on demand)
 - **Save Schema (`js/storage.js`):** `schemaVersion: 16` (`starlight_save_v1`, 3 local sibling slots, non-destructive forward migrations `v1 → v16`; preserves all existing `v1–v16` saves, coins, Star Cards, gear, pets, cards & mastery stars)
 - **Live Public URL:** `https://chiachinching-art.github.io/ragnamath/` (GitHub Pages from `main`)
