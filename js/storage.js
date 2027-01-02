@@ -9,7 +9,7 @@ window.StarlightStorage = (function () {
   const ACTIVE_PROFILE_KEY = 'starlight_active_profile_v1';
   const LEGACY_MASTERY_KEY = 'starlight_math_mastery_v1';
   const LEGACY_SESSION_KEY = 'starlight_session_progress_v2';
-  const SCHEMA_VERSION = 15;
+  const SCHEMA_VERSION = 16;
   const PROFILE_IDS = [1, 2, 3];
   const HERO_CLASSES = ['knight', 'silk_ranger', 'astral_mystic', 'sunstone_artificer', 'jade_brawler'];
 
@@ -53,10 +53,15 @@ window.StarlightStorage = (function () {
         xpNext: 100,
         coins: 0,
         starCards: 0,
+        unlockedTrails: [],
+        equippedTrail: null,
+        unlockedTitles: [],
+        equippedTitle: null,
       },
       math: {
         mastery: {},
         factStats: {},
+        opFactStats: {},
         totalAnswered: 0,
         addSubProgress: {},
         sessions: {
@@ -128,6 +133,11 @@ window.StarlightStorage = (function () {
         tutorialStep: 0,
         gearReminderItemId: null,
         worldsCleared: {},
+        storyRiddlesEnabled: true,
+        camp: {
+          trophies: [],
+          lastPetCuddleDay: null,
+        },
         guidesSeen: {
           battle: false,
           minimap: false,
@@ -197,6 +207,28 @@ window.StarlightStorage = (function () {
       out[key] = {
         a: Math.min(parts[0], parts[1]),
         b: Math.max(parts[0], parts[1]),
+        correct: clampInt(entry.correct, 0, null, 0),
+        misses: clampInt(entry.misses, 0, null, 0),
+        streak: clampInt(entry.streak, 0, null, 0),
+        box: clampInt(entry.box, 0, 4, 0),
+        dueAfter: clampInt(entry.dueAfter, 0, null, 0),
+      };
+    });
+    return out;
+  }
+
+  function sanitizeOpFactStats(raw) {
+    const out = {};
+    if (!isPlainObject(raw)) return out;
+    Object.keys(raw).slice(0, 300).forEach((key) => {
+      if (!/^(divide|add|sub):\d{1,3}:\d{1,3}$/.test(key)) return;
+      const entry = raw[key];
+      if (!isPlainObject(entry)) return;
+      const parts = key.split(':');
+      out[key] = {
+        mode: parts[0],
+        a: clampInt(parts[1], 0, 999, 0),
+        b: clampInt(parts[2], 0, 999, 0),
         correct: clampInt(entry.correct, 0, null, 0),
         misses: clampInt(entry.misses, 0, null, 0),
         streak: clampInt(entry.streak, 0, null, 0),
@@ -382,11 +414,30 @@ window.StarlightStorage = (function () {
       base.hero.xpNext = clampInt(raw.hero.xpNext, 100, null, 100);
       base.hero.coins = clampInt(raw.hero.coins, 0, null, 0);
       base.hero.starCards = clampInt(raw.hero.starCards, 0, null, 0);
+      if (Array.isArray(raw.hero.unlockedTrails)) {
+        base.hero.unlockedTrails = Array.from(
+          new Set(raw.hero.unlockedTrails.map((x) => String(x || '').trim()).filter((x) => /^[a-z0-9_]{1,40}$/i.test(x)))
+        ).slice(0, 24);
+      }
+      base.hero.equippedTrail =
+        typeof raw.hero.equippedTrail === 'string' && base.hero.unlockedTrails.includes(raw.hero.equippedTrail)
+          ? raw.hero.equippedTrail
+          : null;
+      if (Array.isArray(raw.hero.unlockedTitles)) {
+        base.hero.unlockedTitles = Array.from(
+          new Set(raw.hero.unlockedTitles.map((x) => String(x || '').trim()).filter((x) => /^[a-z0-9_]{1,40}$/i.test(x)))
+        ).slice(0, 24);
+      }
+      base.hero.equippedTitle =
+        typeof raw.hero.equippedTitle === 'string' && base.hero.unlockedTitles.includes(raw.hero.equippedTitle)
+          ? raw.hero.equippedTitle
+          : null;
     }
 
     if (isPlainObject(raw.math)) {
       base.math.mastery = sanitizeMastery(raw.math.mastery);
       base.math.factStats = sanitizeFactStats(raw.math.factStats);
+      base.math.opFactStats = sanitizeOpFactStats(raw.math.opFactStats);
       base.math.totalAnswered = clampInt(raw.math.totalAnswered, 0, null, 0);
       base.math.addSubProgress = sanitizeAddSubProgress(raw.math.addSubProgress);
       if (isPlainObject(raw.math.sessions)) {
@@ -518,6 +569,19 @@ window.StarlightStorage = (function () {
           if (raw.profile.worldsCleared[k]) wc[k] = true;
         });
         base.profile.worldsCleared = wc;
+      }
+      base.profile.storyRiddlesEnabled =
+        typeof raw.profile.storyRiddlesEnabled === 'boolean' ? raw.profile.storyRiddlesEnabled : true;
+      if (isPlainObject(raw.profile.camp)) {
+        base.profile.camp = {
+          trophies: Array.isArray(raw.profile.camp.trophies)
+            ? Array.from(new Set(raw.profile.camp.trophies.map((t) => String(t || '').trim()).filter((t) => /^[a-z0-9_]{1,48}$/i.test(t)))).slice(0, 48)
+            : [],
+          lastPetCuddleDay:
+            typeof raw.profile.camp.lastPetCuddleDay === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(raw.profile.camp.lastPetCuddleDay)
+              ? raw.profile.camp.lastPetCuddleDay
+              : null,
+        };
       }
       if (isPlainObject(raw.profile.guidesSeen)) {
         const rawMapSkills = isPlainObject(raw.profile.guidesSeen.mapSkills) ? raw.profile.guidesSeen.mapSkills : {};
@@ -810,6 +874,26 @@ window.StarlightStorage = (function () {
       next.schemaVersion = 15;
       return next;
     },
+    15: function migrateV15ToV16(raw) {
+      const next = JSON.parse(JSON.stringify(raw));
+      if (!isPlainObject(next.hero)) next.hero = {};
+      if (!Array.isArray(next.hero.unlockedTrails)) next.hero.unlockedTrails = [];
+      if (typeof next.hero.equippedTrail !== 'string') next.hero.equippedTrail = null;
+      if (!Array.isArray(next.hero.unlockedTitles)) next.hero.unlockedTitles = [];
+      if (typeof next.hero.equippedTitle !== 'string') next.hero.equippedTitle = null;
+      if (!isPlainObject(next.math)) next.math = {};
+      if (!isPlainObject(next.math.opFactStats)) next.math.opFactStats = {};
+      if (!isPlainObject(next.profile)) next.profile = {};
+      if (typeof next.profile.storyRiddlesEnabled !== 'boolean') next.profile.storyRiddlesEnabled = true;
+      if (!isPlainObject(next.profile.camp)) {
+        next.profile.camp = { trophies: [], lastPetCuddleDay: null };
+      } else {
+        if (!Array.isArray(next.profile.camp.trophies)) next.profile.camp.trophies = [];
+        if (typeof next.profile.camp.lastPetCuddleDay !== 'string') next.profile.camp.lastPetCuddleDay = null;
+      }
+      next.schemaVersion = 16;
+      return next;
+    },
   };
 
   function migrateSave(raw) {
@@ -947,6 +1031,7 @@ window.StarlightStorage = (function () {
       const nextMath = {
         mastery: isPlainObject(patch.mastery) ? patch.mastery : save.math.mastery,
         factStats: isPlainObject(patch.factStats) ? patch.factStats : save.math.factStats,
+        opFactStats: isPlainObject(patch.opFactStats) ? patch.opFactStats : save.math.opFactStats || {},
         totalAnswered:
           patch.totalAnswered != null ? patch.totalAnswered : save.math.totalAnswered || 0,
         addSubProgress: isPlainObject(patch.addSubProgress)
@@ -1202,6 +1287,7 @@ window.StarlightStorage = (function () {
     SCHEMA_VERSION,
     PROFILE_IDS,
     createDefaultSave,
+    migrateSave,
     loadSave,
     getSave,
     saveNow,

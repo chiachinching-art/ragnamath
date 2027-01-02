@@ -1298,8 +1298,120 @@ window.StarlightShop = (function () {
     return Promise.resolve([]);
   }
 
+  const STAR_BOOTH_ITEMS = [
+    { id: 'trail_butterflies', kind: 'trail', name: 'Meadow Butterflies', icon: '🦋', starCost: 3, color: '#ffe066', desc: 'Fluttering golden butterflies follow your footsteps!' },
+    { id: 'trail_snowflakes', kind: 'trail', name: 'Frost Snowflakes', icon: '❄️', starCost: 3, color: '#8ef5ff', desc: 'Sparkling ice-blue snowflakes drift behind you!' },
+    { id: 'trail_music', kind: 'trail', name: 'Musical Notes', icon: '🎵', starCost: 4, color: '#ff8ee0', desc: 'Cheerful storybook music notes dance as you walk!' },
+    { id: 'trail_starlight', kind: 'trail', name: 'Golden Starlight', icon: '✨', starCost: 5, color: '#ffd94a', desc: 'Twinkling golden 4-point stars shimmer in your wake!' },
+    { id: 'title_meadow_guardian', kind: 'title', name: 'Meadow Guardian', icon: '🌿', starCost: 2, desc: 'Display "🌿 Meadow Guardian" on your Hero Profile!' },
+    { id: 'title_spell_whiz', kind: 'title', name: 'Spell Whiz', icon: '🪄', starCost: 2, desc: 'Display "🪄 Spell Whiz" on your Hero Profile!' },
+    { id: 'title_card_hunter', kind: 'title', name: 'Card Hunter', icon: '🃏', starCost: 3, desc: 'Display "🃏 Card Hunter" on your Hero Profile!' },
+    { id: 'title_bestie_champion', kind: 'title', name: 'Bestie Champion', icon: '🐾', starCost: 4, desc: 'Display "🐾 Bestie Champion" on your Hero Profile!' },
+    { id: 'title_dragon_tamer', kind: 'title', name: 'Dragon Tamer', icon: '🐉', starCost: 5, desc: 'Display "🐉 Dragon Tamer" on your Hero Profile!' },
+    { id: 'wand_pack_2', kind: 'wand_pack', name: 'Star Wand Pack (+2 Wands)', icon: '🪄', starCost: 2, wands: 2, desc: 'Refill +2 magical 50/50 Star Wands right away!' },
+  ];
+
+  function getStarBoothItems() {
+    return STAR_BOOTH_ITEMS.map((item) => Object.assign({}, item));
+  }
+
+  function getStarBoothItem(itemId) {
+    return STAR_BOOTH_ITEMS.find((x) => x.id === itemId) || null;
+  }
+
+  function getEquippedTitleInfo() {
+    const store = getStorage();
+    if (!store) return null;
+    const h = store.getSave().hero || {};
+    if (!h.equippedTitle) return null;
+    return getStarBoothItem(h.equippedTitle);
+  }
+
+  function buyStarBoothItem(itemId, gameState) {
+    const item = getStarBoothItem(itemId);
+    if (!item) return { ok: false, reason: 'not_found', error: 'Star Booth item not found.' };
+    const store = getStorage();
+    if (!store) return { ok: false, reason: 'unavailable', error: 'Storage unavailable.' };
+    const save = store.getSave();
+    const heroSave = save.hero || {};
+    const unlockedTrails = Array.isArray(heroSave.unlockedTrails) ? heroSave.unlockedTrails.slice() : [];
+    const unlockedTitles = Array.isArray(heroSave.unlockedTitles) ? heroSave.unlockedTitles.slice() : [];
+
+    if (item.kind === 'trail' && unlockedTrails.includes(item.id)) {
+      return { ok: false, reason: 'already_owned', error: 'You already own this footstep trail!' };
+    }
+    if (item.kind === 'title' && unlockedTitles.includes(item.id)) {
+      return { ok: false, reason: 'already_owned', error: 'You already own this Hero Title!' };
+    }
+
+    const curStars =
+      gameState && gameState.hero && Number.isFinite(Number(gameState.hero.starCards))
+        ? Math.max(0, Math.round(Number(gameState.hero.starCards)))
+        : Math.max(0, Number(heroSave.starCards) || 0);
+    if (curStars < item.starCost) {
+      return { ok: false, reason: 'insufficient_stars', needed: item.starCost - curStars, error: `Need ${item.starCost - curStars} more ⭐ Star Cards!` };
+    }
+
+    const remainingStars = curStars - item.starCost;
+    if (gameState && gameState.hero) {
+      gameState.hero.starCards = remainingStars;
+    }
+
+    if (item.kind === 'trail') {
+      unlockedTrails.push(item.id);
+      store.updateHero({ starCards: remainingStars, unlockedTrails, equippedTrail: item.id });
+    } else if (item.kind === 'title') {
+      unlockedTitles.push(item.id);
+      store.updateHero({ starCards: remainingStars, unlockedTitles, equippedTitle: item.id });
+    } else if (item.kind === 'wand_pack') {
+      store.updateHero({ starCards: remainingStars });
+      const addWands = Math.max(1, Number(item.wands) || 2);
+      store.updateSection('shop', (draft) => {
+        if (!draft.consumables) draft.consumables = { fiftyFifty: 0 };
+        draft.consumables.fiftyFifty = Math.min(99, (Number(draft.consumables.fiftyFifty) || 0) + addWands);
+      });
+    }
+    return { ok: true, item: Object.assign({}, item), remainingStars };
+  }
+
+  function equipStarBoothItem(itemId, gameState, kindOverride) {
+    const store = getStorage();
+    if (!store) return { ok: false, reason: 'unavailable' };
+    const heroSave = store.getSave().hero || {};
+    if (itemId == null || itemId === '') {
+      if (kindOverride === 'title') {
+        store.updateHero({ equippedTitle: null });
+      } else {
+        store.updateHero({ equippedTrail: null });
+      }
+      return { ok: true, equipped: null };
+    }
+    const item = getStarBoothItem(itemId);
+    if (!item || (item.kind !== 'trail' && item.kind !== 'title')) {
+      return { ok: false, reason: 'not_equippable' };
+    }
+    if (item.kind === 'trail') {
+      const owned = Array.isArray(heroSave.unlockedTrails) && heroSave.unlockedTrails.includes(item.id);
+      if (!owned) return { ok: false, reason: 'not_owned' };
+      const next = heroSave.equippedTrail === item.id ? null : item.id;
+      store.updateHero({ equippedTrail: next });
+      return { ok: true, equipped: next, item };
+    }
+    const owned = Array.isArray(heroSave.unlockedTitles) && heroSave.unlockedTitles.includes(item.id);
+    if (!owned) return { ok: false, reason: 'not_owned' };
+    const next = heroSave.equippedTitle === item.id ? null : item.id;
+    store.updateHero({ equippedTitle: next });
+    return { ok: true, equipped: next, item };
+  }
+
   return {
     SHOP_ITEMS,
+    STAR_BOOTH_ITEMS,
+    getStarBoothItems,
+    getStarBoothItem,
+    getEquippedTitleInfo,
+    buyStarBoothItem,
+    equipStarBoothItem,
     EQUIP_CATEGORIES,
     GEAR_CATEGORIES,
     DEFAULT_EQUIPPED,

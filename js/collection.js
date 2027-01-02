@@ -277,6 +277,40 @@ window.StarlightCollection = (function () {
     return newlyShiny;
   }
 
+  function polishCardShiny(monsterId, starCost = 3, gameState = null) {
+    const id = String(monsterId || '').trim();
+    const cost = Math.max(1, Math.round(Number(starCost) || 3));
+    const store = getStorage();
+    if (!id || !store) return { ok: false, reason: 'unavailable' };
+    const prog = getMonsterProgress(id);
+    if (!prog || !prog.cardOwned) {
+      return { ok: false, reason: 'not_owned', error: 'Collect this Monster Card first!' };
+    }
+    if (prog.shiny) {
+      return { ok: false, reason: 'already_shiny', error: 'This card is already ✨ SHINY!' };
+    }
+    const save = store.getSave();
+    const curStars =
+      gameState && gameState.hero && Number.isFinite(Number(gameState.hero.starCards))
+        ? Math.max(0, Math.round(Number(gameState.hero.starCards)))
+        : Math.max(0, Number(save.hero && save.hero.starCards) || 0);
+    if (curStars < cost) {
+      return { ok: false, reason: 'insufficient_stars', needed: cost - curStars, error: `Need ${cost - curStars} more ⭐ Star Cards!` };
+    }
+    const remainingStars = curStars - cost;
+    if (gameState && gameState.hero) {
+      gameState.hero.starCards = remainingStars;
+    }
+    store.updateHero({ starCards: remainingStars });
+    store.updateSection('collection', (draft) => {
+      if (!draft.monsters || typeof draft.monsters !== 'object') draft.monsters = {};
+      if (draft.monsters[id]) {
+        draft.monsters[id].shiny = true;
+      }
+    });
+    return { ok: true, monsterId: id, remainingStars };
+  }
+
   function getSummary() {
     const catalog = getCatalog();
     const saved = getSavedMonsters();
@@ -326,6 +360,7 @@ window.StarlightCollection = (function () {
     equipCard,
     recordDefeat,
     markBiomeShiny,
+    polishCardShiny,
     getSummary,
   };
 })();
