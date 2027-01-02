@@ -531,7 +531,15 @@
       }
       const vw = window.innerWidth || 1280;
       const vh = window.innerHeight || 720;
-      const r = activeTargetEl.getBoundingClientRect();
+      let r = activeTargetEl.getBoundingClientRect();
+      const isTargetOutOfViewport = (rect) =>
+        rect.bottom <= 4 || rect.top >= vh - 4 || rect.right <= 4 || rect.left >= vw - 4;
+      if (isTargetOutOfViewport(r) && typeof activeTargetEl.scrollIntoView === 'function') {
+        try {
+          activeTargetEl.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+          r = activeTargetEl.getBoundingClientRect();
+        } catch (_) {}
+      }
       const pad = activeNoDim ? 5 : 7;
       const left = Math.max(0, Math.round(r.left - pad));
       const top = Math.max(0, Math.round(r.top - pad));
@@ -539,6 +547,10 @@
       const bottom = Math.min(vh, Math.round(r.bottom + pad));
       const w = Math.max(0, right - left);
       const h = Math.max(0, bottom - top);
+      if (w < 4 || h < 4) {
+        hideSpotlight();
+        return;
+      }
 
       if (els.sgDimTop) {
         els.sgDimTop.style.left = '0px';
@@ -901,10 +913,16 @@
       els.spotlightGuide.classList.toggle('sg-nodim', activeNoDim);
       els.spotlightGuide.classList.remove('hidden');
 
-      if (changed && cfg.scrollIntoView && typeof cfg.targetEl.scrollIntoView === 'function') {
-        try {
-          cfg.targetEl.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-        } catch (_) {}
+      if (changed && typeof cfg.targetEl.scrollIntoView === 'function') {
+        const tr = cfg.targetEl.getBoundingClientRect();
+        const tvw = window.innerWidth || 1280;
+        const tvh = window.innerHeight || 720;
+        const outOfView = tr.bottom <= 4 || tr.top >= tvh - 4 || tr.right <= 4 || tr.left >= tvw - 4;
+        if (cfg.scrollIntoView || outOfView) {
+          try {
+            cfg.targetEl.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+          } catch (_) {}
+        }
       }
 
       positionSpotlight();
@@ -1400,6 +1418,7 @@
               text: 'Tap Claim to grab your reward!',
               sub: 'Finish Owl & Sparky quests for bonus coins and stars!',
               targetEl: els.claimStoryBtn,
+              scrollIntoView: true,
             };
           }
           if (dailyOpen && dailyReady) {
@@ -1411,6 +1430,7 @@
                 text: 'Tap Claim to grab your Daily prize!',
                 sub: 'Come back each day to keep your star streak growing!',
                 targetEl: els.claimDailyBtn,
+                scrollIntoView: true,
               };
             }
             if (dailyStarReady && els.dailyStarsRow) {

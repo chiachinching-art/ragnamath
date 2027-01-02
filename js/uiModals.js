@@ -2131,6 +2131,12 @@
           <div class="story-quest-reward">+${q.coins}🪙${q.starCards ? `<br />+${q.starCards}⭐` : ''}</div>`;
         els.storyQuestList.appendChild(card);
       });
+      const currentCard = els.storyQuestList.querySelector('.story-quest-card.current');
+      if (currentCard && typeof currentCard.scrollIntoView === 'function') {
+        try {
+          currentCard.scrollIntoView({ block: 'nearest' });
+        } catch (_) {}
+      }
       if (els.claimStoryBtn) {
         if (st.allDone) {
           els.claimStoryBtn.disabled = true;

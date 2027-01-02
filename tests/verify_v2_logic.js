@@ -12216,9 +12216,45 @@ test('v90 Progression: Level-gated maps (20/40/60/80), Hero Evolution, expensive
   assert.ok(uiGuideSrc.includes('showReplayLevelUpGuide') && uiModalsSrc.includes('showReplayLevelUpGuide'),
     'End of map must prompt Owl Sage replay tutorial when hero level is below next map requirement');
 
-  // 8. sw.js cache bumped to v90
+  // 8. sw.js cache bumped to v90+
   const swSrc = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
-  assert.ok(swSrc.includes("const CACHE_NAME = 'starlight-meadows-v90'"), 'sw.js must be bumped to v90');
+  assert.ok(/const CACHE_NAME = 'starlight-meadows-v9\d+'/.test(swSrc), 'sw.js must be bumped to v90+');
+});
+
+test('v91: Story & Daily Claim buttons stay pinned above fold and Spotlight Guide never traps off-screen targets', () => {
+  const cssSrc = fs.readFileSync(path.join(root, 'css', 'style.css'), 'utf8');
+  const uiGuideSrc = fs.readFileSync(path.join(root, 'js', 'uiGuide.js'), 'utf8');
+  const uiModalsSrc = fs.readFileSync(path.join(root, 'js', 'uiModals.js'), 'utf8');
+
+  // 1. .story-shell must keep its Claim footer pinned (overflow: hidden) while .story-quest-list scrolls independently
+  const storyShellMatch = cssSrc.match(/\.story-shell\s*\{[^}]+\}/);
+  const storyListMatch = cssSrc.match(/\.story-quest-list\s*\{[^}]+\}/);
+  assert.ok(storyShellMatch && storyShellMatch[0].includes('overflow: hidden'),
+    '.story-shell must use overflow: hidden so .daily-footer (#claimStoryBtn) stays pinned at bottom');
+  assert.ok(storyListMatch && storyListMatch[0].includes('overflow-y: auto') && storyListMatch[0].includes('min-height: 0'),
+    '.story-quest-list must scroll independently (flex: 1 1 auto; min-height: 0; overflow-y: auto)');
+
+  // 2. .daily-shell .daily-footer must stay sticky/visible at bottom when Daily Quest modal scrolls on mobile landscape
+  assert.ok(cssSrc.includes('.daily-shell .daily-footer') && cssSrc.includes('position: sticky'),
+    '.daily-shell .daily-footer must be sticky so #claimDailyBtn stays reachable on short viewports');
+
+  // 3. renderStoryModal scrolls current quest into view inside #storyQuestList
+  assert.ok(uiModalsSrc.includes("querySelector('.story-quest-card.current')"),
+    'renderStoryModal should scroll the active story quest card into view');
+
+  // 4. Spotlight guide must auto-scroll off-screen targets and never lock screen with a 0-height off-screen hole
+  const storyStepIdx = uiGuideSrc.indexOf("stepKey: 'quest_claim_story'");
+  const storyStepBlock = uiGuideSrc.slice(storyStepIdx, storyStepIdx + 360);
+  assert.ok(storyStepBlock.includes('scrollIntoView: true'),
+    'quest_claim_story spotlight must enable scrollIntoView');
+
+  const dailyStepIdx = uiGuideSrc.indexOf("stepKey: 'quest_claim_daily'");
+  const dailyStepBlock = uiGuideSrc.slice(dailyStepIdx, dailyStepIdx + 360);
+  assert.ok(dailyStepBlock.includes('scrollIntoView: true'),
+    'quest_claim_daily spotlight must enable scrollIntoView');
+
+  assert.ok(uiGuideSrc.includes('isTargetOutOfViewport') || uiGuideSrc.includes('r.top >= vh') || uiGuideSrc.includes('r.bottom <= 0'),
+    'uiGuide must detect off-screen targets so .sg-dim never traps the player');
 });
 
 Promise.all(asyncQueue).then(() => {
