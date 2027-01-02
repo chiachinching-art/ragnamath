@@ -477,7 +477,12 @@
         const surprisePrefix = problem.isMixSurprise
           ? `✨ Surprise ${problem.op === '+' ? 'Addition (+)' : 'Subtraction (−)'} Spell! `
           : '';
-        if (opts.subHintText) {
+        if (problem.storyPrompt) {
+          els.mathSubHintLine.textContent = problem.storyPrompt;
+          els.mathSubHintLine.classList.add('is-story-riddle');
+          els.mathSubHintLine.classList.remove('hidden');
+        } else if (opts.subHintText) {
+          els.mathSubHintLine.classList.remove('is-story-riddle');
           const alreadySurprise = opts.subHintText.includes('Surprise ');
           els.mathSubHintLine.textContent = problem.isWeakReview
             ? `🌟 Practice Boost! ${opts.subHintText}`
@@ -486,12 +491,15 @@
             : `${surprisePrefix}${opts.subHintText}`;
           els.mathSubHintLine.classList.remove('hidden');
         } else if (problem.isMixSurprise) {
+          els.mathSubHintLine.classList.remove('is-story-riddle');
           els.mathSubHintLine.textContent = `${surprisePrefix}Watch the sign!`;
           els.mathSubHintLine.classList.remove('hidden');
         } else if (problem.isWeakReview) {
+          els.mathSubHintLine.classList.remove('is-story-riddle');
           els.mathSubHintLine.textContent = '🌟 Practice Boost! You saw this fact earlier — you’ve got this!';
           els.mathSubHintLine.classList.remove('hidden');
         } else {
+          els.mathSubHintLine.classList.remove('is-story-riddle');
           els.mathSubHintLine.classList.add('hidden');
         }
       }
@@ -1817,6 +1825,9 @@
       els.settingsSoundToggle.checked = !Audio.isMuted();
       if (els.settingsBgmToggle && Audio.isBgmMuted) {
         els.settingsBgmToggle.checked = !Audio.isBgmMuted();
+      }
+      if (els.settingsRiddlesToggle && MathEngine && MathEngine.isStoryRiddlesEnabled) {
+        els.settingsRiddlesToggle.checked = MathEngine.isStoryRiddlesEnabled();
       }
       if (els.settingsVoiceToggle && window.StarlightVoice) {
         const supported = window.StarlightVoice.isSupported();
@@ -3565,6 +3576,15 @@
         Audio.setMuted(muted);
         els.muteBtn.textContent = muted ? '🔇' : '🔊';
       });
+      if (els.settingsRiddlesToggle) {
+        els.settingsRiddlesToggle.addEventListener('change', () => {
+          if (MathEngine && MathEngine.setStoryRiddlesEnabled) {
+            const on = MathEngine.setStoryRiddlesEnabled(els.settingsRiddlesToggle.checked);
+            ctx.showToast(on ? '🦉 Everyday Story Riddles turned ON!' : '🦉 Everyday Story Riddles turned OFF.');
+            Audio.hintChime();
+          }
+        });
+      }
       if (els.settingsVoiceToggle) {
         els.settingsVoiceToggle.addEventListener('change', () => {
           if (!window.StarlightVoice) return;

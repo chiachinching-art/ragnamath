@@ -11717,6 +11717,72 @@ test('v86 Task 6: Star Booth UI tab, live footstep trail particles, Hero Title &
   assert.strictEqual(st.footstepTrails[0].kind, 'trail_butterflies');
 });
 
+test('v87 Task 7: Everyday Story Riddles, full ÷/+/− Leitner weak-fact memory & 2x Golden Wanted (Math + Spelling)', () => {
+  const sb = createSandbox();
+  sb.StarlightAssets = { get: () => null, getAnchor: () => ({ cx: 0.5, footY: 0.9 }), getWhiteFlash: () => null };
+  sb.StarlightAudio = {
+    swordSwing() {}, hitPop() {}, boing() {}, bounceLaunch() {}, coin() {}, apple() {},
+    starCard() {}, skillOpen() {}, skillBlast() {}, critFanfare() {}, wrongBonk() {},
+    hintChime() {}, chestOpen() {}, bossWarning() {}, levelUp() {}, heroStrike() {},
+  };
+  loadScript(sb, 'js/storage.js');
+  loadScript(sb, 'js/biomes.js');
+  loadScript(sb, 'js/world.js');
+  loadScript(sb, 'js/mathEngine.js');
+  loadScript(sb, 'js/spellingEngine.js');
+  loadScript(sb, 'js/missions.js');
+  loadScript(sb, 'js/entitiesData.js');
+  loadScript(sb, 'js/entitiesCosmetics.js');
+  loadScript(sb, 'js/entitiesCombat.js');
+  loadScript(sb, 'js/entitiesBoss.js');
+  loadScript(sb, 'js/entities.js');
+
+  const M = sb.StarlightMath;
+  const Sp = sb.StarlightSpelling;
+  const E = sb.StarlightEntities;
+
+  // 1. Leitner weak-fact tracking for ÷, +, and − in opFactStats
+  M.recordResult('x3', false, false, { a: 12, b: 3, op: '÷', answer: 4, questMode: 'divide' });
+  M.recordResult('addsub', false, false, { a: 7, b: 5, op: '+', answer: 12, questMode: 'add' });
+  M.recordResult('addsub', false, false, { a: 14, b: 6, op: '−', answer: 8, questMode: 'sub' });
+  const weakDiv = Array.from(M.getWeakFacts(null, 'divide'));
+  const weakAdd = Array.from(M.getWeakFacts(null, 'add'));
+  const weakSub = Array.from(M.getWeakFacts(null, 'sub'));
+  assert.ok(weakDiv.length >= 1 && weakDiv[0].a === 12 && weakDiv[0].b === 3, 'Must record & retrieve divide weak facts');
+  assert.ok(weakAdd.length >= 1 && weakAdd[0].a === 7 && weakAdd[0].b === 5, 'Must record & retrieve add weak facts');
+  assert.ok(weakSub.length >= 1 && weakSub[0].a === 14 && weakSub[0].b === 6, 'Must record & retrieve sub weak facts');
+
+  // 2. Owl's Everyday Story Riddles match a, b, answer exactly & never produce negative subtraction
+  assert.strictEqual(typeof M.attachStoryRiddle, 'function', 'StarlightMath must expose attachStoryRiddle');
+  [
+    { a: 4, b: 5, op: '×', answer: 20 },
+    { a: 12, b: 3, op: '÷', answer: 4 },
+    { a: 8, b: 5, op: '+', answer: 13 },
+    { a: 11, b: 4, op: '−', answer: 7 },
+  ].forEach((p) => {
+    const withStory = M.attachStoryRiddle(Object.assign({}, p), { force: true });
+    assert.ok(typeof withStory.storyPrompt === 'string' && withStory.storyPrompt.length > 15, `Story prompt required for ${p.op}`);
+    assert.ok(withStory.storyPrompt.includes(String(p.a)) && withStory.storyPrompt.includes(String(p.b)), `Story prompt must include exact operands ${p.a} & ${p.b}`);
+    assert.ok(withStory.answer >= 0, 'Story riddle answer must never be negative');
+  });
+
+  // 3. Twice-per-map Golden Wanted critters (Half 1 Spots 1-4 & Half 2 Spots 6-8) + Spelling weak-word support
+  const st = E.createGameState(3, 'windmill_meadow', 'divide');
+  const zoneA = st.mission.zones[0];
+  assert.strictEqual(st.goldenWantedHalf1, true, 'Half 1 (Spots 1-4) spawns Golden Wanted from divide weak facts');
+  assert.ok(st.monsters.some((m) => m.isGoldenWanted && m.wantedFact && m.wantedFact.mode === 'divide'), 'Golden Wanted carries divide weak fact');
+
+  st.mission.stageIndex = 6; // Spot 7 (Half 2)
+  E.spawnStageSquad(st, zoneA, [{ type: 'turnip', count: 2 }]);
+  assert.strictEqual(st.goldenWantedHalf2, true, 'Half 2 (Spots 6-8) spawns second Golden Wanted critter');
+
+  // Spelling mode Golden Wanted pulls weak spelling words
+  Sp.setSubjectMode('spelling');
+  Sp.recordSpellingResult('FRIEND', false, false);
+  const stSp = E.createGameState(1, 'windmill_meadow', 'multiply');
+  assert.ok(stSp.monsters.some((m) => m.isGoldenWanted && m.wantedWord === 'FRIEND'), 'Spelling mode Golden Wanted pulls weak spelling word');
+});
+
 Promise.all(asyncQueue).then(() => {
   console.log(`SUMMARY: ${passed} passed, ${failed} failed`);
   if (failed > 0) process.exit(1);

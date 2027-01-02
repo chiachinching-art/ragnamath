@@ -247,6 +247,11 @@
     const subject = isFreshFirstBattle
       ? 'math'
       : (Spelling && Spelling.pickNextSubject ? Spelling.pickNextSubject(subjectMode) : 'math');
+    if (options.isGoldenWanted && options.wantedWord && Spelling && Spelling.generateSpellingProblem) {
+      if (Spelling.recordSubjectPick) Spelling.recordSubjectPick('spelling');
+      const spellLvl = Spelling.getEffectiveLevel ? Spelling.getEffectiveLevel(mCtx.multiplier) : mCtx.multiplier;
+      return Spelling.generateSpellingProblem(spellLvl, { forcedWord: options.wantedWord });
+    }
     if (subject === 'spelling' && Spelling && Spelling.generateSpellingProblem) {
       if (Spelling.recordSubjectPick) Spelling.recordSubjectPick('spelling');
       const spellLvl = Spelling.getEffectiveLevel ? Spelling.getEffectiveLevel(mCtx.multiplier) : mCtx.multiplier;
@@ -257,20 +262,35 @@
     const mult = mCtx.multiplier;
     const isDivide = qMode === 'divide';
     const isAddSub = qMode === 'add' || qMode === 'sub';
-    if (options.isGoldenWanted && options.wantedFact && MathEngine.generateFactProblem) {
-      return MathEngine.generateFactProblem(options.wantedFact.a, options.wantedFact.b);
+    let problem = null;
+    if (options.isGoldenWanted && options.wantedFact) {
+      if (MathEngine.generateWeakFactProblem && options.wantedFact.mode && options.wantedFact.mode !== 'multiply') {
+        problem = MathEngine.generateWeakFactProblem(options.wantedFact);
+      } else if (MathEngine.generateFactProblem) {
+        problem = MathEngine.generateFactProblem(options.wantedFact.a, options.wantedFact.b);
+      }
     }
-    if (MathEngine.generateAdventureProblem) {
-      return MathEngine.generateAdventureProblem({
-        questMode: qMode,
-        multiplier: mult,
-        biomeId: mCtx.biomeId,
-        allowMix: options.allowMix !== false,
-      });
+    if (!problem) {
+      if (MathEngine.generateAdventureProblem) {
+        problem = MathEngine.generateAdventureProblem({
+          questMode: qMode,
+          multiplier: mult,
+          biomeId: mCtx.biomeId,
+          allowMix: options.allowMix !== false,
+        });
+      } else if (isAddSub && MathEngine.generateAddSubProblem) {
+        problem = MathEngine.generateAddSubProblem(qMode, mult);
+      } else if (isDivide && MathEngine.generateDivisionProblem) {
+        problem = MathEngine.generateDivisionProblem(mult);
+      } else {
+        problem = MathEngine.generateSessionProblem(mult);
+      }
     }
-    if (isAddSub && MathEngine.generateAddSubProblem) return MathEngine.generateAddSubProblem(qMode, mult);
-    if (isDivide && MathEngine.generateDivisionProblem) return MathEngine.generateDivisionProblem(mult);
-    return MathEngine.generateSessionProblem(mult);
+    if (problem && MathEngine.attachStoryRiddle && MathEngine.isStoryRiddlesEnabled && MathEngine.isStoryRiddlesEnabled()) {
+      const shouldRiddle = !!options.isGoldenWanted || !!options.isChest || Math.random() < 0.25;
+      if (shouldRiddle) MathEngine.attachStoryRiddle(problem);
+    }
+    return problem;
   }
 
   function isPausedProblemStillAllowed(pausedProb, expectedKey, actualKey, mixAllowedNow) {
@@ -351,13 +371,14 @@
     const qMode = mCtx.questMode;
     const isDivide = qMode === 'divide';
     const isAddSub = qMode === 'add' || qMode === 'sub';
-    const wantedMob = !monster.isBoss && !isAddSub && MathEngine.generateFactProblem
-      ? ((monster.isGoldenWanted && monster.wantedFact)
+    const wantedMob = !monster.isBoss
+      ? ((monster.isGoldenWanted && (monster.wantedFact || monster.wantedWord))
         ? monster
         : (Entities.findClearingWantedMonster ? Entities.findClearingWantedMonster(gameState) : null))
       : null;
     const isGoldenWanted = !!wantedMob;
     const wantedFact = wantedMob ? wantedMob.wantedFact : null;
+    const wantedWord = wantedMob ? wantedMob.wantedWord : null;
     const bossMaxP = monster.bossMaxPhases || 3;
     const bossPh = monster.bossPhase || 1;
     const isBossP1 = monster.isBoss && bossPh === 1;
@@ -366,7 +387,7 @@
     const subjectMode = Spelling && Spelling.getSubjectMode ? Spelling.getSubjectMode() : 'math';
     const spellLvl = Spelling && Spelling.getEffectiveLevel ? Spelling.getEffectiveLevel(mult) : mult;
     const problemKey = isGoldenWanted
-      ? `wanted:${wantedFact.key}:${subjectMode}:${spellLvl}`
+      ? `wanted:${wantedWord || (wantedFact && wantedFact.key) || 'golden'}:${subjectMode}:${spellLvl}`
       : `${qMode}:${mult}:${monster.isBoss ? monster.bossPhase : 0}:${subjectMode}:${spellLvl}`;
     const mixAllowedNow = !MathEngine.getMixAddSub || MathEngine.getMixAddSub();
     const reusePaused = isPausedProblemStillAllowed(monster.pausedProblem, problemKey, monster.pausedProblemKey, mixAllowedNow);
@@ -375,6 +396,7 @@
       : resolveAdventureProblem(mCtx, {
           isGoldenWanted,
           wantedFact,
+          wantedWord,
           allowMix: !isBossFinal,
         });
     const isSpellingProb = !!(problem && problem.subject === 'spelling');

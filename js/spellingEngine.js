@@ -662,6 +662,26 @@ window.StarlightSpelling = (function () {
     return sp && sp.wordStats ? JSON.parse(JSON.stringify(sp.wordStats)) : {};
   }
 
+  function getWeakWords() {
+    const stats = getWordStats();
+    const list = [];
+    Object.keys(stats).forEach((word) => {
+      const s = stats[word];
+      if (!s || (Number(s.misses) || 0) <= 0) return;
+      if ((Number(s.streak) || 0) >= 2 && (Number(s.correct) || 0) > (Number(s.misses) || 0)) return;
+      list.push({
+        word,
+        misses: Number(s.misses) || 0,
+        correct: Number(s.correct) || 0,
+        streak: Number(s.streak) || 0,
+      });
+    });
+    return list.sort((a, b) => {
+      if (a.streak !== b.streak) return a.streak - b.streak;
+      return b.misses - a.misses;
+    });
+  }
+
   function getTotalAnswered() {
     const store = getStorage();
     const sp = store && store.getSave && store.getSave().spelling;
@@ -690,6 +710,7 @@ window.StarlightSpelling = (function () {
     buildConfirmSpeech,
     recordSpellingResult,
     getWordStats,
+    getWeakWords,
     getTotalAnswered,
   };
 })();

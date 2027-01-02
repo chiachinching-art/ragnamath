@@ -518,6 +518,8 @@ window.StarlightEntities = (function () {
       stageStats: { critters: 0, coins: 0, cards: 0 },
       sessionStats: createSessionStats(canResume ? resume.stats : null),
       goldenWantedSpawned: false,
+      goldenWantedHalf1: false,
+      goldenWantedHalf2: false,
       starfall: {
         triggered: false,
         active: false,
@@ -967,19 +969,63 @@ window.StarlightEntities = (function () {
       Audio.starCard();
       spawnSparkles(state, mini.x, mini.y, '#ffe44d', 22, 0.11);
       state.pendingToast = `⭐ Mid-Map Mini-Boss! Beat ${mini.name} at Signpost #${zone.number} for +10 bonus coins!`;
-    } else if (!state.goldenWantedSpawned && MathEngine && MathEngine.getWeakFacts) {
-      const mult = state.mission ? state.mission.multiplier : null;
-      const localWeak = mult != null ? MathEngine.getWeakFacts(mult) : [];
-      const anyWeak = localWeak.length > 0 ? localWeak : MathEngine.getWeakFacts();
-      const normalMobs = state.monsters.filter((m) => m.alive && !m.isBoss);
-      if (anyWeak.length > 0 && normalMobs.length > 0) {
-        const chosen = normalMobs[Math.floor(Math.random() * normalMobs.length)];
-        const fact = anyWeak[0];
-        chosen.isGoldenWanted = true;
-        chosen.wantedFact = { a: fact.a, b: fact.b, key: fact.key };
-        state.goldenWantedSpawned = true;
-        spawnSparkles(state, chosen.x, chosen.y, '#ffe44d', 20, 0.1);
-        addPopup(state, chosen.x, chosen.y - 0.08, `⭐ Golden Wanted ${chosen.name}!`, '#ffe85c', 1.25);
+    } else {
+      const stageIdx = state.mission ? (state.mission.stageIndex || 0) : 0;
+      const inHalf1 = stageIdx >= 0 && stageIdx <= 3;
+      const inHalf2 = stageIdx >= 5 && stageIdx <= 7;
+      const canSpawnGolden =
+        (inHalf1 && !state.goldenWantedHalf1) ||
+        (inHalf2 && !state.goldenWantedHalf2);
+      const normalMobs = state.monsters.filter((m) => m.alive && !m.isBoss && !m.isMiniBoss);
+      if (canSpawnGolden && normalMobs.length > 0) {
+        const Sp = typeof window !== 'undefined' ? window.StarlightSpelling : null;
+        const subjectMode = Sp && Sp.getSubjectMode ? Sp.getSubjectMode() : 'math';
+        const weakWords = Sp && Sp.getWeakWords ? Sp.getWeakWords() : [];
+        const qMode = (state.mission && state.mission.questMode) || 'multiply';
+        const mult = state.mission ? state.mission.multiplier : null;
+        const localWeak = MathEngine && MathEngine.getWeakFacts
+          ? MathEngine.getWeakFacts(mult, qMode)
+          : [];
+        const modeWeak = localWeak.length > 0
+          ? localWeak
+          : (MathEngine && MathEngine.getWeakFacts ? MathEngine.getWeakFacts(null, qMode) : []);
+        const anyMathWeak = modeWeak.length > 0
+          ? modeWeak
+          : (MathEngine && MathEngine.getWeakFacts ? MathEngine.getWeakFacts() : []);
+
+        const preferSpelling =
+          subjectMode === 'spelling' ||
+          (subjectMode === 'mix' && weakWords.length > 0 && (anyMathWeak.length === 0 || inHalf2));
+
+        let pickedWord = null;
+        let pickedFact = null;
+        if (preferSpelling && weakWords.length > 0) {
+          pickedWord = weakWords[inHalf2 && weakWords.length > 1 ? 1 : 0];
+        } else if (anyMathWeak.length > 0) {
+          pickedFact = anyMathWeak[inHalf2 && anyMathWeak.length > 1 ? 1 : 0];
+        } else if (weakWords.length > 0 && subjectMode !== 'math') {
+          pickedWord = weakWords[0];
+        }
+
+        if (pickedWord || pickedFact) {
+          const chosen = normalMobs[Math.floor(Math.random() * normalMobs.length)];
+          chosen.isGoldenWanted = true;
+          if (pickedWord) {
+            chosen.wantedWord = pickedWord.word;
+          } else if (pickedFact) {
+            chosen.wantedFact = {
+              a: pickedFact.a,
+              b: pickedFact.b,
+              key: pickedFact.key,
+              mode: pickedFact.mode || qMode || 'multiply',
+            };
+          }
+          state.goldenWantedSpawned = true;
+          if (inHalf1) state.goldenWantedHalf1 = true;
+          if (inHalf2) state.goldenWantedHalf2 = true;
+          spawnSparkles(state, chosen.x, chosen.y, '#ffe44d', 20, 0.1);
+          addPopup(state, chosen.x, chosen.y - 0.08, `⭐ Golden Wanted ${chosen.name}!`, '#ffe85c', 1.25);
+        }
       }
     }
   }

@@ -62,6 +62,7 @@ window.StarlightMath = (function () {
 
   let mastery = {};
   let factStats = {};
+  let opFactStats = {};
   let totalAnswered = 0;
   let lastServedFactKey = null;
   let addSubProgress = {
@@ -102,6 +103,12 @@ window.StarlightMath = (function () {
           factStats[k] = Object.assign({}, savedMath.factStats[k]);
         });
       }
+      opFactStats = {};
+      if (savedMath.opFactStats && typeof savedMath.opFactStats === 'object') {
+        Object.keys(savedMath.opFactStats).forEach((k) => {
+          opFactStats[k] = Object.assign({}, savedMath.opFactStats[k]);
+        });
+      }
       totalAnswered = Number(savedMath.totalAnswered) || 0;
       const savedAddSub = savedMath.addSubProgress || {};
       addSubProgress = {
@@ -132,6 +139,7 @@ window.StarlightMath = (function () {
         mastery = {};
       }
       factStats = {};
+      opFactStats = {};
       totalAnswered = 0;
       addSubProgress = {
         add: { unlockedMax: 1, starsBySession: {} },
@@ -172,7 +180,7 @@ window.StarlightMath = (function () {
   function saveState() {
     const store = getStorage();
     if (store) {
-      store.updateMath({ mastery, factStats, totalAnswered, addSubProgress, sessions: sessionProgress });
+      store.updateMath({ mastery, factStats, opFactStats, totalAnswered, addSubProgress, sessions: sessionProgress });
       return;
     }
     try {
@@ -271,26 +279,79 @@ window.StarlightMath = (function () {
         }
         factStats[fKey] = f;
       }
+    } else if (problem && modeBucket && Number.isFinite(Number(problem.a)) && Number.isFinite(Number(problem.b))) {
+      const pa = Math.max(0, Math.round(Number(problem.a)));
+      const pb = Math.max(0, Math.round(Number(problem.b)));
+      const opKey = `${modeBucket}:${pa}:${pb}`;
+      totalAnswered += 1;
+      const f = opFactStats[opKey] || { mode: modeBucket, a: pa, b: pb, correct: 0, misses: 0, streak: 0, box: 0, dueAfter: 0 };
+      if (wasCorrect) {
+        f.correct += 1;
+        if (!usedHint) {
+          f.streak += 1;
+          f.box = Math.min(4, f.box + 1);
+        } else {
+          f.box = Math.min(2, Math.max(1, f.box));
+        }
+        f.dueAfter = totalAnswered + LEITNER_INTERVALS[f.box];
+      } else {
+        f.misses += 1;
+        f.streak = 0;
+        f.box = 0;
+        f.dueAfter = totalAnswered + 1;
+      }
+      opFactStats[opKey] = f;
     }
 
     saveState();
     return m;
   }
 
-  function getWeakFacts(filterMultiplier) {
-    return Object.keys(factStats)
-      .map((key) => Object.assign({ key }, factStats[key]))
-      .filter((f) => {
-        if (f.misses <= 0) return false;
-        if (f.box >= 3 && f.streak >= 2) return false;
-        if (filterMultiplier != null && f.a !== filterMultiplier && f.b !== filterMultiplier) return false;
-        return true;
-      })
-      .sort((x, y) => {
+  function recordFactResult(ruleIdOrProblem, wasCorrect, usedHint, maybeProblem) {
+    if (ruleIdOrProblem && typeof ruleIdOrProblem === 'object') {
+      const p = ruleIdOrProblem;
+      return recordResult(p.ruleId || 'addsub', wasCorrect, usedHint, p);
+    }
+    return recordResult(ruleIdOrProblem, wasCorrect, usedHint, maybeProblem);
+  }
+
+  function getWeakFacts(filterMultiplier, mode) {
+    const wantMode = mode || 'multiply';
+    const sortWeak = (arr) =>
+      arr.sort((x, y) => {
         if (x.box !== y.box) return x.box - y.box;
         if (x.misses !== y.misses) return y.misses - x.misses;
         return x.dueAfter - y.dueAfter;
       });
+    const collectMul = () =>
+      Object.keys(factStats)
+        .map((key) => Object.assign({ key, mode: 'multiply' }, factStats[key]))
+        .filter((f) => {
+          if (f.misses <= 0) return false;
+          if (f.box >= 3 && f.streak >= 2) return false;
+          if (filterMultiplier != null && f.a !== filterMultiplier && f.b !== filterMultiplier) return false;
+          return true;
+        });
+    const collectOp = (targetMode) =>
+      Object.keys(opFactStats)
+        .map((key) => Object.assign({ key }, opFactStats[key]))
+        .filter((f) => {
+          if (targetMode && f.mode !== targetMode) return false;
+          if (f.misses <= 0) return false;
+          if (f.box >= 3 && f.streak >= 2) return false;
+          if (filterMultiplier != null) {
+            if (f.mode === 'divide' && f.b !== filterMultiplier) return false;
+          }
+          return true;
+        });
+
+    if (wantMode === 'divide' || wantMode === 'add' || wantMode === 'sub') {
+      return sortWeak(collectOp(wantMode));
+    }
+    if (wantMode === 'all') {
+      return sortWeak(collectMul().concat(collectOp(null)));
+    }
+    return sortWeak(collectMul());
   }
 
   function pickDueWeakFact(filterMultiplier) {
@@ -438,6 +499,7 @@ window.StarlightMath = (function () {
   function resetMastery() {
     mastery = {};
     factStats = {};
+    opFactStats = {};
     totalAnswered = 0;
     lastServedFactKey = null;
     addSubProgress = {
@@ -1024,10 +1086,138 @@ window.StarlightMath = (function () {
     };
   }
 
-  function generateWeakFactProblem() {
-    const list = getWeakFacts();
+  function isStoryRiddlesEnabled() {
+    const store = getStorage();
+    if (!store) return true;
+    const prof = (store.getSave && store.getSave().profile) || {};
+    return typeof prof.storyRiddlesEnabled === 'boolean' ? prof.storyRiddlesEnabled : true;
+  }
+
+  function setStoryRiddlesEnabled(val) {
+    const store = getStorage();
+    const flag = !!val;
+    if (store && store.updateSection) {
+      store.updateSection('profile', { storyRiddlesEnabled: flag });
+    }
+    return flag;
+  }
+
+  function attachStoryRiddle(problem, opts) {
+    if (!problem || problem.subject === 'spelling') return problem;
+    const options = opts || {};
+    if (!options.force && !isStoryRiddlesEnabled()) return problem;
+    const a = Number(problem.a);
+    const b = Number(problem.b);
+    const ans = Number(problem.answer);
+    if (!Number.isFinite(a) || !Number.isFinite(b) || !Number.isFinite(ans) || ans < 0) return problem;
+
+    const op = problem.op || '×';
+    const pickIdx = Math.abs(Math.round(a * 7 + b * 3)) % 3;
+    let storyIcon = '🦉';
+    let storyPrompt = '';
+
+    if (op === '×') {
+      const templates = [
+        { icon: '🧺', text: `🧺 Pip packed ${a} baskets with ${b} mangoes each. How many mangoes altogether?` },
+        { icon: '🧁', text: `🧁 Mum baked ${a} trays of ${b} cupcakes. How many cupcakes in total?` },
+        { icon: '⭐', text: `⭐ ${a} star jars each hold ${b} glowing fireflies. How many fireflies altogether?` },
+      ];
+      const tpl = templates[pickIdx];
+      storyIcon = tpl.icon;
+      storyPrompt = tpl.text;
+    } else if (op === '÷') {
+      const templates = [
+        { icon: '🍪', text: `🍪 ${a} biscuits shared equally onto ${b} plates. How many on each plate?` },
+        { icon: '🍓', text: `🍓 ${a} strawberries shared equally into ${b} bowls. How many in each bowl?` },
+        { icon: '🎈', text: `🎈 ${a} balloons shared equally among ${b} friends. How many does each friend get?` },
+      ];
+      const tpl = templates[pickIdx];
+      storyIcon = tpl.icon;
+      storyPrompt = tpl.text;
+    } else if (op === '+') {
+      const templates = [
+        { icon: '🏮', text: `🏮 ${a} lanterns on the bridge and ${b} more lit up. How many lanterns now?` },
+        { icon: '🦆', text: `🦆 ${a} ducks swam in the pond and ${b} more splashed in. How many ducks altogether?` },
+        { icon: '🌼', text: `🌼 You picked ${a} daisies and found ${b} more. How many daisies in total?` },
+      ];
+      const tpl = templates[pickIdx];
+      storyIcon = tpl.icon;
+      storyPrompt = tpl.text;
+    } else if (op === '−' || op === '-') {
+      if (a < b) return problem;
+      const templates = [
+        { icon: '🍎', text: `🍎 ${a} apples in the basket and Sparky nibbled ${b}. How many apples are left?` },
+        { icon: '🦋', text: `🦋 ${a} butterflies rested on a flower and ${b} fluttered away. How many stayed?` },
+        { icon: '🍪', text: `🍪 ${a} biscuits on the tray and ${b} were eaten at tea time. How many left?` },
+      ];
+      const tpl = templates[pickIdx];
+      storyIcon = tpl.icon;
+      storyPrompt = tpl.text;
+    }
+
+    if (storyPrompt) {
+      problem.storyIcon = storyIcon;
+      problem.storyPrompt = storyPrompt;
+    }
+    return problem;
+  }
+
+  function generateWeakFactProblem(factOrMode) {
+    if (factOrMode && typeof factOrMode === 'object' && Number.isFinite(Number(factOrMode.a)) && Number.isFinite(Number(factOrMode.b))) {
+      const fMode = factOrMode.mode || 'multiply';
+      const fa = Math.max(0, Math.round(Number(factOrMode.a)));
+      const fb = Math.max(0, Math.round(Number(factOrMode.b)));
+      if (fMode === 'divide' && fb > 0 && fa % fb === 0) {
+        const ans = Math.round(fa / fb);
+        const ruleId = `x${clampSession(fb)}`;
+        const choices = buildChoices(ans, ruleId, ans, fb);
+        const hint = buildHintPayload(ruleId, fa, fb, '÷', ans);
+        return {
+          ruleId,
+          questMode: 'divide',
+          multiplier: fb,
+          a: fa,
+          b: fb,
+          op: '÷',
+          answer: ans,
+          prompt: `${fa} ÷ ${fb} = ?`,
+          choices,
+          hint,
+          factKey: factOrMode.key || `divide:${fa}:${fb}`,
+          isWeakReview: true,
+        };
+      }
+      if (fMode === 'add' || fMode === 'sub') {
+        const safeA = fMode === 'sub' ? Math.max(fa, fb) : fa;
+        const safeB = fMode === 'sub' ? Math.min(fa, fb) : fb;
+        const op = fMode === 'sub' ? '−' : '+';
+        const ans = fMode === 'sub' ? safeA - safeB : safeA + safeB;
+        const choices = buildChoices(ans, 'addsub', safeA, safeB);
+        const hint = buildHintPayload('addsub', safeA, safeB, op, ans);
+        return {
+          ruleId: 'addsub',
+          questMode: fMode,
+          multiplier: 1,
+          a: safeA,
+          b: safeB,
+          op,
+          answer: ans,
+          prompt: `${safeA} ${op} ${safeB} = ?`,
+          choices,
+          hint,
+          factKey: factOrMode.key || `${fMode}:${safeA}:${safeB}`,
+          isWeakReview: true,
+        };
+      }
+      return generateFactProblem(fa, fb);
+    }
+    const mode = typeof factOrMode === 'string' ? factOrMode : 'multiply';
+    const list = getWeakFacts(null, mode);
     if (list.length === 0) return generateSessionProblem(sessionProgress.activeSession);
-    const pick = pickDueWeakFact() || list[0];
+    const pick = (mode === 'multiply' ? pickDueWeakFact() : null) || list[0];
+    if (pick.mode && pick.mode !== 'multiply') {
+      return generateWeakFactProblem(pick);
+    }
     const flip = Math.random() < 0.5;
     const a = flip ? pick.b : pick.a;
     const b = flip ? pick.a : pick.b;
@@ -1244,13 +1434,20 @@ window.StarlightMath = (function () {
       return Object.assign({}, mastery);
     },
     recordResult,
+    recordFactResult,
     boostPracticeMastery,
     resetMastery,
     reloadFromStorage,
     canonicalFactKey,
     getWeakFacts,
+    isStoryRiddlesEnabled,
+    setStoryRiddlesEnabled,
+    attachStoryRiddle,
     getFactStats() {
       return Object.assign({}, factStats);
+    },
+    getOpFactStats() {
+      return Object.assign({}, opFactStats);
     },
     generateFactProblem,
     generateWeakFactProblem,

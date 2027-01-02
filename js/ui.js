@@ -190,6 +190,7 @@ window.StarlightUI = (function () {
       voiceSpeakBtn: document.getElementById('voiceSpeakBtn'),
       practiceVoiceBtn: document.getElementById('practiceVoiceBtn'),
       settingsVoiceToggle: document.getElementById('settingsVoiceToggle'),
+      settingsRiddlesToggle: document.getElementById('settingsRiddlesToggle'),
       settingsVoiceLabel: document.getElementById('settingsVoiceLabel'),
       albumBtn: document.getElementById('albumBtn'),
       hudAlbumCount: document.getElementById('hudAlbumCount'),

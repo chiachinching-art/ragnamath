@@ -195,6 +195,9 @@ window.StarlightVoice = (function () {
     if (problem.subject === 'spelling') {
       return stripEmojis(problem.speechText || problem.word || '');
     }
+    if (typeof problem.storyPrompt === 'string' && problem.storyPrompt.trim()) {
+      return stripEmojis(problem.storyPrompt);
+    }
     if (problem.a != null && problem.b != null) {
       const opWord =
         problem.op === '+'
