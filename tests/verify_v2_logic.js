@@ -991,7 +991,9 @@ test('Coin Shop: Purchase/equip cosmetics, stickers, 50/50 wand consumption, coi
   assert.strictEqual(fakeState.hero.coins, 60);
   assert.ok(Store.getSave().collection.stickers.includes('sticker_penguin'));
 
-  // Buying and consuming 50/50 Star Wand
+  // Buying and consuming 50/50 Star Wand (costs 100 coins in v90)
+  fakeState.hero.coins = 140;
+  Store.updateHero({ coins: 140 });
   const wandRes = Shop.buyItem('consumable_5050', 'consumable', fakeState);
   assert.strictEqual(wandRes.ok, true);
   assert.strictEqual(Shop.getFiftyFiftyCount(), 1);
@@ -1525,14 +1527,15 @@ test('Biome Unlock Progression: mastery stars unlock maps earlier (Map 4 at 6 st
   assert.strictEqual(M.isBiomeUnlocked('crystal_cave'), false, 'Map 4 must be locked before clearing ×3');
   assert.strictEqual(M.isBiomeUnlocked('dragon_castle'), false, 'Map 5 must be locked before clearing ×4');
 
-  M.completeSession(1, 0);
-  assert.strictEqual(M.isBiomeUnlocked('arctic_pairs'), true, 'Map 2 must unlock after clearing ×1');
-  assert.strictEqual(M.isBiomeUnlocked('mushroom_forest'), false, 'Map 3 still locked until ×2 cleared');
+  sb.StarlightStorage.updateHero({ level: 20 });
+  assert.strictEqual(M.isBiomeUnlocked('arctic_pairs'), true, 'Map 2 unlocks at Hero Lv 20');
+  assert.strictEqual(M.isBiomeUnlocked('mushroom_forest'), false, 'Map 3 still locked until Hero Lv 40');
 
-  M.completeSession(2, 1);
-  assert.strictEqual(M.isBiomeUnlocked('mushroom_forest'), true, 'Map 3 unlocks after clearing ×2');
-  assert.strictEqual(M.isBiomeUnlocked('crystal_cave'), true, '6 total stars unlock Map 4 earlier than old session gate');
-  assert.strictEqual(M.isBiomeUnlocked('dragon_castle'), false, 'Map 5 needs 9 stars');
+  sb.StarlightStorage.updateHero({ level: 40 });
+  assert.strictEqual(M.isBiomeUnlocked('mushroom_forest'), true, 'Map 3 unlocks at Hero Lv 40');
+  sb.StarlightStorage.updateHero({ level: 60 });
+  assert.strictEqual(M.isBiomeUnlocked('crystal_cave'), true, 'Map 4 unlocks at Hero Lv 60');
+  assert.strictEqual(M.isBiomeUnlocked('dragon_castle'), false, 'Map 5 needs Hero Lv 80');
 
   M.setUnlockAll(true);
   assert.strictEqual(M.isBiomeUnlocked('crystal_cave'), true, 'Unlock All unlocks Map 4');
@@ -1851,15 +1854,14 @@ test('Equipment progression: gear tiers affect gameplay, first upgrade affordabl
   // Recommended, not required: Arctic wants Tier 1 but entry is by stars only
   assert.strictEqual(Shop.getRecommendedGear('arctic_pairs').recommendedTier, 1);
   assert.strictEqual(Shop.getRecommendedGear('arctic_pairs').ready, false);
-  M.completeSession(1, 0); // 3 stars, no gear owned
-  assert.strictEqual(M.isBiomeUnlocked('arctic_pairs'), true, 'Map unlocks by mastery without gear');
-  // Earlier unlock: perfect x1+x2 = 6 stars opens Map 4 (needs 6) before clearing x3/x4 sessions
+  sb.StarlightStorage.updateHero({ level: 20 }); // Lv 20, no gear owned
+  assert.strictEqual(M.isBiomeUnlocked('arctic_pairs'), true, 'Map unlocks by hero level without gear');
   assert.strictEqual(M.isBiomeUnlocked('crystal_cave'), false);
-  M.completeSession(2, 0);
+  sb.StarlightStorage.updateHero({ level: 60 });
   assert.strictEqual(M.isBiomeUnlocked('mushroom_forest'), true);
-  assert.strictEqual(M.isBiomeUnlocked('crystal_cave'), true, 'Total stars unlock Map 4 earlier, less grind');
-  // Buy + equip Tier 1 set, stats apply to live hero
-  sb.StarlightStorage.updateHero({ coins: 200 });
+  assert.strictEqual(M.isBiomeUnlocked('crystal_cave'), true, 'Hero Lv 60 unlocks Map 4 without gear');
+  // Buy + equip Tier 1 set at Lv 1, stats apply to live hero
+  sb.StarlightStorage.updateHero({ level: 1, coins: 200 });
   ['sword_meadow','shield_meadow','boots_meadow','armour_meadow'].forEach(id => {
     const cat = id.split('_')[0];
     assert.strictEqual(Shop.buyItem(id, cat).ok, true, id);
@@ -2047,7 +2049,7 @@ test('Landscape-only, resume, safe spawn, chest reward, HIT explanation & path p
   assert.ok(html.includes('id="chestRewardModal"'), 'Chest reward modal must exist');
   assert.ok(main.includes('const modalPaused = UI.isModalOpen() || mathSlowMo'), 'Math/menus must fully pause world damage');
   assert.ok(ui.includes('isPortrait() ||'), 'Portrait gate must pause via isModalOpen');
-  assert.ok(ui.includes('Locked — earn ${reqStars} total mastery stars'), 'Locked map tooltip must explain unlock');
+  assert.ok(ui.includes('Locked — reach Hero Lv ${reqLevel}'), 'Locked map tooltip must explain unlock');
   assert.ok(ui.includes('document.title = pageTitle'), 'Document title must follow biome');
   assert.ok(worldCode.includes("drawEdgeBadge(target.x, target.y, '❓ CLUE'"), 'Clue guidance must show one target badge');
   assert.ok(!worldCode.includes("drawEdgeBadge(z.x, z.y, `#${z.number}`"), 'Clue guidance must not spam every signpost tag');
@@ -3353,9 +3355,10 @@ test('Live-playtest fixes (v23): 0-attempt Parent Report, Boss Round reload, +/�
   E.chargeMonsterEncounter(subBattleSt, subMob, M.generateAddSubProblem('sub', 2, 7), { coinBonus: 0 });
   assert.strictEqual(/group/i.test(subMob.hitExplanation || ''), false, `Subtraction HIT text must not say "group": ${subMob.hitExplanation}`);
 
-  // 4. Crystal Cave warp table sync (unlocked via 6 mastery stars even when unlockedMax is 3!)
+  // 4. Crystal Cave warp table sync (unlocked via Hero Lv 60 even when unlockedMax is 3!)
   assert.strictEqual(M.getTotalSessionStars(), 6, '×1 + ×2 3-star clears give 6 total stars');
-  assert.strictEqual(M.isBiomeUnlocked('crystal_cave'), true, 'Crystal Cave unlocks at 6 mastery stars');
+  sb.StarlightStorage.updateHero({ level: 60 });
+  assert.strictEqual(M.isBiomeUnlocked('crystal_cave'), true, 'Crystal Cave unlocks at Hero Lv 60');
   assert.strictEqual(M.isSessionUnlocked(4), true, 'Crystal Cave recommended table ×4 must unlock alongside Crystal Cave');
   const caveSt = E.createGameState(4, 'crystal_cave', 'multiply');
   assert.strictEqual(caveSt.biomeId, 'crystal_cave');
@@ -8431,17 +8434,19 @@ test('v58 Muse QA Fixes: bridge GO pathing, idempotent Story Claim, mastery star
     },
     sessions: { activeSession: 1, activeBiome: 'windmill_meadow', questMode: 'multiply', unlockedMax: 3, unlockAll: false, starsBySession: { 1: 3, 2: 3 } },
   });
+  S.updateHero({ level: 80 });
   M.reloadFromStorage();
   assert.ok(M.getTotalMasteryStars() >= dragonBiome.unlockStars, 'Mastery stars must reflect table mastery');
-  assert.strictEqual(M.isBiomeUnlocked(dragonBiome.id), true, 'Save with enough mastery stars must unlock Dragon map');
-  // Case B: Stars earned in Addition mode also unlock biomes consistently (tested via save import!)
+  assert.strictEqual(M.isBiomeUnlocked(dragonBiome.id), true, 'Save with Hero Lv 80 must unlock Dragon map');
+  // Case B: Imported save with Hero Lv 80 & Addition stars unlocks Dragon map consistently
   const importedAddSave = S.getSave();
+  importedAddSave.hero.level = 80;
   importedAddSave.math.mastery = {};
   importedAddSave.math.sessions = { activeSession: 1, activeBiome: 'windmill_meadow', questMode: 'add', unlockedMax: 1, unlockAll: false, starsBySession: {} };
   importedAddSave.math.addSubProgress = { add: { unlockedMax: 4, starsBySession: { 1: 3, 2: 3, 3: 3 } }, sub: { unlockedMax: 1, starsBySession: {} } };
   assert.strictEqual(S.importSaveString(JSON.stringify(importedAddSave)).ok, true);
   assert.ok(M.getTotalMasteryStars() >= dragonBiome.unlockStars);
-  assert.strictEqual(M.isBiomeUnlocked(dragonBiome.id), true, 'Imported save with enough Addition stars must unlock Dragon map');
+  assert.strictEqual(M.isBiomeUnlocked(dragonBiome.id), true, 'Imported save with Hero Lv 80 must unlock Dragon map');
 
   // 4. Parent safety & hardened Forgot PIN reset challenge
   const resetCh = Parent.generatePinResetChallenge();
@@ -11657,9 +11662,11 @@ test('v86 Task 5: Schema v15->v16 non-destructive migration, Shiny Card Forge & 
   assert.strictEqual(fakeState.hero.starCards, 2, '2⭐ deducted for Meadow Guardian title');
   assert.strictEqual(Store.getSave().hero.equippedTitle, 'title_meadow_guardian');
 
+  fakeState.hero.starCards = 5;
+  Store.updateHero({ starCards: 5 });
   const buyWand = Shop.buyStarBoothItem('wand_pack_2', fakeState);
   assert.strictEqual(buyWand.ok, true, 'Buying Star Wand Pack succeeds');
-  assert.strictEqual(fakeState.hero.starCards, 0, '2⭐ deducted for Wand Pack');
+  assert.strictEqual(fakeState.hero.starCards, 0, '5⭐ deducted for Wand Pack');
   assert.strictEqual(Shop.getFiftyFiftyCount(), 2, 'Wand Pack grants +2 Wands');
 
   const brokeBuy = Shop.buyStarBoothItem('trail_snowflakes', fakeState);
@@ -12086,8 +12093,132 @@ test('v89 QA Fixes: HEAL battle restore, Arctic Pairs table lock, coin banner sy
   assert.ok(mainSrc.includes('!!options.isGoldenWanted || !!options.isChest || Math.random() < 0.25'),
     'Story Riddles must trigger on Golden Wanted, Bonus Chests, and ~25% of regular battles');
 
-  // 8. sw.js cache bumped to v89
-  assert.ok(swSrc.includes("const CACHE_NAME = 'starlight-meadows-v89'"), 'sw.js must be bumped to v89');
+  // 8. sw.js cache bumped to v89 or newer
+  assert.ok(/const CACHE_NAME = 'starlight-meadows-v(89|9\d)'/.test(swSrc), 'sw.js must be at v89+');
+});
+
+test('v90 Progression: Level-gated maps (20/40/60/80), Hero Evolution, expensive wands, anti-mashing & replay guide', () => {
+  const sb = createSandbox();
+  loadScript(sb, 'js/storage.js');
+  loadScript(sb, 'js/biomes.js');
+  loadScript(sb, 'js/audio.js');
+  loadScript(sb, 'js/mathEngine.js');
+  loadScript(sb, 'js/shop.js');
+  loadScript(sb, 'js/collection.js');
+  loadScript(sb, 'js/world.js');
+  loadScript(sb, 'js/missions.js');
+  loadScript(sb, 'js/entitiesData.js');
+  loadScript(sb, 'js/entitiesCosmetics.js');
+  loadScript(sb, 'js/entitiesCombat.js');
+  loadScript(sb, 'js/entitiesBoss.js');
+  loadScript(sb, 'js/entities.js');
+
+  const S = sb.StarlightStorage;
+  const B = sb.StarlightBiomes;
+  const M = sb.StarlightMath;
+  const Shop = sb.StarlightShop;
+  const E = sb.StarlightEntities;
+
+  // 1. Map unlockLevel definitions (1 / 20 / 40 / 60 / 80)
+  assert.strictEqual(B.getBiome('windmill_meadow').unlockLevel, 1);
+  assert.strictEqual(B.getBiome('arctic_pairs').unlockLevel, 20);
+  assert.strictEqual(B.getBiome('mushroom_forest').unlockLevel, 40);
+  assert.strictEqual(B.getBiome('crystal_cave').unlockLevel, 60);
+  assert.strictEqual(B.getBiome('dragon_castle').unlockLevel, 80);
+
+  // 2. Completing Map 1 once at Lv 12 must NOT unlock Map 2; Lv 20 unlocks Map 2
+  S.updateHero({ level: 12, xp: 0, xpNext: 132 });
+  M.completeSession(1, 15, 15);
+  assert.strictEqual(M.isBiomeUnlocked('arctic_pairs'), false, 'Lv 12 must NOT unlock Map 2 even after clearing Map 1');
+  const lockInfo = M.getBiomeUnlockStatus('arctic_pairs');
+  assert.strictEqual(lockInfo.unlocked, false);
+  assert.strictEqual(lockInfo.requiredLevel, 20);
+  assert.strictEqual(lockInfo.currentLevel, 12);
+  assert.strictEqual(lockInfo.levelsNeeded, 8);
+
+  S.updateHero({ level: 20, xp: 0, xpNext: 148 });
+  assert.strictEqual(M.isBiomeUnlocked('arctic_pairs'), true, 'Lv 20 must unlock Map 2');
+  assert.strictEqual(M.isBiomeUnlocked('mushroom_forest'), false, 'Lv 20 must NOT unlock Map 3 (needs Lv 40)');
+  S.updateHero({ level: 40 });
+  assert.strictEqual(M.isBiomeUnlocked('mushroom_forest'), true, 'Lv 40 must unlock Map 3');
+  S.updateHero({ level: 60 });
+  assert.strictEqual(M.isBiomeUnlocked('crystal_cave'), true, 'Lv 60 must unlock Map 4');
+  S.updateHero({ level: 80 });
+  assert.strictEqual(M.isBiomeUnlocked('dragon_castle'), true, 'Lv 80 must unlock Map 5');
+
+  // Parent Unlock All still overrides level gates
+  S.updateHero({ level: 1 });
+  M.setUnlockAll(true);
+  assert.strictEqual(M.isBiomeUnlocked('dragon_castle'), true, 'Parent Unlock All must still unlock Map 5');
+  M.setUnlockAll(false);
+
+  // 3. Smooth XP curve: ~2,600 XP (~2 full Map 1 runs) brings Lv 1 hero to Lv 20+
+  assert.strictEqual(typeof E.getXpNextForLevel, 'function');
+  assert.strictEqual(E.getXpNextForLevel(1), 110);
+  assert.strictEqual(E.getXpNextForLevel(20), 148);
+  const stXp = E.createGameState(1, 'windmill_meadow', 'multiply');
+  stXp.hero.level = 1;
+  stXp.hero.xp = 0;
+  stXp.hero.xpNext = E.getXpNextForLevel(1);
+  E.awardXp(stXp, 2600);
+  assert.ok(stXp.hero.level >= 20, `2600 XP (~2 Map 1 runs) should reach Lv 20+, got Lv ${stXp.hero.level}`);
+
+  // 4. Automatic Hero Evolution (Option 1: size, aura, VFX scale, portrait frame, speed, magnet)
+  assert.strictEqual(typeof E.getHeroEvolution, 'function');
+  const evo1 = E.getHeroEvolution(1);
+  const evo20 = E.getHeroEvolution(20);
+  const evo40 = E.getHeroEvolution(40);
+  const evo60 = E.getHeroEvolution(60);
+  const evo80 = E.getHeroEvolution(80);
+  assert.strictEqual(evo1.stage, 0);
+  assert.strictEqual(evo1.frameTier, 'wood');
+  assert.strictEqual(evo1.nextLevel, 20);
+  assert.strictEqual(evo20.stage, 1);
+  assert.strictEqual(evo20.frameTier, 'silver');
+  assert.strictEqual(evo20.auraStyle, 'ring');
+  assert.ok(evo20.sizeScale > evo1.sizeScale && evo20.vfxScale > evo1.vfxScale);
+  assert.strictEqual(evo40.stage, 2);
+  assert.strictEqual(evo40.auraStyle, 'sparks');
+  assert.strictEqual(evo60.stage, 3);
+  assert.strictEqual(evo60.auraStyle, 'halo');
+  assert.strictEqual(evo80.stage, 4);
+  assert.strictEqual(evo80.auraStyle, 'crown');
+  assert.strictEqual(evo80.frameTier, 'royal');
+  assert.ok(evo80.sizeScale <= 1.30, 'Max hero sizeScale must stay cleanly readable');
+  assert.strictEqual(evo80.nextLevel, null);
+
+  // 5. Expensive 50/50 Star Wand (100 coins, 5 Star Cards in Star Booth) & no free Show Answer in battle
+  const wand = Shop.getItem('consumable', 'consumable_5050');
+  assert.strictEqual(wand.price, 100, '50/50 Star Wand must cost 100 coins');
+  const boothWand = Shop.getStarBoothItems().find((x) => x.id === 'wand_pack_2');
+  assert.ok(boothWand && boothWand.starCost >= 5, 'Star Booth wand pack must cost at least 5 Star Cards');
+  const uiModalsSrc = fs.readFileSync(path.join(root, 'js', 'uiModals.js'), 'utf8');
+  assert.ok(!uiModalsSrc.includes("btn.textContent = '👀 Show Answer'"),
+    'Free Show Answer button must be removed from math hints');
+
+  // 6. Anti-mashing wrong-answer consequences: XP penalty, monster counter-hit, 2nd wrong guess swaps question
+  assert.strictEqual(typeof E.getWrongAnswerXpMultiplier, 'function');
+  assert.strictEqual(E.getWrongAnswerXpMultiplier(0), 1);
+  assert.strictEqual(E.getWrongAnswerXpMultiplier(1), 0.5);
+  assert.strictEqual(E.getWrongAnswerXpMultiplier(2), 0.25);
+
+  const stPen = E.createGameState(1, 'windmill_meadow', 'multiply');
+  const hpBefore = stPen.hero.hp;
+  const targetM = stPen.monsters[0];
+  const penRes = E.applyWrongAnswerPenalty(stPen, targetM);
+  assert.ok(penRes && penRes.damage > 0 && stPen.hero.hp < hpBefore,
+    'Wrong answer must make monster bonk hero for real HP damage');
+  assert.ok(uiModalsSrc.includes('onSwapQuestion') && uiModalsSrc.includes('wrongAttempts >= 2'),
+    '2nd wrong guess on same question must swap to a fresh question to stop click-through');
+
+  // 7. End-of-map replay tutorial prompt when hero level is too low for next map
+  const uiGuideSrc = fs.readFileSync(path.join(root, 'js', 'uiGuide.js'), 'utf8');
+  assert.ok(uiGuideSrc.includes('showReplayLevelUpGuide') && uiModalsSrc.includes('showReplayLevelUpGuide'),
+    'End of map must prompt Owl Sage replay tutorial when hero level is below next map requirement');
+
+  // 8. sw.js cache bumped to v90
+  const swSrc = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
+  assert.ok(swSrc.includes("const CACHE_NAME = 'starlight-meadows-v90'"), 'sw.js must be bumped to v90');
 });
 
 Promise.all(asyncQueue).then(() => {

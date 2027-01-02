@@ -2410,8 +2410,43 @@
     const walkBodyBobPx = isArticulatedWalk ? Math.abs(Math.cos(h.walkPhase)) * 3.0 * scale : 0;
     const heroPos = World.worldToScreen(h.x + lungeX, h.y + lungeY);
     const heroZPx = drawZ * World.camera.mapH + walkBodyBobPx;
-    const heroBaseSize = 78 * charScale * depthScale;
+    const heroEvo = data && data.getHeroEvolution ? data.getHeroEvolution(h.level || 1) : { sizeScale: 1, auraStyle: 'none', auraColor: '#ffe066', stage: 0 };
+    const evoSizeScale = heroEvo.sizeScale || 1;
+    const heroBaseSize = 78 * charScale * depthScale * evoSizeScale;
     const heroDrawSize = heroBaseSize * scale;
+
+    // Hero Level Evolution Aura (drawn cleanly behind hero: Lv 20 ring -> Lv 40 orbiting sparks -> Lv 60 halo -> Lv 80 royal aura)
+    if (heroEvo.stage >= 1 && !((h.autoBlockCharges || 0) > 0) && !((h.healCastTimer || 0) > 0)) {
+      const evoPulse = 0.5 + 0.5 * Math.sin((state.time || 0) * 3.8);
+      const evoRx = (26 + heroEvo.stage * 3 + evoPulse * 3) * cosmeticScale * evoSizeScale;
+      const evoRy = (11 + heroEvo.stage * 1.4 + evoPulse * 1.5) * cosmeticScale * evoSizeScale;
+      ctx.save();
+      ctx.beginPath();
+      ctx.ellipse(heroPos.x, heroPos.y + 4 * cosmeticScale, evoRx, evoRy, 0, 0, Math.PI * 2);
+      ctx.strokeStyle = '#4c2b1a';
+      ctx.lineWidth = Math.max(2.6, 3.2 * cosmeticScale);
+      ctx.stroke();
+      ctx.strokeStyle = heroEvo.auraColor || '#7be8ff';
+      ctx.lineWidth = Math.max(1.4, 2.0 * cosmeticScale);
+      ctx.stroke();
+      if (heroEvo.stage >= 2) {
+        const sparkCount = heroEvo.stage >= 3 ? 4 : 3;
+        for (let ei = 0; ei < sparkCount; ei++) {
+          const eAng = (state.time || 0) * 1.9 + (ei * Math.PI * 2) / sparkCount;
+          const ex = heroPos.x + Math.cos(eAng) * evoRx * 0.98;
+          const ey = heroPos.y + 3 * cosmeticScale + Math.sin(eAng) * evoRy * 0.95 - (heroEvo.stage >= 3 ? (14 + Math.sin(eAng * 2) * 6) * cosmeticScale : 0);
+          const er = (3.4 + heroEvo.stage * 0.45) * cosmeticScale;
+          ctx.fillStyle = heroEvo.stage >= 4 ? '#fff3a1' : (heroEvo.auraColor || '#ffe066');
+          ctx.strokeStyle = '#4c2b1a';
+          ctx.lineWidth = Math.max(0.9, 1.1 * cosmeticScale);
+          ctx.beginPath();
+          ctx.arc(ex, ey, er, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        }
+      }
+      ctx.restore();
+    }
     if (shopVis && shopVis.wing && shopVis.wing.style !== 'none') {
       drawWingLayer(
         ctx,
@@ -2844,6 +2879,28 @@
         state.time,
         shopVis.hat
       );
+    }
+    // Lv 80 Royal Star Legend floating mini-crown above hero head (never blocks face)
+    if (info && heroEvo && heroEvo.auraStyle === 'crown') {
+      const crY = info.pos.y - info.zPx - info.size * 0.92 + Math.sin((state.time || 0) * 4.2) * 3 * cosmeticScale;
+      const crS = 10 * cosmeticScale;
+      ctx.save();
+      ctx.translate(info.pos.x, crY);
+      ctx.fillStyle = '#ffd84d';
+      ctx.strokeStyle = '#4c2b1a';
+      ctx.lineWidth = Math.max(1.5, 2.0 * cosmeticScale);
+      ctx.beginPath();
+      ctx.moveTo(-crS, crS * 0.45);
+      ctx.lineTo(-crS * 0.85, -crS * 0.45);
+      ctx.lineTo(-crS * 0.32, 0);
+      ctx.lineTo(0, -crS * 0.72);
+      ctx.lineTo(crS * 0.32, 0);
+      ctx.lineTo(crS * 0.85, -crS * 0.45);
+      ctx.lineTo(crS, crS * 0.45);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
     }
 
     // Draw Floating Lucky Charm Medallion beside Hero's upper shoulder (opposite Sparky!)

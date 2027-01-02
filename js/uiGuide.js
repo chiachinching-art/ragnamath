@@ -1962,8 +1962,34 @@
       };
     }
 
+    function showReplayLevelUpGuide(targetEl, info) {
+      if (!els.spotlightGuide || !targetEl || !isElementVisible(targetEl)) return false;
+      const curLvl = (info && info.currentLevel) || 1;
+      const reqLvl = (info && info.requiredLevel) || 20;
+      const curMap = (info && info.currentBiomeName) || 'this map';
+      const nextMap = (info && info.nextBiomeName) || 'the next world';
+      const nextIcon = (info && info.nextBiomeIcon) || '🗺️';
+      activeGuide = 'replayLevelUp';
+      activeStepKey = 'replay_level_up';
+      activeTargetEl = targetEl;
+      activePreferredPlace = 'above';
+      activeNoDim = false;
+      if (els.sgBadge) els.sgBadge.textContent = `🦉 LEVEL UP TIP · Lv ${curLvl}/${reqLvl}`;
+      if (els.sgText) {
+        els.sgText.textContent = `Great job! Reach Lv ${reqLvl} to grow bigger & open ${nextIcon} ${nextMap}. Tap Replay to play ${curMap} again!`;
+      }
+      if (els.sgSkipBtn) els.sgSkipBtn.textContent = 'Got it!';
+      if (els.sgSkipAllBtn) els.sgSkipAllBtn.classList.add('hidden');
+      els.spotlightGuide.classList.remove('sg-nodim');
+      els.spotlightGuide.classList.remove('hidden');
+      positionSpotlight();
+      if (Audio && Audio.hintChime) Audio.hintChime();
+      return true;
+    }
+
     return {
       bindEvents,
+      showReplayLevelUpGuide,
       updateSpotlightGuide,
       resolveActiveGuideStep,
       notifyGuideEvent,

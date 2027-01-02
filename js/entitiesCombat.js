@@ -660,6 +660,10 @@
       monster.monsterRound = Math.max(1, Math.min(monsterMaxRounds, monster.monsterRound || 1));
       monster.sliverFinish = false;
       monster.tumbleTimer = 0;
+      const wrongCount = Math.max(0, Number(opts && opts.wrongAttempts) || 0);
+      monster.xpMultiplier = data && data.getWrongAnswerXpMultiplier
+        ? data.getWrongAnswerXpMultiplier(wrongCount)
+        : 1;
 
       const mobTier = mTierFromMonster(monster);
       const isZeroAnswer = !isSpelling && !fromSummonedMinion && Number(problem && problem.answer) === 0;
@@ -3141,11 +3145,15 @@
     }
 
     function addBurst(state, x, y, kind, radius) {
+      const evo = state && state.hero && data && data.getHeroEvolution
+        ? data.getHeroEvolution(state.hero.level || 1)
+        : null;
+      const vfxScale = evo && kind !== 'heal' ? (evo.vfxScale || 1) : 1;
       state.bursts.push({
         x,
         y,
         kind,
-        radius,
+        radius: radius * vfxScale,
         life: 0.78,
         maxLife: 0.78,
       });
@@ -3310,7 +3318,9 @@
       if (Math.random() < (m.isBoss ? 1.0 : 0.5)) spawnLoot(state, m.x, lootStartY, 'apple', 24, dropDelayOpts);
       if (Math.random() < (m.isBoss ? 1.0 : 0.4)) spawnLoot(state, m.x, lootStartY, 'star', m.isBoss ? 3 : 1, dropDelayOpts);
 
-      awardXp(state, m.xp, rewardDelay > 0 ? { delay: rewardDelay } : undefined);
+      const xpMult = Number.isFinite(Number(m.xpMultiplier)) ? Number(m.xpMultiplier) : 1;
+      const finalXp = Math.max(4, Math.round((m.xp || 20) * xpMult));
+      awardXp(state, finalXp, rewardDelay > 0 ? { delay: rewardDelay } : undefined);
       spawnSparkles(state, m.x, m.y, '#ffe866', m.isBoss ? 30 : (m.isGoldenWanted || m.isMiniBoss) ? 20 : 8, 0.1);
       Audio.boing();
 

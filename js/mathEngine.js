@@ -1323,19 +1323,47 @@ window.StarlightMath = (function () {
     return SESSIONS[id - 1] || SESSIONS[0];
   }
 
-  function isBiomeUnlocked(biomeOrId) {
+  function getHeroLevel() {
+    const store = typeof window !== 'undefined' && window.StarlightStorage ? window.StarlightStorage : null;
+    if (store && store.getSave) {
+      const save = store.getSave();
+      const lvl = Number(save && save.hero && save.hero.level);
+      if (Number.isFinite(lvl) && lvl >= 1) return Math.floor(lvl);
+    }
+    return 1;
+  }
+
+  function getBiomeUnlockStatus(biomeOrId, levelOverride) {
     const biome =
       typeof biomeOrId === 'string'
         ? typeof window !== 'undefined' && window.StarlightBiomes
           ? window.StarlightBiomes.getBiome(biomeOrId)
           : null
         : biomeOrId;
-    if (!biome) return true;
-    if (sessionProgress.unlockAll || biome.unlockedByDefault) return true;
-    const needStars = biome.unlockStars != null ? biome.unlockStars : (biome.order - 1) * 3;
-    if (getTotalMasteryStars() >= needStars) return true;
-    const req = clampSession(biome.requiredSession || biome.order || 1);
-    return sessionProgress.unlockedMax >= req;
+    const currentLevel =
+      typeof levelOverride === 'number' && Number.isFinite(levelOverride)
+        ? Math.max(1, Math.floor(levelOverride))
+        : getHeroLevel();
+    if (!biome) {
+      return { unlocked: true, requiredLevel: 1, currentLevel, levelsNeeded: 0 };
+    }
+    const requiredLevel = biome.unlockLevel != null
+      ? Math.max(1, Number(biome.unlockLevel) || 1)
+      : Math.max(1, ((biome.order || 1) - 1) * 20);
+    if (sessionProgress.unlockAll || biome.unlockedByDefault || requiredLevel <= 1) {
+      return { unlocked: true, requiredLevel, currentLevel, levelsNeeded: 0 };
+    }
+    const unlocked = currentLevel >= requiredLevel;
+    return {
+      unlocked,
+      requiredLevel,
+      currentLevel,
+      levelsNeeded: unlocked ? 0 : Math.max(1, requiredLevel - currentLevel),
+    };
+  }
+
+  function isBiomeUnlocked(biomeOrId, levelOverride) {
+    return getBiomeUnlockStatus(biomeOrId, levelOverride).unlocked;
   }
 
   function getRecommendedNextDestination(completedMultiplier, currentBiomeId) {
@@ -1436,6 +1464,8 @@ window.StarlightMath = (function () {
       }
       return false;
     },
+    getHeroLevel,
+    getBiomeUnlockStatus,
     isBiomeUnlocked,
     setUnlockAll(flag) {
       sessionProgress.unlockAll = !!flag;

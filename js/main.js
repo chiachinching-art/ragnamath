@@ -456,7 +456,44 @@
       subHintText: stepText,
       problem,
       pausedState: reusePaused ? (monster.pausedState || null) : null,
-      onWrong: () => Missions.recordWrongMath(gameState.mission),
+      onWrong: () => {
+        Missions.recordWrongMath(gameState.mission);
+        if (Entities.applyWrongAnswerPenalty) {
+          const pen = Entities.applyWrongAnswerPenalty(gameState, monster);
+          if (pen && pen.knockedBack) {
+            activeEncounterMonster = null;
+            activeEncounterProblem = null;
+            activeEncounterProblemKey = null;
+            if (Entities.setHeroThinking) Entities.setHeroThinking(gameState, false);
+            if (Entities.setEncounterHold) Entities.setEncounterHold(gameState);
+            if (gameState.pendingToast) {
+              UI.showToast(gameState.pendingToast);
+              gameState.pendingToast = null;
+            }
+          }
+          return pen;
+        }
+        return null;
+      },
+      onSwapQuestion: (oldProb) => {
+        const oldKey = oldProb ? (oldProb.word || `${oldProb.a}${oldProb.op}${oldProb.b}`) : '';
+        let fresh = null;
+        for (let attempt = 0; attempt < 5; attempt++) {
+          const cand = resolveAdventureProblem(mCtx, {
+            isGoldenWanted: false,
+            allowMix: !isBossFinal,
+          });
+          if (!cand) continue;
+          fresh = cand;
+          const candKey = cand.word || `${cand.a}${cand.op}${cand.b}`;
+          if (candKey !== oldKey) break;
+        }
+        if (fresh) {
+          activeEncounterProblem = fresh;
+          activeEncounterProblemKey = `${monster.id}:${monster.monsterRound || 1}:${Date.now()}`;
+        }
+        return fresh;
+      },
       onCancel: (pauseState) => {
         activeEncounterMonster = null;
         activeEncounterProblem = null;
