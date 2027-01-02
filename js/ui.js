@@ -174,6 +174,7 @@ window.StarlightUI = (function () {
       shopTestSwingBtn: document.getElementById('shopTestSwingBtn'),
       shopTestFinisherBtn: document.getElementById('shopTestFinisherBtn'),
       startFinisherPreviewBtn: document.getElementById('startFinisherPreviewBtn'),
+      startFamilyPhotoBtn: document.getElementById('startFamilyPhotoBtn'),
       previewFinisherBtn: document.getElementById('previewFinisherBtn'),
       profileTitleBadge: document.getElementById('profileTitleBadge'),
       finisherPreviewModal: document.getElementById('finisherPreviewModal'),
@@ -899,6 +900,10 @@ window.StarlightUI = (function () {
       (els.devModal && !els.devModal.classList.contains('hidden')) ||
       (els.bigMapModal && !els.bigMapModal.classList.contains('hidden')) ||
       (els.coopModal && !els.coopModal.classList.contains('hidden')) ||
+      (els.finisherPreviewModal && !els.finisherPreviewModal.classList.contains('hidden')) ||
+      (document.getElementById('campModal') && !document.getElementById('campModal').classList.contains('hidden')) ||
+      (document.getElementById('miniGameModal') && !document.getElementById('miniGameModal').classList.contains('hidden')) ||
+      (document.getElementById('familyPhotoModal') && !document.getElementById('familyPhotoModal').classList.contains('hidden')) ||
       (els.skillUnlockOverlay && !els.skillUnlockOverlay.classList.contains('hidden'))
     );
   }
@@ -931,6 +936,12 @@ window.StarlightUI = (function () {
     closeDevModal();
     closeSettings();
     closeSkillUnlockPopup();
+    if (closeFinisherPreviewModal) closeFinisherPreviewModal();
+    if (window.StarlightCamp) {
+      if (window.StarlightCamp.closeCampModal) window.StarlightCamp.closeCampModal();
+      if (window.StarlightCamp.closeMiniGameModal) window.StarlightCamp.closeMiniGameModal(false);
+      if (window.StarlightCamp.closeFamilyPhotoModal) window.StarlightCamp.closeFamilyPhotoModal();
+    }
     if (coopPart) coopPart.closeCoopModal();
     dismissNextStationBanner(true);
   }

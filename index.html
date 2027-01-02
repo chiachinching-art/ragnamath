@@ -72,6 +72,7 @@
 <button id="startCoopBtn" class="glossy-btn btn-purple start-coop-btn" type="button" title="Play with up to 4 friends using a Room Code">👥 Co-op</button>
 </div>
 <button id="startNewGameBtn" class="glossy-btn btn-orange" type="button">🌱 New Game</button>
+<button id="startFamilyPhotoBtn" class="glossy-btn btn-purple" type="button">📸 Family Campfire</button>
 <button id="startHowBtn" class="glossy-btn btn-blue" type="button">🦉 Picture Guide</button>
 <button id="startParentBtn" class="glossy-btn btn-blue" type="button">👨‍👩‍👧 Parent</button>
 <button id="startSettingsBtn" class="glossy-btn btn-orange" type="button">⚙️ Settings</button>
@@ -577,6 +578,31 @@ Joystick / WASD / GO · Space / HIT! · Q Skill · 2 Heal · P Shop · B Book ·
 <button id="campCuddleBtn" class="glossy-btn btn-orange btn-small" type="button">💖 Daily Pet Belly-Rub (+5🪙)</button>
 <button id="campPenguinGameBtn" class="glossy-btn btn-blue btn-small" type="button">🐧 Penguin Pairs (×2)</button>
 <button id="campCrystalGameBtn" class="glossy-btn btn-purple btn-small" type="button">💎 Crystal Array</button>
+</div>
+</div>
+</div>
+<div id="miniGameModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Bonus Island Mini-Game">
+<div class="wood-panel minigame-shell">
+<button id="closeMiniGameBtn" class="modal-close-btn" type="button" aria-label="Close Mini-Game">✕</button>
+<h2 id="miniGameTitle" class="sessions-title">🐧 Penguin Pairs</h2>
+<p id="miniGameSubtitle" class="sessions-subtitle">Flip snowy cards to match each 2 × N to its double!</p>
+<div id="miniGameBoard" class="minigame-board"></div>
+<div id="miniGameStatus" class="minigame-status">0 / 3 pairs matched — take your time!</div>
+<div class="minigame-footer">
+<button id="miniGameSkipBtn" class="glossy-btn btn-orange btn-small hidden" type="button">Skip straight to Chest ⏭️</button>
+</div>
+</div>
+</div>
+<div id="familyPhotoModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Family Campfire Photo">
+<div class="wood-panel camp-shell">
+<button id="closeFamilyPhotoBtn" class="modal-close-btn" type="button" aria-label="Close Family Photo">✕</button>
+<h2 class="sessions-title">📸 Starlight Family Campfire</h2>
+<div id="familyPhotoSummary" class="camp-trophy-pill">⭐ Combined Family Stars: 0 · 🃏 Combined Cards: 0</div>
+<div class="camp-stage-wrap">
+<canvas id="familyPhotoCanvas" width="480" height="210" aria-label="3-Sibling Family Campfire Portrait"></canvas>
+</div>
+<div class="camp-actions-row">
+<button id="doneFamilyPhotoBtn" class="glossy-btn btn-green btn-small" type="button">Lovely! ✨</button>
 </div>
 </div>
 </div>

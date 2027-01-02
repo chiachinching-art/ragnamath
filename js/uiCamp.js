@@ -50,10 +50,12 @@ window.StarlightCamp = (function () {
   ];
 
   let campRaf = 0;
+  let familyRaf = 0;
   let campBubble = null;
   let campHearts = [];
   let campHitTargets = [];
   let campGameStateRef = null;
+  let activeMiniGameCb = null;
   let bound = false;
 
   function getStorage() {
@@ -399,6 +401,361 @@ window.StarlightCamp = (function () {
         }
       });
     }
+
+    const penBtn = document.getElementById('campPenguinGameBtn');
+    if (penBtn) {
+      penBtn.addEventListener('click', () => {
+        closeCampModal();
+        openIslandMiniGame('arctic_pairs', null, campGameStateRef);
+      });
+    }
+    const cryBtn = document.getElementById('campCrystalGameBtn');
+    if (cryBtn) {
+      cryBtn.addEventListener('click', () => {
+        closeCampModal();
+        openIslandMiniGame('crystal_cave', null, campGameStateRef);
+      });
+    }
+    const closeMgBtn = document.getElementById('closeMiniGameBtn');
+    if (closeMgBtn) closeMgBtn.addEventListener('click', () => closeMiniGameModal(false));
+    const skipMgBtn = document.getElementById('miniGameSkipBtn');
+    if (skipMgBtn) skipMgBtn.addEventListener('click', () => closeMiniGameModal(true));
+
+    const closeFamBtn = document.getElementById('closeFamilyPhotoBtn');
+    if (closeFamBtn) closeFamBtn.addEventListener('click', closeFamilyPhotoModal);
+    const doneFamBtn = document.getElementById('doneFamilyPhotoBtn');
+    if (doneFamBtn) doneFamBtn.addEventListener('click', closeFamilyPhotoModal);
+  }
+
+  /* ================= BONUS ISLAND MINI-GAMES (ZERO STRESS) ================= */
+  function shuffleList(arr) {
+    const out = arr.slice();
+    for (let i = out.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      const tmp = out[i];
+      out[i] = out[j];
+      out[j] = tmp;
+    }
+    return out;
+  }
+
+  function generatePenguinPairsDeck(seedNs) {
+    const pool = Array.isArray(seedNs) && seedNs.length >= 3
+      ? seedNs.slice(0, 3)
+      : shuffleList([2, 3, 4, 5, 6, 7, 8, 9]).slice(0, 3);
+    const cards = [];
+    pool.forEach((rawN, idx) => {
+      const n = Math.max(1, Math.min(10, Math.round(Number(rawN) || (idx + 2))));
+      const val = 2 * n;
+      const pairId = `p_${idx}_${n}`;
+      cards.push({ id: `${pairId}_e`, pairId, type: 'expr', n, value: val, label: `2 × ${n}` });
+      cards.push({ id: `${pairId}_v`, pairId, type: 'val', n, value: val, label: `${val} 🐧` });
+    });
+    return shuffleList(cards);
+  }
+
+  function generateCrystalArrayPuzzle(rowsOverride, colsOverride) {
+    const rows = rowsOverride != null ? Math.max(2, Math.min(5, Math.round(Number(rowsOverride)))) : (2 + Math.floor(Math.random() * 3));
+    const cols = colsOverride != null ? Math.max(2, Math.min(6, Math.round(Number(colsOverride)))) : (3 + Math.floor(Math.random() * 3));
+    const target = rows * cols;
+    return {
+      rows,
+      cols,
+      target,
+      prompt: `💎 Light up ${rows} rows of ${cols} crystals = ${target}!`,
+    };
+  }
+
+  function awardMiniGameReward(gameState) {
+    const store = getStorage();
+    const bonus = 10;
+    const gs = gameState || campGameStateRef || (typeof window !== 'undefined' && window.__STARLIGHT__ && window.__STARLIGHT__.getState && window.__STARLIGHT__.getState()) || null;
+    const curCoins = gs && gs.hero
+      ? (gs.hero.coins || 0)
+      : (store ? (store.getSave().hero.coins || 0) : 0);
+    const nextCoins = curCoins + bonus;
+    if (gs && gs.hero) gs.hero.coins = nextCoins;
+    if (store) store.updateHero({ coins: nextCoins });
+    return { ok: true, coins: bonus, coinsTotal: nextCoins };
+  }
+
+  function closeMiniGameModal(triggerSkipCallback) {
+    if (typeof document !== 'undefined') {
+      const modal = document.getElementById('miniGameModal');
+      if (modal) modal.classList.add('hidden');
+    }
+    const cb = activeMiniGameCb;
+    activeMiniGameCb = null;
+    if (triggerSkipCallback && typeof cb === 'function') cb({ skipped: true });
+  }
+
+  function openIslandMiniGame(biomeId, onComplete, gameState) {
+    if (typeof document === 'undefined') return false;
+    const modal = document.getElementById('miniGameModal');
+    const titleEl = document.getElementById('miniGameTitle');
+    const subEl = document.getElementById('miniGameSubtitle');
+    const boardEl = document.getElementById('miniGameBoard');
+    const statusEl = document.getElementById('miniGameStatus');
+    const skipBtn = document.getElementById('miniGameSkipBtn');
+    if (!modal || !boardEl) return false;
+
+    campGameStateRef = gameState || campGameStateRef;
+    activeMiniGameCb = typeof onComplete === 'function' ? onComplete : null;
+    if (skipBtn) skipBtn.classList.toggle('hidden', !activeMiniGameCb);
+    boardEl.innerHTML = '';
+
+    const finishMiniGame = (celebrateText) => {
+      const rew = awardMiniGameReward(gameState);
+      if (window.StarlightAudio && window.StarlightAudio.critFanfare) window.StarlightAudio.critFanfare();
+      if (statusEl) statusEl.textContent = `${celebrateText} +${rew.coins}🪙 Bonus Treat!`;
+      if (window.StarlightUI && window.StarlightUI.showToast) {
+        window.StarlightUI.showToast(`🎉 ${celebrateText} +${rew.coins}🪙!`);
+      }
+      const cb = activeMiniGameCb;
+      activeMiniGameCb = null;
+      setTimeout(() => {
+        modal.classList.add('hidden');
+        if (typeof cb === 'function') cb({ completed: true, coins: rew.coins });
+      }, 950);
+    };
+
+    if (biomeId === 'crystal_cave') {
+      const puzzle = generateCrystalArrayPuzzle();
+      if (titleEl) titleEl.textContent = '💎 Crystal Array Builder';
+      if (subEl) subEl.textContent = puzzle.prompt;
+      if (statusEl) statusEl.textContent = `0 / ${puzzle.target} crystals glowing — tap any crystal or row!`;
+
+      const litSet = new Set();
+      const grid = document.createElement('div');
+      grid.className = 'mg-crystal-grid';
+      grid.style.gridTemplateColumns = `repeat(${puzzle.cols}, minmax(36px, 48px))`;
+      for (let r = 0; r < puzzle.rows; r++) {
+        for (let c = 0; c < puzzle.cols; c++) {
+          const idx = r * puzzle.cols + c;
+          const gem = document.createElement('button');
+          gem.type = 'button';
+          gem.className = 'mg-crystal-cell';
+          gem.textContent = '◇';
+          gem.setAttribute('aria-label', `Row ${r + 1} Crystal ${c + 1}`);
+          gem.addEventListener('click', () => {
+            if (litSet.has(idx)) return;
+            litSet.add(idx);
+            gem.classList.add('lit');
+            gem.textContent = '💎';
+            if (window.StarlightAudio && window.StarlightAudio.crystalChime) {
+              window.StarlightAudio.crystalChime(litSet.size % 6);
+            }
+            if (statusEl) {
+              statusEl.textContent = `${litSet.size} / ${puzzle.target} crystals glowing (${puzzle.rows} × ${puzzle.cols} = ${puzzle.target})!`;
+            }
+            if (litSet.size >= puzzle.target) {
+              finishMiniGame(`Sparkling ${puzzle.rows} × ${puzzle.cols} = ${puzzle.target} Array!`);
+            }
+          });
+          grid.appendChild(gem);
+        }
+      }
+      boardEl.appendChild(grid);
+    } else {
+      // Default / arctic_pairs: Penguin Pairs ×2 memory match
+      const deck = generatePenguinPairsDeck();
+      if (titleEl) titleEl.textContent = '🐧 Penguin Pairs (×2 Doubles!)';
+      if (subEl) subEl.textContent = 'Flip 2 snowy cards to match each 2 × N to its double!';
+      if (statusEl) statusEl.textContent = '0 / 3 pairs matched — take your time, no rush!';
+
+      const grid = document.createElement('div');
+      grid.className = 'mg-penguin-grid';
+      let flipped = [];
+      let matchedPairs = 0;
+      let busy = false;
+
+      deck.forEach((cardData) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'mg-penguin-card';
+        btn.textContent = '❄️';
+        btn.addEventListener('click', () => {
+          if (busy || btn.classList.contains('matched') || btn.classList.contains('flipped')) return;
+          btn.classList.add('flipped');
+          btn.textContent = cardData.label;
+          if (window.StarlightAudio && window.StarlightAudio.hintChime) window.StarlightAudio.hintChime();
+          flipped.push({ btn, cardData });
+          if (flipped.length === 2) {
+            const [first, second] = flipped;
+            if (first.cardData.pairId === second.cardData.pairId) {
+              first.btn.classList.add('matched');
+              second.btn.classList.add('matched');
+              flipped = [];
+              matchedPairs += 1;
+              if (window.StarlightAudio && window.StarlightAudio.coin) window.StarlightAudio.coin();
+              if (statusEl) statusEl.textContent = `✨ Matched ${first.cardData.n} doubled = ${first.cardData.value}! (${matchedPairs}/3 pairs)`;
+              if (matchedPairs >= 3) {
+                finishMiniGame('All 3 Penguin Pairs matched!');
+              }
+            } else {
+              busy = true;
+              if (statusEl) statusEl.textContent = '❄️ Almost! Try flipping another pair!';
+              setTimeout(() => {
+                first.btn.classList.remove('flipped');
+                second.btn.classList.remove('flipped');
+                first.btn.textContent = '❄️';
+                second.btn.textContent = '❄️';
+                flipped = [];
+                busy = false;
+              }, 720);
+            }
+          }
+        });
+        grid.appendChild(btn);
+      });
+      boardEl.appendChild(grid);
+    }
+
+    modal.classList.remove('hidden');
+    if (window.StarlightAudio && window.StarlightAudio.hintChime) window.StarlightAudio.hintChime();
+    return true;
+  }
+
+  /* ================= 3-SIBLING FAMILY CAMPFIRE PHOTO ================= */
+  function getFamilyPhotoData() {
+    const store = getStorage();
+    const profiles = store && store.listProfiles ? store.listProfiles() : [];
+    const slots = profiles.map((p) => Object.assign({}, p));
+    const totalStars = slots.reduce((sum, p) => sum + Math.max(0, Number(p.totalStars) || 0), 0);
+    const totalCards = slots.reduce((sum, p) => sum + Math.max(0, Number(p.cardsOwned) || 0), 0);
+    const activeCount = slots.filter((p) => p.hasProgress || p.id === 1).length;
+    return { slots, totalStars, totalCards, activeCount };
+  }
+
+  function stopFamilyLoop() {
+    if (familyRaf) {
+      cancelAnimationFrame(familyRaf);
+      familyRaf = 0;
+    }
+  }
+
+  function drawFamilyPhotoScene(ctx, width, height, nowSec, famData) {
+    if (!ctx) return;
+    const Assets = typeof window !== 'undefined' ? window.StarlightAssets : null;
+    const Ent = typeof window !== 'undefined' ? window.StarlightEntities : null;
+    const Shop = typeof window !== 'undefined' ? window.StarlightShop : null;
+    const slots = (famData && famData.slots) || [];
+
+    if (Assets && Assets.loadKeys) {
+      const need = [];
+      slots.forEach((sl) => {
+        const cls = Ent && Ent.getHeroClass ? Ent.getHeroClass(sl.heroClass) : null;
+        const hKey = (cls && cls.sprite) || 'hero_swordsman';
+        const pItem = Shop && Shop.getItem ? Shop.getItem('pet', sl.equippedPet || 'pet_dragon') : null;
+        const pKey = (pItem && pItem.sprite) || 'pet_dragon';
+        if (!Assets.get(hKey)) need.push(hKey);
+        if (!Assets.get(pKey)) need.push(pKey);
+      });
+      if (need.length) Assets.loadKeys(need);
+    }
+
+    ctx.clearRect(0, 0, width, height);
+    const bg = ctx.createLinearGradient(0, 0, 0, height);
+    bg.addColorStop(0, '#1c2454');
+    bg.addColorStop(0.56, '#394f91');
+    bg.addColorStop(0.58, '#408446');
+    bg.addColorStop(1, '#2a5a2f');
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, width, height);
+
+    // Stars & golden warm campfire glow
+    for (let i = 0; i < 18; i++) {
+      const sx = ((i * 59 + 17) % (width - 20)) + 10;
+      const sy = ((i * 29 + 9) % Math.floor(height * 0.44)) + 8;
+      ctx.fillStyle = 'rgba(255, 245, 185, 0.85)';
+      ctx.beginPath();
+      ctx.arc(sx, sy, i % 3 === 0 ? 2.2 : 1.4, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    const glow = ctx.createRadialGradient(width * 0.5, height * 0.78, 8, width * 0.5, height * 0.78, 120);
+    glow.addColorStop(0, 'rgba(255, 224, 118, 0.45)');
+    glow.addColorStop(1, 'rgba(255, 140, 40, 0)');
+    ctx.fillStyle = glow;
+    ctx.fillRect(0, 0, width, height);
+
+    // Draw all 3 sibling profiles standing side by side
+    const xs = [width * 0.21, width * 0.50, width * 0.79];
+    slots.slice(0, 3).forEach((sl, idx) => {
+      const cx = xs[idx];
+      const baseY = height * 0.78;
+      const hop = Math.abs(Math.sin(nowSec * 2.8 + idx * 1.1)) * 4;
+      const cls = Ent && Ent.getHeroClass ? Ent.getHeroClass(sl.heroClass) : null;
+      const hKey = (cls && cls.sprite) || 'hero_swordsman';
+      const hImg = Assets && (Assets.get(hKey) || Assets.get('hero_swordsman'));
+      const pItem = Shop && Shop.getItem ? Shop.getItem('pet', sl.equippedPet || 'pet_dragon') : null;
+      const pImg = Assets && pItem && Assets.get(pItem.sprite);
+
+      // Ground shadow
+      ctx.fillStyle = 'rgba(20, 32, 18, 0.34)';
+      ctx.beginPath();
+      ctx.ellipse(cx, baseY + 4, 38, 10, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      if (pImg) {
+        ctx.drawImage(pImg, cx + 16, baseY - 40 - hop * 0.7, 38, 38);
+      }
+      if (hImg) {
+        ctx.drawImage(hImg, cx - 36, baseY - 68 - hop, 72, 72);
+      }
+
+      // Nameplate & optional Hero Title
+      ctx.save();
+      ctx.font = '900 12px "Fredoka", "Nunito", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#fffef4';
+      ctx.strokeStyle = '#4c2b1a';
+      ctx.lineWidth = 3;
+      const label = `${sl.avatar || '⚔️'} ${sl.name}`;
+      ctx.strokeText(label, cx, baseY + 20);
+      ctx.fillText(label, cx, baseY + 20);
+      const titleInfo = Shop && Shop.getStarBoothItem && sl.equippedTitle ? Shop.getStarBoothItem(sl.equippedTitle) : null;
+      if (titleInfo) {
+        ctx.font = '800 10px "Fredoka", "Nunito", sans-serif';
+        ctx.fillStyle = '#ffe588';
+        ctx.strokeText(`${titleInfo.icon} ${titleInfo.name}`, cx, baseY + 34);
+        ctx.fillText(`${titleInfo.icon} ${titleInfo.name}`, cx, baseY + 34);
+      }
+      ctx.restore();
+    });
+  }
+
+  function openFamilyPhotoModal() {
+    if (typeof document === 'undefined') return;
+    const modal = document.getElementById('familyPhotoModal');
+    const summaryEl = document.getElementById('familyPhotoSummary');
+    const canvas = document.getElementById('familyPhotoCanvas');
+    if (!modal) return;
+    const fam = getFamilyPhotoData();
+    if (summaryEl) {
+      summaryEl.innerHTML = `⭐ Combined Family Stars: <strong>${fam.totalStars}</strong> · 🃏 Combined Cards: <strong>${fam.totalCards}</strong> · 👨‍👩‍👧‍👦 3 Local Sibling Slots`;
+    }
+    modal.classList.remove('hidden');
+    if (window.StarlightAudio && window.StarlightAudio.critFanfare) window.StarlightAudio.critFanfare();
+    if (canvas) {
+      stopFamilyLoop();
+      const tick = (now) => {
+        if (modal.classList.contains('hidden')) {
+          familyRaf = 0;
+          return;
+        }
+        const ctx = canvas.getContext('2d');
+        drawFamilyPhotoScene(ctx, canvas.width, canvas.height, now / 1000, fam);
+        familyRaf = requestAnimationFrame(tick);
+      };
+      familyRaf = requestAnimationFrame(tick);
+    }
+  }
+
+  function closeFamilyPhotoModal() {
+    stopFamilyLoop();
+    if (typeof document === 'undefined') return;
+    const modal = document.getElementById('familyPhotoModal');
+    if (modal) modal.classList.add('hidden');
   }
 
   return {
@@ -409,6 +766,15 @@ window.StarlightCamp = (function () {
     drawCampScene,
     openCampModal,
     closeCampModal,
+    generatePenguinPairsDeck,
+    generateCrystalArrayPuzzle,
+    awardMiniGameReward,
+    openIslandMiniGame,
+    closeMiniGameModal,
+    getFamilyPhotoData,
+    drawFamilyPhotoScene,
+    openFamilyPhotoModal,
+    closeFamilyPhotoModal,
     bindEvents: bindCampEvents,
   };
 })();

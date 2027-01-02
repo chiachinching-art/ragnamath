@@ -684,8 +684,25 @@ to {opacity: 1;transform: translate(-50%,0) scale(1);}
 .camp-actions-row {display: flex;flex-wrap: wrap;justify-content: center;gap: 8px;}
 @media (max-height: 540px) {
 .camp-shell {padding: 8px 12px;gap: 5px;}
-#campCanvas {max-width: 390px;max-height: 158px;}
+#campCanvas,#familyPhotoCanvas {max-width: 390px;max-height: 158px;}
 .camp-trophy-pill {padding: 2px 8px;font-size: 10.5px;}
+}
+#familyPhotoCanvas {width: 100%;max-width: 480px;height: auto;border-radius: 16px;border: 3px solid #4c2b1a;box-shadow: 0 6px 14px rgba(0,0,0,0.28);background: #1c2454;}
+.minigame-shell {position: relative;width: min(490px,94vw);max-height: calc(100dvh - 18px);overflow-y: auto;padding: 14px 18px;display: flex;flex-direction: column;align-items: center;gap: 9px;text-align: center;}
+.minigame-board {width: 100%;display: flex;justify-content: center;}
+.mg-penguin-grid {display: grid;grid-template-columns: repeat(3,minmax(84px,118px));gap: 9px;}
+.mg-penguin-card {min-height: 62px;border-radius: 14px;border: 3px solid #2b6aa8;background: linear-gradient(180deg,#e8f7ff 0%,#bde4ff 100%);color: #163d66;font-family: var(--font-display);font-size: 17px;font-weight: 950;cursor: pointer;box-shadow: 0 3px 0 #1e4d7a;transition: transform 0.14s ease;}
+.mg-penguin-card.flipped {background: linear-gradient(180deg,#fffef4 0%,#ffe9a3 100%);border-color: #c28014;color: #4c2b1a;transform: scale(1.04);}
+.mg-penguin-card.matched {background: linear-gradient(180deg,#d8ffcf 0%,#7de674 100%);border-color: #1f7a32;color: #0e4a1c;box-shadow: 0 0 0 3px rgba(90,224,96,0.4);}
+.mg-crystal-grid {display: grid;gap: 7px;justify-content: center;}
+.mg-crystal-cell {height: 44px;border-radius: 12px;border: 2.5px solid #593391;background: linear-gradient(180deg,#ede2ff 0%,#cbb3f5 100%);font-size: 20px;cursor: pointer;transition: transform 0.12s ease,background 0.15s ease;}
+.mg-crystal-cell.lit {background: linear-gradient(180deg,#fff3a8 0%,#72f0ff 100%);border-color: #1f7da8;transform: scale(1.07);box-shadow: 0 0 10px rgba(114,240,255,0.7);}
+.minigame-status {font-size: 13px;font-weight: 850;color: #4c2b1a;}
+.minigame-footer {display: flex;justify-content: center;gap: 8px;}
+@media (max-height: 540px) {
+.minigame-shell {padding: 8px 12px;gap: 5px;}
+.mg-penguin-card {min-height: 48px;font-size: 14.5px;}
+.mg-crystal-cell {height: 36px;font-size: 17px;}
 }
 .shop-preview-banner .shop-loadout-bar {flex: 1;display: flex;flex-wrap: wrap;align-content: center;gap: 5px;margin: 0;}
 .shop-item-card {position: relative;padding: 8px 9px;gap: 4px;transition: transform 0.14s ease,box-shadow 0.14s ease;}

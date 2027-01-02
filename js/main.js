@@ -672,33 +672,48 @@
     const reuseChest = isPausedProblemStillAllowed(gameState.chestPausedProblem, chestKey, gameState.chestPausedProblemKey, mixAllowedNow);
     const chestProblem = reuseChest
       ? gameState.chestPausedProblem
-      : resolveAdventureProblem(mCtx, { allowMix: true });
-    if (Entities.setHeroThinking) Entities.setHeroThinking(gameState, true);
-    UI.openMathChallenge({
-      context: 'chest',
-      skillType: 'chest',
-      badgeKey: 'chest',
-      problem: chestProblem,
-      pausedState: reuseChest ? (gameState.chestPausedState || null) : null,
-      onWrong: () => Missions.recordWrongMath(gameState.mission),
-      onCancel: (pauseState) => {
-        if (Entities.setHeroThinking) Entities.setHeroThinking(gameState, false);
-        gameState.chestPausedProblem = chestProblem;
-        gameState.chestPausedProblemKey = chestKey;
-        gameState.chestPausedState = pauseState || null;
-        gameState.chestPausedHold = true;
-        if (Entities.clearAutoRoute) Entities.clearAutoRoute(gameState);
-        UI.showToast('🧰 Bonus Chest paused — tap SLIDE BACK, GO, or land to leave the island!');
-      },
-      onSuccess: (answerMeta) => {
-        if (Entities.setHeroThinking) Entities.setHeroThinking(gameState, false);
-        gameState.chestPausedProblem = null;
-        gameState.chestPausedProblemKey = null;
-        gameState.chestPausedState = null;
-        gameState.chestPausedHold = false;
-        Entities.openIslandChest(gameState, answerMeta || {});
-      },
-    });
+      : resolveAdventureProblem(mCtx, { allowMix: true, isChest: true });
+    const openBonusChestLock = () => {
+      if (Entities.setHeroThinking) Entities.setHeroThinking(gameState, true);
+      UI.openMathChallenge({
+        context: 'chest',
+        skillType: 'chest',
+        badgeKey: 'chest',
+        problem: chestProblem,
+        pausedState: reuseChest ? (gameState.chestPausedState || null) : null,
+        onWrong: () => Missions.recordWrongMath(gameState.mission),
+        onCancel: (pauseState) => {
+          if (Entities.setHeroThinking) Entities.setHeroThinking(gameState, false);
+          gameState.chestPausedProblem = chestProblem;
+          gameState.chestPausedProblemKey = chestKey;
+          gameState.chestPausedState = pauseState || null;
+          gameState.chestPausedHold = true;
+          if (Entities.clearAutoRoute) Entities.clearAutoRoute(gameState);
+          UI.showToast('🧰 Bonus Chest paused — tap SLIDE BACK, GO, or land to leave the island!');
+        },
+        onSuccess: (answerMeta) => {
+          if (Entities.setHeroThinking) Entities.setHeroThinking(gameState, false);
+          gameState.chestPausedProblem = null;
+          gameState.chestPausedProblemKey = null;
+          gameState.chestPausedState = null;
+          gameState.chestPausedHold = false;
+          gameState.islandMiniGameOffered = false;
+          Entities.openIslandChest(gameState, answerMeta || {});
+        },
+      });
+    };
+    const canOfferMiniGame =
+      !reuseChest &&
+      !gameState.islandMiniGameOffered &&
+      (gameState.biomeId === 'arctic_pairs' || gameState.biomeId === 'crystal_cave') &&
+      window.StarlightCamp &&
+      typeof window.StarlightCamp.openIslandMiniGame === 'function';
+    if (canOfferMiniGame) {
+      gameState.islandMiniGameOffered = true;
+      window.StarlightCamp.openIslandMiniGame(gameState.biomeId, () => openBonusChestLock(), gameState);
+      return;
+    }
+    openBonusChestLock();
   }
 
   function setupJoystick() {

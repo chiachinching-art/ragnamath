@@ -1215,7 +1215,14 @@ window.StarlightStorage = (function () {
         }
       }
       const starsMap = (data && data.math && data.math.sessions && data.math.sessions.starsBySession) || {};
-      const totalStars = Object.values(starsMap).reduce((s, v) => s + (Number(v) || 0), 0);
+      const addStars = Object.values((data && data.math && data.math.addSubProgress && data.math.addSubProgress.add && data.math.addSubProgress.add.starsBySession) || {}).reduce((s, v) => s + (Number(v) || 0), 0);
+      const subStars = Object.values((data && data.math && data.math.addSubProgress && data.math.addSubProgress.sub && data.math.addSubProgress.sub.starsBySession) || {}).reduce((s, v) => s + (Number(v) || 0), 0);
+      const totalStars = Object.values(starsMap).reduce((s, v) => s + (Number(v) || 0), 0) + addStars + subStars;
+      const monMap = (data && data.collection && data.collection.monsters) || {};
+      const cardsOwned = Object.keys(monMap).filter((k) => {
+        const m = monMap[k];
+        return m && (typeof m.cardOwned === 'boolean' ? m.cardOwned : (Number(m.defeated) || 0) > 0);
+      }).length;
       const prog = data ? hasProgress(data) : false;
       const savedName = data && data.hero && typeof data.hero.name === 'string' ? data.hero.name.trim() : '';
       const displayName = savedName && (pid === 1 || prog || savedName !== 'Star Knight')
@@ -1232,6 +1239,12 @@ window.StarlightStorage = (function () {
         coins: (data && data.hero && data.hero.coins) || 0,
         starCards: (data && data.hero && data.hero.starCards) || 0,
         totalStars,
+        cardsOwned,
+        equippedTitle: (data && data.hero && data.hero.equippedTitle) || null,
+        equippedPet: (data && data.shop && data.shop.equipped && data.shop.equipped.pet) || 'pet_dragon',
+        pinnedStickers: Array.isArray(data && data.collection && data.collection.pinnedStickers)
+          ? data.collection.pinnedStickers.slice(0, 3)
+          : [],
         hasProgress: prog,
         activeSession: (data && data.math && data.math.sessions && data.math.sessions.activeSession) || 1,
         activeBiome: (data && data.math && data.math.sessions && data.math.sessions.activeBiome) || 'windmill_meadow',

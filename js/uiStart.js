@@ -494,6 +494,13 @@
     function bindEvents() {
       renderStartPage();
       if (els.startContinueBtn) els.startContinueBtn.addEventListener('click', enterFromStartPage);
+      if (els.startFamilyPhotoBtn) {
+        els.startFamilyPhotoBtn.addEventListener('click', () => {
+          if (window.StarlightCamp && window.StarlightCamp.openFamilyPhotoModal) {
+            window.StarlightCamp.openFamilyPhotoModal();
+          }
+        });
+      }
       if (els.startFinisherPreviewBtn) {
         els.startFinisherPreviewBtn.addEventListener('click', () => {
           const Store = window.StarlightStorage;

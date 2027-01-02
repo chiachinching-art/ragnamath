@@ -11875,6 +11875,84 @@ test('v88 Task 9: js/uiCamp.js load-order parity, all-8-pet growth, daily free c
   assert.ok(buddies.some((b) => b.biomeId === 'windmill_meadow') && buddies.some((b) => b.biomeId === 'arctic_pairs'));
 });
 
+test('v88 Task 10: Bonus Island Mini-Games (Penguin Pairs ×2 & Crystal Array), +10 coin treat & 3-Slot Family Campfire Photo', () => {
+  const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+  assert.ok(html.includes('id="startFamilyPhotoBtn"'), 'Start Page must include 📸 Family Campfire button');
+  assert.ok(html.includes('id="miniGameModal"'), 'Must include #miniGameModal for Island Mini-Games');
+  assert.ok(html.includes('id="familyPhotoModal"'), 'Must include #familyPhotoModal for 3-sibling portrait');
+
+  const sb = createSandbox();
+  loadScript(sb, 'js/storage.js');
+  loadScript(sb, 'js/biomes.js');
+  loadScript(sb, 'js/mathEngine.js');
+  loadScript(sb, 'js/collection.js');
+  loadScript(sb, 'js/shop.js');
+  loadScript(sb, 'js/uiCamp.js');
+
+  const Store = sb.StarlightStorage;
+  const Camp = sb.StarlightCamp;
+
+  // 1. Penguin Pairs ×2 deck: 6 cards (3 pairs where every expr 2 × n matches double 2*n)
+  assert.strictEqual(typeof Camp.generatePenguinPairsDeck, 'function', 'StarlightCamp must expose generatePenguinPairsDeck');
+  const deck = Array.from(Camp.generatePenguinPairsDeck());
+  assert.strictEqual(deck.length, 6, 'Penguin Pairs deck must have 6 cards (3 pairs)');
+  const byPair = {};
+  deck.forEach((c) => {
+    byPair[c.pairId] = byPair[c.pairId] || [];
+    byPair[c.pairId].push(c);
+  });
+  assert.strictEqual(Object.keys(byPair).length, 3, 'Must form 3 distinct pairs');
+  Object.values(byPair).forEach((pair) => {
+    assert.strictEqual(pair.length, 2);
+    const expr = pair.find((x) => x.type === 'expr');
+    const val = pair.find((x) => x.type === 'val');
+    assert.ok(expr && val, 'Each pair has one expression card and one answer card');
+    assert.strictEqual(2 * expr.n, val.value, 'Expression 2 × n must equal double value');
+  });
+
+  // 2. Crystal Array Builder: rows * cols === target
+  assert.strictEqual(typeof Camp.generateCrystalArrayPuzzle, 'function', 'StarlightCamp must expose generateCrystalArrayPuzzle');
+  const arrPuzzle = Camp.generateCrystalArrayPuzzle(3, 4);
+  assert.strictEqual(arrPuzzle.rows, 3);
+  assert.strictEqual(arrPuzzle.cols, 4);
+  assert.strictEqual(arrPuzzle.target, 12);
+  assert.ok(arrPuzzle.prompt.includes('3') && arrPuzzle.prompt.includes('4') && arrPuzzle.prompt.includes('12'));
+
+  // 3. Mini-game completion reward (+10 coins persisted cleanly)
+  assert.strictEqual(typeof Camp.awardMiniGameReward, 'function', 'StarlightCamp must expose awardMiniGameReward');
+  const gs = { hero: { coins: 20 } };
+  const rew = Camp.awardMiniGameReward(gs);
+  assert.strictEqual(rew.ok, true);
+  assert.strictEqual(rew.coins, 10);
+  assert.strictEqual(gs.hero.coins, 30);
+  assert.strictEqual(Store.getSave().hero.coins, 30);
+
+  // 4. 3-Slot Family Campfire Photo aggregates stars & cards across sibling slots
+  assert.strictEqual(typeof Camp.getFamilyPhotoData, 'function', 'StarlightCamp must expose getFamilyPhotoData');
+  Store.updateMath({ sessions: { starsBySession: { 1: 3 } } });
+  Store.updateSection('collection', (d) => {
+    d.monsters = { acorn: { defeated: 1, cardOwned: true, copies: 1, shiny: false, masteredFacts: [] } };
+  });
+  Store.switchProfile(2);
+  Store.updateHero({ name: 'Leo' });
+  Store.updateSection('profile', { heroClass: 'astral_mystic' });
+  Store.updateMath({ sessions: { starsBySession: { 1: 2, 2: 3 } } });
+  Store.updateSection('collection', (d) => {
+    d.monsters = {
+      acorn: { defeated: 1, cardOwned: true, copies: 1, shiny: false, masteredFacts: [] },
+      penguin: { defeated: 1, cardOwned: true, copies: 1, shiny: true, masteredFacts: [] },
+    };
+  });
+  Store.switchProfile(1);
+
+  const fam = Camp.getFamilyPhotoData();
+  assert.strictEqual(fam.slots.length, 3, 'Family photo reads all 3 sibling slots');
+  assert.strictEqual(fam.totalStars, 8, 'Combined Family Stars sums Slot 1 (3) + Slot 2 (5) = 8');
+  assert.strictEqual(fam.totalCards, 3, 'Combined Family Cards sums Slot 1 (1) + Slot 2 (2) = 3');
+  assert.strictEqual(fam.slots[1].name, 'Leo');
+  assert.strictEqual(fam.slots[1].heroClass, 'astral_mystic');
+});
+
 Promise.all(asyncQueue).then(() => {
   console.log(`SUMMARY: ${passed} passed, ${failed} failed`);
   if (failed > 0) process.exit(1);
