@@ -494,6 +494,13 @@
     function bindEvents() {
       renderStartPage();
       if (els.startContinueBtn) els.startContinueBtn.addEventListener('click', enterFromStartPage);
+      if (els.startFinisherPreviewBtn) {
+        els.startFinisherPreviewBtn.addEventListener('click', () => {
+          const Store = window.StarlightStorage;
+          const curCls = (Store && Store.getSave().profile && Store.getSave().profile.heroClass) || 'knight';
+          if (ctx.openFinisherPreviewModal) ctx.openFinisherPreviewModal(curCls);
+        });
+      }
       if (els.startNewGameBtn) els.startNewGameBtn.addEventListener('click', openStartNewGame);
       if (els.startHowBtn) {
         els.startHowBtn.addEventListener('click', () => {

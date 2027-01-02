@@ -42,6 +42,15 @@
         { id: 'treat', label: '🍪 Treats' },
       ],
     },
+    starbooth: {
+      cats: [
+        { id: 'all', label: 'All ⭐' },
+        { id: 'forge', label: '✨ Shiny Forge' },
+        { id: 'trail', label: '🦋 Trails' },
+        { id: 'title', label: '🏷️ Titles' },
+        { id: 'wand_pack', label: '🪄 Wands' },
+      ],
+    },
   };
 
   parts.createShop = function createShop(ctx) {
@@ -643,7 +652,8 @@
       const nextEquipment = Shop.getNextEquipment ? Shop.getNextEquipment(gs) : null;
 
       if (els.shopBalancePill) {
-        els.shopBalancePill.textContent = `🪙 ${st.coins} Gold · 🪄 ${st.consumables.fiftyFifty || 0} Wands`;
+        const starBal = gs && gs.hero ? (gs.hero.starCards || 0) : ((window.StarlightStorage && window.StarlightStorage.getSave().hero.starCards) || 0);
+        els.shopBalancePill.textContent = `🪙 ${st.coins} Gold · ⭐ ${starBal} Stars · 🪄 ${st.consumables.fiftyFifty || 0} Wands`;
       }
 
       if (els.shopLoadoutBar) {
@@ -699,6 +709,11 @@
           els.shopSubFilterRow.classList.add('hidden');
           els.shopSubFilterRow.innerHTML = '';
         }
+      }
+
+      if (activeShopGroup === 'starbooth') {
+        renderStarBoothGrid(gs);
+        return;
       }
 
       let items = [];
@@ -921,11 +936,137 @@
       }
     }
 
+    function renderStarBoothGrid(gs) {
+      const Shop = window.StarlightShop;
+      const Col = window.StarlightCollection;
+      const Store = window.StarlightStorage;
+      if (!els.shopGrid || !Shop || !Store) return;
+      const save = Store.getSave();
+      const heroSave = save.hero || {};
+      const starBal = gs && gs.hero ? (gs.hero.starCards || 0) : (heroSave.starCards || 0);
+      const unlockedTrails = Array.isArray(heroSave.unlockedTrails) ? heroSave.unlockedTrails : [];
+      const unlockedTitles = Array.isArray(heroSave.unlockedTitles) ? heroSave.unlockedTitles : [];
+      els.shopGrid.innerHTML = '';
+
+      // 1. Shiny Card Forge section (polish owned non-shiny Monster Cards for 3⭐)
+      if (activeShopCategory === 'all' || activeShopCategory === 'forge') {
+        const catalog = Col && Col.getCatalog ? Col.getCatalog() : [];
+        const ownedCards = catalog.filter((m) => {
+          const p = Col.getMonsterProgress(m.id);
+          return p && p.cardOwned;
+        });
+        if (ownedCards.length === 0) {
+          const emptyCard = document.createElement('div');
+          emptyCard.className = 'shop-item-card starbooth-card';
+          emptyCard.innerHTML = `
+            <div class="shop-item-icon">✨</div>
+            <div class="shop-item-name">Shiny Card Forge</div>
+            <div class="shop-item-desc">Collect Monster Cards in battle, then polish them ✨ SHINY here for 3⭐!</div>
+          `;
+          els.shopGrid.appendChild(emptyCard);
+        } else {
+          ownedCards.forEach((m) => {
+            const p = Col.getMonsterProgress(m.id);
+            const card = document.createElement('div');
+            card.className = `shop-item-card starbooth-card${p.shiny ? ' owned equipped' : ''}`;
+            const spriteUrl = Assets && Assets.getSpritePreviewUrl
+              ? Assets.getSpritePreviewUrl(m.sprite)
+              : `./assets/${m.sprite}.webp`;
+            const canPolish = !p.shiny && starBal >= 3;
+            card.innerHTML = `
+              <div class="shop-item-icon has-pet-img"><img src="${spriteUrl}" alt="${m.name}" loading="lazy" /></div>
+              <div class="shop-item-name">${p.shiny ? '✨ ' : ''}${m.name} Card</div>
+              <div class="shop-item-desc">${p.shiny ? 'Polished to rainbow ✨ SHINY!' : 'Upgrade this Monster Card into a rainbow ✨ SHINY!'}</div>
+              <button type="button" class="glossy-btn ${p.shiny ? 'btn-blue' : canPolish ? 'btn-green' : 'btn-orange'} btn-small shop-action-btn" ${p.shiny ? 'disabled' : ''}>${p.shiny ? '✨ SHINY!' : '✨ Polish (3⭐)'}</button>
+            `;
+            const btn = card.querySelector('.shop-action-btn');
+            if (btn && !p.shiny) {
+              btn.addEventListener('click', () => {
+                const res = Col.polishCardShiny(m.id, 3, gs);
+                if (res.ok) {
+                  Audio.critFanfare();
+                  shopEquipBurst = { timer: 0.9, target: 'hero', color: '#ff8ef0', cheer: '✨ SHINY FORGED!' };
+                  ctx.showToast(`✨ Polished ${m.name} Card to SHINY!`);
+                  renderShopModal();
+                } else {
+                  Audio.wrongBonk();
+                  ctx.showToast(`⭐ ${res.error || 'Need 3 Star Cards!'}`);
+                }
+              });
+            }
+            els.shopGrid.appendChild(card);
+          });
+        }
+      }
+
+      // 2. Footstep Trails, Hero Titles & Star Wand Pack
+      const boothItems = Shop.getStarBoothItems ? Shop.getStarBoothItems() : [];
+      boothItems
+        .filter((it) => activeShopCategory === 'all' || it.kind === activeShopCategory)
+        .forEach((it) => {
+          const isTrail = it.kind === 'trail';
+          const isTitle = it.kind === 'title';
+          const owned = isTrail ? unlockedTrails.includes(it.id) : isTitle ? unlockedTitles.includes(it.id) : false;
+          const equipped = isTrail ? heroSave.equippedTrail === it.id : isTitle ? heroSave.equippedTitle === it.id : false;
+          const canAfford = starBal >= it.starCost;
+          const card = document.createElement('div');
+          card.className = `shop-item-card starbooth-card${equipped ? ' equipped' : owned ? ' owned' : ''}`;
+          card.dataset.starItemId = it.id;
+          const btnLabel = equipped ? 'Unequip' : owned ? 'Equip' : `Unlock ⭐ ${it.starCost}`;
+          const btnCls = equipped ? 'btn-blue' : owned ? 'btn-orange' : canAfford ? 'btn-green' : 'btn-blue';
+          card.innerHTML = `
+            <div class="shop-item-icon">${it.icon}</div>
+            <div class="shop-item-name">${it.name}</div>
+            <div class="shop-item-desc">${it.desc}</div>
+            <button type="button" class="glossy-btn ${btnCls} btn-small shop-action-btn">${btnLabel}</button>
+          `;
+          const btn = card.querySelector('.shop-action-btn');
+          if (btn) {
+            btn.addEventListener('click', () => {
+              if (owned && (isTrail || isTitle)) {
+                const eqRes = Shop.equipStarBoothItem(it.id, gs);
+                if (eqRes.ok) {
+                  Audio.hintChime();
+                  shopEquipBurst = { timer: 0.75, target: 'hero', color: it.color || '#ffe45c', cheer: eqRes.equipped ? `${it.icon} EQUIPPED!` : 'Removed' };
+                  ctx.showToast(eqRes.equipped ? `${it.icon} Equipped ${it.name}!` : `Removed ${it.name}.`);
+                  renderShopModal();
+                }
+              } else {
+                const buyRes = Shop.buyStarBoothItem(it.id, gs);
+                if (buyRes.ok) {
+                  Audio.critFanfare();
+                  shopEquipBurst = { timer: 0.9, target: 'hero', color: it.color || '#ffe45c', cheer: `${it.icon} UNLOCKED!` };
+                  ctx.showToast(`⭐ Unlocked ${it.icon} ${it.name}!`);
+                  renderShopModal();
+                } else {
+                  Audio.wrongBonk();
+                  ctx.showToast(`⭐ ${buyRes.error || 'Need more Star Cards!'}`);
+                }
+              }
+            });
+          }
+          els.shopGrid.appendChild(card);
+        });
+      if (els.shopStickersTray) els.shopStickersTray.classList.add('hidden');
+    }
+
     function bindEvents() {
       if (els.shopTestSwingBtn) {
         els.shopTestSwingBtn.addEventListener('click', () => {
           shopTestSwingTimer = 0.78;
-          Audio.swordSwing();
+          const activeHeroId = window.StarlightEntities && window.StarlightEntities.getActiveHeroClass
+            ? window.StarlightEntities.getActiveHeroClass().id
+            : 'knight';
+          if (Audio.heroStrike) Audio.heroStrike(activeHeroId);
+          else Audio.swordSwing();
+        });
+      }
+      if (els.shopTestFinisherBtn) {
+        els.shopTestFinisherBtn.addEventListener('click', () => {
+          const activeHeroId = window.StarlightEntities && window.StarlightEntities.getActiveHeroClass
+            ? window.StarlightEntities.getActiveHeroClass().id
+            : 'knight';
+          if (ctx.openFinisherPreviewModal) ctx.openFinisherPreviewModal(activeHeroId);
         });
       }
       if (els.albumBtn) els.albumBtn.addEventListener('click', openAlbumModal);

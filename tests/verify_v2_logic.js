@@ -11664,6 +11664,59 @@ test('v86 Task 5: Schema v15->v16 non-destructive migration, Shiny Card Forge & 
   assert.strictEqual(brokeBuy.ok, false, 'Cannot buy Star Booth item with 0 Star Cards');
 });
 
+test('v86 Task 6: Star Booth UI tab, live footstep trail particles, Hero Title & Watch Finisher! preview', () => {
+  const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+  const uiShopSrc = fs.readFileSync(path.join(root, 'js/uiShop.js'), 'utf8');
+
+  // 1. DOM & UI wiring checks
+  assert.ok(html.includes('data-shop-group="starbooth"'), 'Shop tabs must include ⭐ Star Booth tab');
+  assert.ok(html.includes('id="startFinisherPreviewBtn"'), 'Start Page hero picker must include Watch Finisher! button');
+  assert.ok(html.includes('id="previewFinisherBtn"'), 'Hero Profile modal must include Watch Finisher! button');
+  assert.ok(html.includes('id="finisherPreviewModal"'), 'Must include Finisher Preview modal with canvas');
+  assert.ok(uiShopSrc.includes('polishCardShiny'), 'uiShop.js must wire Shiny Card Forge polishCardShiny');
+  assert.ok(uiShopSrc.includes('buyStarBoothItem'), 'uiShop.js must wire Star Booth purchases');
+
+  // 2. Live footstep trail spawning & Finisher Preview renderer in StarlightEntities
+  const sb = createSandbox();
+  sb.StarlightAssets = { get: () => null, getAnchor: () => ({ cx: 0.5, footY: 0.9 }), getWhiteFlash: () => null, loadKeys: () => Promise.resolve([]) };
+  sb.StarlightAudio = {
+    swordSwing() {}, hitPop() {}, boing() {}, bounceLaunch() {}, coin() {}, apple() {},
+    starCard() {}, skillOpen() {}, skillBlast() {}, critFanfare() {}, wrongBonk() {},
+    hintChime() {}, chestOpen() {}, bossWarning() {}, levelUp() {}, heroStrike() {},
+  };
+  loadScript(sb, 'js/storage.js');
+  loadScript(sb, 'js/biomes.js');
+  loadScript(sb, 'js/world.js');
+  loadScript(sb, 'js/shop.js');
+  loadScript(sb, 'js/mathEngine.js');
+  loadScript(sb, 'js/missions.js');
+  loadScript(sb, 'js/entitiesData.js');
+  loadScript(sb, 'js/entitiesCosmetics.js');
+  loadScript(sb, 'js/entitiesCombat.js');
+  loadScript(sb, 'js/entitiesBoss.js');
+  loadScript(sb, 'js/entities.js');
+
+  const Store = sb.StarlightStorage;
+  const Shop = sb.StarlightShop;
+  const E = sb.StarlightEntities;
+
+  assert.strictEqual(typeof E.drawHeroFootstepTrail, 'function', 'StarlightEntities must export drawHeroFootstepTrail');
+  assert.strictEqual(typeof E.drawFinisherPreview, 'function', 'StarlightEntities must export drawFinisherPreview');
+
+  Store.updateHero({ starCards: 10 });
+  const st = E.createGameState(1, 'windmill_meadow', 'multiply');
+  Shop.buyStarBoothItem('trail_butterflies', st);
+  assert.strictEqual(Store.getSave().hero.equippedTrail, 'trail_butterflies');
+  st.footstepTrails = [];
+  st.hero.trailSpawnCooldown = 0;
+  // Walk hero right for 0.24s -> must spawn footstep trail particles
+  E.update(st, 0.08, { moveX: 1, moveY: 0 }, {});
+  E.update(st, 0.08, { moveX: 1, moveY: 0 }, {});
+  E.update(st, 0.08, { moveX: 1, moveY: 0 }, {});
+  assert.ok(Array.isArray(st.footstepTrails) && st.footstepTrails.length >= 1, 'Walking with equipped trail must spawn footstepTrails particles');
+  assert.strictEqual(st.footstepTrails[0].kind, 'trail_butterflies');
+});
+
 Promise.all(asyncQueue).then(() => {
   console.log(`SUMMARY: ${passed} passed, ${failed} failed`);
   if (failed > 0) process.exit(1);

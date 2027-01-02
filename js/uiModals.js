@@ -2485,6 +2485,68 @@
       });
     }
 
+    let finisherPreviewRaf = 0;
+    let finisherPreviewHeroId = 'knight';
+    let finisherPreviewStartTs = 0;
+
+    function stopFinisherPreviewLoop() {
+      if (finisherPreviewRaf) {
+        cancelAnimationFrame(finisherPreviewRaf);
+        finisherPreviewRaf = 0;
+      }
+    }
+
+    function playFinisherPreviewAnimation() {
+      stopFinisherPreviewLoop();
+      if (!els.finisherPreviewCanvas) return;
+      const pctx = els.finisherPreviewCanvas.getContext('2d');
+      finisherPreviewStartTs = performance.now();
+      const Ent = window.StarlightEntities;
+      if (Audio && Audio.heroStrike) Audio.heroStrike(finisherPreviewHeroId);
+      else if (Audio && Audio.critFanfare) Audio.critFanfare();
+      const tick = (now) => {
+        if (!els.finisherPreviewModal || els.finisherPreviewModal.classList.contains('hidden')) {
+          finisherPreviewRaf = 0;
+          return;
+        }
+        const elapsed = (now - finisherPreviewStartTs) / 1000;
+        if (pctx && Ent && Ent.drawFinisherPreview) {
+          Ent.drawFinisherPreview(
+            pctx,
+            els.finisherPreviewCanvas.width,
+            els.finisherPreviewCanvas.height,
+            elapsed,
+            finisherPreviewHeroId
+          );
+        }
+        if (elapsed < 1.85) {
+          finisherPreviewRaf = requestAnimationFrame(tick);
+        } else {
+          finisherPreviewRaf = 0;
+        }
+      };
+      finisherPreviewRaf = requestAnimationFrame(tick);
+    }
+
+    function openFinisherPreviewModal(heroClassId) {
+      const Ent = window.StarlightEntities;
+      const active = Ent && Ent.getActiveHeroClass ? Ent.getActiveHeroClass() : null;
+      finisherPreviewHeroId = heroClassId || (active && active.id) || 'knight';
+      const cls = Ent && Ent.getHeroClass ? Ent.getHeroClass(finisherPreviewHeroId) : active;
+      if (els.finisherPreviewTitle) {
+        els.finisherPreviewTitle.textContent = `✨ ${(cls && cls.name) || 'Hero'} Finisher Preview!`;
+      }
+      if (els.finisherPreviewModal) {
+        els.finisherPreviewModal.classList.remove('hidden');
+      }
+      playFinisherPreviewAnimation();
+    }
+
+    function closeFinisherPreviewModal() {
+      stopFinisherPreviewLoop();
+      if (els.finisherPreviewModal) els.finisherPreviewModal.classList.add('hidden');
+    }
+
     function openProfileModal(initialTab) {
       ctx.closeAllOverlays();
       renderProfileModal();
@@ -2515,6 +2577,17 @@
         els.profileAvatarRow.querySelectorAll('.profile-avatar-btn').forEach((btn) => {
           btn.classList.toggle('active', btn.dataset.avatar === curAvatar);
         });
+      }
+      if (els.profileTitleBadge) {
+        const Shop = window.StarlightShop;
+        const eqTitle = Shop && Shop.getEquippedTitleInfo ? Shop.getEquippedTitleInfo() : null;
+        if (eqTitle) {
+          els.profileTitleBadge.textContent = `${eqTitle.icon} ${eqTitle.name}`;
+          els.profileTitleBadge.classList.remove('hidden');
+        } else {
+          els.profileTitleBadge.textContent = '';
+          els.profileTitleBadge.classList.add('hidden');
+        }
       }
       if (els.profileLuckyCardBadge) {
         const Col = window.StarlightCollection;
@@ -2967,6 +3040,16 @@
 
       // Profile Modal controls
       if (els.closeProfileBtn) els.closeProfileBtn.addEventListener('click', closeProfileModal);
+      if (els.previewFinisherBtn) {
+        els.previewFinisherBtn.addEventListener('click', () => {
+          const Ent = window.StarlightEntities;
+          const active = Ent && Ent.getActiveHeroClass ? Ent.getActiveHeroClass() : null;
+          openFinisherPreviewModal(active && active.id);
+        });
+      }
+      if (els.closeFinisherPreviewBtn) els.closeFinisherPreviewBtn.addEventListener('click', closeFinisherPreviewModal);
+      if (els.doneFinisherPreviewBtn) els.doneFinisherPreviewBtn.addEventListener('click', closeFinisherPreviewModal);
+      if (els.replayFinisherPreviewBtn) els.replayFinisherPreviewBtn.addEventListener('click', playFinisherPreviewAnimation);
       if (els.saveProfileDoneBtn) {
         els.saveProfileDoneBtn.addEventListener('click', () => {
           if (window.StarlightStorage && els.profileNameInput) {
@@ -3692,6 +3775,8 @@
       closeCertificateModal,
       openProfileModal,
       closeProfileModal,
+      openFinisherPreviewModal,
+      closeFinisherPreviewModal,
       bindEvents,
     };
   };

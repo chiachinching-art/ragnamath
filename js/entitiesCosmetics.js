@@ -1536,6 +1536,20 @@
     const drawHeroX = heroX + previewMotion.lungePx;
     const rot = previewMotion.active ? previewMotion.rot : Math.sin(time * 2.2) * 0.03;
 
+    // 0. Equipped Magical Footstep Trail preview drift behind Hero
+    const activeTrailId =
+      typeof window !== 'undefined' && window.StarlightStorage
+        ? (window.StarlightStorage.getSave().hero || {}).equippedTrail
+        : null;
+    if (activeTrailId) {
+      for (let k = 0; k < 4; k++) {
+        const phase = (time * 1.3 + k * 0.25) % 1;
+        const tx = drawHeroX - 18 - phase * 62;
+        const ty = heroY - 12 - Math.sin(phase * Math.PI) * 18 + (k % 2 === 0 ? -5 : 5);
+        drawSingleTrailMotif(ctx, tx, ty, activeTrailId, 1 - phase, time + k, 0.9);
+      }
+    }
+
     // 1. Both Wings + Equipped Cape cleanly BEHIND Hero with per-class spread (never occluded by sprite or shield)
     if (shopVis && shopVis.wing) {
       drawWingLayer(ctx, drawHeroX, heroY - bob, heroSize, scale, 1, rot, time, true, shopVis.wing, 'back', previewSpread);
@@ -3306,6 +3320,245 @@
     }
   }
 
+  function drawSingleTrailMotif(ctx, x, y, kind, alpha, time, scale) {
+    if (!ctx || alpha <= 0.02) return;
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
+    const s = Math.max(0.5, scale || 1);
+    ctx.strokeStyle = '#4c2b1a';
+    ctx.lineWidth = 1.6 * s;
+    ctx.lineJoin = 'round';
+    if (kind === 'trail_butterflies') {
+      const flap = 0.65 + Math.abs(Math.sin((time || 0) * 14)) * 0.5;
+      ctx.fillStyle = '#ffe066';
+      ctx.beginPath();
+      ctx.ellipse(-4.5 * s * flap, -1.5 * s, 5 * s * flap, 3.6 * s, -0.35, 0, Math.PI * 2);
+      ctx.ellipse(4.5 * s * flap, -1.5 * s, 5 * s * flap, 3.6 * s, 0.35, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#ff9ed2';
+      ctx.beginPath();
+      ctx.ellipse(-3.5 * s * flap, 2.5 * s, 3.4 * s * flap, 2.4 * s, 0.3, 0, Math.PI * 2);
+      ctx.ellipse(3.5 * s * flap, 2.5 * s, 3.4 * s * flap, 2.4 * s, -0.3, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    } else if (kind === 'trail_snowflakes') {
+      ctx.rotate((time || 0) * 1.8);
+      ctx.strokeStyle = '#4c2b1a';
+      ctx.lineWidth = 2.6 * s;
+      for (let i = 0; i < 3; i++) {
+        const a = (i * Math.PI) / 3;
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(a) * -6.5 * s, Math.sin(a) * -6.5 * s);
+        ctx.lineTo(Math.cos(a) * 6.5 * s, Math.sin(a) * 6.5 * s);
+        ctx.stroke();
+      }
+      ctx.strokeStyle = '#bff6ff';
+      ctx.lineWidth = 1.6 * s;
+      for (let i = 0; i < 3; i++) {
+        const a = (i * Math.PI) / 3;
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(a) * -6 * s, Math.sin(a) * -6 * s);
+        ctx.lineTo(Math.cos(a) * 6 * s, Math.sin(a) * 6 * s);
+        ctx.stroke();
+      }
+    } else if (kind === 'trail_music') {
+      ctx.fillStyle = '#ff8ee0';
+      ctx.beginPath();
+      ctx.ellipse(-2 * s, 3 * s, 4.2 * s, 3.1 * s, -0.35, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(1.6 * s, 2 * s);
+      ctx.lineTo(1.6 * s, -8 * s);
+      ctx.quadraticCurveTo(7 * s, -7 * s, 6.5 * s, -2.5 * s);
+      ctx.stroke();
+    } else {
+      // trail_starlight (golden 4-point star)
+      ctx.fillStyle = '#ffe14d';
+      ctx.beginPath();
+      for (let i = 0; i < 8; i++) {
+        const r = (i % 2 === 0 ? 7.5 : 2.8) * s;
+        const a = (i * Math.PI) / 4;
+        if (i === 0) ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+        else ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+      }
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  function drawHeroFootstepTrail(ctx, state) {
+    if (!ctx || !state || !Array.isArray(state.footstepTrails) || state.footstepTrails.length === 0) return;
+    const scale = World.getScale ? World.getScale() : 1;
+    state.footstepTrails.forEach((tr) => {
+      const pos = World.worldToScreen(tr.x, tr.y);
+      const u = Math.max(0, Math.min(1, tr.life / (tr.maxLife || 0.72)));
+      drawSingleTrailMotif(ctx, pos.x, pos.y, tr.kind, u * 0.95, (state.time || 0) + (tr.phase || 0), scale * (tr.size || 0.95));
+    });
+  }
+
+  function drawFinisherPreview(ctx, width, height, elapsed, heroClassId) {
+    if (!ctx) return;
+    const Assets = typeof window !== 'undefined' ? window.StarlightAssets : null;
+    const cls = (data.getHeroClass && data.getHeroClass(heroClassId)) || data.getActiveHeroClass();
+    const cid = (cls && cls.id) || 'knight';
+    const sig = (data.SIGNATURE_FINISHERS && data.SIGNATURE_FINISHERS[cid]) || {
+      title: '⭐ STAR CROSS-SLASH!',
+      color: '#ffe45c',
+      accent: '#63d8ff',
+    };
+    const spriteBase = (cls && cls.sprite) || 'hero_swordsman';
+    const finKey = `${spriteBase}_finisher`;
+    const atkKey = `${spriteBase}_atk`;
+    if (Assets && Assets.loadKeys) {
+      const need = [];
+      if (!Assets.get(spriteBase)) need.push(spriteBase);
+      if (!Assets.get(atkKey)) need.push(atkKey);
+      if (!Assets.get(finKey)) need.push(finKey);
+      if (need.length) Assets.loadKeys(need);
+    }
+
+    const dur = 1.8;
+    const t = Math.max(0, Math.min(dur, Number(elapsed) || 0));
+    const u = t / dur;
+    ctx.clearRect(0, 0, width, height);
+
+    // Dramatic storybook stage sky
+    const sky = ctx.createLinearGradient(0, 0, 0, height);
+    if (cid === 'astral_mystic') {
+      sky.addColorStop(0, '#1e1648');
+      sky.addColorStop(0.65, '#3b2574');
+      sky.addColorStop(1, '#261a4f');
+    } else if (cid === 'sunstone_artificer') {
+      sky.addColorStop(0, '#3a1d12');
+      sky.addColorStop(0.6, '#7a3b18');
+      sky.addColorStop(1, '#4c2614');
+    } else {
+      sky.addColorStop(0, '#274c86');
+      sky.addColorStop(0.65, '#4b7ec4');
+      sky.addColorStop(1, '#3a6f45');
+    }
+    ctx.fillStyle = sky;
+    ctx.fillRect(0, 0, width, height);
+
+    // Ground glow oval
+    ctx.fillStyle = 'rgba(255, 240, 170, 0.22)';
+    ctx.beginPath();
+    ctx.ellipse(width * 0.52, height * 0.80, width * 0.34, 24, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Signature finisher VFX arc / beams / stars in active strike window (u in 0.22..0.92)
+    const fxU = u > 0.20 ? Math.min(1, (u - 0.20) / 0.65) : 0;
+    const heroX = width * (0.28 + Math.min(0.18, fxU * 0.24));
+    const heroY = height * (0.78 - (u > 0.18 && u < 0.68 ? Math.sin(((u - 0.18) / 0.5) * Math.PI) * 0.14 : 0));
+    const targetX = width * 0.72;
+    const targetY = height * 0.68;
+
+    if (fxU > 0) {
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, 1 - Math.max(0, fxU - 0.75) * 4);
+      ctx.strokeStyle = '#4c2b1a';
+      ctx.lineCap = 'round';
+      if (cid === 'sunstone_artificer') {
+        // Blazing Solar Beam
+        const bw = 26 * (1 - fxU * 0.35);
+        ctx.lineWidth = bw + 8;
+        ctx.beginPath();
+        ctx.moveTo(heroX + 18, heroY - 40);
+        ctx.lineTo(targetX + 36, targetY - 12);
+        ctx.stroke();
+        ctx.strokeStyle = sig.color || '#ffb732';
+        ctx.lineWidth = bw;
+        ctx.stroke();
+        ctx.strokeStyle = '#fff9d4';
+        ctx.lineWidth = bw * 0.45;
+        ctx.stroke();
+      } else if (cid === 'silk_ranger') {
+        // Pink-cyan Ribbon Spiral
+        for (let k = 0; k < 3; k++) {
+          ctx.strokeStyle = k % 2 === 0 ? '#ff79c6' : '#6ef0ff';
+          ctx.lineWidth = 5;
+          ctx.beginPath();
+          ctx.arc(targetX, targetY - 12, 16 + k * 14 * fxU, fxU * 4 + k, fxU * 4 + k + Math.PI * 1.4);
+          ctx.stroke();
+        }
+      } else if (cid === 'astral_mystic') {
+        // Golden Constellation Ring + Shooting Stars
+        ctx.strokeStyle = '#ffe56b';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(targetX, targetY - 6, 36 * fxU + 8, 0, Math.PI * 2);
+        ctx.stroke();
+        for (let s = 0; s < 5; s++) {
+          const a = (s * Math.PI * 2) / 5 + fxU * 1.8;
+          drawSingleTrailMotif(ctx, targetX + Math.cos(a) * 34 * fxU, targetY - 6 + Math.sin(a) * 24 * fxU, 'trail_starlight', 1, t + s, 1.1);
+        }
+      } else if (cid === 'jade_brawler') {
+        // Emerald Crater Impact Burst
+        ctx.fillStyle = '#4ee07a';
+        ctx.strokeStyle = '#4c2b1a';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.ellipse(targetX, targetY + 12, 52 * fxU + 8, 18 * fxU + 4, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      } else {
+        // Star Knight X-Slash
+        const span = 44 * Math.min(1, fxU * 1.6);
+        [[-1, -1, 1, 1], [-1, 1, 1, -1]].forEach(([x1, y1, x2, y2], idx) => {
+          ctx.strokeStyle = '#4c2b1a';
+          ctx.lineWidth = 14;
+          ctx.beginPath();
+          ctx.moveTo(targetX + x1 * span, targetY - 12 + y1 * span * 0.7);
+          ctx.lineTo(targetX + x2 * span, targetY - 12 + y2 * span * 0.7);
+          ctx.stroke();
+          ctx.strokeStyle = idx === 0 ? '#ffe45c' : '#63d8ff';
+          ctx.lineWidth = 8;
+          ctx.stroke();
+        });
+      }
+      for (let i = 0; i < 6; i++) {
+        const a = (i * Math.PI) / 3 + fxU * 2.2;
+        const r = 18 + fxU * 48;
+        drawSingleTrailMotif(ctx, targetX + Math.cos(a) * r, targetY - 10 + Math.sin(a) * r * 0.65, 'trail_starlight', 1 - fxU * 0.7, t + i, 0.9);
+      }
+      ctx.restore();
+    }
+
+    // Hero sprite in _finisher -> _atk -> idle pose
+    const poseKey = u >= 0.22 && u <= 0.88 ? finKey : u >= 0.10 ? atkKey : spriteBase;
+    const img = Assets && (Assets.get(poseKey) || Assets.get(atkKey) || Assets.get(spriteBase) || Assets.get('hero_swordsman'));
+    if (img) {
+      const sz = 114;
+      ctx.save();
+      ctx.translate(heroX, heroY);
+      ctx.drawImage(img, -sz * 0.5, -sz * 0.88, sz, sz);
+      ctx.restore();
+    }
+
+    // Cheerful storybook Move Banner across top
+    ctx.save();
+    const bannerW = Math.min(width - 24, 270);
+    const bx = (width - bannerW) * 0.5;
+    ctx.fillStyle = '#fff5cc';
+    ctx.strokeStyle = '#4c2b1a';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.roundRect(bx, 10, bannerW, 30, 15);
+    ctx.fill();
+    ctx.stroke();
+    ctx.font = '900 13px "Fredoka", "Nunito", sans-serif';
+    ctx.fillStyle = '#4c2b1a';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(sig.title || `${cls.name} Finisher!`, width * 0.5, 25);
+    ctx.restore();
+  }
+
   parts.cosmetics = {
     HERO_WALK_RIGS,
     computeHeroAttackMotion,
@@ -3329,6 +3582,8 @@
     drawRemotePetWorld,
     drawWalkingHeroSprite,
     drawHeroWorld,
+    drawHeroFootstepTrail,
+    drawFinisherPreview,
     drawShopPreview,
     drawWorldClearShowcase,
   };

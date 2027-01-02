@@ -56,6 +56,7 @@
 <div id="startHeroPicker" class="start-hero-picker" role="group" aria-label="Choose your hero class">
 <div id="startHeroPickerRow" class="start-hero-picker-row"></div>
 <div id="startHeroPickerInfo" class="start-hero-picker-info" aria-live="polite"></div>
+<button id="startFinisherPreviewBtn" class="glossy-btn btn-orange btn-tiny start-finisher-btn" type="button">✨ Watch Finisher!</button>
 </div>
 </div>
 <div class="start-menu wood-panel">
@@ -555,6 +556,17 @@ Joystick / WASD / GO · Space / HIT! · Q Skill · 2 Heal · P Shop · B Book ·
 </div>
 </div>
 </div>
+<div id="finisherPreviewModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Hero Finisher Preview">
+<div class="wood-panel finisher-preview-shell">
+<button id="closeFinisherPreviewBtn" class="modal-close-btn" type="button" aria-label="Close Finisher Preview">✕</button>
+<h2 id="finisherPreviewTitle" class="sessions-title">✨ Signature Finisher!</h2>
+<canvas id="finisherPreviewCanvas" width="380" height="210" aria-label="Hero Finisher Animation Preview"></canvas>
+<div class="finisher-preview-actions">
+<button id="replayFinisherPreviewBtn" class="glossy-btn btn-orange btn-small" type="button">🔄 Replay Move</button>
+<button id="doneFinisherPreviewBtn" class="glossy-btn btn-green btn-small" type="button">Awesome!</button>
+</div>
+</div>
+</div>
 <div id="worldClearModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="World Cleared Celebration">
 <div class="wood-panel world-clear-shell">
 <div class="world-clear-confetti" aria-hidden="true">
@@ -723,7 +735,10 @@ PRACTICE! ▶
 <div class="shop-preview-banner">
 <div class="shop-preview-stage">
 <canvas id="shopPreviewCanvas" width="320" height="148"></canvas>
+<div class="shop-preview-btns">
 <button id="shopTestSwingBtn" class="glossy-btn btn-orange btn-tiny shop-swing-btn" type="button">⚔️ Test Swing!</button>
+<button id="shopTestFinisherBtn" class="glossy-btn btn-purple btn-tiny shop-finisher-btn" type="button">✨ Finisher!</button>
+</div>
 </div>
 <div id="shopLoadoutBar" class="shop-loadout-bar"></div>
 </div>
@@ -733,6 +748,7 @@ PRACTICE! ▶
 <button class="album-tab-btn" data-shop-group="pets" type="button">🐾 Pets</button>
 <button class="album-tab-btn" data-shop-group="sticker" type="button">⭐ Stickers</button>
 <button class="album-tab-btn" data-shop-group="consumable" type="button">🪄 Helpers</button>
+<button class="album-tab-btn" data-shop-group="starbooth" type="button">⭐ Star Booth</button>
 </div>
 <div id="shopSubFilterRow" class="shop-subfilter-row"></div>
 <div id="shopGrid" class="shop-grid"></div>
@@ -836,6 +852,7 @@ PRACTICE! ▶
 <button type="button" class="profile-avatar-btn" data-avatar="👑">👑</button>
 <button type="button" class="profile-avatar-btn" data-avatar="🚀">🚀</button>
 </div>
+<div id="profileTitleBadge" class="profile-title-badge hidden"></div>
 <div id="profileLuckyCardBadge" class="profile-lucky-card-badge"></div>
 <div id="profilePinnedStickers" class="profile-pinned-stickers"></div>
 </div>
@@ -847,6 +864,7 @@ PRACTICE! ▶
 <div id="profileSkillsGrid" class="profile-skills-grid"></div>
 </div>
 <div class="settings-footer" style="margin-top:12px">
+<button id="previewFinisherBtn" class="glossy-btn btn-purple btn-small" type="button">✨ Watch Finisher!</button>
 <button id="openGuideBtn" class="glossy-btn btn-blue btn-small" type="button">🦉 Picture Guide</button>
 <button id="replayTutorialBtn" class="glossy-btn btn-blue btn-small" type="button">🦉 Replay Guided Tour</button>
 <button id="saveProfileDoneBtn" class="glossy-btn btn-green" type="button">Save &amp; Play!</button>

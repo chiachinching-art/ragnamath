@@ -56,6 +56,8 @@ window.StarlightEntities = (function () {
     drawRemotePlayerWorld,
     drawRemotePetWorld,
     drawHeroWorld,
+    drawHeroFootstepTrail,
+    drawFinisherPreview,
     drawShopPreview,
     drawWorldClearShowcase,
   } = cosmetics;
@@ -490,6 +492,7 @@ window.StarlightEntities = (function () {
       crates: [],
       biomeToys: (World.BIOME_TOYS || []).map((t) => Object.assign({}, t, { cooldown: 0, activeTimer: 0, lit: false, activated: false })),
       toySetRewarded: false,
+      footstepTrails: [],
       loots: [],
       popups: [],
       slashes: [],
@@ -1669,6 +1672,30 @@ window.StarlightEntities = (function () {
           h.afterimageTimer = 0.14;
           spawnAfterimage(state, h.x, h.y, h.facing, h.zHeight, true);
         }
+
+        // Spawn equipped Star Booth Magical Footstep Trail particles while walking
+        h.trailSpawnCooldown = Math.max(0, (h.trailSpawnCooldown || 0) - simDt);
+        if (h.trailSpawnCooldown <= 0 && typeof window !== 'undefined' && window.StarlightStorage) {
+          const equippedTrail = (window.StarlightStorage.getSave().hero || {}).equippedTrail;
+          if (equippedTrail) {
+            h.trailSpawnCooldown = 0.14;
+            if (!Array.isArray(state.footstepTrails)) state.footstepTrails = [];
+            state.footstepTrails.push({
+              x: h.x - h.facing * 0.012 + (Math.random() - 0.5) * 0.01,
+              y: h.y + 0.004 + (Math.random() - 0.5) * 0.006,
+              vx: -h.facing * 0.008 + (Math.random() - 0.5) * 0.01,
+              vy: -0.014 - Math.random() * 0.012,
+              kind: equippedTrail,
+              life: 0.72,
+              maxLife: 0.72,
+              phase: Math.random() * 6.28,
+              size: 0.85 + Math.random() * 0.3,
+            });
+            if (state.footstepTrails.length > 28) {
+              state.footstepTrails.splice(0, state.footstepTrails.length - 28);
+            }
+          }
+        }
       } else {
         h.idleSafeTimer = (h.idleSafeTimer || 0) + simDt;
         if (h.zHeight > 0.015) h.landSquash = Math.max(h.landSquash, 0.45);
@@ -1894,6 +1921,15 @@ window.StarlightEntities = (function () {
     updateLoots(state, simDt);
     updateStarfall(state, simDt);
     updateBiomeToys(state, simDt);
+    if (Array.isArray(state.footstepTrails) && state.footstepTrails.length > 0) {
+      for (let i = state.footstepTrails.length - 1; i >= 0; i--) {
+        const tr = state.footstepTrails[i];
+        tr.life -= simDt;
+        tr.x += (tr.vx || 0) * simDt;
+        tr.y += (tr.vy || 0) * simDt;
+        if (tr.life <= 0) state.footstepTrails.splice(i, 1);
+      }
+    }
     updateVfx(state, simDt);
 
     // Phase 1 Close-Up Combat Camera: zoom in on active duel, ease out during Boss skill hazards
@@ -3147,6 +3183,7 @@ window.StarlightEntities = (function () {
     const isEntityOnScreen = (pos) =>
       pos && pos.x >= -24 && pos.x <= labelBounds.w + 24 && pos.y >= 24 && pos.y <= labelBounds.h + 24;
     drawPreEntityVfx(ctx, state);
+    if (drawHeroFootstepTrail) drawHeroFootstepTrail(ctx, state);
     drawBossHazards(ctx, state, scale);
 
     const renderList = [];
@@ -4454,6 +4491,8 @@ window.StarlightEntities = (function () {
     openIslandChest,
     addPopup,
     spawnSparkles,
+    drawHeroFootstepTrail,
+    drawFinisherPreview,
     drawShopPreview,
     drawWorldClearShowcase,
     getBossMaxPhases,
